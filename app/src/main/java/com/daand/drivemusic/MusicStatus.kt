@@ -23,6 +23,8 @@ object MusicStatus {
     )
 
     fun line(f: Facts): String {
+        // First: in the moment Android Auto drops, YouTube Music may still report PLAYING (1 Dec 12:24:04).
+        if (f.carScreenGone) return "MUSIC: paused - Android Auto is reconnecting"
         if (f.radio != null) return "MUSIC: radio on - ${f.radio}"
         if (f.ytState == "PLAYING") return "MUSIC: playing" + (f.song?.let { " - $it" } ?: "")
         val why = when {

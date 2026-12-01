@@ -44,4 +44,8 @@ class MusicStatusTest {
         assertTrue(MusicStatus.watchdogShouldPlay(silentLooks = 2, recentPlays = MusicStatus.WATCH_MAX - 1))
         assertTrue(!MusicStatus.watchdogShouldPlay(silentLooks = 5, recentPlays = MusicStatus.WATCH_MAX))
     }
+
+    @Test fun aDropIsSaidEvenIfTheAppStillSaysPlaying() {
+        assertEquals("MUSIC: paused - Android Auto is reconnecting", MusicStatus.line(Facts(ytState = "PLAYING", carScreenGone = true)))
+    }
 }
