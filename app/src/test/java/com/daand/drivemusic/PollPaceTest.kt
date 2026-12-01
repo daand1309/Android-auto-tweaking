@@ -22,4 +22,13 @@ class PollPaceTest {
         assertFalse("one miss in a quiet minute isn't a trend", PollPace.fallingBehind(5, 1))
         assertEquals("slowed down wins over the Car tab", 5_000L, PollPace.interval(true, true, 0, slowed = true))
     }
+
+    @Test fun stuckWhileDrivingIsJudgedByTheLastAnswerNotTheClock() {
+        // 1 Dec 18:17: rounds took ~30 s each once stuck, so "moved in the last 30 s" never held - no reset.
+        assertTrue(PollPace.stuckWhileDriving(silentRounds = 2, movingAtLastAnswer = true, sinceLastResetMs = Long.MAX_VALUE))
+        assertTrue("still quiet: again after 2 min", PollPace.stuckWhileDriving(9, true, PollPace.RESET_EVERY_MS + 1))
+        assertFalse("not again within 2 min", PollPace.stuckWhileDriving(9, true, 60_000))
+        assertFalse("stopped before it went quiet: the ignition", PollPace.stuckWhileDriving(5, false, Long.MAX_VALUE))
+        assertFalse("one silent round could be a hiccup", PollPace.stuckWhileDriving(1, true, Long.MAX_VALUE))
+    }
 }

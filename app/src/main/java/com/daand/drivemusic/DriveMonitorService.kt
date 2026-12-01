@@ -805,7 +805,7 @@ class DriveMonitorService : NotificationListenerService() {
             youPaused = userPausedViaUi,
             autoResumeSetting = prefs.autoResume,
             autoResumeThisDrive = resumeThisDrive,
-            resumePending = resumeRunnable != null || startRunnable != null,
+            resumePending = resumeRunnable != null || startRunnable != null || bounceReplayPending,
             checkingStop = pendingPauseRunnable != null,
             resumeLimitReached = recentResumes >= RESUME_MAX_IN_WINDOW,
             otherSound = activeUsages().takeIf { it.isNotEmpty() }?.joinToString { usageName(it) },
@@ -1678,10 +1678,13 @@ class DriveMonitorService : NotificationListenerService() {
     private val bounceTimes = ArrayDeque<Long>()
 
     /** Play again after YouTube Music undid a play - not an auto-resume (no resume settings, not counted). */
+    private var bounceReplayPending = false
     private fun replayAfterBounce() {
         cancelResume()
         val gen = connectGen
+        bounceReplayPending = true
         handler.postDelayed({
+            bounceReplayPending = false
             if (!carConnected || gen != connectGen || userPausedViaUi || RadioPlayer.on) return@postDelayed
             val c = findYtm() ?: return@postDelayed
             if (c.playbackState?.state != PlaybackState.STATE_PLAYING) runCatching { c.transportControls.play() }

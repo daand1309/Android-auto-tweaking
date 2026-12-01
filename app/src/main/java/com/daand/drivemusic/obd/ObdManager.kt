@@ -80,8 +80,14 @@ object ObdManager {
      *  0 = the car is on (or we can't tell). */
     fun carOffForMs(): Long {
         val silent = ecuSilentMs()
+        // A car doesn't go from driving to switched off without stopping first: if its last answer had it
+        // moving, the silence is a stuck adapter (1 Dec 18:18: "switched off" logged mid-drive).
+        if (movingAtLastAnswer) return 0L
         return if (Ignition.off(isConnected(), silent)) silent else 0L
     }
+
+    /** The car's last answer had it moving (> 5 km/h): silence now is the adapter, not the ignition. */
+    @Volatile var movingAtLastAnswer = false; private set
 
     /** This drive's trip numbers (distance, fuel, idle...). */
     @Volatile var trip: Trip = Trip(); private set
@@ -214,7 +220,7 @@ object ObdManager {
         running = true
         val myGen = ++gen
         linkedTold = false
-        latest = null; trip = Trip(); lastEcuAnswerAt = 0L; connectedThisDrive = false; adapterReachedThisDrive = false
+        latest = null; trip = Trip(); lastEcuAnswerAt = 0L; connectedThisDrive = false; adapterReachedThisDrive = false; movingAtLastAnswer = false
         // A new drive starts with a clean slate: the same fault happening again next drive is news,
         // and the log is what you read afterwards to see how often something goes wrong.
         lastProblem = null
@@ -378,7 +384,6 @@ object ObdManager {
         val crank = CrankCheck(); val pollStartedAt = System.currentTimeMillis(); var crankPrompted = false
         var minuteAt = System.currentTimeMillis(); var minuteQ = 0; var minuteMissed = 0; var slowUntil = 0L
         var catalystChecks = 0
-        var movingAt = 0L          // when the car last reported real speed (not idling: parking then switching off is normal)
         var lastReset = 0L
         var lastCatalystCheck = System.currentTimeMillis()
         while (alive(myGen)) {
@@ -420,7 +425,7 @@ object ObdManager {
                 toldQuiet = false
                 // Speed only: idling counted too, so every normal switch-off (park, idle, key off) looked like a
                 // stuck adapter "while driving" and got a pointless reset (20 Nov 10:02).
-                if ((snap.speedKmh ?: 0) > 5) movingAt = System.currentTimeMillis()
+                movingAtLastAnswer = (snap.speedKmh ?: 0) > 5
             } else {
                 silent++
                 // Silent right after driving or a running engine: the ignition isn't off that fast - the
@@ -429,14 +434,19 @@ object ObdManager {
                 // Not when the car screen has just gone: then the ignition went off (21 Nov 11:45 - parked
                 // within 30 s of driving, which still looked like "silent while driving").
                 var switchedOff = carScreenLostAt > 0 && now - carScreenLostAt < 60_000
-                if (silent == 2 && !switchedOff && now - movingAt < 30_000 && now - lastReset > 120_000) {
+                // Stuck while driving = the car's last answer had it moving. Not "moved in the last 30 s": a stuck
+                // adapter makes every round slow (each question waits out its timeout), so by the second silent
+                // round 30 s had passed and it was never reset (1 Dec 18:17: 268 unanswered). Again every 2 min
+                // while it stays quiet.
+                val stuckWhileDriving = PollPace.stuckWhileDriving(silent, movingAtLastAnswer, now - lastReset)
+                if (stuckWhileDriving && !switchedOff) {
                     // The car can go quiet a moment before Android Auto notices the ignition is off (24 Nov
                     // 18:50: quiet first, screen gone ~1 s later). Give it a few seconds to say so first.
                     val waitUntil = System.currentTimeMillis() + SWITCH_OFF_GRACE_MS
                     while (alive(myGen) && carScreenLostAt == 0L && System.currentTimeMillis() < waitUntil) sleep(250L)
                     switchedOff = carScreenLostAt > 0 && System.currentTimeMillis() - carScreenLostAt < 60_000
                 }
-                if (silent == 2 && !switchedOff && now - movingAt < 30_000 && now - lastReset > 120_000) {
+                if (stuckWhileDriving && !switchedOff) {
                     lastReset = now
                     val back = session.resetAdapter()
                     DriveLog.log("OBD: the adapter stopped answering while driving - reset it: " + if (back) "answering again" else "still quiet")
@@ -759,6 +769,11 @@ object PollPace {
 
     /** More than 15% unanswered in a minute (with enough questions to tell): the adapter can't keep up. */
     fun fallingBehind(questions: Int, missed: Int) = questions >= 10 && missed * 100 > questions * 15
+
+    /** The adapter is stuck (reset it): two silent rounds after the car last answered while moving; at most every 2 min. */
+    const val RESET_EVERY_MS = 120_000L
+    fun stuckWhileDriving(silentRounds: Int, movingAtLastAnswer: Boolean, sinceLastResetMs: Long): Boolean =
+        silentRounds >= 2 && movingAtLastAnswer && sinceLastResetMs > RESET_EVERY_MS
 
     fun interval(liveView: Boolean, countingDown: Boolean, silent: Int, slowed: Boolean): Long = when {
         silent >= 3 -> ObdManager.QUIET_POLL_MS      // ignition off: don't hammer a car that isn't listening
