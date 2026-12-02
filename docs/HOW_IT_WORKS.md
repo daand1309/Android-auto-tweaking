@@ -109,6 +109,11 @@ the same question CarConnection asks) every 20 s for 30 minutes, and a "connecte
 - 26 Nov 12:26 Android Auto (just updated to 18.1) reconnected after the engine start without announcing it,
 and the app sat out the whole drive.
 
+**3D car:** when assets/car3d has its frames, the car screen shows Car3DView instead of the photos: 72 frames
+5 degrees apart rendered from a 3D model of the 2010-2012 ASX tuned to the owner's car (titanium grey, no roof
+rails) - drag to spin, flick to keep it turning, slow auto spin until touched. How the frames are made (and
+how to re-render them): tools/car3d/README.md.
+
 **Car screen** (top of Car data; also the home card when you have no photo of your own): the car as a
 turntable - six views of an identical grey first-generation ASX (front, front-left, rear-left, rear,
 rear-right, right side; res/drawable-nodpi/car_view_1..6.webp, ~170 KB), cut out with rembg (isnet) and the
