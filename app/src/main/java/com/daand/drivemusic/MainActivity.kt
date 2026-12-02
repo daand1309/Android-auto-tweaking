@@ -315,6 +315,50 @@ class MainActivity : Activity() {
     }
 
     /** The Fault box: the first confirmed code, else how many things are being watched. */
+    /**
+     * The car screen (Tesla-app style): the car to turn around, and what the app knows about it - live while
+     * driving, the last values while parked. Tiles open the page behind them.
+     */
+    private fun carScreen() {
+        val car = com.daand.drivemusic.obd.ObdManager.live()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Style.rounded(Style.SURFACE, dp(Style.R_BIG).toFloat())
+            setPadding(0, dp(6), 0, dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(8) }
+        }
+        card.addView(CarTurntableView(this).apply { onTap = { turn(1) } })
+        val spot = Parking.spot(this)
+        val fuel = car?.fuelPct ?: prefs.lastFuelPct.takeIf { it in 0..100 }
+        val tiles: List<Triple<String, String, (() -> Unit)?>> = listOf(
+            Triple("🔋 Battery", CarScreen.volts(car?.volts), null),
+            Triple("⛽ Fuel", fuel?.let { "$it%" } ?: "–") { go(Page.TRIPS) },
+            Triple("🌡 Engine", car?.coolantC?.let { "$it °C" } ?: "–", null),
+            Triple("📍 Parked", spot?.let { CarScreen.since(it.time, System.currentTimeMillis()) } ?: "–",
+                spot?.let { s -> { runCatching { startActivity(Parking.mapsIntent(s)) } } }),
+            Triple("⚠ Faults", faultBox()) { go(Page.ISSUES) },
+            Triple("🛠 APK", CarScreen.apk(prefs.apkDate)) { go(Page.SERVICE) },
+        )
+        tiles.chunked(3).forEach { row ->
+            card.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(4), dp(8), 0)
+                row.forEach { (label, value, action) ->
+                    addView(LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER
+                        background = Style.button(Style.SURFACE2, dp(Style.R_CARD).toFloat())
+                        setPadding(dp(6), dp(8), dp(6), dp(8)); minimumHeight = dp(56)
+                        contentDescription = "$label: $value"
+                        addView(TextView(this@MainActivity).apply { text = value; textSize = 17f; setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD); gravity = android.view.Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                        addView(TextView(this@MainActivity).apply { text = label; textSize = 12f; setTextColor(Style.TEXT2); gravity = android.view.Gravity.CENTER; maxLines = 1 })
+                        if (action != null) { setOnClickListener { action() }; Feel.press(this, 0.97f) }
+                    }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+                }
+            })
+        }
+        addCard(card)
+    }
+
     private fun faultBox(): String {
         val issues = watchIssues()
         issues.firstOrNull { it.level == com.daand.drivemusic.obd.WatchList.Level.FAULT }?.code?.let { return it }
@@ -847,6 +891,7 @@ class MainActivity : Activity() {
                 "and the voice tells you when something needs attention.")
             return
         }
+        carScreen()
         button("🩺  Diagnostics - quick check or full test") { startActivity(Intent(this, DiagnosticsActivity::class.java)) }
         // The live block first: this page is opened while driving, so the numbers are what you came for.
         header("Right now")
@@ -1910,6 +1955,14 @@ class MainActivity : Activity() {
             if (animateNext == ENTER) Motion.settle(this)
             setOnClickListener { go(Page.OBD) }
             setOnLongClickListener { photoMenu(); true }
+        } else if (prefs.showTurntable) CarTurntableView(this).apply {
+            onTap = { go(Page.OBD) }
+            setOnLongClickListener {
+                AlertDialog.Builder(this@MainActivity).setTitle("Car picture")
+                    .setItems(arrayOf("Use a photo of my own car", "Hide the turning car")) { _, i ->
+                        if (i == 0) pickCarPhoto() else { prefs.showTurntable = false; render() }
+                    }.show(); true
+            }
         } else android.widget.FrameLayout(this).apply {
             minimumHeight = dp(180)
             addView(TextView(this@MainActivity).apply {

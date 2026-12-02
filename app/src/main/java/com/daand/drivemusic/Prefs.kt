@@ -295,6 +295,10 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString("gear_learned", v).apply()
 
     /** Voltage dip while starting, per day ([com.daand.drivemusic.obd.CrankCheck]) and when we last asked for one. */
+    /** The turning car on the home card when there's no own photo (CarTurntableView). */
+    var showTurntable: Boolean
+        get() = sp.getBoolean("show_turntable", true)
+        set(v) = sp.edit().putBoolean("show_turntable", v).apply()
     /** The last car explorer report (obd/Explorer.text). */
     var exploreReport: String
         get() = sp.getString("explore_report", "") ?: ""

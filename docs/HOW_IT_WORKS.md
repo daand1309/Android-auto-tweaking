@@ -109,6 +109,14 @@ the same question CarConnection asks) every 20 s for 30 minutes, and a "connecte
 - 26 Nov 12:26 Android Auto (just updated to 18.1) reconnected after the engine start without announcing it,
 and the app sat out the whole drive.
 
+**Car screen** (top of Car data; also the home card when you have no photo of your own): the car as a
+turntable - six views of an identical grey first-generation ASX (front, front-left, rear-left, rear,
+rear-right, right side; res/drawable-nodpi/car_view_1..6.webp, ~170 KB), cut out with rembg (isnet) and the
+number plate blanked by finding the yellow Dutch plate plus the blue EU strip. Swipe to walk around it; it
+turns slowly by itself until touched (not with animations off). Tiles: battery, fuel, engine temperature,
+parked since (opens the map), faults, APK date - live while driving, last known while parked. Long-press the
+home card to use your own photo or hide it. A real 3D model can take its place later.
+
 **Car explorer** (Diagnostics → Explore the car): finds the car's computers and what each shares, to learn
 what can be added to the app. Read questions only: ReadOnly now also allows 21 xx (Mitsubishi read-by-local-id),
 22 xxxx (UDS read-by-identifier), 1A xx (KWP read identification), 09 00/04/0A, and the adapter settings to
