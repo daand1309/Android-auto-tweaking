@@ -42,7 +42,7 @@ class ExplorerTest {
     }
 
     /** A small CAN car: engine 7E0 -> 7E8 (UDS), body computer 750 -> 758 (KWP, speaks 21/1A only). */
-    private class FakeCar : ObdLink {
+    private class FakeCar(val volts: () -> String = { "12.4V" }) : ObdLink {
         val sent = mutableListOf<String>()
         private var header = 0x7DF
         override fun send(cmd: String, timeoutMs: Long): String {
@@ -50,6 +50,7 @@ class ExplorerTest {
             sent += cmd
             if (cmd.startsWith("ATSH")) { header = cmd.substring(4).toInt(16); return "OK" }
             if (cmd == "ATZ") { header = 0x7DF; return "ELM327 v2.3" }
+            if (cmd == "ATRV") return volts()
             if (cmd.startsWith("AT")) return "OK"
             if (cmd == "0100") return "4100BE3FA813"
             return when (header to cmd) {
@@ -94,5 +95,30 @@ class ExplorerTest {
         val r = ObdSession(car).explore(progress = {}, cancelled = { ++asked > 20 })
         assertEquals("stopped", r.stoppedEarly)
         assertTrue(car.sent.last().startsWith("01") || car.sent.contains("ATZ"))
+    }
+
+    @Test fun theBatteryGuardStopsTheScan() {
+        // Falls 0.1 V per reading: 12.0, 11.9, ... - stops once under 11.5 V.
+        var v = 12.1
+        val car = FakeCar { v -= 0.1; "%.1fV".format(java.util.Locale.US, v) }
+        val r = ObdSession(car).explore(progress = {}, cancelled = { false })
+        assertTrue(r.stoppedEarly, r.stoppedEarly!!.startsWith("battery at 11.4 V"))
+        assertEquals(12.0, r.voltsStart!!, 0.01)
+        assertTrue(r.voltsMin!! < 11.5)
+        assertTrue("adapter set up again", car.sent.contains("ATZ"))
+        assertTrue(Explorer.text(r, "x").contains("Battery: 12.0 V at the start"))
+    }
+
+    @Test fun aLowBatteryDoesNotStartTheScan() {
+        val car = FakeCar { "11.3V" }
+        val r = ObdSession(car).explore(progress = {}, cancelled = { false })
+        assertTrue(r.stoppedEarly!!.contains("not started"))
+        assertTrue("no computer was asked anything", car.sent.none { it == Explorer.PROBE })
+    }
+
+    @Test fun aHealthyBatteryIsReportedToo() {
+        val r = ObdSession(FakeCar { "14.1V" }).explore(progress = {}, cancelled = { false })
+        assertEquals(null, r.stoppedEarly)
+        assertEquals(14.1, r.voltsEnd!!, 0.01)
     }
 }

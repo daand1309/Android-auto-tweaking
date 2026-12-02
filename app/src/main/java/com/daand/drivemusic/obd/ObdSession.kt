@@ -298,7 +298,18 @@ class ObdSession(
         val standard = ArrayList<Pair<String, String>>()
         var stopped: String? = null
         val ecus = ArrayList<Explorer.Ecu>()
+        // Battery guard: read the voltage now and then; stop below Explorer.STOP_VOLTS.
+        val voltsStart = adapterVolts()
+        var voltsMin = voltsStart
+        fun batteryOk(): Boolean {
+            val v = adapterVolts() ?: return true
+            voltsMin = minOf(voltsMin ?: v, v)
+            if (Explorer.batteryTooLow(v)) { stopped = "battery at %.1f V - stopped to spare it".format(java.util.Locale.US, v); return false }
+            return true
+        }
+        if (Explorer.batteryTooLow(voltsStart)) stopped = "battery at %.1f V - not started, to spare it".format(java.util.Locale.US, voltsStart)
         try {
+            if (stopped != null) return Explorer.Report(at, standard, ecus, asked, stopped, voltsStart, voltsMin, voltsStart)
             // 1. Standard info from the engine computer (no VIN: 09 02 isn't asked here).
             progress("Standard info…")
             ask("ATH1")
@@ -312,6 +323,7 @@ class ObdSession(
             val found = ArrayList<Triple<Int, Int, Boolean>>()
             for ((i, id) in Explorer.CANDIDATE_IDS.withIndex()) {
                 if (cancelled()) { stopped = "stopped"; break }
+                if (i % 16 == 0 && !batteryOk()) break
                 if (i % 16 == 0) progress("Looking for computers… ${i * 100 / Explorer.CANDIDATE_IDS.size}%")
                 ask("ATSH%03X".format(id))
                 val replies = Explorer.parse(ask(Explorer.PROBE, 600))
@@ -339,6 +351,7 @@ class ObdSession(
                 val local = LinkedHashMap<Int, List<Int>>()
                 for (lid in 0x00..0xFF) {
                     if (cancelled()) { stopped = "stopped"; break }
+                    if (lid % 32 == 0 && !batteryOk()) break
                     if (lid % 32 == 0) progress("Computer ${n + 1} of ${found.size} (%03X): reading… ${lid * 100 / 256}%%".format(id))
                     val ans = Explorer.judge(Explorer.parse(ask("21%02X".format(lid), 600))[rid], 0x21)
                     if (ans is Explorer.Answer.Positive && ans.data.isNotEmpty() && ans.data[0] == lid) local[lid] = ans.data.drop(1)
@@ -353,7 +366,8 @@ class ObdSession(
             // Back to the normal set-up (headers off, broadcast address, default filter and timeout).
             resetAdapter()
         }
-        return Explorer.Report(at, standard, ecus, asked, stopped)
+        val voltsEnd = adapterVolts()
+        return Explorer.Report(at, standard, ecus, asked, stopped, voltsStart, voltsEnd?.let { minOf(voltsMin ?: it, it) } ?: voltsMin, voltsEnd)
     }
 
     fun close() { runCatching { link.close() } }

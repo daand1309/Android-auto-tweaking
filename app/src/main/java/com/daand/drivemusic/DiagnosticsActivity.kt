@@ -109,6 +109,8 @@ class DiagnosticsActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Explore the car?")
             .setMessage("For 5-10 minutes the app asks every computer in the car what it is and what it shares - " +
                 "read questions only, nothing is changed. The normal readings pause meanwhile. Keep the ignition on.\n\n" +
+                "Battery: easiest with the engine idling. With the engine off, do it after a longer drive with the lights, " +
+                "fan and rear heater off - the scan stops by itself if the battery drops below 11.5 V.\n\n" +
                 "The report goes into the drive log (no chassis number), so you can share it.")
             .setPositiveButton("Start") { _, _ -> startExplore() }
             .setNegativeButton("Cancel", null).show()

@@ -18,6 +18,13 @@ object Explorer {
         0xF195 to "software version", 0xF197 to "system name", 0xF18A to "supplier")
     val SKIPPED_DIDS = setOf(0xF190, 0xF18C)
 
+    /**
+     * Battery guard: the scan stops by itself below this (ignition on, engine off, lights/fan/screen
+     * drawing; same scale as the low-battery warning). The owner's battery runs low on short winter trips.
+     */
+    const val STOP_VOLTS = 11.5
+    fun batteryTooLow(volts: Double?): Boolean = volts != null && volts < STOP_VOLTS
+
     /** The probe that reveals a computer: any answer, even "not supported", means it's there. */
     const val PROBE = "22F187"
 
@@ -36,6 +43,10 @@ object Explorer {
         val ecus: List<Ecu>,
         val questions: Int,
         val stoppedEarly: String? = null,
+        /** Battery voltage at the start, the lowest seen, and at the end (adapter reading). */
+        val voltsStart: Double? = null,
+        val voltsMin: Double? = null,
+        val voltsEnd: Double? = null,
     )
 
     /**
@@ -110,6 +121,8 @@ object Explorer {
         append("Drive Music car explorer - ").append(dateText).append('\n')
         append("${r.ecus.size} computer(s) answered, ${r.questions} read questions asked").append('\n')
         r.stoppedEarly?.let { append("Stopped early: ").append(it).append('\n') }
+        if (r.voltsStart != null) append("Battery: %.1f V at the start, lowest %.1f V, %.1f V at the end".format(Locale.US,
+            r.voltsStart, r.voltsMin ?: r.voltsStart, r.voltsEnd ?: r.voltsMin ?: r.voltsStart)).append('\n')
         if (r.standard.isNotEmpty()) {
             append("\nStandard info:\n")
             r.standard.forEach { (k, v) -> append("  ").append(k).append(": ").append(v).append('\n') }
