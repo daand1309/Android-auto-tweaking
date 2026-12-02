@@ -8,6 +8,21 @@ date: add what the explorer reports and what each value turned out to mean.
 **Status: nothing below is confirmed on the ASX yet.** Everything comes from sister models or forums. The
 first explorer report will tell which of it holds.
 
+## The family (which sister models' findings are likely to carry over)
+
+- **GS platform:** Lancer (CY, 2007-2017), Outlander 2nd generation (CW, 2006-2012), ASX/RVR/Outlander Sport
+  (GA, 2010-2023). Shared electrical architecture: ETACS body computer as CAN gateway, M.U.T.-III dealer tool.
+  Lancer / CW-Outlander findings are the best first guesses for the ASX.
+- **Outlander 3rd generation / PHEV (GF/GG, 2012+):** newer platform; Mitsubishi tends to keep its diagnostic
+  conventions, so its ids are hints, not facts.
+- **Space Star / Mirage (2012+):** different, smaller platform; has an ETACS with similar settings (the Mirage
+  forum list), but different part numbers and data layouts.
+- **ClearTec** (owner's suggestion, partly right): Mitsubishi Europe's name for a fuel-saving package (Auto
+  Stop & Go, brake-energy charging, low-friction parts) across ASX, Lancer, Outlander, Colt, Space Star - a
+  feature set, not a shared computer. Worth knowing for battery readings: with brake-energy charging the
+  charging voltage varies on purpose (could explain 13.18 V vs 13.7 V on different drives), so judge charging
+  over a whole drive, not one reading. To check on this car: does it have ClearTec / Auto Stop & Go?
+
 ## Rules we keep
 
 - **Read questions only.** `ReadOnly` (app/src/main/java/com/daand/drivemusic/obd/ObdLink.kt) is the single
