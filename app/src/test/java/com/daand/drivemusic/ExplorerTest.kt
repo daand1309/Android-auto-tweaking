@@ -92,7 +92,7 @@ class ExplorerTest {
         assertEquals("ATZ", car.sent.first { it == "ATZ" })
         assertTrue("reset after exploring", car.sent.lastIndexOf("ATZ") > car.sent.indexOf("2101"))
         val text = Explorer.text(r, "2 Dec")
-        assertTrue(text, text.contains("Computer 7E0 -> 7E8 (engine?) - UDS") && text.contains("2101: 11 22 33"))
+        assertTrue(text, text.contains("Computer 7E0 -> 7E8 = engine computer - UDS") && text.contains("2101: 11 22 33"))
     }
 
     @Test fun stoppingStopsAndStillResets() {
@@ -126,5 +126,16 @@ class ExplorerTest {
         val r = ObdSession(FakeCar { "14.1V" }).explore(progress = {}, cancelled = { false })
         assertEquals(null, r.stoppedEarly)
         assertEquals(14.1, r.voltsEnd!!, 0.01)
+    }
+
+    @Test fun aPartNumberNamesTheComputer() {
+        assertEquals("climate control", Explorer.nameFromParts(listOf("7820A403")))   // the owner's ASX climate unit
+        assertEquals("body computer (ETACS)", Explorer.nameFromParts(listOf("x", "8637A826 v2")))
+        assertEquals("engine computer", Explorer.nameFromParts(listOf("1860B123")))
+        assertEquals(null, Explorer.nameFromParts(listOf("ECU", "12345678")))
+        assertEquals("the owner's find: a 2015 ASX's 8638A053", "DC/DC converter (Stop & Go)", Explorer.nameFromParts(listOf("8638A053")))
+        assertEquals("USB/audio box (likely)", Explorer.nameFromParts(listOf("8750A203")))
+        val r = Explorer.Report(0, emptyList(), listOf(Explorer.Ecu(0x688, 0x511, true, listOf("part number" to "7820A403"))), 1)
+        assertTrue(Explorer.text(r, "x").contains("Computer 688 -> 511 = climate control"))
     }
 }

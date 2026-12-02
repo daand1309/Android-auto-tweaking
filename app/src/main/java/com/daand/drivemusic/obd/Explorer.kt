@@ -128,6 +128,22 @@ object Explorer {
         else -> ""
     }
 
+    /**
+     * Mitsubishi part numbers start with a type code: a computer that tells its part number names itself.
+     * 1860 engine ECU, 8637 ETACS (body computer, e.g. 8637A826), 7820 climate control (the owner's ASX:
+     * 7820A403, made by Mitsubishi Heavy Industries), 8100 instrument cluster. See docs/ASX_CAR_RESEARCH.md.
+     */
+    private val PART_TYPES = mapOf("1860" to "engine computer", "8637" to "body computer (ETACS)",
+        "7820" to "climate control", "8100" to "dashboard (instrument cluster)",
+        // 8638A053 "control unit, DC/DC converter" (2015 ASX 1.6, owner's find): keeps the voltage steady for the
+        // radio and electronics while Auto Stop & Go restarts the engine.
+        "8638" to "DC/DC converter (Stop & Go)",
+        // 8750A203, Mitsubishi Electric, type "V-0MW0USB" (2012 ASX, owner's find): likely the USB/audio box.
+        "8750" to "USB/audio box (likely)")
+    private val PART = Regex("""\b(\d{4})[A-Z]\d{3}\b""")
+    fun nameFromParts(texts: List<String>): String? =
+        texts.firstNotNullOfOrNull { t -> PART.findAll(t).firstNotNullOfOrNull { PART_TYPES[it.groupValues[1]] } }
+
     /** The report to share: one block per computer. No VIN, no serial numbers. */
     fun text(r: Report, dateText: String): String = buildString {
         append("Drive Music car explorer - ").append(dateText).append('\n')
@@ -141,7 +157,9 @@ object Explorer {
         }
         for (e in r.ecus) {
             append("\nComputer %03X -> %03X".format(e.requestId, e.responseId))
-            guess(e.requestId).takeIf { it.isNotEmpty() }?.let { append(" (").append(it).append("?)") }
+            val named = nameFromParts(e.ident.map { it.second })
+            if (named != null) append(" = ").append(named)
+            else guess(e.requestId).takeIf { it.isNotEmpty() }?.let { append(" (").append(it).append("?)") }
             append(if (e.speaksUds) " - UDS" else " - KWP").append('\n')
             e.ident.forEach { (k, v) -> append("  ").append(k).append(": ").append(v).append('\n') }
             if (e.localIds.isNotEmpty()) {

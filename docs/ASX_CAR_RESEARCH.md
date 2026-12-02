@@ -140,6 +140,24 @@ service.
 3. Each confirmed value gets a line in the table below and, if useful, a place in the app (Car data / the
    3D car screen idea).
 
+## Mitsubishi part numbers (name a computer from its part number)
+
+Mitsubishi part numbers start with a type code. Seen so far: **1860** engine ECU, **8637** ETACS body
+computer (e.g. 8637A826, 8637A644), **7820** climate control, **8100** instrument cluster. The explorer names
+a computer from the part number it reports.
+
+- **DC/DC converter control unit, 2015 ASX 1.6 MIVEC 4A92** (owner found it at a Dutch dismantler, Dec
+  2026): `8638A053`. Part of ClearTec / Auto Stop & Go: steadies the voltage for the electronics during the
+  automatic restart. So type code **8638** = DC/DC converter.
+- **"Computer diversen" of a 2012 ASX** (owner's find, Japoto): `8750A203`, Mitsubishi Electric, type
+  `V-0MW0USB`, 13.2 V, E13 approval 10R-03 10023 (EMC). "USB" in the type: likely the USB/audio interface box
+  for the radio - to confirm. Type code **8750** (likely audio/USB). (Its serial number isn't recorded here.)
+- A dismantled 2015 ASX at Japoto (2596692) lists 20 parts by name only - no part numbers on the overview;
+  numbers are on the individual part pages.
+- **Climate control of a 2011 ASX** (owner found it, Dec 2026): label `7820A403` / `CAB501A068` / `YI-29`,
+  Mitsubishi Heavy Industries, DC12V, Ver.920A, made in Japan. If the explorer finds a computer answering
+  with 7820A403, that address is the climate control (on the Outlander PHEV it's 688/511).
+
 ## Confirmed on the ASX
 
 | Computer (request -> reply) | Question | Bytes | Meaning | How we know |
