@@ -328,7 +328,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(8) }
         }
-        card.addView(CarTurntableView(this).apply { onTap = { turn(1) } })
+        card.addView(CarStage.create(this).apply { onTap = { nudge() } })
         val spot = Parking.spot(this)
         val fuel = car?.fuelPct ?: prefs.lastFuelPct.takeIf { it in 0..100 }
         val tiles: List<Triple<String, String, (() -> Unit)?>> = listOf(
@@ -1959,7 +1959,7 @@ class MainActivity : Activity() {
             if (animateNext == ENTER) Motion.settle(this)
             setOnClickListener { go(Page.OBD) }
             setOnLongClickListener { photoMenu(); true }
-        } else if (prefs.showTurntable) CarTurntableView(this).apply {
+        } else if (prefs.showTurntable) CarStage.create(this).apply {
             topInset = dp(92)   // below the name and status laid over the top of the card
             onTap = { go(Page.OBD) }
             setOnLongClickListener {

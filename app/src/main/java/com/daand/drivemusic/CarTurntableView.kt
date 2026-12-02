@@ -19,11 +19,7 @@ import kotlin.math.abs
  * as a turntable: swipe to walk around it, tap to open [onTap]. Turns slowly by itself until touched
  * (not when animations are off). Tesla-app style, without a 3D model; one can replace it later.
  */
-class CarTurntableView(context: Context) : View(context) {
-    var onTap: (() -> Unit)? = null
-    /** Space kept free above the car (px), for text laid over the top of the view (the home card's title). */
-    var topInset = 0
-        set(v) { field = v; requestLayout() }
+class CarTurntableView(context: Context) : CarStage(context) {
 
     private val bitmaps: List<Bitmap> = CarViews.RES.mapNotNull { id ->
         runCatching { BitmapFactory.decodeResource(resources, id) }.getOrNull()
@@ -59,6 +55,8 @@ class CarTurntableView(context: Context) : View(context) {
     }
 
     override fun performClick(): Boolean = super.performClick()
+
+    override fun nudge() = turn(1)
 
     /** Walk one view around the car (+1 = to the next angle). */
     fun turn(dir: Int) {

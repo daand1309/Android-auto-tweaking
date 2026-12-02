@@ -23,4 +23,15 @@ class CarScreenTest {
         assertEquals(0, CarViews.step(3, 1, 0))
         assertEquals("six views: front, front-left, rear-left, rear, rear-right, side", 6, CarViews.RES.size)
     }
+
+    @Test fun spinningThe3dCar() {
+        assertEquals(6, Car3D.frameAt(6f, 72))
+        assertEquals("wraps forwards", 2, Car3D.frameAt(74f, 72))
+        assertEquals("and backwards", 70, Car3D.frameAt(-2f, 72))
+        assertEquals(7, Car3D.frameAt(6.6f, 72))
+        // Dragging left across the whole view turns it half way (36 frames) one way, right the other way.
+        assertEquals(36f, Car3D.dragToFrames(-1080f, 1080), 0.001f)
+        assertEquals(-18f, Car3D.dragToFrames(540f, 1080), 0.001f)
+        assertEquals(0f, Car3D.dragToFrames(100f, 0), 0.001f)
+    }
 }
