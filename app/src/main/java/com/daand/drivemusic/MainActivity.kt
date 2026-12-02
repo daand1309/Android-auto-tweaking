@@ -349,7 +349,11 @@ class MainActivity : Activity() {
                         background = Style.button(Style.SURFACE2, dp(Style.R_CARD).toFloat())
                         setPadding(dp(6), dp(8), dp(6), dp(8)); minimumHeight = dp(56)
                         contentDescription = "$label: $value"
-                        addView(TextView(this@MainActivity).apply { text = value; textSize = 17f; setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD); gravity = android.view.Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                        addView(TextView(this@MainActivity).apply {
+                            text = value; setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD); gravity = android.view.Gravity.CENTER; maxLines = 1
+                            // Shrinks to fit ("2 to watch" was cut off at a fixed size), never below 11 sp.
+                            setAutoSizeTextTypeUniformWithConfiguration(11, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(26)))
                         addView(TextView(this@MainActivity).apply { text = label; textSize = 12f; setTextColor(Style.TEXT2); gravity = android.view.Gravity.CENTER; maxLines = 1 })
                         if (action != null) { setOnClickListener { action() }; Feel.press(this, 0.97f) }
                     }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
@@ -1956,6 +1960,7 @@ class MainActivity : Activity() {
             setOnClickListener { go(Page.OBD) }
             setOnLongClickListener { photoMenu(); true }
         } else if (prefs.showTurntable) CarTurntableView(this).apply {
+            topInset = dp(92)   // below the name and status laid over the top of the card
             onTap = { go(Page.OBD) }
             setOnLongClickListener {
                 AlertDialog.Builder(this@MainActivity).setTitle("Car picture")

@@ -21,11 +21,14 @@ import kotlin.math.abs
  */
 class CarTurntableView(context: Context) : View(context) {
     var onTap: (() -> Unit)? = null
+    /** Space kept free above the car (px), for text laid over the top of the view (the home card's title). */
+    var topInset = 0
+        set(v) { field = v; requestLayout() }
 
     private val bitmaps: List<Bitmap> = CarViews.RES.mapNotNull { id ->
         runCatching { BitmapFactory.decodeResource(resources, id) }.getOrNull()
     }
-    private var index = 0
+    private var index = CarViews.START
     /** -1..1 while turning: how far the next view has slid in (sign = direction). */
     private var shift = 0f
     private var target = 0
@@ -87,14 +90,14 @@ class CarTurntableView(context: Context) : View(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val dotsSpace = (18 * resources.displayMetrics.density).toInt()
-        setMeasuredDimension(w, (w * 0.46f).toInt() + dotsSpace)
+        setMeasuredDimension(w, topInset + (w * 0.46f).toInt() + dotsSpace)
     }
 
     override fun onDraw(canvas: Canvas) {
         if (bitmaps.isEmpty()) return
         val d = resources.displayMetrics.density
         val dotsSpace = 18 * d
-        val area = RectF(12 * d, 8 * d, width - 12 * d, height - dotsSpace)
+        val area = RectF(12 * d, topInset + 8 * d, width - 12 * d, height - dotsSpace)
         fun draw(b: Bitmap, dx: Float, alpha: Float) {
             val scale = minOf(area.width() / b.width, area.height() / b.height)
             val w = b.width * scale; val h = b.height * scale
@@ -128,6 +131,8 @@ object CarViews {
     /** Front, front-left, rear-left, rear, rear-right, right side: a walk around the car. */
     val RES = listOf(R.drawable.car_view_1, R.drawable.car_view_2, R.drawable.car_view_3,
         R.drawable.car_view_4, R.drawable.car_view_5, R.drawable.car_view_6)
+    /** Starts at the front three-quarter view (index 1): the car's best side, as car apps show it. */
+    const val START = 1
     const val AUTO_EVERY_MS = 3_500L
     /** After you touch it, it stays where you left it this long. */
     const val AUTO_PAUSE_MS = 15_000L
