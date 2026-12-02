@@ -135,6 +135,7 @@ class ExplorerTest {
         assertEquals(null, Explorer.nameFromParts(listOf("ECU", "12345678")))
         assertEquals("the owner's find: a 2015 ASX's 8638A053", "DC/DC converter (Stop & Go)", Explorer.nameFromParts(listOf("8638A053")))
         assertEquals("USB/audio box (likely)", Explorer.nameFromParts(listOf("8750A203")))
+        assertEquals("Auto Stop & Go computer", Explorer.nameFromParts(listOf("1640A020")))
         val r = Explorer.Report(0, emptyList(), listOf(Explorer.Ecu(0x688, 0x511, true, listOf("part number" to "7820A403"))), 1)
         assertTrue(Explorer.text(r, "x").contains("Computer 688 -> 511 = climate control"))
     }

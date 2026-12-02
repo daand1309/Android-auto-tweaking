@@ -139,7 +139,9 @@ object Explorer {
         // radio and electronics while Auto Stop & Go restarts the engine.
         "8638" to "DC/DC converter (Stop & Go)",
         // 8750A203, Mitsubishi Electric, type "V-0MW0USB" (2012 ASX, owner's find): likely the USB/audio box.
-        "8750" to "USB/audio box (likely)")
+        "8750" to "USB/audio box (likely)",
+        // 1640A020 labelled "AS&G ECU" (owner's find): the Auto Stop & Go computer of the ClearTec ASX.
+        "1640" to "Auto Stop & Go computer")
     private val PART = Regex("""\b(\d{4})[A-Z]\d{3}\b""")
     fun nameFromParts(texts: List<String>): String? =
         texts.firstNotNullOfOrNull { t -> PART.findAll(t).firstNotNullOfOrNull { PART_TYPES[it.groupValues[1]] } }

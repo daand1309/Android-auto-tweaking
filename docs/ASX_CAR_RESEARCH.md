@@ -149,6 +149,11 @@ a computer from the part number it reports.
 - **DC/DC converter control unit, 2015 ASX 1.6 MIVEC 4A92** (owner found it at a Dutch dismantler, Dec
   2026): `8638A053`. Part of ClearTec / Auto Stop & Go: steadies the voltage for the electronics during the
   automatic restart. So type code **8638** = DC/DC converter.
+- **Auto Stop & Go ECU** (owner's find): `1640A020`, labelled "AS&G ECU", Mitsubishi. The ClearTec ASX has
+  a **separate computer for Stop & Go** - type code **1640**. If the explorer finds it, its 21xx data may say
+  why Stop & Go is inhibited (battery state of charge, temperatures, ...): the owner's winter question,
+  straight from the car. High-priority target for the "what changed" scans (engine warm vs cold, battery
+  fresh from a long drive vs after short trips).
 - **"Computer diversen" of a 2012 ASX** (owner's find, Japoto): `8750A203`, Mitsubishi Electric, type
   `V-0MW0USB`, 13.2 V, E13 approval 10R-03 10023 (EMC). "USB" in the type: likely the USB/audio interface box
   for the radio - to confirm. Type code **8750** (likely audio/USB). (Its serial number isn't recorded here.)
