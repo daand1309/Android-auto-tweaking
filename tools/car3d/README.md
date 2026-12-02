@@ -23,5 +23,11 @@ Then crop all frames to one box (car + darker shadow, alpha > 70, 10 px margin),
 save as WebP q80 to `app/src/main/assets/car3d/f_<angle>.webp`. Frame 30 degrees = the front three-quarter
 view the screen starts on (`Car3D.START_FRAME = 6`).
 
+**Second pass (`polish()` in render.py), after the owner's "the windshield looks off":** the glass mirrored
+the studio lights as white panels, so the lights are light-linked away from the glass (it only reflects a
+soft gradient "sky"), the glass is one smooth dark tinted sheet; the top, fill and rim lights still light the
+car but no longer mirror on roof and bonnet; paint panels are smoothed up to 55 degrees (facets showed as
+patches); the grille surround is chrome. A frame takes about 15 s alone, about 1 min with four renders at once.
+
 **Ideas to fine-tune:** tow bar (a small cylinder + ball under the rear bumper), the camera height, the
 colour (`PAINT` in render.py), or a better model with the same file names.

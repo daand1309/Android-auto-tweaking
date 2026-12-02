@@ -117,7 +117,46 @@ def build(glb):
     sc.render.resolution_x, sc.render.resolution_y = 720, 405
     sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'
     sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'
+    polish(sc)
     return pivot
+
+def polish(sc):
+    """Second pass, after the owner saw the first frames ("the windshield looks off"): the glass mirrored the
+    studio lights as white panels, roof and bonnet mirrored the fill and rim lights, and the low-poly paint
+    showed facets."""
+    import bmesh
+    def principled(m): return next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    def users(mat): return [o for o in sc.objects if o.type == 'MESH' and any(s.material == mat for s in o.material_slots)]
+    def smooth(objs, max_deg):
+        for o in objs:
+            bm = bmesh.new(); bm.from_mesh(o.data)
+            for e in bm.edges:
+                if e.is_manifold and e.calc_face_angle(0.0) < math.radians(max_deg): e.smooth = True
+            bm.to_mesh(o.data); bm.free()
+    win, body = bpy.data.materials["window1"], bpy.data.materials["body1"]
+    smooth(users(win), 180)    # glass: one smooth sheet
+    smooth(users(body), 55)    # paint: smooth panels, door lines and creases stay crisp
+    p = principled(win)
+    p.inputs['Base Color'].default_value = (0.02, 0.022, 0.026, 1)
+    p.inputs['Roughness'].default_value = 0.12
+    p.inputs['Coat Weight'].default_value = 0.0
+    g = principled(bpy.data.materials["grille1"])   # the grille surround is chrome
+    g.inputs['Metallic'].default_value = 1.0; g.inputs['Roughness'].default_value = 0.18
+    # Light linking: the studio lights don't light the glass at all; it only reflects the soft "sky".
+    glass = bpy.data.collections.new("glass")
+    for o in users(win): glass.objects.link(o)
+    for o in sc.objects:
+        if o.type == 'LIGHT':
+            o.light_linking.receiver_collection = glass
+            for co in glass.collection_objects: co.light_linking.link_state = 'EXCLUDE'
+    for name in ("top", "fill", "rim"): sc.objects[name].visible_glossy = False   # white sheets on roof/bonnet
+    # A soft studio sky for reflections: light above, dark at the horizon.
+    nt = sc.world.node_tree
+    tc = nt.nodes.new('ShaderNodeTexCoord'); sep = nt.nodes.new('ShaderNodeSeparateXYZ'); ramp = nt.nodes.new('ShaderNodeValToRGB')
+    nt.links.new(tc.outputs['Generated'], sep.inputs[0]); nt.links.new(sep.outputs['Z'], ramp.inputs[0])
+    ramp.color_ramp.elements[0].position = 0.5; ramp.color_ramp.elements[0].color = (0.05, 0.05, 0.055, 1)
+    ramp.color_ramp.elements[1].position = 0.75; ramp.color_ramp.elements[1].color = (0.45, 0.45, 0.47, 1)
+    bg = nt.nodes["Background"]; nt.links.new(ramp.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = 0.3
 
 if __name__ == "__main__":
     glb, out, angles = sys.argv[1], sys.argv[2], [float(a) for a in sys.argv[3].split(",")]
