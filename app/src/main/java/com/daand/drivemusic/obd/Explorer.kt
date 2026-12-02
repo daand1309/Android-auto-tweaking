@@ -1,0 +1,128 @@
+package com.daand.drivemusic.obd
+
+import java.util.Locale
+
+/**
+ * The car explorer: finds which computers are on the car's network and what each one shares, by asking
+ * read questions only (see [ReadOnly]): identification (UDS 22 F1xx, KWP 1A xx), Mitsubishi's own
+ * read-by-local-id (21 xx), standard info (09 04/0A). The answers go into a report to study, so values
+ * can be added to the app later. Pure parts here (parsing, judging, report), unit tested; the questions
+ * themselves are sent by [ObdSession.explore].
+ */
+object Explorer {
+    /** 11-bit diagnostic request ids to try (the functional broadcast 7DF is left out). */
+    val CANDIDATE_IDS: List<Int> = (0x700..0x7F7).filter { it != 0x7DF }
+
+    /** Identification ids worth reading. Never F190 (VIN) or F18C (serial number): personal. */
+    val IDENT_DIDS = listOf(0xF187 to "part number", 0xF188 to "software number", 0xF191 to "hardware number",
+        0xF195 to "software version", 0xF197 to "system name", 0xF18A to "supplier")
+    val SKIPPED_DIDS = setOf(0xF190, 0xF18C)
+
+    /** The probe that reveals a computer: any answer, even "not supported", means it's there. */
+    const val PROBE = "22F187"
+
+    data class Ecu(
+        val requestId: Int,
+        val responseId: Int,
+        val speaksUds: Boolean,
+        val ident: List<Pair<String, String>> = emptyList(),
+        /** Mitsubishi local ids (21 xx) that answered, with their data bytes (after the 61 xx echo). */
+        val localIds: Map<Int, List<Int>> = emptyMap(),
+    )
+
+    data class Report(
+        val at: Long,
+        val standard: List<Pair<String, String>>,
+        val ecus: List<Ecu>,
+        val questions: Int,
+        val stoppedEarly: String? = null,
+    )
+
+    /**
+     * Answer lines with headers on ("7E8 06 62 F1 87 41 42", or without spaces) -> payload per responding
+     * id, ISO-TP reassembled (single frame 0x0N, first frame 0x1N + length, consecutive frames 0x2N).
+     */
+    fun parse(lines: List<String>): Map<Int, List<Int>> {
+        val frames = LinkedHashMap<Int, MutableList<List<Int>>>()
+        for (raw in lines) {
+            val l = raw.replace(" ", "").uppercase(Locale.US)
+            if (l.length < 5 || l.length % 2 == 0 || !l.all { it in '0'..'9' || it in 'A'..'F' }) continue
+            val id = l.substring(0, 3).toInt(16)
+            val bytes = l.substring(3).chunked(2).map { it.toInt(16) }
+            frames.getOrPut(id) { ArrayList() } += bytes
+        }
+        return frames.mapNotNull { (id, fs) -> isoTp(fs)?.let { id to it } }.toMap()
+    }
+
+    private fun isoTp(frames: List<List<Int>>): List<Int>? {
+        val first = frames.firstOrNull()?.takeIf { it.isNotEmpty() } ?: return null
+        return when (first[0] shr 4) {
+            0 -> first.drop(1).take(first[0] and 0x0F)
+            1 -> {
+                if (first.size < 2) return null
+                val len = ((first[0] and 0x0F) shl 8) or first[1]
+                val out = ArrayList(first.drop(2))
+                for (f in frames.drop(1)) if (f.isNotEmpty() && f[0] shr 4 == 2) out += f.drop(1)
+                out.take(len)
+            }
+            else -> null
+        }
+    }
+
+    sealed class Answer {
+        data class Positive(val data: List<Int>) : Answer()
+        data class Negative(val code: Int) : Answer()
+        object None : Answer()
+    }
+
+    /** What a computer said to [service] (positive = service + 0x40; 7F = "no, because <code>"). */
+    fun judge(payload: List<Int>?, service: Int): Answer = when {
+        payload.isNullOrEmpty() -> Answer.None
+        payload[0] == service + 0x40 -> Answer.Positive(payload.drop(1))
+        payload[0] == 0x7F && payload.size >= 3 && payload[1] == service -> Answer.Negative(payload[2])
+        else -> Answer.None
+    }
+
+    /** "Service not supported" - the computer is there but doesn't speak this kind of question. */
+    const val NRC_SERVICE_NOT_SUPPORTED = 0x11
+
+    /** Readable text from answer bytes; anything that looks like a VIN is hidden. */
+    fun text(bytes: List<Int>): String {
+        val s = bytes.map { if (it in 0x20..0x7E) it.toChar() else ' ' }.joinToString("").trim().replace(Regex("\\s+"), " ")
+        return redact(s)
+    }
+
+    private val VIN = Regex("""[A-HJ-NPR-Z0-9]{17}""")
+    fun redact(s: String): String = VIN.replace(s, "<VIN hidden>")
+
+    fun hex(bytes: List<Int>, max: Int = 48): String =
+        bytes.take(max).joinToString(" ") { "%02X".format(it) } + if (bytes.size > max) " …(${bytes.size} bytes)" else ""
+
+    /** Name a well-known request id, as a hint (the report shows what each computer itself says). */
+    fun guess(requestId: Int): String = when (requestId) {
+        0x7E0 -> "engine"
+        0x7E1 -> "gearbox"
+        else -> ""
+    }
+
+    /** The report to share: one block per computer. No VIN, no serial numbers. */
+    fun text(r: Report, dateText: String): String = buildString {
+        append("Drive Music car explorer - ").append(dateText).append('\n')
+        append("${r.ecus.size} computer(s) answered, ${r.questions} read questions asked").append('\n')
+        r.stoppedEarly?.let { append("Stopped early: ").append(it).append('\n') }
+        if (r.standard.isNotEmpty()) {
+            append("\nStandard info:\n")
+            r.standard.forEach { (k, v) -> append("  ").append(k).append(": ").append(v).append('\n') }
+        }
+        for (e in r.ecus) {
+            append("\nComputer %03X -> %03X".format(e.requestId, e.responseId))
+            guess(e.requestId).takeIf { it.isNotEmpty() }?.let { append(" (").append(it).append("?)") }
+            append(if (e.speaksUds) " - UDS" else " - KWP").append('\n')
+            e.ident.forEach { (k, v) -> append("  ").append(k).append(": ").append(v).append('\n') }
+            if (e.localIds.isNotEmpty()) {
+                append("  21xx answered: ").append(e.localIds.keys.sorted().joinToString(" ") { "%02X".format(it) }).append('\n')
+                e.localIds.toSortedMap().forEach { (id, d) -> append("  21%02X: ".format(id)).append(hex(d)).append('\n') }
+            }
+        }
+    }
+}

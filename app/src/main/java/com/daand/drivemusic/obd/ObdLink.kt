@@ -40,8 +40,13 @@ interface ObdLink : Closeable {
  */
 object ReadOnly {
     // 01 live values, 02 freeze frame (pid + frame), 03/07/0A fault codes, 06 on-board test results,
-    // 0902 VIN - all questions. Never 04 (clear codes), 08 (control), or anything that writes.
-    private val ALLOWED = Regex("""^(01(?:[0-9A-F]{2}){1,6}|02[0-9A-F]{2}00|03|06[0-9A-F]{2}|07|0A|0902|AT(?:Z|E0|L0|S0|H0|AT1|SP0|DP|I|RV))$""")
+    // 09 00/02/04/0A vehicle info - all questions. For the car explorer (see Explorer), read questions to
+    // the car's other computers too: 21 xx (Mitsubishi read-by-local-id), 22 xxxx (UDS read-by-identifier),
+    // 1A xx (KWP read-identification), plus adapter settings to address them (headers on/off, header,
+    // receive filter + mask, timeout). Never 04 (clear codes), 08 (control), 10 (sessions), 11 (reset),
+    // 14 (clear), 27 (security access), 2E/3B (write), 2F (actuators), 31 (routines), 34-37 (download),
+    // or anything else that writes or controls.
+    private val ALLOWED = Regex("""^(01(?:[0-9A-F]{2}){1,6}|02[0-9A-F]{2}00|03|06[0-9A-F]{2}|07|0A|09(?:00|02|04|0A)|21[0-9A-F]{2}|22[0-9A-F]{4}|1A[0-9A-F]{2}|AT(?:Z|E0|L0|S0|H0|H1|AT1|SP0|DP|I|RV|AR|SH[0-9A-F]{3}|CF[0-9A-F]{3}|CM[0-9A-F]{3}|ST[0-9A-F]{2}))$""")
     fun allowed(cmd: String) = ALLOWED.matches(cmd)
 }
 

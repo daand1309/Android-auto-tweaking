@@ -109,6 +109,16 @@ the same question CarConnection asks) every 20 s for 30 minutes, and a "connecte
 - 26 Nov 12:26 Android Auto (just updated to 18.1) reconnected after the engine start without announcing it,
 and the app sat out the whole drive.
 
+**Car explorer** (Diagnostics → Explore the car): finds the car's computers and what each shares, to learn
+what can be added to the app. Read questions only: ReadOnly now also allows 21 xx (Mitsubishi read-by-local-id),
+22 xxxx (UDS read-by-identifier), 1A xx (KWP read identification), 09 00/04/0A, and the adapter settings to
+address other computers (ATH1, ATSH hhh, ATCF/ATCM hhh, ATST hh, ATAR). Still refused: 04, 08, 10, 11, 14,
+27, 2E, 2F, 31, 34-37, 3B, 3E - tests pin both lists. Steps: standard info (no VIN); one probe (22 F187) to
+every request id 700-7F7 - any answer, even "not supported", means a computer is there; for each computer its
+identification (never F190 VIN / F18C serial; VIN-like text is hidden) and a sweep of 21 00-FF. Runs on the
+poll thread (readings pause, the "car went quiet" logic is told the car is on), ATZ afterwards. The report goes
+into the drive log as EXPLORE: lines and can be shared.
+
 **Diagnostics** (home grid, and a button on Car data): health checks on demand through the OBD adapter,
 read-only like everything else (the ReadOnly allow-list is unchanged; mode 06 questions were already on it).
 - *Quick check* (~30 s, ignition on or engine running): one reading of every value plus the fault codes

@@ -282,6 +282,80 @@ class ObdSession(
             .getOrDefault(emptyList()).filter { it.mid == mid }
     }
 
+    /**
+     * The car explorer (see [Explorer]): which computers are on the car's network, and what each shares.
+     * Read questions only - [ReadOnly] refuses anything else at the lowest level. Takes a few minutes and
+     * has the adapter to itself (it runs on the poll thread, between readings). Afterwards the adapter is
+     * set up again from scratch (ATZ), so the normal readings carry on as before.
+     */
+    fun explore(progress: (String) -> Unit, cancelled: () -> Boolean): Explorer.Report {
+        val at = System.currentTimeMillis()
+        var asked = 0
+        fun ask(cmd: String, ms: Long = 1_500): List<String> {
+            asked++
+            return runCatching { Elm327.lines(link.send(cmd, ms)) }.getOrDefault(emptyList())
+        }
+        val standard = ArrayList<Pair<String, String>>()
+        var stopped: String? = null
+        val ecus = ArrayList<Explorer.Ecu>()
+        try {
+            // 1. Standard info from the engine computer (no VIN: 09 02 isn't asked here).
+            progress("Standard info…")
+            ask("ATH1")
+            for ((cmd, what) in listOf("0904" to "calibration id", "090A" to "computer name")) {
+                val p = Explorer.parse(ask(cmd, 3_000)).values.firstOrNull()
+                val ans = Explorer.judge(p, 0x09)
+                if (ans is Explorer.Answer.Positive) standard += what to Explorer.text(ans.data.drop(2))
+            }
+            // 2. Which computers answer: one read question to every request id, any reply counts.
+            ask("ATCF700"); ask("ATCM700"); ask("ATST32")   // hear every 7xx reply; ~200 ms per silent id
+            val found = ArrayList<Triple<Int, Int, Boolean>>()
+            for ((i, id) in Explorer.CANDIDATE_IDS.withIndex()) {
+                if (cancelled()) { stopped = "stopped"; break }
+                if (i % 16 == 0) progress("Looking for computers… ${i * 100 / Explorer.CANDIDATE_IDS.size}%")
+                ask("ATSH%03X".format(id))
+                val replies = Explorer.parse(ask(Explorer.PROBE, 600))
+                for ((rid, p) in replies) {
+                    val ans = Explorer.judge(p, 0x22)
+                    if (ans is Explorer.Answer.None) continue
+                    val uds = ans is Explorer.Answer.Positive || (ans as Explorer.Answer.Negative).code != Explorer.NRC_SERVICE_NOT_SUPPORTED
+                    if (found.none { it.second == rid }) found += Triple(id, rid, uds)
+                }
+            }
+            // 3. Each computer: what it calls itself, and which Mitsubishi local ids (21 xx) it answers.
+            for ((n, f) in found.withIndex()) {
+                if (stopped != null) break
+                val (id, rid, uds) = f
+                ask("ATSH%03X".format(id))
+                val ident = ArrayList<Pair<String, String>>()
+                if (uds) for ((did, what) in Explorer.IDENT_DIDS) {
+                    if (did in Explorer.SKIPPED_DIDS) continue
+                    val ans = Explorer.judge(Explorer.parse(ask("22%04X".format(did), 1_000))[rid], 0x22)
+                    if (ans is Explorer.Answer.Positive && ans.data.size > 2) ident += what to Explorer.text(ans.data.drop(2))
+                } else for (lid in listOf(0x87, 0x8A, 0x9B)) {
+                    val ans = Explorer.judge(Explorer.parse(ask("1A%02X".format(lid), 1_000))[rid], 0x1A)
+                    if (ans is Explorer.Answer.Positive && ans.data.size > 1) ident += "1A%02X".format(lid) to Explorer.text(ans.data.drop(1))
+                }
+                val local = LinkedHashMap<Int, List<Int>>()
+                for (lid in 0x00..0xFF) {
+                    if (cancelled()) { stopped = "stopped"; break }
+                    if (lid % 32 == 0) progress("Computer ${n + 1} of ${found.size} (%03X): reading… ${lid * 100 / 256}%%".format(id))
+                    val ans = Explorer.judge(Explorer.parse(ask("21%02X".format(lid), 600))[rid], 0x21)
+                    if (ans is Explorer.Answer.Positive && ans.data.isNotEmpty() && ans.data[0] == lid) local[lid] = ans.data.drop(1)
+                }
+                ecus += Explorer.Ecu(id, rid, uds, ident, local)
+            }
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt(); throw e
+        } catch (e: Exception) {
+            stopped = "${e.javaClass.simpleName}: ${e.message}"
+        } finally {
+            // Back to the normal set-up (headers off, broadcast address, default filter and timeout).
+            resetAdapter()
+        }
+        return Explorer.Report(at, standard, ecus, asked, stopped)
+    }
+
     fun close() { runCatching { link.close() } }
 
     /** The battery voltage measured by the adapter itself (ATRV - fast, doesn't involve the car's computer). */

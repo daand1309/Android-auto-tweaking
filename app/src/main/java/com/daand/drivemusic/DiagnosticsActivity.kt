@@ -66,6 +66,8 @@ class DiagnosticsActivity : Activity() {
     }
 
     private fun stopRun() {
+        if (exploreRunning) ObdManager.cancelExplore()
+        exploreRunning = false
         running = false
         ObdManager.diagnosing = false
         ticker?.let { handler.removeCallbacks(it) }; ticker = null
@@ -82,7 +84,12 @@ class DiagnosticsActivity : Activity() {
                 "and wait until Car data says Connected.", if (connected) Style.TEXT2 else Style.AMBER)
         bigButton("⚡  Quick check", "About 30 seconds · ignition on or engine running", connected) { runQuick() }
         bigButton("🔬  Full test", "About 5 minutes · parked, engine running (best when warm) · you follow 4 steps", connected) { runFull() }
+        bigButton("🧭  Explore the car", "About 5-10 minutes · parked, ignition on · finds the car's computers and what they share, for a report to study", connected) { runExplore() }
         text("Read-only: the app only asks the car questions. It never clears codes or changes anything.", Style.TEXT2, 13f)
+        Prefs(this).exploreReport.takeIf { it.isNotBlank() }?.let { rep ->
+            label("Car explorer")
+            row("Last report", rep.lineSequence().drop(1).firstOrNull() ?: "") { showExplore(rep) }
+        }
         val history = Diagnostics.decode(Prefs(this).diagResults).reversed()
         if (history.isNotEmpty()) {
             label("Earlier results")
@@ -90,6 +97,61 @@ class DiagnosticsActivity : Activity() {
                 row("${if (r.full) "Full test" else "Quick check"} · ${date(r.at)}", r.summary()) { showResult(r, saved = true) }
             }
         }
+    }
+
+    private var exploreRunning = false
+
+    /** The car explorer (obd/Explorer): read questions only, a few minutes, parked. */
+    private fun runExplore() {
+        val snap = ObdManager.latest
+        if (!ObdManager.isConnected()) { alert("Adapter not connected", "Switch the ignition on with the adapter in, then try again."); return }
+        if ((snap?.speedKmh ?: 0) > 3) { alert("Park first", "The explorer only runs with the car standing still."); return }
+        AlertDialog.Builder(this).setTitle("Explore the car?")
+            .setMessage("For 5-10 minutes the app asks every computer in the car what it is and what it shares - " +
+                "read questions only, nothing is changed. The normal readings pause meanwhile. Keep the ignition on.\n\n" +
+                "The report goes into the drive log (no chassis number), so you can share it.")
+            .setPositiveButton("Start") { _, _ -> startExplore() }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun startExplore() {
+        running = true; exploreRunning = true
+        root.removeAllViews()
+        title("Exploring the car") {}
+        val status = text("Starting…", Style.TEXT, 18f)
+        text("Read questions only. Keep the ignition on; you can stop at any time.", Style.TEXT2, 13f)
+        button("Stop", danger = true) { stopRun(); showStart() }
+        DriveLog.log("EXPLORE: started (read questions only)")
+        val ok = ObdManager.explore { r -> handler.post { exploreDone(r) } }
+        if (!ok) { stopRun(); alert("Couldn't start", "The adapter isn't connected, or the explorer is already running."); showStart(); return }
+        tick(1_000) {
+            val p = ObdManager.exploreProgress
+            if (p.isNotEmpty()) status.text = p
+            running
+        }
+    }
+
+    private fun exploreDone(r: com.daand.drivemusic.obd.Explorer.Report) {
+        exploreRunning = false
+        stopRun()
+        val report = com.daand.drivemusic.obd.Explorer.text(r, date(r.at))
+        Prefs(this).exploreReport = report
+        report.lines().filter { it.isNotBlank() }.forEach { DriveLog.log("EXPLORE: $it") }
+        if (!isFinishing && !isDestroyed) showExplore(report)
+    }
+
+    private fun showExplore(report: String) {
+        root.removeAllViews()
+        title("‹  Car explorer") { showStart() }
+        root.addView(TextView(this).apply {
+            text = report; textSize = 12f; typeface = Typeface.MONOSPACE; setTextColor(Style.TEXT); setTextIsSelectable(true)
+            background = Style.rounded(Style.SURFACE, dp(Style.R_CARD).toFloat()); setPadding(dp(12), dp(12), dp(12), dp(12))
+        }, lp(top = 8))
+        button("Share") {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, report), "Share the report"))
+        }
+        button("Back") { showStart() }
     }
 
     private fun runQuick() {

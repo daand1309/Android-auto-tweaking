@@ -72,6 +72,8 @@ object ObdManager {
 
     /** How long the car's computer has been silent (ignition off), or Long.MAX_VALUE if never heard. */
     fun ecuSilentMs(): Long {
+        // The explorer has the adapter to itself for a few minutes: no readings, but the car is on.
+        if (exploring) return 0L
         val last = maxOf(lastEcuAnswerAt, lastSession?.lastAnswerAt ?: 0L)
         return if (last == 0L) Long.MAX_VALUE else System.currentTimeMillis() - last
     }
@@ -358,6 +360,32 @@ object ObdManager {
     private val jobs = java.util.concurrent.ConcurrentLinkedQueue<(ObdSession) -> Unit>()
     /** Queue [job] for the adapter; false when no adapter is connected (it would never run). */
     fun onAdapter(job: (ObdSession) -> Unit): Boolean { if (!isConnected()) return false; jobs += job; return true }
+
+    /** The car explorer is running (see [explore]). */
+    @Volatile var exploring = false; private set
+    /** What the explorer is doing now, for the screen. */
+    @Volatile var exploreProgress = ""; private set
+    @Volatile private var exploreCancel = false
+
+    /**
+     * Run the car explorer on the poll thread ([ObdSession.explore]); [done] gets the report (on that
+     * thread). False when no adapter is connected or one is already running.
+     */
+    fun explore(done: (Explorer.Report) -> Unit): Boolean {
+        if (exploring) return false
+        exploreCancel = false
+        val queued = onAdapter { s ->
+            exploring = true
+            try {
+                val r = s.explore(progress = { exploreProgress = it }, cancelled = { exploreCancel || !running })
+                lastEcuAnswerAt = System.currentTimeMillis()   // the car was on all along
+                done(r)
+            } finally { exploring = false; exploreProgress = "" }
+        }
+        return queued
+    }
+
+    fun cancelExplore() { exploreCancel = true }
     /** The car's own catalyst test result this connection, if it has run. */
     val catalyst: OnBoardTests.Catalyst? get() = lastSession?.catalyst
 
