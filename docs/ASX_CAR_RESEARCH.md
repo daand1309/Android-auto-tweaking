@@ -21,7 +21,22 @@ first explorer report will tell which of it holds.
   Stop & Go, brake-energy charging, low-friction parts) across ASX, Lancer, Outlander, Colt, Space Star - a
   feature set, not a shared computer. Worth knowing for battery readings: with brake-energy charging the
   charging voltage varies on purpose (could explain 13.18 V vs 13.7 V on different drives), so judge charging
-  over a whole drive, not one reading. To check on this car: does it have ClearTec / Auto Stop & Go?
+  over a whole drive, not one reading. **Confirmed by the owner: this car is ClearTec, with Auto Stop & Go.**
+  The app's charging checks already fit this: judged only while moving and past the post-start grace, a
+  low voltage must hold before the alert, and the health trend compares with the car's own normal.
+- **Stop & Go stopped working this winter** (owner, Dec 2026; fine in summer). Auto Stop & Go is inhibited
+  when the battery state of charge is low (current sensor on the battery minus terminal), the engine is
+  cold, it's very cold outside, or the heater/demister is working hard. Matches the readings: 11.35 V
+  ignition-on (24 Nov), 12.2-12.3 V after 3 km trips. Advice given: a night on a smart charger; if Stop & Go
+  doesn't come back, a battery test. Stop & Go cars need an EFB or AGM battery - check the type if it was
+  ever replaced. If the explorer finds a battery state-of-charge value in a computer, it'd be the most
+  useful thing to add to the app.
+
+## The car itself (owner, Dec 2026)
+
+First-generation ASX (2010-2012 look), titanium grey, 16" 10-spoke alloys, front fog lights, roof spoiler, no
+roof rails, tow bar, halogen headlights. Reference photos are of an identical car (not stored in the project;
+the number plate is never stored or shown).
 
 ## Rules we keep
 
