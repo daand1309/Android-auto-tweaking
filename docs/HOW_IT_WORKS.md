@@ -114,8 +114,8 @@ what can be added to the app. Read questions only: ReadOnly now also allows 21 x
 22 xxxx (UDS read-by-identifier), 1A xx (KWP read identification), 09 00/04/0A, and the adapter settings to
 address other computers (ATH1, ATSH hhh, ATCF/ATCM hhh, ATST hh, ATAR). Still refused: 04, 08, 10, 11, 14,
 27, 2E, 2F, 31, 34-37, 3B, 3E - tests pin both lists. Steps: standard info (no VIN); one probe (22 F187) to
-every request id 700-7F7 - any answer, even "not supported", means a computer is there; for each computer its
-identification (never F190 VIN / F18C serial; VIN-like text is hidden) and a sweep of 21 00-FF. Runs on the
+every request id 400-7F7 - any answer, even "not supported", means a computer is there; for each computer its
+identification (never F190 VIN / F18C serial; VIN-like text is hidden) and a sweep of 21 00-FF. Request ids 400-7F7, replies heard from 400-7FF (Mitsubishi body computers sit below 7xx). Battery guard: stops below 11.5 V. What we know about the ASX lives in docs/ASX_CAR_RESEARCH.md. Runs on the
 poll thread (readings pause, the "car went quiet" logic is told the car is on), ATZ afterwards. The report goes
 into the drive log as EXPLORE: lines and can be shared.
 

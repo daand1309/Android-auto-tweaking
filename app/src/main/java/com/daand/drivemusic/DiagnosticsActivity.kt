@@ -84,7 +84,7 @@ class DiagnosticsActivity : Activity() {
                 "and wait until Car data says Connected.", if (connected) Style.TEXT2 else Style.AMBER)
         bigButton("⚡  Quick check", "About 30 seconds · ignition on or engine running", connected) { runQuick() }
         bigButton("🔬  Full test", "About 5 minutes · parked, engine running (best when warm) · you follow 4 steps", connected) { runFull() }
-        bigButton("🧭  Explore the car", "About 5-10 minutes · parked, ignition on · finds the car's computers and what they share, for a report to study", connected) { runExplore() }
+        bigButton("🧭  Explore the car", "About 10-15 minutes · parked, ignition on (engine idling is best) · finds the car's computers and what they share, for a report to study", connected) { runExplore() }
         text("Read-only: the app only asks the car questions. It never clears codes or changes anything.", Style.TEXT2, 13f)
         Prefs(this).exploreReport.takeIf { it.isNotBlank() }?.let { rep ->
             label("Car explorer")
@@ -107,7 +107,7 @@ class DiagnosticsActivity : Activity() {
         if (!ObdManager.isConnected()) { alert("Adapter not connected", "Switch the ignition on with the adapter in, then try again."); return }
         if ((snap?.speedKmh ?: 0) > 3) { alert("Park first", "The explorer only runs with the car standing still."); return }
         AlertDialog.Builder(this).setTitle("Explore the car?")
-            .setMessage("For 5-10 minutes the app asks every computer in the car what it is and what it shares - " +
+            .setMessage("For 10-15 minutes the app asks every computer in the car what it is and what it shares - " +
                 "read questions only, nothing is changed. The normal readings pause meanwhile. Keep the ignition on.\n\n" +
                 "Battery: easiest with the engine idling. With the engine off, do it after a longer drive with the lights, " +
                 "fan and rear heater off - the scan stops by itself if the battery drops below 11.5 V.\n\n" +

@@ -61,6 +61,9 @@ class ExplorerTest {
                 0x750 to "22F187" -> "758037F2211"
                 0x750 to "1A87" -> "758055A87414243"
                 0x750 to "2110" -> "75804611 0AABB".replace(" ", "")
+                // A body computer the Mitsubishi way: asked on 620, answering on 504.
+                0x620 to "22F187" -> "504037F2211"
+                0x620 to "2101" -> "504066101DEADBE"
                 else -> "NO DATA"
             }
         }
@@ -71,7 +74,10 @@ class ExplorerTest {
         val car = FakeCar()
         val session = ObdSession(car)
         val r = session.explore(progress = {}, cancelled = { false })
-        assertEquals(listOf(0x7E0, 0x750).sorted(), r.ecus.map { it.requestId }.sorted())
+        assertEquals(listOf(0x620, 0x750, 0x7E0), r.ecus.map { it.requestId }.sorted())
+        val etacs = r.ecus.first { it.requestId == 0x620 }
+        assertEquals("answers below 7xx are heard", 0x504, etacs.responseId)
+        assertEquals(listOf(0xDE, 0xAD, 0xBE), etacs.localIds[0x01])
         val engine = r.ecus.first { it.requestId == 0x7E0 }
         assertEquals(0x7E8, engine.responseId)
         assertTrue(engine.speaksUds)

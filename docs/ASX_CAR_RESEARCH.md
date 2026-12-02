@@ -1,0 +1,119 @@
+# Mitsubishi ASX - what we know about talking to its computers
+
+Working notes for Drive Music's car explorer and anything built on it. The car: Mitsubishi ASX 1.6 MIVEC
+(4A92 petrol, manual), first generation (platform "GA", sold 2010-2023; also RVR / Outlander Sport). OBD
+adapter: Vgate ELM327 v2.3 ("Android-Vlink"), CAN 11-bit 500 kbit/s (ISO 15765-4). Keep this file up to
+date: add what the explorer reports and what each value turned out to mean.
+
+**Status: nothing below is confirmed on the ASX yet.** Everything comes from sister models or forums. The
+first explorer report will tell which of it holds.
+
+## Rules we keep
+
+- **Read questions only.** `ReadOnly` (app/src/main/java/com/daand/drivemusic/obd/ObdLink.kt) is the single
+  gate; tests pin what's allowed and what's refused. Allowed for exploring: `21 xx`, `22 xxxx`, `1A xx`,
+  `09 00/02/04/0A`, and adapter settings `ATH1`, `ATSH hhh`, `ATCF hhh`, `ATCM hhh`, `ATST hh`, `ATAR`.
+  Refused: `04` clear codes, `08` control, `10` sessions, `11` reset, `14` clear, `27` security access,
+  `2E`/`3B` write, `2F` actuators, `31` routines, `34-37` download, `3E` tester present.
+- **Never write to the car from the app.** Changing settings (ETACS coding) belongs to a dealer tool
+  (M.U.T.-III). The owner decided against unlocking by phone (insurance / SCM alarm).
+- **No VIN, no serial numbers** in logs or reports (`22 F190`, `22 F18C`, `09 02` aren't asked by the
+  explorer; VIN-like text is hidden).
+- **Battery.** The owner's battery runs low on short winter trips (11.35 V ignition-on on 24 Nov,
+  12.2-12.3 V after 3 km trips). The explorer stops below 11.5 V; run it with the engine idling in winter.
+
+## The car's networks (sister models, service manuals)
+
+Mitsubishi service manuals for models of this era describe three CAN networks with the **ETACS-ECU (body
+computer) as the gateway** between them:
+
+- **CAN-B** (middle speed, body): keyless / KOS-ECU, SRS (airbag), occupant classification, CAN box unit,
+  hands-free module, combination meter (dashboard).
+- **CAN-C** (high speed, powertrain): engine ECU, ASC-ECU (stability/ABS), gearbox (TC-SST on some).
+- **Diagnosis CAN-C**: the OBD port. The ETACS passes diagnostic questions on, so a scan tool on the OBD
+  port reaches the other networks through it.
+
+The ETACS and engine ECU are the "dominant" ECUs. DTC U0141 = lost communication with the ETACS.
+Sources: [Scribd ETACS manual excerpts](https://www.scribd.com/document/584413700/Etacs-Mitsubishi-5100-54a),
+[i-MiEV CAN diagnostics table](https://mmc-manuals.ru/manuals/i-miev/online/Service_Manual/2011/54/html/M154830020175700ENG.HTM),
+[NHTSA TSB on U0141](https://static.nhtsa.gov/odi/tsbs/2019/MC-10158957-9999.pdf).
+
+**For Drive Music:** with only the OBD port, the app talks to the diagnosis CAN; normal car traffic
+(door/light messages) stays behind the gateway. Live body data therefore has to be *asked for* (21/22 reads
+to the ETACS), not overheard.
+
+## Diagnostic addresses (Outlander PHEV, AEVA forum)
+
+A thread on the Australian EV forum lists the Outlander PHEV's diagnostic CAN ids (the page blocks automated
+reading; values as quoted in search results, not re-checked):
+
+| Module | Ids |
+|---|---|
+| ETACS-ECU (body computer) | 620 / 504 |
+| KOS (keyless operation) | 600 / 500 |
+| Steering wheel sensor | 622 / 484 |
+| Climate control | 688 / 511 |
+| Engine ECU (PHEV) | 7E2 / 7EA |
+
+The thread also says modules there enter diagnostic mode with `10 92` (answer `50 92`) and go back with
+`10 81`, and clear codes with `14 FF 00`. Our app sends neither (sessions and clearing are refused). If plain
+reads (21/22) don't answer on the ASX, a diagnostic session may be what's missing - that would be a separate,
+deliberate decision (a non-default session can change how a module behaves; never while driving).
+Source: [AEVA forum - Outlander PHEV diagnostic CAN ids](https://forums.aeva.asn.au/viewtopic.php?t=7198).
+
+**Explorer consequence:** it probes request ids **400-7F7** (not only 7xx) and listens to replies from
+**400-7FF**.
+
+## Mitsubishi read-by-local-id (mode 21)
+
+Mitsubishi uses KWP2000-style `21 xx` (read data by local identifier) next to standard OBD. An Outlander
+(2007) owner's Torque list has engine items on header **7E0** and **CVT temperature as `2103` on 7E1** with a
+cubic formula. The ASX 1.6 is manual, so 7E1 may not exist on it.
+Source: [torque-bhp forum - 07 Outlander](https://torque-bhp.com/community/main-forum/07-mitsubishi-outlander/).
+
+The Evo X service manual (same engine family generation, 4B11) has a "data list reference table" (the
+M.U.T.-III data items) - a guide to what an engine ECU can report (oil temperature isn't standard OBD).
+Sources: [Evoscan-hosted Evo X manuals](https://evoscan.com/wp-content/uploads/simple-file-list/Manuals/EvoX/10_GS41EVO_MMNA_SM/GR00002000-00.pdf),
+[Cobb Mitsubishi monitor list](https://cobbtuning.atlassian.net/wiki/spaces/PRS/pages/39518304/Mitsubishi+Data+Monitor+Support).
+
+## ETACS settings (what a dealer can change)
+
+From sister models (M.U.T.-III "ETACS customize"): comfort flasher (indicator flashes on a light tap) and
+its timing, hazard answer-back when locking/unlocking, timer re-lock duration, door unlock mode (driver /
+all), ACC power auto-cut timer (off / 30 / 60 min), buzzer answer-back, wiper behaviour, turn-signal power
+source. Settings survive a battery disconnect. Some sources list 200+ items; aftermarket tools (Lexia-3
+clones) claim to change some, including auto door lock.
+Sources: [Mirage forum - ETACS tweaks](https://mirageforum.com/forum/showthread.php/2302-ETACS-tweaks?p=22105),
+[M.U.T.-III ETACS reference](https://citroens-club.ru/applications/core/interface/file/attachment.php?id=86905),
+[Lexia-3 on Mitsubishi](https://www.slideshare.net/uobd2/experience-with-china-lexia-3-on-mitsubishi-disable-tpms-drl-seatbelt-warning-59305463).
+
+**Speed-sensing auto lock on the ASX:** not documented anywhere we found. If the ETACS has it, it's a coding
+item (off from the factory in many EU cars). The explorer can't change it; a dealer can. Ask at the next
+service.
+
+## Limits found
+
+- On ASX versions with Auto Stop & Go, tuners can't program the engine ECU via the OBD port and wire to the
+  ECU directly - a sign the gateway filters some traffic.
+  Source: [EcuTek - Mitsubishi Diesel Auto Stop and Go](https://ecutek.atlassian.net/wiki/x/T4Bs).
+- No public decoded CAN database for the ASX/RVR/Outlander (the community list has only Lancer 2008 and
+  i-MiEV for Mitsubishi): [awesome-automotive-can-id](https://www.github.com/iDoka/awesome-automotive-can-id).
+  Outlander PHEV reverse engineering (Pen Test Partners) was about its Wi-Fi app, not the CAN:
+  [part 2](https://www.pentestpartners.com/security-blog/hacking-the-mitsubishi-outlander-working-out-the-protocol/).
+
+## How we decode (plan)
+
+1. **First scan** (engine idling or right after a drive): which computers answer, their names/part numbers,
+   which `21 xx` answer and their bytes.
+2. **"What changed" scans** (to build): repeat only the questions that answered, while changing one thing at
+   a time - door open/closed, lights on/off, engine off/idle/2000 rpm, heater on/off - and diff the bytes.
+3. Each confirmed value gets a line in the table below and, if useful, a place in the app (Car data / the
+   3D car screen idea).
+
+## Confirmed on the ASX
+
+| Computer (request -> reply) | Question | Bytes | Meaning | How we know |
+|---|---|---|---|---|
+| 7E0 -> 7E8 | standard OBD 01 xx | - | 35 supported values (already in the app) | live since Nov 2026 |
+
+*(fill in from explorer reports)*

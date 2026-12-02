@@ -319,7 +319,7 @@ class ObdSession(
                 if (ans is Explorer.Answer.Positive) standard += what to Explorer.text(ans.data.drop(2))
             }
             // 2. Which computers answer: one read question to every request id, any reply counts.
-            ask("ATCF700"); ask("ATCM700"); ask("ATST32")   // hear every 7xx reply; ~200 ms per silent id
+            ask(Explorer.LISTEN_FILTER); ask(Explorer.LISTEN_MASK); ask("ATST32")   // hear 400-7FF replies; ~200 ms per silent id
             val found = ArrayList<Triple<Int, Int, Boolean>>()
             for ((i, id) in Explorer.CANDIDATE_IDS.withIndex()) {
                 if (cancelled()) { stopped = "stopped"; break }

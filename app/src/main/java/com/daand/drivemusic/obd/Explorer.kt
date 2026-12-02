@@ -10,8 +10,16 @@ import java.util.Locale
  * themselves are sent by [ObdSession.explore].
  */
 object Explorer {
-    /** 11-bit diagnostic request ids to try (the functional broadcast 7DF is left out). */
-    val CANDIDATE_IDS: List<Int> = (0x700..0x7F7).filter { it != 0x7DF }
+    /**
+     * 11-bit diagnostic request ids to try (the functional broadcast 7DF is left out). From 400, not 700:
+     * Mitsubishi's body computers sit lower - on the Outlander PHEV the ETACS is 620/504, keyless 600/500,
+     * steering angle 622/484, climate 688/511 (AEVA forum, see docs/ASX_CAR_RESEARCH.md).
+     */
+    val CANDIDATE_IDS: List<Int> = (0x400..0x7F7).filter { it != 0x7DF }
+
+    /** Hear replies from 400-7FF (filter 400, mask 400: only that bit has to match). */
+    const val LISTEN_FILTER = "ATCF400"
+    const val LISTEN_MASK = "ATCM400"
 
     /** Identification ids worth reading. Never F190 (VIN) or F18C (serial number): personal. */
     val IDENT_DIDS = listOf(0xF187 to "part number", 0xF188 to "software number", 0xF191 to "hardware number",
@@ -113,6 +121,10 @@ object Explorer {
     fun guess(requestId: Int): String = when (requestId) {
         0x7E0 -> "engine"
         0x7E1 -> "gearbox"
+        0x620, 0x504 -> "body computer ETACS, per Outlander PHEV"
+        0x600, 0x500 -> "keyless, per Outlander PHEV"
+        0x622, 0x484 -> "steering angle, per Outlander PHEV"
+        0x688, 0x511 -> "climate, per Outlander PHEV"
         else -> ""
     }
 
