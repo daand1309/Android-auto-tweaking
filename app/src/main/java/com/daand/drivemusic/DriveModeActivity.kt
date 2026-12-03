@@ -285,15 +285,14 @@ class DriveModeActivity : Activity() {
             // Landscape is short: the speed sits in the corner over the car (as on a car's own screen) rather
             // than above it, which left the car a thumbnail.
             val hero = speedHero()
-            val carCol: android.view.ViewGroup = if (wide) android.widget.FrameLayout(this).apply {
-                addView(car3d, android.widget.FrameLayout.LayoutParams(-1, -1))
-                addView(hero, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
-            } else LinearLayout(this).apply {
+            // Landscape: the car has the whole left side; the speed heads the numbers on the right.
+            val carCol: android.view.ViewGroup = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(hero, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
+                if (!wide) addView(hero, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
                 addView(car3d, vLp(weight = 1f))
             }
             val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            if (wide) grid.addView(hero, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
             if (wide) {
                 val side = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 side.addView(carCol, LinearLayout.LayoutParams(0, -1, 1.6f).apply { marginEnd = dp(12) })
@@ -303,7 +302,7 @@ class DriveModeActivity : Activity() {
                 root.addView(carCol, vLp(weight = 2.2f))
                 root.addView(grid, vLp(weight = 1.1f))
             }
-            for (row in quiet.chunked(if (wide) 2 else 3)) {
+            for (row in quiet.chunked(3)) {
                 val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 for ((key, label) in row) r.addView(quietTile(key, label), hLp(1f))
                 grid.addView(r, vLp(weight = 1f))
@@ -342,7 +341,7 @@ class DriveModeActivity : Activity() {
     private fun speedHero() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(4), dp(2), dp(4), 0)
         val value = TextView(this@DriveModeActivity).apply {
-            text = "—"; textSize = if (wide) 48f else 68f; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            text = "—"; textSize = if (wide) 44f else 68f; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             setTextColor(Style.TEXT); gravity = Gravity.CENTER; fontFeatureSettings = Style.TABULAR; includeFontPadding = false
             maxLines = 1
         }
@@ -369,12 +368,6 @@ class DriveModeActivity : Activity() {
         }
         carValues[key] = value
         addView(value, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(2) })
-        val sub = TextView(this@DriveModeActivity).apply {
-            setTextColor(Style.TEXT2); textSize = 12f; gravity = Gravity.CENTER; maxLines = 1
-            fontFeatureSettings = Style.TABULAR; visibility = View.GONE
-        }
-        carSubs[key] = sub
-        addView(sub)
     }
 
     private fun carTile(key: String, label: String) = LinearLayout(this).apply {

@@ -7,7 +7,7 @@ enum class FeatureGroup(val en: String) { MUSIC("Music"), CAR("Car"), APP("App")
  * One thing you can open from the home screen. [words] are the other names people use for what's on its
  * page (English and Dutch), so search finds "pitch" under Voice and "brandstof" under Car data.
  */
-data class Feature(val id: String, val group: FeatureGroup, val title: String, val icon: String, val words: List<String>)
+data class Feature(val id: String, val group: FeatureGroup, val title: String, val icon: LineIcon.Kind, val words: List<String>)
 
 /**
  * Everything on the home grid, in one list. The grid, its dots and search are all built from it, so a
@@ -15,40 +15,40 @@ data class Feature(val id: String, val group: FeatureGroup, val title: String, v
  */
 object HomeFeatures {
     val all: List<Feature> = listOf(
-        Feature("music", FeatureGroup.MUSIC, "Music & driving", "♪", listOf(
+        Feature("music", FeatureGroup.MUSIC, "Music & driving", LineIcon.Kind.MUSIC, listOf(
             "music app", "youtube", "auto-start", "start", "auto-resume", "resume", "pause", "volume", "equalizer",
             "sound", "muziek", "hervatten", "volume", "geluid")),
-        Feature("greeting", FeatureGroup.MUSIC, "Greeting", "🎙", listOf(
+        Feature("greeting", FeatureGroup.MUSIC, "Greeting", LineIcon.Kind.MIC, listOf(
             "welcome", "name", "birthday", "weather", "news", "updates", "rain", "follow", "welkom", "naam",
             "verjaardag", "weer", "nieuws", "begroeting")),
-        Feature("voice", FeatureGroup.MUSIC, "Voice", "🎩", listOf(
+        Feature("voice", FeatureGroup.MUSIC, "Voice", LineIcon.Kind.HAT, listOf(
             "butler", "sassy", "pitch", "speed", "accent", "premium", "azure", "pronunciation", "stem",
             "toonhoogte", "snelheid", "uitspraak")),
-        Feature("drive_mode", FeatureGroup.MUSIC, "Drive Mode", "▣", listOf(
+        Feature("drive_mode", FeatureGroup.MUSIC, "Drive Mode", LineIcon.Kind.GAUGE, listOf(
             "big buttons", "holder", "full-screen", "full screen", "opens by itself", "grote knoppen", "houder")),
-        Feature("car_data", FeatureGroup.CAR, "Car data", "📊", listOf(
+        Feature("car_data", FeatureGroup.CAR, "Car data", LineIcon.Kind.CHART, listOf(
             "obd", "adapter", "bluetooth", "battery", "accu", "fuel price", "brandstof", "brandstofprijs", "tank",
             "engine size", "fault", "code", "early warnings", "storing", "motor", "temperature", "vgate")),
-        Feature("car_stats", FeatureGroup.CAR, "Car stats", "🚗", listOf(
+        Feature("car_stats", FeatureGroup.CAR, "Car stats", LineIcon.Kind.CAR, listOf(
             "stats", "last reading", "current", "voltage", "volt", "fuel level", "coolant", "outside temperature",
             "status", "waarden", "spanning", "brandstofniveau", "laatste")),
-        Feature("diagnostics", FeatureGroup.CAR, "Diagnostics", "🩺", listOf(
+        Feature("diagnostics", FeatureGroup.CAR, "Diagnostics", LineIcon.Kind.PULSE, listOf(
             "diagnostics", "health check", "check", "test", "scan", "scanner", "misfire", "fuel trim", "alternator",
             "oxygen sensor", "lambda", "diagnose", "controle", "keuring", "storingen")),
-        Feature("trips", FeatureGroup.CAR, "Trips & costs", "⛽", listOf(
+        Feature("trips", FeatureGroup.CAR, "Trips & costs", LineIcon.Kind.FUEL, listOf(
             "trips", "costs", "driving score", "score", "fuel use", "ritten", "kosten", "verbruik")),
-        Feature("service", FeatureGroup.CAR, "Service", "🔧", listOf(
+        Feature("service", FeatureGroup.CAR, "Service", LineIcon.Kind.WRENCH, listOf(
             "service", "maintenance", "reminder", "dashboard", "onderhoud", "beurt", "herinnering")),
-        Feature("car_screen", FeatureGroup.CAR, "Car screen", "🖥", listOf(
+        Feature("car_screen", FeatureGroup.CAR, "Car screen", LineIcon.Kind.SCREEN, listOf(
             "android auto", "head unit", "display", "unknown sources", "autoscherm")),
-        Feature("themes", FeatureGroup.APP, "Themes", "🎨", listOf(
+        Feature("themes", FeatureGroup.APP, "Themes", LineIcon.Kind.PALETTE, listOf(
             "theme", "colour", "color", "animations", "intro", "look", "thema", "kleur", "animaties")),
-        Feature("setup", FeatureGroup.APP, "Setup", "✓", listOf(
+        Feature("setup", FeatureGroup.APP, "Setup", LineIcon.Kind.CHECK, listOf(
             "permissions", "notification access", "battery unrestricted", "rechten", "instellen")),
-        Feature("updates", FeatureGroup.APP, "Updates", "⬇", listOf("update", "version", "install", "versie", "bijwerken")),
-        Feature("backup", FeatureGroup.APP, "Backup", "💾", listOf("backup", "restore", "export", "import", "herstellen")),
-        Feature("logs", FeatureGroup.APP, "Logs", "☰", listOf("log", "drive log", "problems", "logboek")),
-        Feature("help", FeatureGroup.APP, "Help", "?", listOf("help", "privacy", "tips", "hulp")),
+        Feature("updates", FeatureGroup.APP, "Updates", LineIcon.Kind.DOWNLOAD, listOf("update", "version", "install", "versie", "bijwerken")),
+        Feature("backup", FeatureGroup.APP, "Backup", LineIcon.Kind.SAVE, listOf("backup", "restore", "export", "import", "herstellen")),
+        Feature("logs", FeatureGroup.APP, "Logs", LineIcon.Kind.LIST, listOf("log", "drive log", "problems", "logboek")),
+        Feature("help", FeatureGroup.APP, "Help", LineIcon.Kind.HELP, listOf("help", "privacy", "tips", "hulp")),
     )
 
     fun byGroup(): Map<FeatureGroup, List<Feature>> = FeatureGroup.values().associateWith { g -> all.filter { it.group == g } }

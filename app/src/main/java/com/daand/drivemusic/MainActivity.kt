@@ -489,65 +489,45 @@ class MainActivity : Activity() {
         })
         found.forEach { f ->
             results.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
-                background = Style.button(Style.SURFACE, dp(Style.R_CARD).toFloat())
-                setPadding(dp(14), dp(12), dp(14), dp(12)); minimumHeight = dp(56)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = dp(8) }
-                isClickable = true; setOnClickListener { openFeature(f.id) }; Feel.press(this, 0.98f)
-                addView(TextView(this@MainActivity).apply { text = f.icon; textSize = 22f; setPadding(0, 0, dp(14), 0); setTextColor(Style.TEXT) })
-                addView(LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(TextView(this@MainActivity).apply { text = f.title; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(Style.TEXT) })
-                    addView(TextView(this@MainActivity).apply { text = featureState(f.id); textSize = 13f; setTextColor(Style.TEXT2) })
-                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                addView(TextView(this@MainActivity).apply { text = "›"; textSize = 24f; setTextColor(Style.TEXT2) })
+                addFeatureRow(this, f, false)
             })
         }
     }
 
-    /** The icon grid: a heading per group, three equal tiles per row. */
+    /**
+     * Every feature as a list, a quiet heading per group - the rows of a car maker's app (line icon, title,
+     * what it says now, ›) rather than a grid of emoji tiles.
+     */
     private fun featureGrid(into: LinearLayout, dots: Set<String>) {
         HomeFeatures.byGroup().forEach { (group, list) ->
             into.addView(TextView(this).apply {
-                text = group.en.uppercase(); textSize = 13f; setTypeface(typeface, Typeface.BOLD)
-                setTextColor(Style.TEXT2); letterSpacing = 0.08f; setPadding(dp(4), dp(18), 0, dp(4))
+                text = group.en; textSize = 15f; typeface = Ui.MEDIUM
+                setTextColor(Style.TEXT2); setPadding(dp(8), dp(22), 0, dp(2))
             })
-            list.chunked(3).forEach { chunk ->
-                into.addView(LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    chunk.forEach { addView(featureTile(it, it.id in dots)) }
-                    repeat(3 - chunk.size) {
-                        addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
-                    }
-                })
-            }
+            list.forEach { f -> into.addView(LinearLayout(this).apply { addFeatureRow(this, f, f.id in dots) }) }
         }
     }
 
-    private fun featureTile(f: Feature, dot: Boolean): View = android.widget.FrameLayout(this).apply {
-        background = Style.button(Style.SURFACE, dp(16).toFloat())
-        minimumHeight = dp(96)
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
-        isClickable = true; contentDescription = f.title
-        setOnClickListener { openFeature(f.id) }
-        Feel.press(this, 0.95f)
+    /** One feature row into [row] (a fresh LinearLayout): icon, title + state, an amber dot when it wants you, ›. */
+    private fun addFeatureRow(row: LinearLayout, f: Feature, dot: Boolean) = row.apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+        background = Style.button(android.graphics.Color.TRANSPARENT, dp(Style.R_CARD).toFloat())
+        setPadding(dp(8), dp(10), dp(8), dp(10)); minimumHeight = dp(64)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        isClickable = true; contentDescription = f.title; setOnClickListener { openFeature(f.id) }; Feel.press(this, 0.98f)
+        addView(Ui.icon(this@MainActivity, f.icon), LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
         addView(LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL
-            setPadding(dp(6), dp(12), dp(6), dp(10))
-            addView(TextView(this@MainActivity).apply { text = f.icon; textSize = 24f; setTextColor(Style.TEXT); gravity = android.view.Gravity.CENTER })
-            addView(TextView(this@MainActivity).apply {
-                text = f.title; textSize = 13f; setTextColor(Style.TEXT); gravity = android.view.Gravity.CENTER
-                setTypeface(typeface, Typeface.BOLD); setPadding(0, dp(4), 0, 0)
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = featureState(f.id); textSize = 11f; setTextColor(Style.TEXT2); gravity = android.view.Gravity.CENTER
-                setPadding(0, dp(2), 0, 0)
-            })
-        }, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT))
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(this@MainActivity).apply { text = f.title; Ui.title(this, 17f) })
+            featureState(f.id).takeIf { it.isNotBlank() }?.let { st ->
+                addView(TextView(this@MainActivity).apply { text = st; textSize = 13f; setTextColor(Style.TEXT2); maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END })
+            }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         if (dot) addView(View(this@MainActivity).apply {
             background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Style.AMBER) }
-        }, android.widget.FrameLayout.LayoutParams(dp(9), dp(9), android.view.Gravity.TOP or android.view.Gravity.END).apply { setMargins(0, dp(10), dp(10), 0) })
+        }, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(10) })
+        addView(Ui.icon(this@MainActivity, LineIcon.Kind.CHEVRON, 16).apply { alpha = 0.6f }, LinearLayout.LayoutParams(dp(16), dp(16)))
     }
 
     /** What a grid icon / search result opens. */
@@ -1456,7 +1436,7 @@ class MainActivity : Activity() {
     private fun renderIssues() {
         val issues = watchIssues()
         val faults = issues.count { it.level == com.daand.drivemusic.obd.WatchList.Level.FAULT }
-        pageHeader(icon = "⚠", state = when {
+        pageHeader(icon = LineIcon.Kind.WARN, state = when {
             issues.isEmpty() -> "Nothing to report"
             faults > 0 -> "$faults ${if (faults == 1) "fault" else "faults"} · ${issues.size} tracked"
             else -> "${issues.size} being watched"
@@ -2362,25 +2342,22 @@ class MainActivity : Activity() {
 
     /** Title row for a sub-page with a back arrow. */
     /** The page's header: the home icon grown up - back, icon, name and the same state line as on Home. */
-    private fun pageHeader(back: Page = Page.HOME, icon: String? = null, state: String? = null) {
+    private fun pageHeader(back: Page = Page.HOME, icon: LineIcon.Kind? = null, state: String? = null) {
         group = null
         val f = HomeFeatures.forPage(page.name) ?: icon?.let { Feature("", FeatureGroup.CAR, page.title, it, emptyList()) }
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(0, dp(2), 0, dp(12))
-            addView(TextView(this@MainActivity).apply {
-                text = "‹"; textSize = 28f; setTextColor(Style.TEXT2); gravity = android.view.Gravity.CENTER
+            // Back as a plain chevron, then the title - no icon box (the icon is on the home list already).
+            addView(android.widget.ImageView(this@MainActivity).apply {
+                setImageDrawable(LineIcon(LineIcon.Kind.CHEVRON, Style.TEXT)); rotation = 180f
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = Style.button(Color.TRANSPARENT, dp(24).toFloat())
                 contentDescription = "Back"; setOnClickListener { go(back, back = true) }
-            }, LinearLayout.LayoutParams(dp(44), dp(48)))
-            if (f != null) addView(TextView(this@MainActivity).apply {
-                text = f.icon; textSize = 22f; gravity = android.view.Gravity.CENTER; setTextColor(Style.TEXT)
-                background = Style.rounded(Style.SURFACE, dp(14).toFloat())
-            }, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(12) })
+            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(4) })
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(TextView(this@MainActivity).apply {
-                    text = page.title; textSize = 22f; setTypeface(typeface, Typeface.BOLD); setTextColor(Style.TEXT)
-                })
+                addView(TextView(this@MainActivity).apply { text = page.title; Ui.title(this, 24f) })
                 if (f != null) addView(TextView(this@MainActivity).apply {
                     text = state ?: featureState(f.id); textSize = 13f; setTextColor(Style.TEXT2)
                 })
@@ -3241,9 +3218,10 @@ class MainActivity : Activity() {
     private fun header(s: String) {
         group = null
         root.addView(TextView(this).apply {
-            text = s.uppercase(); textSize = 13f; setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Style.TEXT2); letterSpacing = 0.08f
-            setPadding(dp(4), dp(20), 0, dp(6))
+            // Quiet, in sentence case, like a car maker's app (no shouting capitals).
+            text = s.replaceFirstChar { it.uppercase() }; textSize = 15f; typeface = Ui.MEDIUM
+            setTextColor(Style.TEXT2)
+            setPadding(dp(4), dp(22), 0, dp(6))
         })
     }
 
@@ -3317,16 +3295,15 @@ class MainActivity : Activity() {
                 Feel.press(this, 0.98f)
                 addView(TextView(this@MainActivity).apply { text = label; textSize = 15f; setTextColor(Style.TEXT) },
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                addView(TextView(this@MainActivity).apply { text = "›"; textSize = 22f; setTextColor(Style.TEXT2) })
+                addView(Ui.icon(this@MainActivity, LineIcon.Kind.CHEVRON, 16).apply { alpha = 0.6f }, LinearLayout.LayoutParams(dp(16), dp(16)))
             })
             return
         }
         addCard(Button(this).apply {
-            text = label; isAllCaps = false; textSize = 15f
+            text = label; textSize = 16f
             isEnabled = enabled; if (!enabled) alpha = 0.55f
-            setTextColor(if (danger) Color.WHITE else Style.ON_PRIMARY)
-            background = Style.button(if (danger) Style.DANGER else Style.PRIMARY, dp(Style.R_CARD).toFloat())
-            stateListAnimator = null
+            if (danger) Ui.danger(this) else Ui.main(this)
+            minHeight = dp(52)
             setPadding(dp(18), dp(14), dp(18), dp(14))
             setOnClickListener { onClick() }
             Feel.press(this, 0.97f)
@@ -3419,15 +3396,11 @@ class MainActivity : Activity() {
         text = label; textSize = 15f; isChecked = value; setTextColor(Style.TEXT)
         background = null
         setPadding(dp(14), dp(14), dp(14), dp(14))
-        thumbTintList = Style.tint(if (value) Style.PRIMARY else Style.TEXT2)
-        trackTintList = Style.tint(if (value) Style.primarySoft() else Style.SURFACE2)
+        Ui.switch(this)
         (LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)).also {
             it.topMargin = dp(8); layoutParams = it
         }
-        setOnCheckedChangeListener { sw, v ->
-            // Keep the colours in step with the new state.
-            (sw as Switch).thumbTintList = Style.tint(if (v) Style.PRIMARY else Style.TEXT2)
-            sw.trackTintList = Style.tint(if (v) Style.primarySoft() else Style.SURFACE2)
+        setOnCheckedChangeListener { _, v ->
             onChange(v); DriveLog.log("Setting changed: $label = $v")
         }
     })
