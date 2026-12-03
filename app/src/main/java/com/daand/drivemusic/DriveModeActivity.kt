@@ -64,9 +64,14 @@ class DriveModeActivity : Activity() {
         val pad = if (wide) dp(14) else dp(24)
         setPadding(pad, pad, pad, pad)
         val q = TextView(this@DriveModeActivity).apply {
-            text = (if (Prefs(this@DriveModeActivity).butler) "🎩  " else "") + question
+            text = question
             setTextColor(Style.TEXT); gravity = Gravity.CENTER
-            setTypeface(typeface, Typeface.BOLD); fitText(14, 26, 8)
+            // The butler's hat: a line icon above the question (when the butler is on).
+            if (Prefs(this@DriveModeActivity).butler) {
+                setCompoundDrawablesRelative(null, LineIcon(LineIcon.Kind.HAT, Style.TEXT).apply { setBounds(0, 0, dp(40), dp(40)) }, null, null)
+                compoundDrawablePadding = dp(8)
+            }
+            typeface = Ui.MEDIUM; fitText(14, 26, 8)
         }
         val buttons = LinearLayout(this@DriveModeActivity).apply {
             orientation = if (wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
@@ -86,7 +91,7 @@ class DriveModeActivity : Activity() {
     }
     private fun answerButton(icon: Int, label: String, color: Int, onClick: () -> Unit) = Button(this).apply {
         text = label; isAllCaps = false; setTextColor(Color.WHITE)
-        setTypeface(typeface, Typeface.BOLD); fitText(14, 26, 1)
+        typeface = Ui.MEDIUM; fitText(14, 26, 1)
         val d = getDrawable(icon)!!.mutate().apply { setBounds(0, 0, dp(40), dp(40)) }
         setCompoundDrawablesRelative(null, d, null, null); compoundDrawableTintList = Style.tint(Color.WHITE)
         background = Style.button(color, dp(Style.R_BIG).toFloat()); stateListAnimator = null
@@ -167,7 +172,7 @@ class DriveModeActivity : Activity() {
             // (An icon inside the text pushed the word onto a hidden second line on narrow tabs.)
             if (wide) tv.setCompoundDrawablesRelative(d, null, null, null) else tv.setCompoundDrawablesRelative(null, d, null, null)
             tv.compoundDrawablePadding = dp(if (wide) 8 else 2)
-            tv.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+            tv.typeface = Ui.MEDIUM
             // Both are solid buttons; the selected one is raised with a red bar along its bottom.
             val r = dp(Style.R_CARD).toFloat()
             tv.background = if (on) android.graphics.drawable.LayerDrawable(arrayOf(
@@ -202,13 +207,14 @@ class DriveModeActivity : Activity() {
         }
         for (unit in listOf("km/h", "km range", "engine", "volt")) {
             val v = TextView(this).apply {
-                setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD); textSize = if (wide) 18f else 22f
+                setTextColor(Style.TEXT); typeface = Ui.MEDIUM; textSize = if (wide) 18f else 22f
                 gravity = Gravity.CENTER; fontFeatureSettings = Style.TABULAR; maxLines = 1; text = "—"
             }
             stripValues += v
+            // Quiet: no boxes, just the numbers (status colours stay) and their grey labels.
             strip.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                background = Style.rounded(Style.SURFACE, dp(Style.R_CARD).toFloat()); setPadding(dp(4), dp(6), dp(4), dp(6))
+                setPadding(dp(4), dp(6), dp(4), dp(6))
                 isDuplicateParentStateEnabled = true
                 setOnClickListener { pager.goTo(TAB_CAR) }
                 addView(v)
@@ -464,16 +470,19 @@ class DriveModeActivity : Activity() {
     }
 
     /** One big row: icon, title, a smaller line under it. No [onClick] = just information. */
-    private fun goRow(icon: String, title: String, sub: String, accent: Int? = null, titleLines: Int = 1, onClick: (() -> Unit)?) = LinearLayout(this).apply {
+    private fun goRow(icon: LineIcon.Kind?, title: String, sub: String, accent: Int? = null, titleLines: Int = 1, onClick: (() -> Unit)?) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(18), dp(10), dp(18), dp(10))
         background = if (onClick != null) Style.button(Style.SURFACE, dp(Style.R_BIG).toFloat()) else Style.rounded(Style.SURFACE, dp(Style.R_BIG).toFloat())
-        addView(TextView(this@DriveModeActivity).apply { text = icon; textSize = if (wide) 26f else 32f; gravity = Gravity.CENTER },
-            LinearLayout.LayoutParams(dp(if (wide) 46 else 56), -2))
+        // The line icon in a fixed column (blank when there is none), so the titles line up.
+        addView(android.widget.FrameLayout(this@DriveModeActivity).apply {
+            if (icon != null) addView(Ui.icon(this@DriveModeActivity, icon, if (wide) 32 else 40, Style.TEXT),
+                android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }, LinearLayout.LayoutParams(dp(if (wide) 46 else 56), -2))
         addView(LinearLayout(this@DriveModeActivity).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(this@DriveModeActivity).apply {
-                text = title; setTextColor(accent ?: Style.TEXT); setTypeface(typeface, Typeface.BOLD)
+                text = title; setTextColor(accent ?: Style.TEXT); typeface = Ui.MEDIUM
                 textSize = if (wide) 18f else if (titleLines > 1) 19f else 21f; maxLines = titleLines; ellipsize = android.text.TextUtils.TruncateAt.END
             })
             if (sub.isNotBlank()) addView(TextView(this@DriveModeActivity).apply {
@@ -498,30 +507,30 @@ class DriveModeActivity : Activity() {
                 val good = if (dutch) "Dichtbij, goede prijs" else "Nearest good price"
                 val cheap = if (dutch) "Goedkoopste" else "Cheapest"
                 fun line(st: FuelStops.Stop) = "%s · €%.3f · %.1f km".format(java.util.Locale.ROOT, st.station.name, st.price, st.km)
-                tile("⛽", if (dutch) "Tanken" else "Fuel", "%s €%.3f\n%.1f km".format(java.util.Locale.ROOT, r.nearestGood.station.name, r.nearestGood.price, r.nearestGood.km)) {
+                tile(LineIcon.Kind.FUEL, if (dutch) "Tanken" else "Fuel", "%s €%.3f\n%.1f km".format(java.util.Locale.ROOT, r.nearestGood.station.name, r.nearestGood.price, r.nearestGood.km)) {
                     if (r.nearestGood == r.cheapest) navigate(r.cheapest, "$good · $cheap")
                     else showSheet(if (dutch) "Tanken" else "Fuel", listOf(
-                        SheetItem("⛽", good, line(r.nearestGood)) { navigate(r.nearestGood, good) },
-                        SheetItem("💶", cheap, line(r.cheapest)) { navigate(r.cheapest, cheap) }))
+                        SheetItem(LineIcon.Kind.FUEL, good, line(r.nearestGood)) { navigate(r.nearestGood, good) },
+                        SheetItem(null, cheap, line(r.cheapest)) { navigate(r.cheapest, cheap) }))
                 }
             }
-            is String -> tile("⛽", if (dutch) "Tanken" else "Fuel", if (dutch) "Lukt nu niet - tik opnieuw" else "Not now - tap to retry") { fuelResult = null; refreshGo() }
-            else -> tile("⛽", if (dutch) "Tanken" else "Fuel", if (dutch) "Zoeken…" else "Looking…", onClick = null)
+            is String -> tile(LineIcon.Kind.FUEL, if (dutch) "Tanken" else "Fuel", if (dutch) "Lukt nu niet - tik opnieuw" else "Not now - tap to retry") { fuelResult = null; refreshGo() }
+            else -> tile(LineIcon.Kind.FUEL, if (dutch) "Tanken" else "Fuel", if (dutch) "Zoeken…" else "Looking…", onClick = null)
         }
-        fun placeTile(icon: String, label: String, enc: String) = Shortcuts.decodePlace(enc).let { place ->
+        fun placeTile(icon: LineIcon.Kind, label: String, enc: String) = Shortcuts.decodePlace(enc).let { place ->
             if (place == null) tile(icon, label, if (dutch) "Nog niet ingesteld (app → Car screen)" else "Not set (app → Car screen)", onClick = null)
             else tile(icon, label, if (dutch) "Waze, autoscherm" else "Waze, car screen") { navigate(place.lat, place.lon, "NAVIGATE: to $label") }
         }
         val favs = Shortcuts.decodeFavourites(p.favourites)
-        val callTile = tile("📞", if (dutch) "Bellen" else "Call",
+        val callTile = tile(LineIcon.Kind.PHONE, if (dutch) "Bellen" else "Call",
             favs.joinToString(" · ") { it.name }.ifEmpty { if (dutch) "Kies favorieten in de app" else "Pick favourites in the app" }) {
-            if (favs.isEmpty()) showSheet(if (dutch) "Bellen" else "Call", listOf(SheetItem("📞",
+            if (favs.isEmpty()) showSheet(if (dutch) "Bellen" else "Call", listOf(SheetItem(LineIcon.Kind.PHONE,
                 if (dutch) "Nog geen favorieten" else "No favourites yet", if (dutch) "Kies er tot 3 in de app → Car screen" else "Pick up to 3 in the app → Car screen", null)))
             else showSheet(if (dutch) "Bellen" else "Call", favs.mapIndexed { i, fav ->
-                SheetItem("📞", fav.name, if (dutch) "Handsfree via de auto" else "Hands-free through the car") { call(fav, i) } })
+                SheetItem(LineIcon.Kind.PHONE, fav.name, if (dutch) "Handsfree via de auto" else "Hands-free through the car") { call(fav, i) } })
         }
-        val four = listOf(fuelTile, placeTile("🏠", if (dutch) "Naar huis" else "Home", p.placeHome),
-            placeTile("💼", if (dutch) "Naar werk" else "Work", p.placeWork), callTile)
+        val four = listOf(fuelTile, placeTile(LineIcon.Kind.HOME, if (dutch) "Naar huis" else "Home", p.placeHome),
+            placeTile(LineIcon.Kind.WORK, if (dutch) "Naar werk" else "Work", p.placeWork), callTile)
         // Portrait: 2 x 2. Landscape: one row of four, so the tiles are tall enough for their text.
         val rows = four.chunked(if (wide) 4 else 2)
         for (row in rows) {
@@ -532,7 +541,7 @@ class DriveModeActivity : Activity() {
     }
 
     /** A big square-ish tile: icon, word, one or two small lines. No [onClick] = just information. */
-    private fun tile(icon: String?, label: String, sub: String, selected: Boolean = false, onClick: (() -> Unit)?) = LinearLayout(this).apply {
+    private fun tile(icon: LineIcon.Kind?, label: String, sub: String, selected: Boolean = false, onClick: (() -> Unit)?) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(8))
         val r = dp(Style.R_BIG).toFloat()
         background = when {
@@ -540,9 +549,10 @@ class DriveModeActivity : Activity() {
             onClick != null -> Style.button(Style.SURFACE, r)
             else -> Style.rounded(Style.SURFACE, r)
         }
-        if (icon != null) addView(TextView(this@DriveModeActivity).apply { text = icon; textSize = if (wide) 22f else 34f; gravity = Gravity.CENTER })
+        if (icon != null) addView(Ui.icon(this@DriveModeActivity, icon, if (wide) 32 else 40, Style.TEXT),
+            LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6); gravity = Gravity.CENTER_HORIZONTAL })
         addView(TextView(this@DriveModeActivity).apply {
-            text = label; setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER
+            text = label; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; gravity = Gravity.CENTER
             maxLines = 2; textSize = if (wide) 17f else 21f; ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
         if (sub.isNotBlank()) addView(TextView(this@DriveModeActivity).apply {
@@ -555,7 +565,7 @@ class DriveModeActivity : Activity() {
 
     // ---------------------------------------------------------------- the pop-up panel (⋯, Call, Near you, All stations)
 
-    private class SheetItem(val icon: String, val title: String, val sub: String, val onClick: (() -> Unit)?)
+    private class SheetItem(val icon: LineIcon.Kind?, val title: String, val sub: String, val onClick: (() -> Unit)?)
     private var sheetView: View? = null
 
     private fun closeSheet() { sheetView?.let { rootFrame.removeView(it) }; sheetView = null }
@@ -574,14 +584,16 @@ class DriveModeActivity : Activity() {
             orientation = LinearLayout.VERTICAL; setBackgroundColor(Style.BG); setPadding(dp(14), dp(18), dp(14), dp(12))
             isClickable = true   // taps don't fall through to Drive Mode underneath
         }
-        box.addView(TextView(this).apply { text = title; setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD); textSize = 24f; setPadding(dp(6), 0, dp(6), dp(12)) })
+        box.addView(TextView(this).apply { text = title; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; textSize = 24f; setPadding(dp(6), 0, dp(6), dp(12)) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         for (it in items) list.addView(goRow(it.icon, it.title, it.sub, titleLines = 2, onClick = it.onClick?.let { act -> { closeSheet(); act() } }).apply {
                 minimumHeight = dp(if (wide) 64 else 80) },
             LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
         box.addView(android.widget.ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
         box.addView(Button(this).apply {
-            text = if (dutch) "✕   Sluiten" else "✕   Close"; isAllCaps = false; textSize = 20f; setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD)
+            text = if (dutch) "Sluiten" else "Close"; isAllCaps = false; textSize = 20f; setTextColor(Style.TEXT); typeface = Ui.MEDIUM
+            setCompoundDrawablesRelative(LineIcon(LineIcon.Kind.CLOSE, Style.TEXT).apply { setBounds(0, 0, dp(24), dp(24)) }, null, null, null)
+            compoundDrawablePadding = dp(12)
             background = Style.button(Style.SURFACE2, dp(Style.R_BIG).toFloat()); stateListAnimator = null
             setOnClickListener { closeSheet() }; Feel.press(this)
         }, LinearLayout.LayoutParams(-1, dp(if (wide) 56 else 68)).apply { topMargin = dp(8) })
@@ -687,7 +699,7 @@ class DriveModeActivity : Activity() {
             val line = when (state) {
                 RadioPlayer.State.CONNECTING -> if (RadioPlayer.problem.isNotBlank()) (if (dutch) "Signaal kwijt - " else "Signal lost - ") + RadioPlayer.problem + "…"
                     else if (dutch) "Verbinden…" else "Tuning in…"
-                RadioPlayer.State.PLAYING -> RadioPlayer.nowPlaying?.let { "♪ $it" } ?: (if (dutch) "Speelt nu" else "Playing")
+                RadioPlayer.State.PLAYING -> RadioPlayer.nowPlaying ?: (if (dutch) "Speelt nu" else "Playing")
                 else -> (if (dutch) "Lukt niet: " else "Didn't work: ") + RadioPlayer.problem
             }
             val now = LinearLayout(this).apply {
@@ -696,20 +708,22 @@ class DriveModeActivity : Activity() {
             }
             now.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(TextView(this@DriveModeActivity).apply { text = st.name; setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD); textSize = 19f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                addView(TextView(this@DriveModeActivity).apply { text = st.name; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; textSize = 19f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
                 addView(TextView(this@DriveModeActivity).apply { text = line; textSize = 14f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
                     setTextColor(when (state) { RadioPlayer.State.PLAYING -> Style.GREEN; RadioPlayer.State.ERROR -> Style.AMBER; else -> Style.TEXT2 }) })
             }, LinearLayout.LayoutParams(0, -2, 1f))
             if (RadioPlayer.on && mine.none { it.url == st.url } && mine.size < Radio.MAX_STATIONS)
                 now.addView(Button(this).apply {
-                    text = if (dutch) "Bewaar" else "Keep"; isAllCaps = false; setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD)
+                    text = if (dutch) "Bewaar" else "Keep"; isAllCaps = false; setTextColor(Style.TEXT); typeface = Ui.MEDIUM
                     background = Style.button(Style.SURFACE2, dp(Style.R_CARD).toFloat()); stateListAnimator = null
                     setOnClickListener { Prefs(this@DriveModeActivity).radioStations = Radio.encode(Radio.add(mine, st)); DriveLog.log("RADIO: '${st.name}' added to your stations"); refreshRadio() }
                 }, LinearLayout.LayoutParams(dp(84), dp(56)).apply { marginEnd = dp(8) })
             now.addView(Button(this).apply {
-                text = if (state == RadioPlayer.State.ERROR) "↻" else "⏹"; textSize = 22f; setTextColor(Style.ON_PRIMARY)
+                // Stop (or try again after an error): a line icon on the neutral button, not the accent fill.
+                Ui.secondary(this)
+                setCompoundDrawablesRelative(LineIcon(if (state == RadioPlayer.State.ERROR) LineIcon.Kind.REFRESH else LineIcon.Kind.STOP, Style.TEXT)
+                    .apply { setBounds(0, 0, dp(24), dp(24)) }, null, null, null)
                 contentDescription = if (state == RadioPlayer.State.ERROR) "Try again" else "Stop the radio"
-                background = Style.button(Style.PRIMARY, dp(Style.R_CARD).toFloat()); stateListAnimator = null
                 setOnClickListener { if (state == RadioPlayer.State.ERROR) RadioPlayer.play(this@DriveModeActivity, st) else RadioPlayer.stop("you pressed stop") }
             }, LinearLayout.LayoutParams(dp(68), dp(56)))
             radioList.addView(now, LinearLayout.LayoutParams(-1, dp(if (wide) 64 else 78)).apply { bottomMargin = dp(8) })
@@ -734,19 +748,19 @@ class DriveModeActivity : Activity() {
         val near = RadioNearby.current()?.filter { nb -> mine.none { it.url == nb.station.url } }
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun chip(label: String, onClick: () -> Unit) = Button(this).apply {
-            text = label; isAllCaps = false; setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD); fitText(11, if (wide) 15 else 17, 1)
+            text = label; isAllCaps = false; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; fitText(11, if (wide) 15 else 17, 1)
             background = Style.button(Style.SURFACE2, dp(Style.R_CARD).toFloat()); stateListAnimator = null
             setOnClickListener { onClick() }; Feel.press(this)
         }
-        if (RadioPlayer.on) chips.addView(chip(if (dutch) "🎵 Muziek" else "🎵 Music") { RadioPlayer.backToMusic(this) }, hLp(0.8f))
-        chips.addView(chip("📍 " + (if (dutch) "Buurt" else "Near you") + when { near == null -> "…"; else -> " (${near.size})" }) {
-            showSheet(if (dutch) "📍 Bij jou in de buurt" else "📍 Near you",
-                near.orEmpty().map { n -> SheetItem("📍", n.station.name, "${n.km} km") { RadioPlayer.toggle(this, n.station) } }
-                    .ifEmpty { listOf(SheetItem("📍", if (dutch) "Nog niets" else "Nothing yet", if (dutch) "Locatie uit, of geen bereik" else "Location off, or no signal", null)) })
+        if (RadioPlayer.on) chips.addView(chip(if (dutch) "Muziek" else "Music") { RadioPlayer.backToMusic(this) }, hLp(0.8f))
+        chips.addView(chip((if (dutch) "Buurt" else "Near you") + when { near == null -> "…"; else -> " (${near.size})" }) {
+            showSheet(if (dutch) "Bij jou in de buurt" else "Near you",
+                near.orEmpty().map { n -> SheetItem(LineIcon.Kind.PIN, n.station.name, "${n.km} km") { RadioPlayer.toggle(this, n.station) } }
+                    .ifEmpty { listOf(SheetItem(LineIcon.Kind.PIN, if (dutch) "Nog niets" else "Nothing yet", if (dutch) "Locatie uit, of geen bereik" else "Location off, or no signal", null)) })
         }, hLp(1f))
         chips.addView(chip(if (dutch) "Alle zenders" else "All stations") {
-            showSheet(if (dutch) "📻 Jouw zenders" else "📻 Your stations", mine.map { s ->
-                SheetItem("📻", s.name, if (RadioPlayer.on && s == st) (if (dutch) "speelt nu" else "on now") else "") { RadioPlayer.toggle(this, s) } })
+            showSheet(if (dutch) "Jouw zenders" else "Your stations", mine.map { s ->
+                SheetItem(LineIcon.Kind.RADIO, s.name, if (RadioPlayer.on && s == st) (if (dutch) "speelt nu" else "on now") else "") { RadioPlayer.toggle(this, s) } })
         }, hLp(1f))
         radioList.addView(chips, LinearLayout.LayoutParams(-1, dp(if (wide) 52 else 60)))
     }
@@ -909,7 +923,7 @@ class DriveModeActivity : Activity() {
             gauge = GaugeSweepView(this, Style.PRIMARY, Style.SURFACE2)
             dial.addView(gauge, android.widget.FrameLayout.LayoutParams(-1, -1))
             hero = TextView(this).apply {
-                text = name.uppercase(); setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD)
+                text = name.uppercase(); setTextColor(Color.WHITE); typeface = Ui.MEDIUM
                 letterSpacing = 0.15f; gravity = Gravity.CENTER; maxLines = 1
                 setAutoSizeTextTypeUniformWithConfiguration(18, 56, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 alpha = 0f; scaleX = 0.85f; scaleY = 0.85f
@@ -1019,7 +1033,7 @@ class DriveModeActivity : Activity() {
 
     private fun buildUi(): View {
         nowPlaying = TextView(this).apply {
-            setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Style.TEXT); typeface = Ui.MEDIUM
             gravity = Gravity.CENTER; fitText(16, 28, 3)
         }
         cover = SquareImage(this, if (wide) 1f else 0.62f).apply {
@@ -1043,33 +1057,34 @@ class DriveModeActivity : Activity() {
         // Big transport row (horizontal: weight drives WIDTH, height fills the row).
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         // The same three buttons for whatever is playing: songs for YouTube Music, stations for the radio.
-        controls.addView(bigButton(R.drawable.ic_prev, "Previous", accent = false) {
+        controls.addView(bigButton(LineIcon(LineIcon.Kind.PREV, Color.WHITE), "Previous", accent = false) {
             if (RadioPlayer.on) RadioPlayer.step(this, -1) else svc()?.skipPrevious(); flash() }, hLp(1f))
-        playBtn = bigButton(R.drawable.ic_play, "Play", accent = true) {
+        playBtn = bigButton(getDrawable(R.drawable.ic_play)!!, "Play", accent = true) {
             if (RadioPlayer.on) RadioPlayer.stop("you pressed pause") else svc()?.playPause()
             handler.postDelayed({ updateDynamic() }, 300) }
         controls.addView(playBtn, hLp(1.4f))
-        controls.addView(bigButton(R.drawable.ic_next, "Next", accent = false) {
+        controls.addView(bigButton(LineIcon(LineIcon.Kind.NEXT, Color.WHITE), "Next", accent = false) {
             if (RadioPlayer.on) RadioPlayer.step(this, 1) else svc()?.skipNext(); flash() }, hLp(1f))
 
-        // One row: 👍 · 📻 radio switch · 👎 · ⋯ (Welcome, auto-resume and Close live behind ⋯).
+        // One row: like · radio switch · dislike · ⋯ (Welcome, auto-resume and Close live behind ⋯).
         thumbs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         fun chipLp(w: Float) = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, w).apply { setMargins(dp(5), 0, dp(5), 0) }
         fun thumb(up: Boolean) = Button(this).apply {
-            text = if (up) "👍" else "👎"; textSize = if (wide) 18f else 22f; isAllCaps = false
+            Ui.secondary(this)
+            setCompoundDrawablesRelative(LineIcon(if (up) LineIcon.Kind.THUMB_UP else LineIcon.Kind.THUMB_DOWN, Style.TEXT)
+                .apply { setBounds(0, 0, dp(if (wide) 26 else 30), dp(if (wide) 26 else 30)) }, null, null, null)
             contentDescription = if (up) "Like this song" else "Dislike this song and skip it"
-            background = Style.button(Style.SURFACE2, dp(Style.R_CARD).toFloat()); stateListAnimator = null
             setOnClickListener {
                 val ok = svc()?.rate(up, "Drive Mode") == true
-                status.text = when { !ok -> "YouTube Music didn't take the ${if (up) "like" else "dislike"}"; up -> "👍 Liked"; else -> "👎 Disliked - skipping" }
+                status.text = when { !ok -> "YouTube Music didn't take the ${if (up) "like" else "dislike"}"; up -> "Liked"; else -> "Disliked - skipping" }
                 lastShown = ""; handler.postDelayed({ updateDynamic() }, 2_500)
             }
             Feel.press(this)
         }.also { thumbButtons += it }
         thumbs.addView(thumb(true), chipLp(1f))
-        // One tap between the two: "📻 Radio 2" <-> "🎵 Music" (YouTube Music keeps its place).
+        // One tap between the two: "Radio 2" <-> "Music" (YouTube Music keeps its place).
         sourceBtn = Button(this).apply {
-            isAllCaps = false; setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD); fitText(11, if (wide) 15 else 17, 1)
+            isAllCaps = false; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; fitText(11, if (wide) 15 else 17, 1)
             background = Style.button(Style.SURFACE2, dp(Style.R_CARD).toFloat()); stateListAnimator = null
             setOnClickListener {
                 if (RadioPlayer.on) RadioPlayer.backToMusic(this@DriveModeActivity)
@@ -1110,12 +1125,12 @@ class DriveModeActivity : Activity() {
         val speaking = Voice.speaking
         val resumeOn = ResumeToggle.isOnNow(this)
         showSheet(if (dutch) "Meer" else "More", listOf(
-            if (speaking) SheetItem("⏭", if (dutch) "Stem overslaan" else "Skip the voice", "") { Voice.stop("skip button in Drive Mode"); updateDynamic() }
-            else SheetItem("🔊", if (dutch) "Welkom opnieuw" else "Welcome", if (dutch) "Begroeting, weer en wegen" else "Greeting, weather and roads") {
+            if (speaking) SheetItem(LineIcon.Kind.NEXT, if (dutch) "Stem overslaan" else "Skip the voice", "") { Voice.stop("skip button in Drive Mode"); updateDynamic() }
+            else SheetItem(LineIcon.Kind.SPEAKER, if (dutch) "Welkom opnieuw" else "Welcome", if (dutch) "Begroeting, weer en wegen" else "Greeting, weather and roads") {
                 WelcomeAnnouncer.run(this, svc()?.currentSong(), recordAsGreeted = false); updateDynamic() },
-            SheetItem("↻", (if (dutch) "Automatisch hervatten: " else "Auto-resume: ") + (if (resumeOn) (if (dutch) "aan" else "on") else (if (dutch) "uit" else "off")),
+            SheetItem(LineIcon.Kind.REPEAT, (if (dutch) "Automatisch hervatten: " else "Auto-resume: ") + (if (resumeOn) (if (dutch) "aan" else "on") else (if (dutch) "uit" else "off")),
                 if (dutch) "Tik om te wisselen (deze rit)" else "Tap to switch (this drive)") { ResumeToggle.tapNow(this, "Drive Mode"); updateDynamic() },
-            SheetItem("✕", if (dutch) "Drive Mode sluiten" else "Close Drive Mode", "") { finish() },
+            SheetItem(LineIcon.Kind.CLOSE, if (dutch) "Drive Mode sluiten" else "Close Drive Mode", "") { finish() },
         ))
     }
 
@@ -1162,11 +1177,11 @@ class DriveModeActivity : Activity() {
         val radio = RadioPlayer.station?.takeIf { RadioPlayer.on }
         val statusText2 = when {
             radio == null -> statusText
-            RadioPlayer.state == RadioPlayer.State.CONNECTING -> if (RadioPlayer.problem.isNotBlank()) "📻 Signal lost - ${RadioPlayer.problem}…"
-                else "📻 Tuning in… YouTube Music plays until it's there"
-            else -> "📻 Radio · ⏮ ⏭ change station · YouTube Music waits in the background"
+            RadioPlayer.state == RadioPlayer.State.CONNECTING -> if (RadioPlayer.problem.isNotBlank()) "Signal lost - ${RadioPlayer.problem}…"
+                else "Tuning in… YouTube Music plays until it's there"
+            else -> "Radio · previous and next change station · YouTube Music waits in the background"
         }
-        val songText2 = if (radio != null) "📻 ${radio.name}\n${RadioPlayer.nowPlaying ?: "Radio"}" else songText
+        val songText2 = if (radio != null) "${radio.name}\n${RadioPlayer.nowPlaying ?: "Radio"}" else songText
         val playing = s?.isPlaying() == true || radio != null
         val resumeOn = ResumeToggle.isOnNow(this)
         val speaking = Voice.speaking
@@ -1176,7 +1191,7 @@ class DriveModeActivity : Activity() {
         lastShown = key
         Motion.swapText(nowPlaying, songText2)
         if (::sourceBtn.isInitialized) {
-            sourceBtn.text = if (RadioPlayer.switchingToMusic()) "⏳  Music…" else if (radio != null) "🎵  Music" else "📻  ${RadioPlayer.lastStation(this).name.removePrefix("NPO ")}"
+            sourceBtn.text = if (RadioPlayer.switchingToMusic()) "Music…" else if (radio != null) "Music" else RadioPlayer.lastStation(this).name.removePrefix("NPO ")
             sourceBtn.contentDescription = if (radio != null) "Switch back to YouTube Music" else "Switch to the radio"
             // Like / dislike are for YouTube Music's songs: not while the radio plays.
             thumbButtons.forEach { it.visibility = if (radio != null) View.GONE else View.VISIBLE }
@@ -1198,8 +1213,8 @@ class DriveModeActivity : Activity() {
     private fun flash() = handler.postDelayed({ updateDynamic() }, 400)
 
     /** Big icon-only transport button. Only play gets the accent colour; the rest stay calm. */
-    private fun bigButton(icon: Int, desc: String, accent: Boolean, onClick: () -> Unit) = android.widget.ImageButton(this).apply {
-        setImageResource(icon); contentDescription = desc
+    private fun bigButton(icon: android.graphics.drawable.Drawable, desc: String, accent: Boolean, onClick: () -> Unit) = android.widget.ImageButton(this).apply {
+        setImageDrawable(icon); contentDescription = desc
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         imageTintList = Style.tint(if (accent) Style.ON_PRIMARY else Color.WHITE)
         background = Style.button(if (accent) Style.PRIMARY else Style.SURFACE2, dp(Style.R_BIG).toFloat())
