@@ -311,8 +311,10 @@ class DriveModeActivity : Activity() {
             }
             for (row in quiet.chunked(3)) {
                 val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                for ((key, label) in row) r.addView(quietTile(key, label), hLp(1f))
-                grid.addView(r, vLp(weight = 1f))
+                // Tight margins in landscape: there the rows only just fit under the speed.
+                for ((key, label) in row) r.addView(quietTile(key, label),
+                    if (wide) LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(2), 0, dp(2), 0) } else hLp(1f))
+                grid.addView(r, if (wide) LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(2) } else vLp(weight = 1f))
                 tileRows += r
             }
             tileRows += hero
@@ -346,9 +348,12 @@ class DriveModeActivity : Activity() {
 
     /** The speed, big and light, "km/h" small under it: the first thing the eye finds. */
     private fun speedHero() = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(4), dp(2), dp(4), 0)
+        // Landscape is short: "72 km/h" on one line; portrait: the number big with km/h under it.
+        orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        gravity = if (wide) Gravity.CENTER or Gravity.BOTTOM else Gravity.CENTER_HORIZONTAL
+        setPadding(dp(4), dp(2), dp(4), 0)
         val value = TextView(this@DriveModeActivity).apply {
-            text = "—"; textSize = if (wide) 44f else 68f; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            text = "—"; textSize = if (wide) 40f else 68f; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             setTextColor(Style.TEXT); gravity = Gravity.CENTER; fontFeatureSettings = Style.TABULAR; includeFontPadding = false
             maxLines = 1
         }
@@ -356,6 +361,7 @@ class DriveModeActivity : Activity() {
         addView(value)
         addView(TextView(this@DriveModeActivity).apply {
             text = "km/h"; textSize = 13f; setTextColor(Style.TEXT2); gravity = Gravity.CENTER; letterSpacing = 0.08f
+            if (wide) setPadding(dp(6), 0, 0, dp(6))
         }.also { carLabels["speed"] = it })
     }
 
@@ -364,14 +370,14 @@ class DriveModeActivity : Activity() {
      * (as in a car maker's stats screen). The value takes whatever height is left, so nothing is cut off.
      */
     private fun quietTile(key: String, label: String) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(2), dp(2), dp(2), dp(2))
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(2), if (wide) 0 else dp(2), dp(2), if (wide) 0 else dp(2))
         addView(TextView(this@DriveModeActivity).apply {
             text = label; textSize = 12f; setTextColor(Style.TEXT2); gravity = Gravity.CENTER; letterSpacing = 0.04f; maxLines = 1
         }.also { carLabels[key] = it }, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
         val value = TextView(this@DriveModeActivity).apply {
             text = "—"; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); setTextColor(Style.TEXT)
             gravity = Gravity.CENTER; fontFeatureSettings = Style.TABULAR; maxLines = 1; includeFontPadding = false
-            setAutoSizeTextTypeUniformWithConfiguration(12, 28, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            setAutoSizeTextTypeUniformWithConfiguration(10, 28, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         carValues[key] = value
         addView(value, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(2) })
