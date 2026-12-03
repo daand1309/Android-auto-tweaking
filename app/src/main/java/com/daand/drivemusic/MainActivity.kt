@@ -1830,7 +1830,7 @@ class MainActivity : Activity() {
                     toast("Settings saved")
                     DriveLog.log("Settings backed up")
                 }
-                REQ_CAR_PHOTO -> saveImageInBackground(uri, IntroImage.HERO, "Car photo set")
+                REQ_CAR_PHOTO -> { prefs.preferOwnPhoto = true; saveImageInBackground(uri, IntroImage.HERO, "Car photo set") }
                 REQ_CONTACT -> {
                     val p = android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
                     val n = android.provider.ContactsContract.Contacts.DISPLAY_NAME
@@ -1950,11 +1950,16 @@ class MainActivity : Activity() {
         val photo = IntroImage.load(this, IntroImage.HERO)
         val photoMenu = {
             AlertDialog.Builder(this).setTitle("Car photo")
-                .setItems(arrayOf("Change photo", "Remove photo")) { _, i ->
-                    if (i == 0) pickCarPhoto() else { IntroImage.clear(this, IntroImage.HERO); render() }
+                .setItems(arrayOf("Show the 3D car", "Change photo", "Remove photo")) { _, i ->
+                    when (i) {
+                        0 -> { prefs.preferOwnPhoto = false; prefs.showTurntable = true; render() }
+                        1 -> pickCarPhoto()
+                        else -> { IntroImage.clear(this, IntroImage.HERO); render() }
+                    }
                 }.show()
         }
-        val top: View = if (photo != null) CarPhotoView(this, photo).apply {
+        // The 3D car comes first; an own photo shows when chosen (or when the turning car is hidden).
+        val top: View = if (photo != null && CarScreen.showOwnPhoto(true, prefs.preferOwnPhoto, prefs.showTurntable)) CarPhotoView(this, photo).apply {
             fadeTo = Style.SURFACE
             if (animateNext == ENTER) Motion.settle(this)
             setOnClickListener { go(Page.OBD) }
@@ -1963,9 +1968,12 @@ class MainActivity : Activity() {
             topInset = dp(92)   // below the name and status laid over the top of the card
             onTap = { go(Page.OBD) }
             setOnLongClickListener {
+                val first = if (photo != null) "Show my own photo" else "Use a photo of my own car"
                 AlertDialog.Builder(this@MainActivity).setTitle("Car picture")
-                    .setItems(arrayOf("Use a photo of my own car", "Hide the turning car")) { _, i ->
-                        if (i == 0) pickCarPhoto() else { prefs.showTurntable = false; render() }
+                    .setItems(arrayOf(first, "Hide the turning car")) { _, i ->
+                        if (i == 1) { prefs.showTurntable = false; render() }
+                        else if (photo != null) { prefs.preferOwnPhoto = true; render() }
+                        else pickCarPhoto()
                     }.show(); true
             }
         } else android.widget.FrameLayout(this).apply {

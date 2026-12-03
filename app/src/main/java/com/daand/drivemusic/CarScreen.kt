@@ -22,4 +22,11 @@ object CarScreen {
         val (y, mo, d) = m.destructured
         return "$d-$mo-$y"
     }
+
+    /**
+     * The home card shows the 3D car first. The owner's own photo shows only when they chose it (picked a photo
+     * or "Show my own photo"), or when they hid the turning car. An existing photo no longer hides the 3D car.
+     */
+    fun showOwnPhoto(hasPhoto: Boolean, preferOwnPhoto: Boolean, showTurntable: Boolean): Boolean =
+        hasPhoto && (preferOwnPhoto || !showTurntable)
 }

@@ -299,6 +299,10 @@ class Prefs(context: Context) {
     var showTurntable: Boolean
         get() = sp.getBoolean("show_turntable", true)
         set(v) = sp.edit().putBoolean("show_turntable", v).apply()
+    /** Show the owner's own car photo on the home card instead of the 3D car (picked a photo, or chose it). */
+    var preferOwnPhoto: Boolean
+        get() = sp.getBoolean("prefer_own_photo", false)
+        set(v) = sp.edit().putBoolean("prefer_own_photo", v).apply()
     /** The last car explorer report (obd/Explorer.text). */
     var exploreReport: String
         get() = sp.getString("explore_report", "") ?: ""

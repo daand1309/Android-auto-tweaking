@@ -111,7 +111,8 @@ and the app sat out the whole drive.
 
 **3D car:** when assets/car3d has its frames, the car screen shows Car3DView instead of the photos: 72 frames
 5 degrees apart rendered from a 3D model of the 2010-2012 ASX tuned to the owner's car (titanium grey, no roof
-rails) - drag to spin, flick to keep it turning, slow auto spin until touched. How the frames are made (and
+rails) - drag to spin, flick to keep it turning, slow auto spin until touched. On the home card the 3D car comes first, even when an own photo was added earlier; long-press it for "Show my
+own photo" (and long-press the photo for "Show the 3D car"). How the frames are made (and
 how to re-render them): tools/car3d/README.md.
 
 **Car screen** (top of Car data; also the home card when you have no photo of your own): the car as a

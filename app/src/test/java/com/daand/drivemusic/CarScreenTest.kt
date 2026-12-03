@@ -16,6 +16,13 @@ class CarScreenTest {
         assertEquals("a clock running behind isn't negative", "0 min", CarScreen.since(now + 60_000, now))
     }
 
+    @Test fun theHomeCardShowsThe3dCarFirst() {
+        assertEquals("a photo added earlier doesn't hide the 3D car", false, CarScreen.showOwnPhoto(true, false, true))
+        assertEquals("chosen: the own photo", true, CarScreen.showOwnPhoto(true, true, true))
+        assertEquals("turning car hidden: the own photo", true, CarScreen.showOwnPhoto(true, false, false))
+        assertEquals("no photo: never", false, CarScreen.showOwnPhoto(false, true, false))
+    }
+
     @Test fun walkingAroundTheCarWraps() {
         assertEquals(1, CarViews.step(0, 1, 6))
         assertEquals(0, CarViews.step(5, 1, 6))
