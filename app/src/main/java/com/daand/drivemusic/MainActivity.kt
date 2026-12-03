@@ -2139,19 +2139,17 @@ class MainActivity : Activity() {
 
         // Round quick buttons, like a car app's: music, greeting, find the car, the car's numbers.
         column.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(6))
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(10))
             fun round(icon: LineIcon.Kind, label: String, action: () -> Unit) = addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL
                 isClickable = true; contentDescription = label; setOnClickListener { action() }; Feel.press(this, 0.94f)
+                // Tesla-style: just the icon, no circle and no caption (the name is read out by TalkBack).
                 addView(android.widget.ImageView(this@MainActivity).apply {
-                    setImageDrawable(LineIcon(icon, Style.TEXT)); scaleType = android.widget.ImageView.ScaleType.CENTER
-                    background = Style.button(Style.SURFACE, dp(28).toFloat())
+                    setImageDrawable(LineIcon(icon, Style.TEXT, 1.6f)); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    setPadding(dp(15), dp(15), dp(15), dp(15))
+                    background = Style.button(android.graphics.Color.TRANSPARENT, dp(28).toFloat())
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }, LinearLayout.LayoutParams(dp(56), dp(56)))
-                addView(TextView(this@MainActivity).apply {
-                    text = label; textSize = 11f; setTextColor(Style.TEXT2); gravity = android.view.Gravity.CENTER; setPadding(0, dp(6), 0, 0)
-                    letterSpacing = 0.03f
-                })
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             round(LineIcon.Kind.PLAY, "Music") {
                 if (svc == null) toast("Allow notification access first (Setup)")
@@ -2173,18 +2171,15 @@ class MainActivity : Activity() {
         // One line per thing you check most, each with what it says right now.
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = Style.rounded(Style.SURFACE, dp(Style.R_BIG).toFloat()); clipToOutline = true
+            // Straight on the background, no card and no lines between the rows: the car app look.
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(6) }
         }
         fun row(icon: LineIcon.Kind, title: String, sub: String, accent: Boolean = false, warn: Boolean = false, action: () -> Unit) {
-            if (list.childCount > 0) list.addView(View(this).apply { setBackgroundColor(Style.SURFACE2) },
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1).apply { marginStart = dp(56) })
             list.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(dp(16), dp(10), dp(12), dp(10)); minimumHeight = dp(60)
+                setPadding(dp(8), dp(12), dp(8), dp(12)); minimumHeight = dp(68)
                 isClickable = true; setOnClickListener { action() }; Feel.press(this, 0.98f)
-                background = Style.button(android.graphics.Color.TRANSPARENT, 0f)
+                background = Style.button(android.graphics.Color.TRANSPARENT, dp(Style.R_CARD).toFloat())
                 addView(android.widget.ImageView(this@MainActivity).apply {
                     setImageDrawable(LineIcon(icon, when { warn -> Style.AMBER; accent -> Style.PRIMARY; else -> Style.TEXT2 }))
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -2192,7 +2187,7 @@ class MainActivity : Activity() {
                 addView(LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(TextView(this@MainActivity).apply {
-                        text = title; textSize = 16f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        text = title; textSize = 18f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                         setTextColor(if (accent) Style.PRIMARY else Style.TEXT)
                     })
                     if (sub.isNotBlank()) addView(TextView(this@MainActivity).apply {

@@ -55,7 +55,6 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private val d = resources.displayMetrics.density
 
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val pill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1f * d; style = Paint.Style.STROKE }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -267,12 +266,12 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             for (o in placed) if (RectF.intersects(o, r)) r.offset(0f, o.bottom - r.top + 4 * d)
             placed += r
             val alpha = (a * labelAlpha * 255).toInt()
-            // Quiet, like a car's own screen: a hairline to a small dot, a soft dark pill, colour only in the words.
-            line.color = Style.TEXT2; line.alpha = (alpha * 0.55f).toInt()
-            canvas.drawLine(px, py, px.coerceIn(r.left, r.right), py.coerceIn(r.top, r.bottom), line)
-            dot.color = label.color ?: Style.TEXT; dot.alpha = alpha; canvas.drawCircle(px, py, 2.6f * d, dot)
-            pill.color = Style.SURFACE; pill.alpha = (alpha * 0.8f).toInt()
-            canvas.drawRoundRect(r, h / 2, h / 2, pill)
+            // Like Tesla's callouts: just the words and a hairline down to the spot - no bubble. A soft shadow
+            // keeps the words readable where they cross the car or the road.
+            line.color = Style.TEXT2; line.alpha = (alpha * 0.6f).toInt()
+            canvas.drawLine(px, py, px.coerceIn(r.left + padH, r.right - padH), r.bottom - 4 * d, line)
+            dot.color = label.color ?: Style.TEXT; dot.alpha = alpha; canvas.drawCircle(px, py, 2.4f * d, dot)
+            text.setShadowLayer(6 * d, 0f, 0f, Style.BG)
             text.color = label.color ?: Style.TEXT; text.alpha = alpha
             canvas.drawText(label.text, r.left + padH, r.centerY() - (text.descent() + text.ascent()) / 2, text)
         }
