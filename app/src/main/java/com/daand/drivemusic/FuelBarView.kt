@@ -6,31 +6,41 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.view.View
 
-/** The fuel gauge on the home header: a slim rounded bar, amber under 25%, red under 12%. */
+/**
+ * The fuel gauge on the home header, drawn like the battery in a car maker's app: a solid dark body with a
+ * small tip, filled in soft grey - amber under 25%, red under 12%.
+ */
 class FuelBarView(context: Context) : View(context) {
-    /** 0..100, or null when unknown (an empty outline). */
+    /** 0..100, or null when unknown (an empty body). */
     var pct: Int? = null
         set(v) { field = v?.coerceIn(0, 100); contentDescription = v?.let { "Fuel $it percent" } ?: "Fuel unknown"; invalidate() }
     private val d = resources.displayMetrics.density
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val body = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val r = RectF()
+    private val inner = RectF()
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((34 * d).toInt(), (14 * d).toInt())
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((40 * d).toInt(), (18 * d).toInt())
 
     override fun onDraw(canvas: Canvas) {
-        val pad = 1.5f * d
-        r.set(pad, pad, width - pad, height - pad)
-        track.style = Paint.Style.STROKE; track.strokeWidth = 1.5f * d; track.color = Style.TEXT2
-        canvas.drawRoundRect(r, 3 * d, 3 * d, track)
+        val tip = 3 * d
+        r.set(0f, 0f, width - tip - 1 * d, height.toFloat())
+        body.color = BODY
+        canvas.drawRoundRect(r, 4 * d, 4 * d, body)
+        // The tip, like a battery's: a small rounded nub on the right.
+        canvas.drawRoundRect(RectF(r.right + 1 * d, height * 0.32f, width.toFloat(), height * 0.68f), 1.2f * d, 1.2f * d, body)
         val p = pct ?: return
         fill.color = colorFor(p)
-        val inner = RectF(r.left + 2 * d, r.top + 2 * d, r.right - 2 * d, r.bottom - 2 * d)
+        inner.set(r.left + 3 * d, r.top + 3 * d, r.right - 3 * d, r.bottom - 3 * d)
         inner.right = inner.left + (inner.width() * p / 100f).coerceAtLeast(2 * d)
-        canvas.drawRoundRect(inner, 1.5f * d, 1.5f * d, fill)
+        canvas.drawRoundRect(inner, 2 * d, 2 * d, fill)
     }
 
     companion object {
-        fun colorFor(pct: Int) = when { pct < 12 -> CarDash.HOT; pct < 25 -> DriveCar.AMBER; else -> Style.TEXT }
+        /** The body: a dark grey a step lighter than the background. */
+        private const val BODY = 0xFF3A3B3E.toInt()
+        /** The fill and the number beside it: soft grey, like the rest of the header's quiet text. */
+        const val QUIET = 0xFFB4B5B8.toInt()
+        fun colorFor(pct: Int) = when { pct < 12 -> CarDash.HOT; pct < 25 -> DriveCar.AMBER; else -> QUIET }
     }
 }

@@ -2013,8 +2013,16 @@ class MainActivity : Activity() {
             isClickable = true; setOnClickListener { go(Page.STATS) }
             addView(FuelBarView(this@MainActivity).apply { pct = fuel })
             addView(TextView(this@MainActivity).apply {
-                text = when { range != null -> "$range km"; fuel != null -> "$fuel%"; else -> "–" }
-                textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(fuel?.let { FuelBarView.colorFor(it) } ?: Style.TEXT)
+                // Like the battery in Tesla's app: the percentage beside it; the range after it, quieter.
+                text = android.text.SpannableStringBuilder().apply {
+                    append(when { fuel != null -> "$fuel%"; range != null -> "$range km"; else -> "–" })
+                    if (fuel != null && range != null) {
+                        val start = length; append("   $range km")
+                        setSpan(android.text.style.ForegroundColorSpan(Style.TEXT2), start, length, 0)
+                    }
+                }
+                textSize = 17f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(fuel?.let { FuelBarView.colorFor(it) } ?: FuelBarView.QUIET)
                 fontFeatureSettings = Style.TABULAR; setPadding(dp(10), 0, 0, 0)
             })
         })
@@ -2735,6 +2743,7 @@ class MainActivity : Activity() {
         }
         val price = prefs.fuelPriceForCosts   // fetched for your area while it's fresh, else what you typed
         val now = System.currentTimeMillis()
+        tripStatsHeader(trips, now)
         val cal = java.util.Calendar.getInstance()
         cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
         cal.set(java.util.Calendar.DAY_OF_WEEK, cal.firstDayOfWeek)
@@ -2852,6 +2861,63 @@ class MainActivity : Activity() {
                 }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             })
         }
+    }
+
+    /**
+     * The top of the Trips page, like a car maker's stats screen: the driving score in a ring with this month's
+     * km and consumption beside it, this week's drive days (and the streak), then km per month as bars.
+     */
+    private fun tripStatsHeader(trips: List<com.daand.drivemusic.obd.TripRecord>, now: Long) {
+        val stats = com.daand.drivemusic.obd.TripStats
+        val dutch = prefs.greetingDutch
+        val monthStart = java.time.LocalDate.now().withDayOfMonth(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val month = com.daand.drivemusic.obd.TripHistory.totals(trips, monthStart)
+        fun big(label: String, value: String, color: Int) = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, dp(6))
+            addView(TextView(this@MainActivity).apply { text = label; textSize = 14f; setTextColor(Style.TEXT2) })
+            addView(TextView(this@MainActivity).apply {
+                text = value; textSize = 26f; setTextColor(color); fontFeatureSettings = Style.TABULAR
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            })
+        }
+        addCard(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(12), dp(4), dp(4))
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL
+                addView(ScoreRingView(this@MainActivity).apply { value = stats.recentScore(trips, now) },
+                    LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
+                addView(TextView(this@MainActivity).apply {
+                    text = if (dutch) "Rijstijl · 30 dagen" else "Driving score · 30 days"; textSize = 12f; setTextColor(Style.TEXT2)
+                    gravity = android.view.Gravity.CENTER; setPadding(0, dp(6), 0, 0)
+                })
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(20) })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(big(if (dutch) "Deze maand" else "This month", "%.0f km".format(java.util.Locale.ROOT, month.km), Style.GREEN))
+                addView(big(if (dutch) "Verbruik" else "Consumption",
+                    (month.per100 ?: com.daand.drivemusic.obd.TripHistory.typicalPer100(trips))?.let { "%.1f L/100".format(java.util.Locale.ROOT, it) } ?: "–",
+                    Style.TEXT))
+                addView(big(if (dutch) "Ritten" else "Drives", "${month.trips}", Style.TEXT))
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        })
+        val streak = stats.streak(trips, now)
+        addCard(TextView(this).apply {
+            text = when {
+                streak >= 2 -> if (dutch) "$streak dagen op rij gereden" else "$streak-day streak"
+                else -> if (dutch) "Deze week" else "This week"
+            }
+            textSize = 17f; setTextColor(Style.TEXT); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dp(4), dp(22), dp(4), dp(10))
+        })
+        addCard(WeekDotsView(this).apply {
+            days = stats.week(trips, now); today = java.time.LocalDate.now().dayOfWeek.value - 1; this.dutch = dutch
+            contentDescription = (if (dutch) "Gereden deze week: " else "Driven this week: ") + days.count { it } + (if (dutch) " dagen" else " days")
+        })
+        val months = stats.months(trips, now)
+        addCard(MonthBarsView(this).apply {
+            scaleTop = stats.scaleTop(months.maxOf { it.second }); this.dutch = dutch; this.months = months
+            setPadding(0, dp(12), 0, 0)
+        })
     }
 
     private fun statRow(label: String, value: String) = addRow(LinearLayout(this).apply {
