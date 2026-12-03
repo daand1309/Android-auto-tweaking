@@ -194,6 +194,23 @@ blocks it. In summer none of these apply - so "worked like a charm in summer" is
 necessarily a fault. A battery the car marks as deteriorated (items 166-168 not 0 km) would be the one real
 problem - a dealer can read those with M.U.T.-III; our explorer may find them in the engine's 21xx data.
 
+**The engine-ECU blocks auto stop** (sends the prohibition signal; 2017 group 13D general information,
+[page](https://mmc-manuals.ru/manuals/asx/online/Service_Manual/2017/13/html/M113100010825500ENG.HTM)) when:
+coolant **below about 60 degC**; vehicle current consumption above a set value; charging in **"forcible full
+charge" mode**; battery discharge current above a set value; **battery judged deteriorated**; DTC P0622,
+P1608 or U1004 or any MIL code; < ~30 s since start. (No numbers given for the current limits.)
+
+**Engine-ECU (4A9) data list, battery items** (2015 group 13D,
+[data list](https://mmc-manuals.ru/manuals/asx/online/Service_Manual/2015/13/html/M113115200553600ENG.HTM);
+read through a summarising tool - check exact wording on the page): 118 battery current sensor learning value
+(-2.5..2.5 A), 119 current sensor neutral-point learning (Completed / Not completed), 152 check battery flag
+(ON = deteriorated), 164 **starter counter** (0..524,280 starts), 165 charging battery mode flag (ON during
+forced full charge), 166-168 battery deteriorated odometer, 169 vehicle consumption current (A). Non-AS&G cars
+show OFF/0. Other items: 1 battery volts, 5/6 intake/coolant temp, 8 MAP, 14 TPS learning, 16 ignition
+advance, 17 injector time, 26/28 fuel trims, 32/33 knock retard and learning, 36 VVT phase angle, 47 fan duty,
+49 purge duty, 68/69 idle learning (A/C off/on), 90 **oil pressure switch**, 105 fuel system status. No oil
+temperature item. These are what M.U.T.-III shows; the same numbers likely sit in the engine's 21xx answers.
+
 **AS&G data list items (AS&G-ECU, M.U.T.-III):** 1 starter switch, 2 IG, 4 bonnet, 5 AS&G OFF switch, 6/7
 clutch switches, 8 neutral switch, 9 DC/DC converter diagnostic signal, 10 driver belt, 11 engine-ECU AS&G
 failure, **12 idle stop enable (A/C-ECU)**, **13 idle stop enable (engine-ECU)**, 14 brake vacuum, 15 ambient
