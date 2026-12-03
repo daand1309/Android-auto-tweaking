@@ -145,6 +145,17 @@ identification (never F190 VIN / F18C serial; VIN-like text is hidden) and a swe
 poll thread (readings pause, the "car went quiet" logic is told the car is on), ATZ afterwards. The report goes
 into the drive log as EXPLORE: lines and can be shared.
 
+**Teach the car** (Diagnostics → Teach the car, obd/Teach): parked with the ignition on, the app holds the adapter
+(like the explorer), points it at the body computer (ATH1, ATSH620, ATCF504 + ATCM7FF) and reads its 53 data blocks
+(21 xx, read questions only) on each tap. First three readings hands-off: bits that change by themselves (counters,
+sensors) are left out. Then step by step - each door, tailgate, bonnet, each light, indicators, hazards, brake,
+handbrake, reverse, wipers, seat belt, locking: do it, Read, undo it, Read. The bits that changed are kept for that
+step; any that didn't go back are marked and not trusted; anything else that moved meanwhile joins the noisy set.
+Any step can be skipped; a later run keeps earlier steps it skipped. Saved on the phone (not in backups), logged as
+TEACH: lines and shown as a shareable report (bits only). Stops by itself after 10 minutes without a reading, below
+11.5 V, or when the adapter goes; the normal set-up is put back afterwards (resetAdapter). Next: read the taught
+blocks live so the 3D car shows the real doors and lamps.
+
 **Diagnostics** (home grid, and a button on Car data): health checks on demand through the OBD adapter,
 read-only like everything else (the ReadOnly allow-list is unchanged; mode 06 questions were already on it).
 - *Quick check* (~30 s, ignition on or engine running): one reading of every value plus the fault codes

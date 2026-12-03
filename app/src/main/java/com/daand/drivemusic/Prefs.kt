@@ -307,6 +307,13 @@ class Prefs(context: Context) {
     var exploreReport: String
         get() = sp.getString("explore_report", "") ?: ""
         set(v) = sp.edit().putString("explore_report", v).apply()
+    /** "Teach the car": step -> body computer bits (obd/Teach.toJson), and its shareable report. Not in backups. */
+    var teachMap: String
+        get() = sp.getString("teach_map", "") ?: ""
+        set(v) = sp.edit().putString("teach_map", v).apply()
+    var teachReport: String
+        get() = sp.getString("teach_report", "") ?: ""
+        set(v) = sp.edit().putString("teach_report", v).apply()
     /** Diagnostics results (obd/Diagnostics.encode), newest last. */
     var diagResults: String
         get() = sp.getString("diag_results", "") ?: ""

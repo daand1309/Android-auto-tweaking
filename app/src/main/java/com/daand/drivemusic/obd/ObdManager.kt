@@ -73,7 +73,7 @@ object ObdManager {
     /** How long the car's computer has been silent (ignition off), or Long.MAX_VALUE if never heard. */
     fun ecuSilentMs(): Long {
         // The explorer has the adapter to itself for a few minutes: no readings, but the car is on.
-        if (exploring) return 0L
+        if (exploring || teaching) return 0L
         val last = maxOf(lastEcuAnswerAt, lastSession?.lastAnswerAt ?: 0L)
         return if (last == 0L) Long.MAX_VALUE else System.currentTimeMillis() - last
     }
@@ -400,7 +400,7 @@ object ObdManager {
      * thread). False when no adapter is connected or one is already running.
      */
     fun explore(done: (Explorer.Report) -> Unit): Boolean {
-        if (exploring) return false
+        if (exploring || teaching) return false
         exploreCancel = false
         val queued = onAdapter { s ->
             exploring = true
@@ -414,6 +414,52 @@ object ObdManager {
     }
 
     fun cancelExplore() { exploreCancel = true }
+
+    /** "Teach the car" has the adapter (see [teach]). */
+    @Volatile var teaching = false; private set
+    @Volatile private var teachEnd = false
+    private val teachAsks = java.util.concurrent.LinkedBlockingQueue<(Sample) -> Unit>()
+
+    /**
+     * Hold the adapter for "Teach the car" ([Teach]): each [teachRead] does one reading of the body computer.
+     * Ends with [endTeach], when the monitor stops, after [TEACH_IDLE_MS] without a reading, or when the battery
+     * runs low; [ended] is called then (on the poll thread). False when no adapter is connected or it's running.
+     */
+    fun teach(ended: (String?) -> Unit): Boolean {
+        if (teaching || exploring) return false
+        teachEnd = false; teachAsks.clear()
+        teaching = true
+        val queued = onAdapter { s ->
+            var why: String? = null
+            try {
+                s.teachBegin()
+                var idleSince = System.currentTimeMillis()
+                while (!teachEnd && running) {
+                    val ask = teachAsks.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    if (ask == null) {
+                        if (System.currentTimeMillis() - idleSince > TEACH_IDLE_MS) { why = "stopped after 10 minutes without a reading"; break }
+                        continue
+                    }
+                    if (Explorer.batteryTooLow(s.adapterVolts())) { why = "battery under ${Explorer.STOP_VOLTS} V - stopped to spare it"; break }
+                    ask(s.teachSweep(Teach.BODY_IDS) { teachEnd || !running })
+                    lastEcuAnswerAt = System.currentTimeMillis()
+                    idleSince = System.currentTimeMillis()
+                }
+                if (!running) why = "the adapter disconnected"
+            } finally {
+                runCatching { s.resetAdapter() }
+                teaching = false
+                ended(why)
+            }
+        }
+        if (!queued) teaching = false
+        return queued
+    }
+
+    /** One reading of the body computer while teaching; [done] gets it on the poll thread. */
+    fun teachRead(done: (Sample) -> Unit) { if (teaching) teachAsks += done }
+    fun endTeach() { teachEnd = true }
+    private const val TEACH_IDLE_MS = 10 * 60_000L
     /** The car's own catalyst test result this connection, if it has run. */
     val catalyst: OnBoardTests.Catalyst? get() = lastSession?.catalyst
 

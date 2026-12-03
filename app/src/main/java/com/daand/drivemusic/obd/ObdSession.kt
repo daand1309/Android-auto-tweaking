@@ -378,6 +378,28 @@ class ObdSession(
         return Explorer.Report(at, standard, ecus, asked, stopped, voltsStart, voltsEnd?.let { minOf(voltsMin ?: it, it) } ?: voltsMin, voltsEnd)
     }
 
+    /**
+     * "Teach the car" set-up: headers on, every question to the body computer, and only its answers heard.
+     * Read questions follow ([teachSweep]); [resetAdapter] puts the normal set-up back afterwards.
+     */
+    fun teachBegin() {
+        for (cmd in listOf("ATH1", "ATSH%03X".format(Teach.BODY_REQUEST), "ATCF%03X".format(Teach.BODY_REPLY), "ATCM7FF", "ATST32"))
+            runCatching { link.send(cmd, 1_500) }
+    }
+
+    /** One reading of the body computer's data blocks (21 xx, read questions only); a block that didn't answer is left out. */
+    fun teachSweep(ids: List<Int>, cancelled: () -> Boolean): Sample {
+        val out = LinkedHashMap<Int, List<Int>>()
+        for (id in ids) {
+            if (cancelled()) break
+            val lines = runCatching { Elm327.lines(link.send("21%02X".format(id), 600)) }.getOrDefault(emptyList())
+            val ans = Explorer.judge(Explorer.parse(lines)[Teach.BODY_REPLY], 0x21)
+            if (ans is Explorer.Answer.Positive && ans.data.isNotEmpty() && ans.data[0] == id) out[id] = ans.data.drop(1)
+        }
+        if (out.isNotEmpty()) lastAnswerAt = System.currentTimeMillis()
+        return out
+    }
+
     fun close() { runCatching { link.close() } }
 
     /** The battery voltage measured by the adapter itself (ATRV - fast, doesn't involve the car's computer). */

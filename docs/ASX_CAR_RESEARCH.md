@@ -365,5 +365,18 @@ Source: the 2013 Europe ASX service manual mirror at mitsubishi.automotive-manua
 | Computer (request -> reply) | Question | Bytes | Meaning | How we know |
 |---|---|---|---|---|
 | 7E0 -> 7E8 | standard OBD 01 xx | - | 35 supported values (already in the app) | live since Nov 2026 |
+| 620 -> 504 | 21 xx | 53 blocks (01-03, 22-26, 50-7F, B0-B6, C0, E0-EB) | body computer (ETACS): the place to look for doors, lights, pedals | explorer, 3 Dec 2026: most blocks, no session needed |
+| 6A0 -> 514 | 21 xx | 23 blocks (70, A1-EF) | probably the instrument cluster; 21AD / 21BF start with the same 3 bytes, which read low byte first look like the odometer in km (to check against the dash) | explorer, 3 Dec 2026 |
+| 600 -> 500 | 21 xx | 10 blocks; 17 refused with "security access needed" | keyless / immobiliser side: the refused ones are left alone, for good | explorer, 3 Dec 2026 |
+| 688 -> 511 | 21 xx | 18 blocks (10-23, 31-32, 60-61, 70-71, 80-82) | climate control | explorer, 3 Dec 2026 |
+| 622 -> 484 | 21 xx | 3 blocks | steering angle sensor | explorer, 3 Dec 2026 |
+| 6B0, 6E0, 758, 784, 794 | 21 xx | answered (see the report) | not named yet; 784 (KWP) may be ABS, 794 may be power steering | explorer, 3 Dec 2026 |
 
-*(fill in from explorer reports)*
+No computer gave its name or part number to the identification questions, and none reported fault codes
+this way. Which bit in the ETACS blocks is which door or lamp is not in any manual we have: that is what
+**Teach the car** (Diagnostics) finds out - it reads 620 -> 504 while the owner opens each door and switches each
+light, and keeps the bits that follow. Results go in the table below once taught.
+
+| Thing | ETACS bit (21 xx, byte, bit) | How we know |
+|---|---|---|
+| *(after Teach the car)* | | |
