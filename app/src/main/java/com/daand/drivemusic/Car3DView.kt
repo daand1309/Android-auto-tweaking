@@ -112,7 +112,9 @@ open class Car3DView(context: Context) : CarStage(context) {
      */
     private var lastSpinAt = 0L
     private var attachedAt = 0L
-    private fun spinWanted(now: Long) = autoSpin && Motion.enabled && fling?.isRunning != true && !dragging && isShown &&
+    // Not with the phone's "remove animations" on either: endless motion is what that setting asks to stop
+    // (and a view redrawing 60 times a second never lets the emulator tests see the screen settle).
+    private fun spinWanted(now: Long) = autoSpin && Motion.enabled && android.animation.ValueAnimator.areAnimatorsEnabled() && fling?.isRunning != true && !dragging && isShown &&
         System.currentTimeMillis() - touchedAt > Car3D.AUTO_PAUSE_MS && now - attachedAt >= Car3D.AUTO_START_MS
 
     private val spinTick = object : Runnable {
