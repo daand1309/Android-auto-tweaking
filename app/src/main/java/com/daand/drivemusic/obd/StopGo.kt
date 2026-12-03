@@ -33,7 +33,7 @@ object StopGo {
         if (!reachedSpeed) Block.NOT_DRIVEN to "hasn't driven 5 km/h since starting" else null,
     )
 
-    const val THE_REST = "the app's checks don't block it - it can't see the rest: neutral with the clutch " +
+    const val THE_REST = "the app's checks don't block it - the rest is out of the app's view: neutral with the clutch " +
         "released, seat belt, bonnet, lights or accessories on, demisting/heater, or the car judging the battery tired"
 
     /** Follows one drive. */
@@ -47,6 +47,8 @@ object StopGo {
         private var autoStopped = false
         var autoStops = 0; private set
         var keptRunning = 0; private set
+        /** The engine stopped at a standstill while Stop & Go was blocked: a stall, not an auto stop. */
+        var stalls = 0; private set
         private val why = LinkedHashMap<Block, Int>()
         private var unexplained = 0
         private var sawRunning = false
@@ -85,7 +87,7 @@ object StopGo {
                 toldThisStop = true   // this stop's outcome: it stopped
                 val clear = blockers(outsideC, s.coolantC, runS, reachedSpeed).isEmpty()
                 line = if (clear) { autoStops++; "STOPGO: engine auto-stopped (stop $autoStops this drive)" }
-                    else "STOPGO: the engine stopped with the ignition on - a stall? (Stop & Go was blocked)"
+                    else { stalls++; "STOPGO: the engine stopped with the ignition on - a stall? (Stop & Go was blocked)" }
             }
             wasRunning = running
             if (running) sawRunning = true
@@ -98,13 +100,14 @@ object StopGo {
          */
         fun summary(): String? {
             if (!sawRunning) return null
-            if (autoStops == 0 && keptRunning == 0) return "STOPGO: no stop of ${STANDSTILL_MS / 1000} s or longer " +
+            if (autoStops == 0 && keptRunning == 0 && stalls == 0) return "STOPGO: no stop of ${STANDSTILL_MS / 1000} s or longer " +
                 "this drive" + if (longestStopMs >= 1000) " (longest standstill ${longestStopMs / 1000} s)" else " (no standstill over 1 s)"
             val parts = why.entries.sortedByDescending { it.value }.map { "${it.key.text} ${it.value}x" } +
                 listOfNotNull(unexplained.takeIf { it > 0 }?.let { "not explained by the app's checks ${it}x" })
-            return String.format(Locale.ROOT, "STOPGO: this drive %d auto stop%s, engine kept running at %d stop%s%s",
+            return String.format(Locale.ROOT, "STOPGO: this drive %d auto stop%s, engine kept running at %d stop%s%s%s",
                 autoStops, if (autoStops == 1) "" else "s", keptRunning, if (keptRunning == 1) "" else "s",
-                if (parts.isEmpty()) "" else " (" + parts.joinToString(", ") + ")")
+                if (parts.isEmpty()) "" else " (" + parts.joinToString(", ") + ")",
+                if (stalls == 0) "" else ", engine stopped $stalls time${if (stalls == 1) "" else "s"} while Stop & Go was blocked (a stall?)")
         }
     }
 }

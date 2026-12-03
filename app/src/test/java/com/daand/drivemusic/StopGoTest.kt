@@ -3,6 +3,7 @@ package com.daand.drivemusic
 import com.daand.drivemusic.obd.CarSnapshot
 import com.daand.drivemusic.obd.StopGo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,6 +36,7 @@ class StopGoTest {
         w.feed(s(0, 900, 0)); w.feed(s(300, 2000, 50)); w.feed(s(400, 850, 0))
         val line = w.feed(s(410, 850, 0))!!
         assertTrue(line, line.contains(StopGo.THE_REST))
+        assertFalse("not a problem in the log viewer", LogFilter.isProblem(line))
     }
 
     @Test fun anAutoStopIsCountedAndTheRestartTimed() {
@@ -53,6 +55,9 @@ class StopGoTest {
         val line = w.feed(s(25, 0, 0, coolant = 30))!!
         assertTrue(line, line.contains("a stall?"))
         assertEquals(0, w.autoStops)
+        w.feed(s(30, 900, 0, coolant = 30))
+        assertEquals("STOPGO: this drive 0 auto stops, engine kept running at 0 stops, engine stopped 1 time while " +
+            "Stop & Go was blocked (a stall?)", w.summary())
     }
 
     @Test fun keyOffIsNotAnAutoStop() {

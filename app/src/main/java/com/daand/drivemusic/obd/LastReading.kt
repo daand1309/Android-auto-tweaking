@@ -16,6 +16,13 @@ import java.util.Locale
 object LastReading {
     const val SAVE_EVERY_MS = 30_000L
     private const val FILE = "last_reading.json"
+    /** The reading this drive is compared with (the end of the drive before). */
+    private const val BASELINE = "last_reading_before.json"
+    /**
+     * A saved reading this recent when a drive starts means the same drive carries on (the monitor was
+     * restarted, or a quick stop): it keeps comparing with the drive before, not with its own first half.
+     */
+    const val SAME_DRIVE_MS = 5 * 60_000L
 
     /**
      * [changes]: what differs from the drive before (see [changes]), and [changesSince] when that drive's
@@ -37,6 +44,7 @@ object LastReading {
             s.litresPerHour?.let { put("lph", it) }; saved.rangeKm?.let { put("range", it) }
             if (saved.changes.isNotEmpty()) put("changes", JSONArray(saved.changes))
             saved.changesSince?.let { put("changesSince", it) }
+            s.storedReadAt?.let { put("storedReadAt", it) }; s.codesReadAt?.let { put("codesReadAt", it) }
             s.readiness?.let { put("ready", JSONArray(listOf(it.first, it.second))) }
             put("codes", JSONArray(s.codes)); put("pending", JSONArray(s.pendingCodes)); put("permanent", JSONArray(s.permanentCodes))
             put("extra", JSONObject().apply { s.extra.forEach { (pid, v) -> put("%02X".format(Locale.ROOT, pid), v) } })
@@ -55,26 +63,61 @@ object LastReading {
             extra = extra, pendingCodes = list("pending"), permanentCodes = list("permanent"),
             readiness = o.optJSONArray("ready")?.let { it.getInt(0) to it.getInt(1) },
             litresPerHour = if (o.has("lph")) o.getDouble("lph") else null,
+            storedReadAt = if (o.has("storedReadAt")) o.getLong("storedReadAt") else null,
+            codesReadAt = if (o.has("codesReadAt")) o.getLong("codesReadAt") else null,
         ), int("range"), list("changes"), if (o.has("changesSince")) o.getLong("changesSince") else null)
     }.getOrNull()
 
-    fun save(ctx: Context, saved: Saved) {
-        val f = File(ctx.filesDir, FILE)
-        val tmp = File(ctx.filesDir, "$FILE.tmp")
+    @Synchronized private fun write(ctx: Context, name: String, saved: Saved) {
+        val f = File(ctx.filesDir, name)
+        val tmp = File(ctx.filesDir, "$name.tmp")
         tmp.writeText(toJson(saved))
-        tmp.renameTo(f)
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
     }
 
-    fun load(ctx: Context): Saved? = File(ctx.filesDir, FILE).takeIf { it.exists() }?.let { runCatching { fromJson(it.readText()) }.getOrNull() }
+    @Synchronized fun save(ctx: Context, saved: Saved) {
+        write(ctx, FILE, saved)
+        cache = saved; cacheStamp = File(ctx.filesDir, FILE).lastModified()
+    }
+
+    @Volatile private var cache: Saved? = null
+    @Volatile private var cacheStamp = 0L
+
+    /** The saved reading; read from the file only when it changed (the home screen asks on every redraw). */
+    fun load(ctx: Context): Saved? {
+        val f = File(ctx.filesDir, FILE)
+        if (!f.exists()) return null
+        val stamp = f.lastModified()
+        cache?.takeIf { stamp == cacheStamp }?.let { return it }
+        return runCatching { fromJson(f.readText()) }.getOrNull().also { cache = it; cacheStamp = stamp }
+    }
+
+    /**
+     * What a drive whose first reading is at [firstAt] compares with: normally the reading saved at the end of
+     * the drive before (kept as the baseline from now on). When that is under [SAME_DRIVE_MS] old the same drive
+     * carries on, and the baseline it already had stays.
+     */
+    @Synchronized fun baselineFor(ctx: Context, firstAt: Long): Saved? {
+        val last = load(ctx) ?: return null
+        val base = File(ctx.filesDir, BASELINE)
+        if (firstAt - last.snapshot.at < SAME_DRIVE_MS)
+            return base.takeIf { it.exists() }?.let { runCatching { fromJson(it.readText()) }.getOrNull() }
+        write(ctx, BASELINE, last)
+        return last
+    }
 
     /** "just now", "12 min ago", "3 h ago", "2 days ago". */
-    fun ago(ms: Long, dutch: Boolean = false): String {
+    fun ago(ms: Long, dutch: Boolean = false): String =
+        if (ms < 60_000) (if (dutch) "zojuist" else "just now") else gap(ms, dutch) + if (dutch) " geleden" else " ago"
+
+    /** A length of time: "under a minute", "12 min", "3 h", "2 days". */
+    fun gap(ms: Long, dutch: Boolean = false): String {
         val min = ms / 60_000
         return when {
-            min < 1 -> if (dutch) "zojuist" else "just now"
-            min < 60 -> if (dutch) "$min min geleden" else "$min min ago"
-            min < 48 * 60 -> if (dutch) "${min / 60} uur geleden" else "${min / 60} h ago"
-            else -> (min / (24 * 60)).let { if (dutch) "$it dagen geleden" else "$it days ago" }
+            min < 1 -> if (dutch) "minder dan een minuut" else "under a minute"
+            min < 60 -> "$min min"
+            min < 48 * 60 -> if (dutch) "${min / 60} uur" else "${min / 60} h"
+            else -> (min / (24 * 60)).let { if (dutch) "$it dagen" else "$it days" }
         }
     }
 
@@ -97,9 +140,12 @@ object LastReading {
             (b - a.toSet()).takeIf { it.isNotEmpty() }?.let { out += "new $label ${it.joinToString()}" }
             (a - b.toSet()).takeIf { it.isNotEmpty() }?.let { out += "$label gone ${it.joinToString()}" }
         }
-        codes("fault code", old.codes, new.codes)
-        codes("pending code", old.pendingCodes, new.pendingCodes)
-        codes("permanent code", old.permanentCodes, new.permanentCodes)
+        // Only lists both drives actually read: a read that timed out leaves an empty list, not "gone".
+        if (old.storedReadAt != null && new.storedReadAt != null) codes("fault code", old.codes, new.codes)
+        if (old.codesReadAt != null && new.codesReadAt != null) {
+            codes("pending code", old.pendingCodes, new.pendingCodes)
+            codes("permanent code", old.permanentCodes, new.permanentCodes)
+        }
         val or = old.readiness; val nr = new.readiness
         if (or != null && nr != null && or.first != nr.first) out += "emissions self-tests ${or.first} → ${nr.first} of ${nr.second} complete"
         val oa = old.ambientC; val na = new.ambientC
@@ -110,8 +156,7 @@ object LastReading {
     /** The drive-log line for [Saved.changes], or null when there's no reading from before. */
     fun logLine(saved: Saved, now: Long = saved.snapshot.at): String? {
         val since = saved.changesSince ?: return null
-        val gap = ago(now - since).removeSuffix(" ago")
-        return "STATS: since the drive before ($gap earlier): " +
+        return "STATS: since the drive before (${gap(now - since)} earlier): " +
             if (saved.changes.isEmpty()) "no changes" else saved.changes.joinToString(", ")
     }
 

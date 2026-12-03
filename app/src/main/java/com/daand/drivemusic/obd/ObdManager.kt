@@ -110,9 +110,9 @@ object ObdManager {
     @Volatile private var stopGo = StopGo.Watch()
     /** The last reading the car answered, and when it was last written for the Car stats page ([LastReading]). */
     @Volatile private var lastAnswered: CarSnapshot? = null
-    private var lastReadingSavedAt = 0L
+    @Volatile private var lastReadingSavedAt = 0L
     /** The reading saved at the end of the drive before, loaded at this drive's first save (for the changes). */
-    private var readingBefore: LastReading.Saved? = null
+    @Volatile private var readingBefore: LastReading.Saved? = null
     /** The last few fuel levels - the median is saved at the end (one odd reading on a slope doesn't count). */
     private val recentFuel = java.util.ArrayDeque<Int>()
     @Volatile private var batteryLogged = false
@@ -173,13 +173,15 @@ object ObdManager {
             onAlert(CarAlerts.Alert(CarAlerts.Kind.WEAK_CRANK, urgent = false, value = r.minV))
     }
 
-    /** Where this drive ended, for the next drive's fill-up check. */
-    /** Keeps the last answered reading on the phone (every 30 s while driving, and at the end of the drive). */
-    private fun saveLastReading(force: Boolean = false) {
+    /**
+     * Keeps the last answered reading on the phone (every 30 s while driving, and at the end of the drive).
+     * Called from the poll thread and from [stop] on the main thread: synchronized, so two writes never mix.
+     */
+    @Synchronized private fun saveLastReading(force: Boolean = false) {
         val s = lastAnswered ?: return
         val ctx = appCtx ?: return
         if (!force && s.at - lastReadingSavedAt < LastReading.SAVE_EVERY_MS) return
-        if (lastReadingSavedAt == 0L) readingBefore = runCatching { LastReading.load(ctx) }.getOrNull()
+        if (lastReadingSavedAt == 0L) readingBefore = runCatching { LastReading.baselineFor(ctx, s.at) }.getOrNull()
         lastReadingSavedAt = s.at
         val before = readingBefore?.snapshot?.takeIf { it.at < s.at }
         val saved = LastReading.Saved(s, rangeKm(s), before?.let { LastReading.changes(it, s) } ?: emptyList(), before?.at)
@@ -187,6 +189,7 @@ object ObdManager {
         if (force) LastReading.logLine(saved)?.let { DriveLog.log(it) }
     }
 
+    /** Where this drive ended, for the next drive's fill-up check. */
     private fun saveFuelLevel() {
         val ctx = appCtx ?: return
         val m = synchronized(recentFuel) { recentFuel.sorted() }.let { if (it.isEmpty()) null else it[it.size / 2] } ?: return

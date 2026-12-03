@@ -584,7 +584,7 @@ class MainActivity : Activity() {
         "voice" -> if (prefs.butler) "Butler" else "Sassy"
         "drive_mode" -> if (prefs.autoOpenDriveMode) "Opens by itself" else "Manual"
         "car_data" -> if (prefs.obdEnabled) "On · ${prefs.obdDeviceName.ifBlank { "no adapter" }}" else "Off"
-        "car_stats" -> com.daand.drivemusic.obd.ObdManager.live()?.let { "Live" }
+        "car_stats" -> com.daand.drivemusic.obd.ObdManager.live()?.takeIf { com.daand.drivemusic.obd.LastReading.worthKeeping(it) }?.let { "Live" }
             ?: com.daand.drivemusic.obd.LastReading.load(this)?.let { com.daand.drivemusic.obd.LastReading.ago(System.currentTimeMillis() - it.snapshot.at) }
             ?: if (prefs.obdEnabled) "After a drive" else "Needs the adapter"
         "trips" -> if (!prefs.obdEnabled) "Needs the adapter"
@@ -998,28 +998,37 @@ class MainActivity : Activity() {
         val dutch = prefs.greetingDutch
         val obd = com.daand.drivemusic.obd.ObdManager
         val lr = com.daand.drivemusic.obd.LastReading
-        val live = obd.live()
+        // Live only while the engine computer answers: the quiet rounds after the ignition went off are not a reading.
+        val live = obd.live()?.takeIf { lr.worthKeeping(it) }
         val saved = live?.let { com.daand.drivemusic.obd.LastReading.Saved(it, obd.rangeKm(it)) } ?: lr.load(this)
         if (saved == null) {
-            text(if (prefs.obdEnabled) "No reading saved yet. After your next drive with the adapter, the car's last values " +
+            text(if (dutch) (if (prefs.obdEnabled) "Nog geen meting bewaard. Na je volgende rit met de adapter blijven de " +
+                "laatste waarden van de auto (accu, brandstof, motortemperatuur en de rest) hier staan tussen ritten."
+                else "Hiervoor is een Bluetooth OBD-adapter nodig. Zet hem aan onder Car data; na een rit staan de laatste waarden hier.")
+            else if (prefs.obdEnabled) "No reading saved yet. After your next drive with the adapter, the car's last values " +
                 "(battery, fuel, engine temperature and everything else it shares) stay here between drives."
                 else "Needs a Bluetooth OBD adapter. Turn it on under Car data; after a drive the car's last values show here.")
             button("Open Car data") { go(Page.OBD) }
             return
         }
         val at = saved.snapshot.at
-        text(if (live != null) "Live - the car is answering right now."
-            else "Last read " + lr.ago(System.currentTimeMillis() - at, dutch) + " · " +
+        text(if (live != null) (if (dutch) "Live - de auto antwoordt nu." else "Live - the car is answering right now.")
+            else (if (dutch) "Laatst gelezen " else "Last read ") + lr.ago(System.currentTimeMillis() - at, dutch) + " · " +
                 java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(at)))
         liveReport((if (dutch) "In één oogopslag" else "At a glance") + "\n" +
             lr.glance(saved, dutch).joinToString("\n") { (k, v) -> "  $k: $v" })
-        saved.changesSince?.let { since ->
-            liveReport("Since the drive before (" + lr.ago(at - since).removeSuffix(" ago") + " earlier)\n" +
-                saved.changes.ifEmpty { listOf("no changes") }.joinToString("\n") { "  $it" })
+        // The changes are kept with the saved reading; while live, show the ones saved so far this drive.
+        val changes = if (live != null) lr.load(this) else saved
+        changes?.changesSince?.let { since ->
+            liveReport((if (dutch) "Sinds de rit ervoor (" + lr.gap(changes.snapshot.at - since, true) + " eerder)"
+                else "Since the drive before (" + lr.gap(changes.snapshot.at - since) + " earlier)") + "\n" +
+                changes.changes.ifEmpty { listOf(if (dutch) "geen veranderingen" else "no changes") }.joinToString("\n") { "  $it" })
         }
         header(if (dutch) "Alles wat de auto deelde" else "Everything the car shared")
         liveReport(com.daand.drivemusic.obd.CarStatusText.report(saved.snapshot, dutch))
-        text("Saved on your phone every 30 s while driving and when the drive ends, so this is how the car was when " +
+        text(if (dutch) "Elke 30 s tijdens het rijden en aan het eind van de rit op je telefoon bewaard: zo was de auto toen " +
+            "hij voor het laatst antwoordde. Snelheid en toerental zijn van dat moment, niet van nu."
+            else "Saved on your phone every 30 s while driving and when the drive ends, so this is how the car was when " +
             "it last answered. Speed and revs are from that moment, not now.")
     }
 

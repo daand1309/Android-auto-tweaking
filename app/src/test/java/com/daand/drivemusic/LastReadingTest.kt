@@ -18,6 +18,7 @@ class LastReadingTest {
     private val snap = CarSnapshot(
         at = 1_700_000_000_000L, coolantC = 84, rpm = 0, speedKmh = 0, fuelPct = 43, volts = 12.46, ambientC = 4,
         checkEngine = false, codes = emptyList(), pendingCodes = listOf("P0420"), readiness = 5 to 6,
+        storedReadAt = 1_699_999_990_000L, codesReadAt = 1_699_999_990_000L,
         extra = mapOf(0x05 to 84.0, 0x0C to 0.0, 0x42 to 12.46, 0x2F to 43.1),
     )
 
@@ -69,6 +70,22 @@ class LastReadingTest {
             LastReading.changes(snap, snap.copy(rpm = 900, volts = 13.6)))
     }
 
+    @Test fun codesThatWerentReadArentChanges() {
+        val unread = snap.copy(at = snap.at + 3_600_000L, pendingCodes = emptyList(), codesReadAt = null)
+        assertEquals("a timed-out read is not 'gone'", emptyList<String>(), LastReading.changes(snap, unread))
+    }
+
+    @Test fun theSameDriveCarryingOnKeepsItsBaseline() {
+        java.io.File(ctx.filesDir, "last_reading.json").delete(); java.io.File(ctx.filesDir, "last_reading_before.json").delete()
+        assertNull("first drive ever", LastReading.baselineFor(ctx, snap.at))
+        LastReading.save(ctx, LastReading.Saved(snap))                       // end of drive 1
+        val drive2 = snap.at + 10 * 3_600_000L
+        assertEquals(snap.at, LastReading.baselineFor(ctx, drive2)!!.snapshot.at)
+        LastReading.save(ctx, LastReading.Saved(snap.copy(at = drive2 + 600_000L, fuelPct = 40)))  // 10 min into drive 2
+        // The monitor restarts mid-drive: still compared with drive 1, not with its own first 10 minutes.
+        assertEquals(snap.at, LastReading.baselineFor(ctx, drive2 + 630_000L)!!.snapshot.at)
+    }
+
     @Test fun theLogLine() {
         val now = snap.at + 14 * 3_600_000L
         assertEquals("STATS: since the drive before (14 h earlier): fuel 43 → 40%",
@@ -76,6 +93,8 @@ class LastReadingTest {
         assertEquals("STATS: since the drive before (14 h earlier): no changes",
             LastReading.logLine(LastReading.Saved(snap.copy(at = now), changesSince = snap.at)))
         assertNull("first drive: nothing to compare", LastReading.logLine(LastReading.Saved(snap)))
+        assertEquals("STATS: since the drive before (under a minute earlier): no changes",
+            LastReading.logLine(LastReading.Saved(snap.copy(at = snap.at + 30_000), changesSince = snap.at)))
     }
 
     @Test fun changesSurviveTheRoundTrip() {
