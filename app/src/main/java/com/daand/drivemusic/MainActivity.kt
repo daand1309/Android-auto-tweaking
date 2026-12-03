@@ -2004,7 +2004,8 @@ class MainActivity : Activity() {
         })
         val fuel = car?.fuelPct ?: saved?.snapshot?.fuelPct ?: prefs.lastFuelPct.takeIf { it in 0..100 }
         val range = car?.let { obd.rangeKm(it) } ?: saved?.rangeKm
-        if (prefs.obdEnabled) column.addView(LinearLayout(this).apply {
+        // Only once the car has shared a fuel level or range (the 2011 ASX may not report one): no empty gauge.
+        if (prefs.obdEnabled && (fuel != null || range != null)) column.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(4), 0, dp(4), 0)
             minimumHeight = dp(44)   // a fingertip, even though the bar itself is slim
             isClickable = true; setOnClickListener { go(Page.STATS) }
