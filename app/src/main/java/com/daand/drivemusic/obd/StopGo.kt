@@ -49,6 +49,9 @@ object StopGo {
         var keptRunning = 0; private set
         private val why = LinkedHashMap<Block, Int>()
         private var unexplained = 0
+        private var sawRunning = false
+        /** The longest standstill with the engine running, after the car first drove 5 km/h. */
+        private var longestStopMs = 0L
 
         /** A reading from the car; a log line when something happened. */
         fun feed(s: CarSnapshot, outsideC: Int? = s.ambientC): String? {
@@ -66,6 +69,7 @@ object StopGo {
                 if ((speed ?: 0) >= MIN_SPEED_KMH) { reachedSpeed = true; stoppedSince = 0L; toldThisStop = false }
                 else if (speed == 0) {
                     if (stoppedSince == 0L) stoppedSince = s.at
+                    if (reachedSpeed) longestStopMs = maxOf(longestStopMs, s.at - stoppedSince)
                     if (!toldThisStop && reachedSpeed && s.at - stoppedSince >= STANDSTILL_MS) {
                         toldThisStop = true
                         keptRunning++
@@ -84,12 +88,18 @@ object StopGo {
                     else "STOPGO: the engine stopped with the ignition on - a stall? (Stop & Go was blocked)"
             }
             wasRunning = running
+            if (running) sawRunning = true
             return line
         }
 
-        /** One line for the end of the drive, or null when nothing worth saying happened. */
+        /**
+         * One line for the end of the drive; null only when the engine was never seen running. A drive without
+         * a qualifying stop says so (with the longest standstill), so a missing line can't mean "not watching".
+         */
         fun summary(): String? {
-            if (autoStops == 0 && keptRunning == 0) return null
+            if (!sawRunning) return null
+            if (autoStops == 0 && keptRunning == 0) return "STOPGO: no stop of ${STANDSTILL_MS / 1000} s or longer " +
+                "this drive" + if (longestStopMs >= 1000) " (longest standstill ${longestStopMs / 1000} s)" else " (no standstill over 1 s)"
             val parts = why.entries.sortedByDescending { it.value }.map { "${it.key.text} ${it.value}x" } +
                 listOfNotNull(unexplained.takeIf { it > 0 }?.let { "not explained by the app's checks ${it}x" })
             return String.format(Locale.ROOT, "STOPGO: this drive %d auto stop%s, engine kept running at %d stop%s%s",

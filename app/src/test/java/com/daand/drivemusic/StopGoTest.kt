@@ -59,6 +59,15 @@ class StopGoTest {
         val w = StopGo.Watch()
         w.feed(s(0, 900, 0)); w.feed(s(300, 2000, 50)); w.feed(s(400, 850, 0))
         assertNull("no answer = ignition off", w.feed(s(402, null, null)))
-        assertNull(w.summary())
+        assertEquals("STOPGO: no stop of 8 s or longer this drive (no standstill over 1 s)", w.summary())
+    }
+
+    @Test fun aDriveWithoutStopsSaysSo() {
+        assertNull("never saw the engine", StopGo.Watch().summary())
+        val w = StopGo.Watch()
+        w.feed(s(0, 900, 0)); w.feed(s(60, 2000, 50))
+        assertEquals("STOPGO: no stop of 8 s or longer this drive (no standstill over 1 s)", w.summary())
+        w.feed(s(70, 850, 0)); w.feed(s(75, 850, 0)); w.feed(s(76, 2000, 30))
+        assertEquals("STOPGO: no stop of 8 s or longer this drive (longest standstill 5 s)", w.summary())
     }
 }
