@@ -163,6 +163,56 @@ a computer from the part number it reports.
   Mitsubishi Heavy Industries, DC12V, Ver.920A, made in Japan. If the explorer finds a computer answering
   with 7820A403, that address is the climate control (on the Outlander PHEV it's 688/511).
 
+## Auto Stop & Go - how the car decides (ASX service manual, group 17)
+
+From the ASX workshop manual (2017 edition, group 17 "AS&G"; 2010-2012 cars may differ in detail):
+[AS&G general information](https://jdmfsm.info/Auto/Japan/Mitsubishi/ASX/Manuals/2017/Service%20Manual%20HTML/SEARCH/2017/17/html/M117700020022700ENG.HTM),
+[AS&G data list](https://jdmfsm.info/Auto/Japan/Mitsubishi/ASX/Manuals/2017/Service%20Manual%20HTML/SEARCH/2017/17/html/M117700330018200ENG.HTM),
+[Inspection procedure 5 - auto stop not carried out](https://jdmfsm.info/Auto/Japan/Mitsubishi/ASX/Manuals/2017/Service%20Manual%20HTML/SEARCH/2017/17/html/M117700280025800ENG.HTM).
+
+- **A separate AS&G-ECU decides** whether to stop or restart, and asks the engine-ECU over CAN to stop. It also
+  drives the starter relay and starter cut relay for the auto start (matches the owner's find, 1640A020).
+- **Auto stop is prohibited when any of these is true:** less than ~30 s since a key start; accelerator
+  pressed; stopped again within ~10 s of an auto start; ~5 km/h not reached once since the start; the
+  **engine-ECU sends "auto stop prohibited"**; the **A/C-ECU sends "auto stop prohibited"**; brake vacuum too
+  low; an AS&G fault (engine-ECU or AS&G-ECU); driver's belt unfastened; bonnet open; **ambient temperature
+  below about 0 degC**.
+- **To enter auto stop:** > 3 minutes since engine start, system ON, bonnet closed, belt on, **lamps and all
+  accessories OFF**, engine warmed up, ambient > 0 degC, no fault, drove >= 5 km/h, then neutral with the
+  clutch released.
+- **Battery:** the engine-ECU judges the battery with a **battery current sensor** and keeps flags: data
+  items 152 "Check battery flag", 165 "Charging battery mode flag" (ON after a recharge, OFF within ~10 min),
+  166-168 "Battery deteriorated odometer" (last three, OK = 0 km), 169 "Vehicle consumption current" (amps;
+  headlamps add ~9 A). The battery life test: load to 30 +/- 2 A for 120 s, item 152 must stay OFF (5 times).
+- **Indicator:** lit during auto stop; blinks for bonnet open / belt off / out of neutral during a stop;
+  AS&G OFF and AS&G lamps blinking alternately = system fault.
+
+**What this means for the owner's winter question:** in winter several blocks stack up: below ~0 degC
+ambient it never stops; headlamps on (dark mornings/evenings) block it; heater/defrost can make the A/C-ECU
+block it; a cold engine (short trips) blocks it; and a battery the engine-ECU judges low/"deteriorated"
+blocks it. In summer none of these apply - so "worked like a charm in summer" is expected behaviour, not
+necessarily a fault. A battery the car marks as deteriorated (items 166-168 not 0 km) would be the one real
+problem - a dealer can read those with M.U.T.-III; our explorer may find them in the engine's 21xx data.
+
+**AS&G data list items (AS&G-ECU, M.U.T.-III):** 1 starter switch, 2 IG, 4 bonnet, 5 AS&G OFF switch, 6/7
+clutch switches, 8 neutral switch, 9 DC/DC converter diagnostic signal, 10 driver belt, 11 engine-ECU AS&G
+failure, **12 idle stop enable (A/C-ECU)**, **13 idle stop enable (engine-ECU)**, 14 brake vacuum, 15 ambient
+temperature, 16 atmospheric pressure, 17 speed, 18 accelerator, 19/20 starter relays, 21 DC/DC control, 22
+idle stop enable (speed), 23 idle stop flag, 24/25 lamps, 26 idle stop disable timer (30 -> 0 s), 35 driver
+door. Items 12 and 13 answer "who is blocking it" directly - the prime target for the explorer's
+"what changed" scans on the AS&G-ECU.
+
+**Coding (2018 manual):** the engine-ECU and ETACS each have an "Auto Stop & Go (AS&G): Not present /
+Present" coding item; the ETACS coding has "Auto door lock/unlock: Disable" as the factory value - the
+**speed-sensing auto lock exists as a coding item**, off by default (a dealer with M.U.T.-III can enable it).
+[Coding list 2018](https://mmc-manuals.ru/manuals/asx/online/Service_Manual/2018/00/html/M100101500409200ENG.HTM).
+
+**Recall:** Mitsubishi recalled ASX/Lancer/Space Star (2011-2017 ASX) around Dec 2018 because the ECU could
+let AS&G stop the engine with too little battery charge (risk: no restart). That's the opposite of the
+owner's symptom (it doesn't stop), and RDW shows no open recall for the car (owner checked, Dec 2026) -
+either not applicable or already done. Source: CCPC Ireland (page no longer shows it), MLIT Japan
+[notice](https://www.mlit.go.jp/common/001038959.pdf).
+
 ## Confirmed on the ASX
 
 | Computer (request -> reply) | Question | Bytes | Meaning | How we know |
