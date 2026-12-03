@@ -211,6 +211,19 @@ advance, 17 injector time, 26/28 fuel trims, 32/33 knock retard and learning, 36
 49 purge duty, 68/69 idle learning (A/C off/on), 90 **oil pressure switch**, 105 fuel system status. No oil
 temperature item. These are what M.U.T.-III shows; the same numbers likely sit in the engine's 21xx answers.
 
+**Forced auto start** (engine restarts by itself during a stop): coolant below ~55 degC, current
+consumption or battery discharge above a set value, DTC P1608. The **DC/DC converter** lifts the voltage
+that drops during cranking to 12.2 V (keeps the radio alive on a restart).
+
+**AS&G-ECU fault codes** (2017,
+[DTC list](https://jdmfsm.info/Auto/Japan/Mitsubishi/ASX/Manuals/2017/Service%20Manual%20HTML/SEARCH/2017/17/html/M117700070001700ENG.HTM)):
+B1301 DC/DC converter performance (probable causes include a failed battery), B1302 DC/DC converter system,
+C0047 brake vacuum sensor, C1101 barometric sensor, P081D neutral switch, P0830 clutch monitoring switch,
+P0833 clutch interlock switch, U0001 bus off, U0100 engine-ECU time-out, U0121 ASC-ECU time-out, U0141
+ETACS time-out, U1180 meter time-out, U1201 speed signal error. These live in the AS&G-ECU, not the engine:
+our app's fault check (mode 03, engine only) can't see them. Reading them would need a "read fault codes"
+question to the AS&G-ECU (UDS 19 / KWP 18 - read-only, but not in our allow-list yet).
+
 **AS&G data list items (AS&G-ECU, M.U.T.-III):** 1 starter switch, 2 IG, 4 bonnet, 5 AS&G OFF switch, 6/7
 clutch switches, 8 neutral switch, 9 DC/DC converter diagnostic signal, 10 driver belt, 11 engine-ECU AS&G
 failure, **12 idle stop enable (A/C-ECU)**, **13 idle stop enable (engine-ECU)**, 14 brake vacuum, 15 ambient
