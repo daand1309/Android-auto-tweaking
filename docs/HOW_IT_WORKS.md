@@ -109,7 +109,9 @@ the same question CarConnection asks) every 20 s for 30 minutes, and a "connecte
 - 26 Nov 12:26 Android Auto (just updated to 18.1) reconnected after the engine start without announcing it,
 and the app sat out the whole drive.
 
-**Stop & Go watcher** (obd/StopGo): log lines only. A stop of 8 s+ with the engine running -> "STOPGO: ...
+**Stop & Go watcher** (obd/StopGo): log lines only. A stop of 8 s+ with the engine running -> "STOPGO: ... Every drive where the engine ran ends with a STOPGO summary; without an 8 s stop it says so and gives the longest standstill.
+
+**Car stats page** (obd/LastReading, home grid "Car stats"): the last reading the car answered is written to `last_reading.json` in the app's storage every 30 s while driving and once more when the drive ends (car values only: no VIN, no position). The page shows it live while the car answers, otherwise with how long ago it was read: battery (engine off or charging), fuel and range, engine and outside temperature, check-engine light and codes, then every value the car shared.
 kept running - blocked by" the car's own rules the app can read (outside <= 0 C, coolant < 60 C, < 3 min since
 start, never 5 km/h; ASX workshop manual), else what it can't see. Engine at 0 rpm while the car still answers
 = an auto stop (counted, restart timed) or a stall. One summary line at the end of the drive.

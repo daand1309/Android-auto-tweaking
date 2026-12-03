@@ -126,7 +126,7 @@ class MainActivity : Activity() {
     private enum class Page(val title: String) {
         HOME("Drive Music"), SETUP("Setup"), MUSIC("Music & driving"), GREETING("Welcome greeting"),
         VOICE("Voice"), DRIVE_MODE("Drive Mode"), UPDATES("Updates"), HELP("Help & privacy"),
-        CAR("Car screen"), BACKUP("Backup & restore"), OBD("Car data (OBD)"), TRIPS("Trips & costs"), THEMES("Themes"), SERVICE("Service"), ISSUES("Possible issues")
+        CAR("Car screen"), BACKUP("Backup & restore"), OBD("Car data (OBD)"), STATS("Car stats"), TRIPS("Trips & costs"), THEMES("Themes"), SERVICE("Service"), ISSUES("Possible issues")
     }
 
     private var page = Page.HOME
@@ -279,6 +279,7 @@ class MainActivity : Activity() {
             Page.UPDATES -> renderUpdates()
             Page.HELP -> renderHelp()
             Page.OBD -> renderObd()
+            Page.STATS -> renderStats()
             Page.TRIPS -> renderTrips()
             Page.CAR -> renderCar()
             Page.BACKUP -> renderBackup()
@@ -562,6 +563,7 @@ class MainActivity : Activity() {
             "voice" -> go(Page.VOICE)
             "drive_mode" -> go(Page.DRIVE_MODE)
             "car_data" -> go(Page.OBD)
+            "car_stats" -> go(Page.STATS)
             "trips" -> go(Page.TRIPS)
             "service" -> go(Page.SERVICE)
             "car_screen" -> go(Page.CAR)
@@ -582,6 +584,9 @@ class MainActivity : Activity() {
         "voice" -> if (prefs.butler) "Butler" else "Sassy"
         "drive_mode" -> if (prefs.autoOpenDriveMode) "Opens by itself" else "Manual"
         "car_data" -> if (prefs.obdEnabled) "On · ${prefs.obdDeviceName.ifBlank { "no adapter" }}" else "Off"
+        "car_stats" -> com.daand.drivemusic.obd.ObdManager.live()?.let { "Live" }
+            ?: com.daand.drivemusic.obd.LastReading.load(this)?.let { com.daand.drivemusic.obd.LastReading.ago(System.currentTimeMillis() - it.snapshot.at) }
+            ?: if (prefs.obdEnabled) "After a drive" else "Needs the adapter"
         "trips" -> if (!prefs.obdEnabled) "Needs the adapter"
             else com.daand.drivemusic.obd.TripHistory.load(this).size.let { if (it == 1) "1 trip" else "$it trips" }
         "service" -> serviceStateText()
@@ -982,6 +987,36 @@ class MainActivity : Activity() {
         switch("When the engine has warmed up", prefs.obdWarmup) { prefs.obdWarmup = it }
         switch("When fuel gets low", prefs.obdFuel) { prefs.obdFuel = it }
         text("Fault codes are only read, never cleared - clearing hides a problem instead of fixing it.")
+    }
+
+    /**
+     * Car stats: the car's numbers - live while it answers, otherwise the last reading saved on the phone
+     * ([com.daand.drivemusic.obd.LastReading]), with how old it is.
+     */
+    private fun renderStats() {
+        pageHeader()
+        val dutch = prefs.greetingDutch
+        val obd = com.daand.drivemusic.obd.ObdManager
+        val lr = com.daand.drivemusic.obd.LastReading
+        val live = obd.live()
+        val saved = live?.let { com.daand.drivemusic.obd.LastReading.Saved(it, obd.rangeKm(it)) } ?: lr.load(this)
+        if (saved == null) {
+            text(if (prefs.obdEnabled) "No reading saved yet. After your next drive with the adapter, the car's last values " +
+                "(battery, fuel, engine temperature and everything else it shares) stay here between drives."
+                else "Needs a Bluetooth OBD adapter. Turn it on under Car data; after a drive the car's last values show here.")
+            button("Open Car data") { go(Page.OBD) }
+            return
+        }
+        val at = saved.snapshot.at
+        text(if (live != null) "Live - the car is answering right now."
+            else "Last read " + lr.ago(System.currentTimeMillis() - at, dutch) + " · " +
+                java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(at)))
+        liveReport((if (dutch) "In één oogopslag" else "At a glance") + "\n" +
+            lr.glance(saved, dutch).joinToString("\n") { (k, v) -> "  $k: $v" })
+        header(if (dutch) "Alles wat de auto deelde" else "Everything the car shared")
+        liveReport(com.daand.drivemusic.obd.CarStatusText.report(saved.snapshot, dutch))
+        text("Saved on your phone every 30 s while driving and when the drive ends, so this is how the car was when " +
+            "it last answered. Speed and revs are from that moment, not now.")
     }
 
     private fun requestBtForObd() {
@@ -1903,7 +1938,7 @@ class MainActivity : Activity() {
             if (page == Page.HOME && homeQuery.isBlank()) {   // never redraw under someone typing a search
                 val sig = homeSignature()
                 if (sig != lastHomeSignature) render()
-            } else if (page == Page.OBD && prefs.obdEnabled) render()  // live values
+            } else if ((page == Page.OBD || page == Page.STATS) && prefs.obdEnabled) render()  // live values
             handler.postDelayed(this, 5000)
         }
     }

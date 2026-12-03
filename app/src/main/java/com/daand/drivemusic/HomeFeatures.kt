@@ -29,6 +29,9 @@ object HomeFeatures {
         Feature("car_data", FeatureGroup.CAR, "Car data", "📊", listOf(
             "obd", "adapter", "bluetooth", "battery", "accu", "fuel price", "brandstof", "brandstofprijs", "tank",
             "engine size", "fault", "code", "early warnings", "storing", "motor", "temperature", "vgate")),
+        Feature("car_stats", FeatureGroup.CAR, "Car stats", "🚗", listOf(
+            "stats", "last reading", "current", "voltage", "volt", "fuel level", "coolant", "outside temperature",
+            "status", "waarden", "spanning", "brandstofniveau", "laatste")),
         Feature("diagnostics", FeatureGroup.CAR, "Diagnostics", "🩺", listOf(
             "diagnostics", "health check", "check", "test", "scan", "scanner", "misfire", "fuel trim", "alternator",
             "oxygen sensor", "lambda", "diagnose", "controle", "keuring", "storingen")),
@@ -80,7 +83,7 @@ object HomeFeatures {
     /** The feature a settings page belongs to (its header shows that icon and state), by page name. */
     fun forPage(page: String): Feature? = when (page) {
         "MUSIC" -> "music"; "GREETING" -> "greeting"; "VOICE" -> "voice"; "DRIVE_MODE" -> "drive_mode"
-        "OBD" -> "car_data"; "TRIPS" -> "trips"; "CAR" -> "car_screen"; "THEMES" -> "themes"
+        "OBD" -> "car_data"; "STATS" -> "car_stats"; "TRIPS" -> "trips"; "CAR" -> "car_screen"; "THEMES" -> "themes"
         "SETUP" -> "setup"; "UPDATES" -> "updates"; "BACKUP" -> "backup"; "HELP" -> "help"; "SERVICE" -> "service"
         else -> null
     }?.let { id -> all.firstOrNull { it.id == id } }

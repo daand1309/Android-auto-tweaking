@@ -108,6 +108,9 @@ object ObdManager {
     @Volatile private var gearCoach = GearCoach()
     /** Auto Stop & Go this drive: why it didn't stop, and the auto stops (log lines only). */
     @Volatile private var stopGo = StopGo.Watch()
+    /** The last reading the car answered, and when it was last written for the Car stats page ([LastReading]). */
+    @Volatile private var lastAnswered: CarSnapshot? = null
+    private var lastReadingSavedAt = 0L
     /** The last few fuel levels - the median is saved at the end (one odd reading on a slope doesn't count). */
     private val recentFuel = java.util.ArrayDeque<Int>()
     @Volatile private var batteryLogged = false
@@ -169,6 +172,15 @@ object ObdManager {
     }
 
     /** Where this drive ended, for the next drive's fill-up check. */
+    /** Keeps the last answered reading on the phone (every 30 s while driving, and at the end of the drive). */
+    private fun saveLastReading(force: Boolean = false) {
+        val s = lastAnswered ?: return
+        val ctx = appCtx ?: return
+        if (!force && s.at - lastReadingSavedAt < LastReading.SAVE_EVERY_MS) return
+        lastReadingSavedAt = s.at
+        runCatching { LastReading.save(ctx, LastReading.Saved(s, rangeKm(s))) }
+    }
+
     private fun saveFuelLevel() {
         val ctx = appCtx ?: return
         val m = synchronized(recentFuel) { recentFuel.sorted() }.let { if (it.isEmpty()) null else it[it.size / 2] } ?: return
@@ -224,7 +236,7 @@ object ObdManager {
         running = true
         val myGen = ++gen
         linkedTold = false
-        latest = null; trip = Trip(); stopGo = StopGo.Watch(); lastEcuAnswerAt = 0L; connectedThisDrive = false; adapterReachedThisDrive = false; movingAtLastAnswer = false
+        latest = null; trip = Trip(); stopGo = StopGo.Watch(); lastAnswered = null; lastReadingSavedAt = 0L; lastEcuAnswerAt = 0L; connectedThisDrive = false; adapterReachedThisDrive = false; movingAtLastAnswer = false
         // A new drive starts with a clean slate: the same fault happening again next drive is news,
         // and the log is what you read afterwards to see how often something goes wrong.
         lastProblem = null
@@ -279,6 +291,7 @@ object ObdManager {
                 if (latest?.engineRunning == true) "engine running - charging" else "engine off"))
         }
         stopGo.summary()?.let { DriveLog.log(it) }
+        saveLastReading(force = true)
         saveTrip()
         val summary = trip.summary(dutch = false)
         val codes = latest?.codes?.takeIf { it.isNotEmpty() }?.let { " · fault codes ${it.joinToString()}" } ?: ""
@@ -448,6 +461,7 @@ object ObdManager {
                 session.recheckCatalyst()?.let { c -> appCtx?.let { ctx -> runCatching { saveCatalyst(ctx, c, " (completed during the drive)") } } }
             }
             latest = snap
+            if (LastReading.worthKeeping(snap)) { lastAnswered = snap; saveLastReading() }
             snap.fuelPct?.takeIf { it in 0..100 }?.let { pct -> appCtx?.let { c -> runCatching { trackFuel(c, pct) } } }
             val answered = snap.coolantC != null || snap.rpm != null || snap.speedKmh != null
             if (answered) {
