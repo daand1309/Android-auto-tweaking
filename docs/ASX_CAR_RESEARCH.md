@@ -117,9 +117,8 @@ Sources: [Mirage forum - ETACS tweaks](https://mirageforum.com/forum/showthread.
 [M.U.T.-III ETACS reference](https://citroens-club.ru/applications/core/interface/file/attachment.php?id=86905),
 [Lexia-3 on Mitsubishi](https://www.slideshare.net/uobd2/experience-with-china-lexia-3-on-mitsubishi-disable-tpms-drl-seatbelt-warning-59305463).
 
-**Speed-sensing auto lock on the ASX:** not documented anywhere we found. If the ETACS has it, it's a coding
-item (off from the factory in many EU cars). The explorer can't change it; a dealer can. Ask at the next
-service.
+**Speed-sensing auto lock on the ASX:** not in the ASX's customisation list (2013 manual, below) - the ASX
+ETACS only offers automatic *unlocking* when the ignition goes to LOCK.
 
 ## Limits found
 
@@ -248,6 +247,85 @@ which fits the owner's "no Stop & Go since the cold and short trips". Not proven
 flags (items 152, 166-168) would say. Sources: [OEAMTC](https://www.oeamtc.at/rueckrufaktionen/mitsubishi-kontrolle-des-auto-stop-go-systems-30819980),
 [car-recalls.eu ASX](https://car-recalls.eu/common-problems/mitsubishi/asx/), CCPC Ireland notice (Dec 2018,
 page no longer shows it).
+
+## From the 2013 ASX workshop manual (read in full, Dec 2026)
+
+Source: the 2013 Europe ASX service manual mirror at mitsubishi.automotive-manuals.com/asx-2013/ (groups 00,
+13, 16, 17, 54, 55 read as text by four agents; the pages themselves aren't stored here). File names like
+`M113115200553600ENG` are the manual's own page ids.
+
+### Engine-ECU (4A9, group 13D)
+- **Data list** (`M113115200553600`): see the battery items above, plus 2 engine speed / 3 target idle (idle
+  targets by coolant: -20 C 1400-1600, 0 C 1200-1400, 20 C 950-1150, 40 C 850-1050, 80 C 650-850 rpm), 21 EPS
+  current, 74 stop lamp switch, 76 A/C switch, 79 cranking signal, 89 brake switch, 90 oil pressure switch,
+  93 A/C relay, 97 fuel pump relay, 102 starter relay; 164 **starter counter includes auto starts**.
+- **Battery current sensor:** on the battery's negative terminal, 3 wires to the engine-ECU (5 V supply,
+  earth, output), with a **battery temperature sensor** built in (DTC P0515). Output below 3.5 V =
+  discharging, above = charging. DTC P1608 (circuit), P1609 (output doesn't change with the engine running).
+  Neutral-point learning (M.U.T.-III, "Battery current SNSR.calibration") only after replacing the sensor or
+  the engine-ECU - **not** after a plain battery swap.
+- **Disconnecting the battery's negative cable deletes the AS&G backup data** (deterioration history, etc.).
+  So after a battery change or a disconnect the car starts learning the battery again.
+- **"Check battery flag" (152) ON means "deteriorated for AS&G purposes", not "replace now".** It's a
+  Stop & Go safety judgement.
+- **Smart charging:** the engine-ECU sets the alternator's target voltage by electrical load (G terminal
+  control, FR field feedback). P0620 = the battery voltage stays 0.8 V under or 1.3 V over the target for 30 s
+  (also set by using jump leads). So a *lower* voltage while cruising can be deliberate, not a weak alternator.
+- **Fail-safe:** with P0515, P0620, P0622, P1608, P1609 or U1004 the alternator runs plain (no smart
+  control) and **auto stop is prohibited**. U1004 = AS&G-ECU silent on CAN for 4 s.
+- **89 engine DTCs** listed (`M113115100606400`), e.g. P0421 catalyst (Europe; P0420 Russia) - the app's
+  P0420 fault from the screenshot tour is the generic code; on the owner's car it would show as P0421.
+- **Freeze frame** items match standard OBD (odometer, ignition cycles, fuel status, load, ECT, trims, MAP,
+  rpm, speed, advance, IAT, time since start, purge, supply volts...).
+
+### Charging and battery (group 16 / 54A)
+- Alternator (4A9): 95 A (85 A Russia). Regulated voltage spec (alternator test): 14.2-15.4 V at -20 C,
+  13.9-14.9 V at 20 C, 13.4-14.6 V at 60 C, 13.1-14.5 V at 80 C.
+- Battery sizes in the manual: 55D23L (48 Ah), 75D23L (52 Ah), 95D31L (64 Ah), **Q-85 (55 Ah)**, T-105 (64 Ah).
+  Q-85 and T-105 are the Japanese **idling-stop (EFB) battery sizes** (our reading of the codes) - the ones
+  for AS&G cars. Battery good: >= 12.4 V at rest; load test >= 9.6 V.
+- Starter (4A9): 1.2 kW, **11 teeth with AS&G** (10 without) - a reinforced starter for Stop & Go.
+
+### AS&G (group 17) and climate (group 55)
+- AS&G-ECU sits with the **DC/DC converter behind the glove box** (connector C-11).
+- The engine also restarts by itself above ~3 km/h (rolling), on low brake vacuum, or on request of the
+  A/C-ECU/engine-ECU.
+- **A/C-ECU blocks auto stop** when: outside air low, **DEF (windscreen demist) mode**, outlet temperature
+  high with A/C on, a temperature setting change of 3 degrees or more, interior low, or AUTO at MAX HOT/MAX COOL.
+  It forces a restart when the outlet temperature rises, DEF is left, A/C is switched on, or the setting
+  changes by 3 degrees. Winter driving with demisting = no Stop & Go.
+
+### ETACS (body computer, group 54A)
+- **Customisation** (M.U.T.-III only; `M154500250160200`, default in brackets): ACC power auto cut (30 min) /
+  turn signals in ACC (IG1 only) / comfort flasher (on, 0.4 s) / hazard answer-back lock:unlock (1:2) / front
+  wiper (speed or rain sensitive) / after-wipe / rear wiper interval (8 s) and with reverse / auto fold mirrors
+  / auto lamp sensitivity (level 3 of 5) / **coming home light (30 s)** / welcome light (small lamps) / room
+  lamp delay (15 s) / headlamp auto cut (on) / interior lamp auto cut (30 min) / door unlock mode (all doors,
+  or driver first) / **auto door unlock** (off; or unlock when the ignition goes to LOCK) / timer re-lock (30 s)
+  / deadlock button / alarm options / keyless features.
+- **No speed-sensing auto lock** exists in the ASX customisation list; the coding item "Auto door lock/unlock"
+  is "Disabled" for the ASX, and the only automatic option is *unlocking* when the ignition is switched off.
+  (The earlier note about enabling auto lock at the dealer is withdrawn.)
+- **ETACS data list** (`M154500130051600`, ~150 items): CAN-H/L voltages, all door ajar switches (256-260),
+  bonnet switch (266), lock/unlock switches, light switches and outputs (head/fog/tail/turn), wipers, brake
+  fluid switch (279), reverse (289), brake switch (290), ambient temperature sensor (252), IG voltage (254).
+  No speed, no battery voltage item. These are what the explorer's "what changed" scans should find in the
+  ETACS's 21xx answers (open a door -> one bit flips).
+- **Combination meter data list** (`M154020100083700`): speedometer, tacho, fuel gauge, **odometer**, trip A/B,
+  supply voltage, every warning lamp state incl. AS&G and AS&G OFF.
+- **Rain/light sensor** (on LIN): part number type **8634** (e.g. 8634A001).
+- ETACS DTCs: B2350/B2351 switch levers, B16A2-B16A8 turn/tail lamps, B210A/B210B and B2353/B2354 supply low/
+  high, coding codes; CAN U-codes name every ECU on the network: engine (U0100), gearbox (U0101), 4WD (U0114),
+  ABS/ASC (U0121), steering sensor (U0126), EPS (U0131), ETACS (U0141), SRS (U0151), meter (U0155), A/C
+  (U0164), KOS/WCM (U0168), headlamp levelling (U0181), OSS (U1000), **AS&G (U1004)**, corner sensor (U1005).
+
+**What this means for the app:**
+- The voltage "charging" check (13.5-14.8 V OK) may flag the smart alternator's deliberate low phases as
+  "weak charging" (the owner saw 13.18 V). Worth softening for this car: judge charging over a drive, not one
+  reading.
+- A Stop & Go helper can say "blocked by: outside < 0 C / engine < 60 C / just started / demisting".
+- After a battery change, Stop & Go needs time to learn the battery (backup data cleared); an EFB of the
+  Q-85 size is the type to buy.
 
 ## Confirmed on the ASX
 
