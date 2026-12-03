@@ -207,8 +207,8 @@ class DiagnosticsActivity : Activity() {
         if (!ok) { alert("Couldn't start", "The adapter isn't connected, or the explorer or teaching is already running."); return }
         running = true; teachRunning = true
         DriveLog.log("TEACH: started (read questions only, body computer, ${plan.size} step(s))")
-        teachScreen("Before we start", "Close all doors, tailgate and bonnet. All lights off, indicators off, wipers off, " +
-            "handbrake up, in neutral, feet off the pedals.\n\nThen keep your hands off for a moment: the app reads the car " +
+        teachScreen("Before we start", "Close all doors, the tailgate (achterklep) and bonnet (motorkap). All lights off, indicators off, wipers off, " +
+            "handbrake (handrem) up, in neutral (neutraal), feet off the pedals.\n\nThen keep your hands off for a moment: the app reads the car " +
             "three times, to learn which signals change by themselves.", null)
         val samples = ArrayList<com.daand.drivemusic.obd.Sample>()
         fun next() {
