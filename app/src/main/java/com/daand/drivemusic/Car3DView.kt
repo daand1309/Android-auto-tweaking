@@ -5,7 +5,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Shader
 import android.graphics.RectF
 import android.os.SystemClock
 import android.util.LruCache
@@ -162,6 +166,7 @@ open class Car3DView(context: Context) : CarStage(context) {
         val b = frame(near) ?: return
         imageRect(b.width, b.height, dst)
         drawUnder(canvas, dst)
+        drawReflection(canvas, b, dst)
         val shake = carShake()
         if (shake != 0f) { canvas.save(); canvas.translate(0f, shake) }
         // The nearer frame solid, the other faded over it: smooth between the 5-degree steps, never see-through.
@@ -204,11 +209,47 @@ open class Car3DView(context: Context) : CarStage(context) {
     /** How far to move the car picture down this frame (Drive Mode: the engine running). */
     protected open fun carShake(): Float = 0f
 
+    /** How strongly the car is mirrored in the floor (0 = not at all): a road under it, say, wants none. */
+    protected open fun reflection(): Float = 1f
+
+    private val reflectPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    private var fadeFor = 0f
+
+    /**
+     * The car mirrored in a dark, glossy floor, fading out quickly - the showroom look of a car maker's app.
+     * Mirrored at the wheels (the frames' solid part ends at [WHEEL_LINE] of their height; under it is the
+     * baked-in shadow) and only drawn below that line, behind the car and its shadow.
+     */
+    private fun drawReflection(canvas: Canvas, b: Bitmap, dst: RectF) {
+        val k = reflection()
+        if (k <= 0.01f) return
+        val line = dst.top + dst.height() * WHEEL_LINE
+        val bottom = minOf(height.toFloat(), line + dst.height() * 0.45f)
+        if (bottom - line < 2f) return
+        if (fadeFor != bottom - line) {
+            fadeFor = bottom - line
+            fadePaint.shader = LinearGradient(0f, 0f, 0f, fadeFor, intArrayOf(0x55000000, 0x1A000000, 0), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
+        }
+        val layer = canvas.saveLayer(dst.left, line, dst.right, bottom, null)
+        canvas.save()
+        canvas.scale(1f, -1f, 0f, line)
+        reflectPaint.alpha = (k * 255).toInt()
+        canvas.drawBitmap(b, null, dst, reflectPaint)
+        canvas.restore()
+        canvas.translate(0f, line)
+        canvas.drawRect(dst.left, 0f, dst.right, fadeFor, fadePaint)
+        canvas.restoreToCount(layer)
+    }
+
     /** Hooks for a view that adds to the car (Drive Mode): [dst] is where the frame is drawn, [pos] in frames. */
     protected open fun drawUnder(canvas: Canvas, dst: RectF) {}
     protected open fun drawOver(canvas: Canvas, dst: RectF, pos: Float) {}
 
     companion object {
+        /** Where the car's wheels stand in every frame, as a share of its height (measured: 215 of 282 rows). */
+        const val WHEEL_LINE = 0.762f
+
         const val GLIDE_AFTER_TOUCH_MS = 8_000L
         fun frameNames(context: Context): List<String> =
             runCatching { context.assets.list("car3d")?.filter { it.endsWith(".webp") }?.sorted() }.getOrNull().orEmpty()
