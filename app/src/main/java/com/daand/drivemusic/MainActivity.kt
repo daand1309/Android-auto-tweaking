@@ -1999,7 +1999,9 @@ class MainActivity : Activity() {
 
         // Name, fuel and range, status.
         column.addView(TextView(this).apply {
-            text = prefs.carName.ifBlank { "My car" }; textSize = 30f; setTypeface(typeface, Typeface.BOLD); setTextColor(Style.TEXT)
+            // Big and calm, like a car maker's app: medium weight, a touch of spacing, no bold.
+            text = prefs.carName.ifBlank { "My car" }; textSize = 32f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            letterSpacing = 0.02f; setTextColor(Style.TEXT)
             setPadding(dp(4), dp(8), dp(4), 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
         })
         val fuel = car?.fuelPct ?: saved?.snapshot?.fuelPct ?: prefs.lastFuelPct.takeIf { it in 0..100 }
@@ -2138,22 +2140,24 @@ class MainActivity : Activity() {
         // Round quick buttons, like a car app's: music, greeting, find the car, the car's numbers.
         column.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(6))
-            fun round(icon: String, label: String, action: () -> Unit) = addView(LinearLayout(this@MainActivity).apply {
+            fun round(icon: LineIcon.Kind, label: String, action: () -> Unit) = addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL
                 isClickable = true; contentDescription = label; setOnClickListener { action() }; Feel.press(this, 0.94f)
-                addView(TextView(this@MainActivity).apply {
-                    text = icon; textSize = 22f; gravity = android.view.Gravity.CENTER; setTextColor(Style.TEXT)
+                addView(android.widget.ImageView(this@MainActivity).apply {
+                    setImageDrawable(LineIcon(icon, Style.TEXT)); scaleType = android.widget.ImageView.ScaleType.CENTER
                     background = Style.button(Style.SURFACE, dp(28).toFloat())
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }, LinearLayout.LayoutParams(dp(56), dp(56)))
                 addView(TextView(this@MainActivity).apply {
-                    text = label; textSize = 11f; setTextColor(Style.TEXT2); gravity = android.view.Gravity.CENTER; setPadding(0, dp(4), 0, 0)
+                    text = label; textSize = 11f; setTextColor(Style.TEXT2); gravity = android.view.Gravity.CENTER; setPadding(0, dp(6), 0, 0)
+                    letterSpacing = 0.03f
                 })
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            round("▶", "Music") {
+            round(LineIcon.Kind.PLAY, "Music") {
                 if (svc == null) toast("Allow notification access first (Setup)")
                 else { svc.startMusic("manual test button", requireCar = false); toast("Starting...") }
             }
-            round(if (Voice.speaking) "⏹" else "🎙", if (Voice.speaking) "Stop" else "Greeting") {
+            round(if (Voice.speaking) LineIcon.Kind.STOP else LineIcon.Kind.MIC, if (Voice.speaking) "Stop" else "Greeting") {
                 if (Voice.speaking) Voice.stop("stop button on the home screen")
                 else {
                     stopVoiceSample()   // a voice sample must not talk through the greeting
@@ -2162,8 +2166,8 @@ class MainActivity : Activity() {
                 }
                 refreshIfOn(Page.HOME)
             }
-            round("📍", "Find car") { whereIsMyCar() }
-            round("📊", "Stats") { go(Page.STATS) }
+            round(LineIcon.Kind.PIN, "Find car") { whereIsMyCar() }
+            round(LineIcon.Kind.CHART, "Stats") { go(Page.STATS) }
         })
 
         // One line per thing you check most, each with what it says right now.
@@ -2173,7 +2177,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(6) }
         }
-        fun row(icon: String, title: String, sub: String, accent: Boolean = false, warn: Boolean = false, action: () -> Unit) {
+        fun row(icon: LineIcon.Kind, title: String, sub: String, accent: Boolean = false, warn: Boolean = false, action: () -> Unit) {
             if (list.childCount > 0) list.addView(View(this).apply { setBackgroundColor(Style.SURFACE2) },
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1).apply { marginStart = dp(56) })
             list.addView(LinearLayout(this).apply {
@@ -2181,40 +2185,43 @@ class MainActivity : Activity() {
                 setPadding(dp(16), dp(10), dp(12), dp(10)); minimumHeight = dp(60)
                 isClickable = true; setOnClickListener { action() }; Feel.press(this, 0.98f)
                 background = Style.button(android.graphics.Color.TRANSPARENT, 0f)
-                addView(TextView(this@MainActivity).apply { text = icon; textSize = 20f; gravity = android.view.Gravity.CENTER },
-                    LinearLayout.LayoutParams(dp(28), LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(12) })
+                addView(android.widget.ImageView(this@MainActivity).apply {
+                    setImageDrawable(LineIcon(icon, when { warn -> Style.AMBER; accent -> Style.PRIMARY; else -> Style.TEXT2 }))
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
                 addView(LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(TextView(this@MainActivity).apply {
-                        text = title; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(if (accent) Style.PRIMARY else Style.TEXT)
+                        text = title; textSize = 16f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        setTextColor(if (accent) Style.PRIMARY else Style.TEXT)
                     })
                     if (sub.isNotBlank()) addView(TextView(this@MainActivity).apply {
                         text = sub; textSize = 13f; setTextColor(if (warn) Style.AMBER else Style.TEXT2); maxLines = 2
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                addView(TextView(this@MainActivity).apply { text = "›"; textSize = 22f; setTextColor(Style.TEXT2); setPadding(dp(8), 0, 0, 0) })
+                addView(TextView(this@MainActivity).apply { text = "›"; textSize = 20f; setTextColor(Style.TEXT2); alpha = 0.6f; setPadding(dp(8), 0, 0, 0) })
             })
         }
         // Drive Mode without the 3D car (switched off, or a photo instead): a row to open it.
         if (homeStage !is DriveCar3DView || !prefs.showTurntable || top !is DriveCar3DView)
-            row("🚘", "Drive Mode", "Big buttons and live car data for the drive", accent = true) { openDriveMode() }
-        if (prefs.obdEnabled) row("📊", "Car stats", when {
+            row(LineIcon.Kind.CAR, "Drive Mode", "Big buttons and live car data for the drive", accent = true) { openDriveMode() }
+        if (prefs.obdEnabled) row(LineIcon.Kind.CHART, "Car stats", when {
             car != null && com.daand.drivemusic.obd.LastReading.worthKeeping(car) -> "Live" + CarScreen.volts(car.volts).let { if (it == "–") "" else "  ·  $it" }
             saved != null -> com.daand.drivemusic.obd.LastReading.glance(saved).take(2).joinToString("  ·  ") { it.second.substringBefore(" (") } +
                 "  ·  " + com.daand.drivemusic.obd.LastReading.ago(System.currentTimeMillis() - saved.snapshot.at)
             else -> "After your next drive with the adapter"
         }) { go(Page.STATS) }
         val lastMins = Regex("""- (\d+) min""").find(prefs.lastDrive)?.groupValues?.get(1)
-        row("🕒", "Last drive", when (lastMins) { null -> "No drives yet"; "0" -> "Under a minute"; else -> "$lastMins min" } +
+        row(LineIcon.Kind.CLOCK, "Last drive", when (lastMins) { null -> "No drives yet"; "0" -> "Under a minute"; else -> "$lastMins min" } +
             obd.trip.takeIf { !driving && it.km >= 0.1 }?.let { "  ·  %.1f km".format(java.util.Locale.ROOT, it.km) }.orEmpty()) { lastDriveDetails() }
         val spot = Parking.spot(this)
-        row("📍", "Location", spot?.let { "Parked " + CarScreen.since(it.time, System.currentTimeMillis()) }
+        row(LineIcon.Kind.PIN, "Location", spot?.let { "Parked " + CarScreen.since(it.time, System.currentTimeMillis()) }
             ?: if (prefs.rememberParking) "Saved when you next park" else "Not remembered - tap to turn on") { whereIsMyCar() }
         val fault = faultBox()
-        if (prefs.obdEnabled) row("⚠", "Faults", when (fault) { "None" -> "None"; "–" -> "Not read yet"; else -> fault },
+        if (prefs.obdEnabled) row(LineIcon.Kind.WARN, "Faults", when (fault) { "None" -> "None"; "–" -> "Not read yet"; else -> fault },
             warn = fault != "None" && fault != "–") { go(Page.ISSUES) }
-        row("🔧", "Service", serviceStateText()) { go(Page.SERVICE) }
+        row(LineIcon.Kind.WRENCH, "Service", serviceStateText()) { go(Page.SERVICE) }
         column.addView(list)
         root.addView(column)
         // Back from Drive Mode: the car is already in place; everything around it fades back in.

@@ -56,10 +56,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
 
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1.5f * d; style = Paint.Style.STROKE }
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1f * d; style = Paint.Style.STROKE }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = 15 * resources.displayMetrics.scaledDensity; typeface = Typeface.DEFAULT_BOLD
+        textSize = 14 * resources.displayMetrics.scaledDensity; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         fontFeatureSettings = Style.TABULAR
     }
 
@@ -255,7 +255,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             if (a < 0.02f) continue
             val px = dst.left + spot.x * dst.width(); val py = dst.top + spot.y * dst.height()
             val tw = text.measureText(label.text)
-            val padH = 10 * d; val h = 30 * d
+            val padH = 11 * d; val h = 28 * d
             val w = tw + 2 * padH
             val r = when (key) {
                 DriveCar.ROOF -> RectF(px - w / 2, py - h - 18 * d, px + w / 2, py - 18 * d)
@@ -267,14 +267,12 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             for (o in placed) if (RectF.intersects(o, r)) r.offset(0f, o.bottom - r.top + 4 * d)
             placed += r
             val alpha = (a * labelAlpha * 255).toInt()
-            val accent = label.color ?: Style.PRIMARY
-            line.color = accent; line.alpha = (alpha * 0.8f).toInt()
+            // Quiet, like a car's own screen: a hairline to a small dot, a soft dark pill, colour only in the words.
+            line.color = Style.TEXT2; line.alpha = (alpha * 0.55f).toInt()
             canvas.drawLine(px, py, px.coerceIn(r.left, r.right), py.coerceIn(r.top, r.bottom), line)
-            dot.color = accent; dot.alpha = alpha; canvas.drawCircle(px, py, 4 * d, dot)
-            dot.color = Style.BG; dot.alpha = alpha; canvas.drawCircle(px, py, 1.8f * d, dot)
-            pill.color = Style.SURFACE; pill.alpha = (alpha * 0.92f).toInt()
+            dot.color = label.color ?: Style.TEXT; dot.alpha = alpha; canvas.drawCircle(px, py, 2.6f * d, dot)
+            pill.color = Style.SURFACE; pill.alpha = (alpha * 0.8f).toInt()
             canvas.drawRoundRect(r, h / 2, h / 2, pill)
-            line.alpha = alpha; canvas.drawRoundRect(r, h / 2, h / 2, line)
             text.color = label.color ?: Style.TEXT; text.alpha = alpha
             canvas.drawText(label.text, r.left + padH, r.centerY() - (text.descent() + text.ascent()) / 2, text)
         }
