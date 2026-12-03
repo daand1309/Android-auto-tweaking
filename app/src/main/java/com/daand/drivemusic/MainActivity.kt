@@ -332,13 +332,13 @@ class MainActivity : Activity() {
         val spot = Parking.spot(this)
         val fuel = car?.fuelPct ?: prefs.lastFuelPct.takeIf { it in 0..100 }
         val tiles: List<Triple<String, String, (() -> Unit)?>> = listOf(
-            Triple("🔋 Battery", CarScreen.volts(car?.volts), null),
-            Triple("⛽ Fuel", fuel?.let { "$it%" } ?: "–") { go(Page.TRIPS) },
-            Triple("🌡 Engine", car?.coolantC?.let { "$it °C" } ?: "–", null),
-            Triple("📍 Parked", spot?.let { CarScreen.since(it.time, System.currentTimeMillis()) } ?: "–",
+            Triple("Battery", CarScreen.volts(car?.volts), null),
+            Triple("Fuel", fuel?.let { "$it%" } ?: "–") { go(Page.TRIPS) },
+            Triple("Engine", car?.coolantC?.let { "$it °C" } ?: "–", null),
+            Triple("Parked", spot?.let { CarScreen.since(it.time, System.currentTimeMillis()) } ?: "–",
                 spot?.let { s -> { runCatching { startActivity(Parking.mapsIntent(s)) } } }),
-            Triple("⚠ Faults", faultBox()) { go(Page.ISSUES) },
-            Triple("🛠 APK", CarScreen.apk(prefs.apkDate)) { go(Page.SERVICE) },
+            Triple("Faults", faultBox()) { go(Page.ISSUES) },
+            Triple("APK", CarScreen.apk(prefs.apkDate)) { go(Page.SERVICE) },
         )
         tiles.chunked(3).forEach { row ->
             card.addView(LinearLayout(this).apply {
@@ -350,7 +350,7 @@ class MainActivity : Activity() {
                         setPadding(dp(6), dp(8), dp(6), dp(8)); minimumHeight = dp(56)
                         contentDescription = "$label: $value"
                         addView(TextView(this@MainActivity).apply {
-                            text = value; setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD); gravity = android.view.Gravity.CENTER; maxLines = 1
+                            text = value; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; gravity = android.view.Gravity.CENTER; maxLines = 1
                             // Shrinks to fit ("2 to watch" was cut off at a fixed size), never below 11 sp.
                             setAutoSizeTextTypeUniformWithConfiguration(11, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(26)))
@@ -639,7 +639,7 @@ class MainActivity : Activity() {
         val items = setupItems()
         val left = items.count { !it.ok && !it.label.contains("optional") }
         if (left == 0) {
-            text("Everything the app needs is in place ✓ — the checks below are here if something stops working.")
+            text("Everything the app needs is in place — the checks below are here if something stops working.")
         } else {
             text(if (left == 1) "One step left. The app works best when all of these are done."
                 else "$left steps left. The app works best when all of these are done.")
@@ -659,7 +659,7 @@ class MainActivity : Activity() {
         val installed = MusicApps.isInstalled(packageManager, music)
 
         header("Music app")
-        stepperLike((if (installed) "" else "❌ ") + "Playing from: ${MusicApps.label(this, music)}", "Change") { pickMusicApp() }
+        stepperLike("Playing from: ${MusicApps.label(this, music)}", "Change") { pickMusicApp() }
         if (!installed) warnCard("That app isn't installed on this phone - pick the one that plays your music.",
             action = "Choose app") { pickMusicApp() }
 
@@ -693,7 +693,7 @@ class MainActivity : Activity() {
         text("Internet radio for Drive Mode's Radio tab. Starting a station pauses YouTube Music; pressing play " +
             "there brings it back. About 60 MB of data an hour.")
         stations.forEachIndexed { i, st ->
-            stepperLike("📻 ${st.name}", "Remove") {
+            stepperLike(st.name, "Remove") {
                 prefs.radioStations = Radio.encode(stations.filterIndexed { j, _ -> j != i }.ifEmpty { listOf(st) })
                 render()
             }
@@ -720,7 +720,7 @@ class MainActivity : Activity() {
                 "the weather, and anything the car wants to tell you.")
             return
         }
-        button(if (Voice.speaking) "\u23F9  Stop" else "Test greeting", accent = true) {
+        button(if (Voice.speaking) "Stop" else "Test greeting", accent = true) {
             if (Voice.speaking) Voice.stop("you pressed stop")
             else {
                 stopVoiceSample()
@@ -758,7 +758,7 @@ class MainActivity : Activity() {
 
         header("How it sounds")
         switch("Speak Dutch (Nederlands)", prefs.greetingDutch) { prefs.greetingDutch = it; render() }
-        navRow("Voice & style", (if (prefs.butler) "🎩 Butler" else "😏 Sassy") + " · " +
+        navRow("Voice & style", (if (prefs.butler) "Butler" else "Sassy") + " · " +
             (if (prefs.voiceName.isBlank()) "automatic voice" else "your chosen voice") + " · tap to listen") { go(Page.VOICE) }
 
         header("During the drive")
@@ -880,7 +880,7 @@ class MainActivity : Activity() {
             return
         }
         carScreen()
-        button("🩺  Diagnostics - quick check or full test") { startActivity(Intent(this, DiagnosticsActivity::class.java)) }
+        button("Diagnostics - quick check or full test") { startActivity(Intent(this, DiagnosticsActivity::class.java)) }
         // The live block first: this page is opened while driving, so the numbers are what you came for.
         header("Right now")
         val obd = com.daand.drivemusic.obd.ObdManager
@@ -1069,10 +1069,10 @@ class MainActivity : Activity() {
 
         header("Style")
         row(
-            styleCard("😏  Sassy", "Cheeky one-liners", !prefs.butler) { setStyle(butler = false) },
-            styleCard("🎩  Butler", if (dutch) "Refined, polite (u)" else "Refined, British", prefs.butler) { setStyle(butler = true) },
+            styleCard("Sassy", "Cheeky one-liners", LineIcon.Kind.SPARK, !prefs.butler) { setStyle(butler = false) },
+            styleCard("Butler", if (dutch) "Refined, polite (u)" else "Refined, British", LineIcon.Kind.HAT, prefs.butler) { setStyle(butler = true) },
         )
-        button(if (Voice.speaking) "⏹  Stop" else "Hear a full greeting", accent = true) { previewVoice() }
+        button(if (Voice.speaking) "Stop" else "Hear a full greeting", accent = true) { previewVoice() }
 
         premiumVoiceSection(dutch)
 
@@ -1277,15 +1277,23 @@ class MainActivity : Activity() {
         playSample(null, automatic = prefs.voiceName.isBlank())
     }
 
-    private fun styleCard(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) = LinearLayout(this).apply {
+    private fun styleCard(title: String, subtitle: String, icon: LineIcon.Kind, selected: Boolean, onClick: () -> Unit) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         background = Style.button(if (selected) Style.HIGHLIGHT else Style.SURFACE, dp(Style.R_CARD).toFloat())
         setPadding(dp(14), dp(14), dp(14), dp(14))
         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0, dp(6), dp(6), 0) }
         isClickable = true
         setOnClickListener { onClick() }
-        addView(TextView(this@MainActivity).apply {
-            text = title + if (selected) "  ✓" else ""; textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(Style.TEXT)
+        addView(LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(Ui.icon(this@MainActivity, icon, 24, Style.TEXT),
+                LinearLayout.LayoutParams(dp(24), dp(24)).apply { setMargins(0, 0, dp(10), 0) })
+            addView(TextView(this@MainActivity).apply {
+                text = title; textSize = 17f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT)
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            if (selected) addView(Ui.icon(this@MainActivity, LineIcon.Kind.CHECK, 20, Style.PRIMARY),
+                LinearLayout.LayoutParams(dp(20), dp(20)))
         })
         addView(TextView(this@MainActivity).apply { text = subtitle; textSize = 13f; setTextColor(Style.TEXT2) })
     }
@@ -1326,8 +1334,14 @@ class MainActivity : Activity() {
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                addView(TextView(this@MainActivity).apply {
-                    text = (if (selected) "✓  " else "") + title; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(Style.TEXT)
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    addView(TextView(this@MainActivity).apply {
+                        text = title; textSize = 16f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT)
+                    })
+                    if (selected) addView(Ui.icon(this@MainActivity, LineIcon.Kind.CHECK, 20, Style.PRIMARY),
+                        LinearLayout.LayoutParams(dp(20), dp(20)).apply { setMargins(dp(8), 0, 0, 0) })
                 })
                 if (details.isNotBlank()) addView(TextView(this@MainActivity).apply {
                     text = details; textSize = 13f; setTextColor(Style.TEXT2); setPadding(0, dp(2), 0, 0)
