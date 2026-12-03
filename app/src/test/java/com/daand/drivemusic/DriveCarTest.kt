@@ -3,6 +3,7 @@ package com.daand.drivemusic
 import com.daand.drivemusic.obd.CarSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,7 +53,7 @@ class DriveCarTest {
     @Test fun theRenderedSpotsLoad() {
         val json = java.io.File("src/main/assets/car3d/anchors.json").readText()
         val a = DriveCar.parseAnchors(json)
-        assertEquals(DriveCar.SPOTS.toSet() + DriveCar.HEADLIGHTS + DriveCar.TAILLIGHTS + DriveCar.HIGH_BRAKE, a.keys)
+        assertEquals(DriveCar.SPOTS.toSet() + DriveCar.HEADLIGHTS + DriveCar.TAILLIGHTS + DriveCar.HIGH_BRAKE + DriveCar.DOORS, a.keys)
         a.values.forEach { assertEquals(72, it.size) }
         // Frame 0 is the car from the front: bonnet in view, tailgate hidden.
         assertTrue(a[DriveCar.BONNET]!![0].seen); assertFalse(a[DriveCar.REAR]!![0].seen)
@@ -92,5 +93,46 @@ class DriveCarTest {
         assertFalse("speeding up", DriveCar.braking(40, 50, 1_000))
         assertFalse("readings too far apart to say", DriveCar.braking(60, 20, 10_000))
         assertFalse(DriveCar.braking(null, 20, 1_000))
+    }
+
+    @Test fun theRoadFollowsTheCameraAndMovesWithTheSpeed() {
+        val road = DriveCar.Road.parse(java.io.File("src/main/assets/car3d/anchors.json").readText())!!
+        assertEquals(72, road.frames.size)
+        // In the front three-quarter view the road's right edge runs from near the viewer (low) to far away (high).
+        val near = road.at(Car3D.START_FRAME, DriveCar.Road.EDGE_RIGHT, -1f)!!
+        val far = road.at(Car3D.START_FRAME, DriveCar.Road.EDGE_RIGHT, 2.5f)!!
+        assertTrue("further back along the car is higher up the picture", far.y < near.y)
+        assertNull("off the sampled road", road.at(Car3D.START_FRAME, DriveCar.Road.CENTRE, 99f))
+        // Between two samples: in between.
+        val a = road.at(Car3D.START_FRAME, 1, 1.0f)!!; val b = road.at(Car3D.START_FRAME, 1, 1.25f)!!
+        val m = road.at(Car3D.START_FRAME, 1, 1.125f)!!
+        assertEquals((a.y + b.y) / 2, m.y, 1e-4f)
+        // 50 km/h for one second: 13.9 m, 3.5 model units.
+        assertEquals(3.52f, DriveCar.roadMove(50, 1000), 0.02f)
+        assertEquals(0f, DriveCar.roadMove(0, 1000), 0f)
+    }
+
+    @Test fun dashesAreThreeMetresEveryTwelveAndMoveBackwards() {
+        val d0 = DriveCar.dashes(0f, -6f, 3f)
+        val len = (3.0 / DriveCar.METRES_PER_UNIT).toFloat(); val period = (12.0 / DriveCar.METRES_PER_UNIT).toFloat()
+        val whole = d0.filter { it.first > -6f && it.second < 3f }
+        assertTrue(whole.isNotEmpty())
+        whole.forEach { assertEquals(len, it.second - it.first, 1e-4f) }
+        assertEquals(period, whole[1].first - whole[0].first, 1e-4f)
+        // Driving forward (towards -y) the dashes slide back (+y); a whole period later they're where they were.
+        val moved = DriveCar.dashes(0.5f, -6f, 3f).filter { it.first > -6f && it.second < 3f }
+        assertEquals(whole[0].first + 0.5f, moved.first { it.first > whole[0].first }.first, 1e-4f)
+        val again = DriveCar.dashes(period, -6f, 3f)
+        assertEquals(d0.size, again.size)
+        d0.zip(again).forEach { (x, y) -> assertEquals(x.first, y.first, 1e-3f); assertEquals(x.second, y.second, 1e-3f) }
+        assertTrue("cut to the stretch", DriveCar.dashes(1.3f, -6f, 3f).all { it.first >= -6f && it.second <= 3f })
+    }
+
+    @Test fun theEngineTremblesOnlyWhenRunning() {
+        assertEquals(0f, DriveCar.shake(null, 123L, 3f), 0f)
+        assertEquals(0f, DriveCar.shake(0, 123L, 3f), 0f)
+        val idle = (0 until 1000 step 7).maxOf { Math.abs(DriveCar.shake(800, it.toLong(), 3f)) }
+        val revving = (0 until 1000 step 7).maxOf { Math.abs(DriveCar.shake(4000, it.toLong(), 3f)) }
+        assertTrue(idle > 0f); assertTrue("more as it revs", revving > idle); assertTrue("never more than ~4 px", revving < 4f)
     }
 }

@@ -2048,7 +2048,8 @@ class MainActivity : Activity() {
             setOnClickListener { go(Page.STATS) }
             setOnLongClickListener { photoMenu(); true }
         } else if (prefs.showTurntable) homeCar().also { stage ->
-            stage.onTap = { go(Page.STATS) }
+            // Tap the car to drive: it carries straight on into Drive Mode (no separate button).
+            stage.onTap = { openDriveMode() }
             stage.setOnLongClickListener {
                 val first = if (photo != null) "Show my own photo" else "Use a photo of my own car"
                 AlertDialog.Builder(this@MainActivity).setTitle("Car picture")
@@ -2074,8 +2075,18 @@ class MainActivity : Activity() {
         }
         (top.parent as? android.view.ViewGroup)?.removeView(top)
         // Back from Drive Mode: the kept car is still where the opening move left it.
-        top.animate().cancel(); top.translationY = 0f; top.scaleX = 1f; top.scaleY = 1f; top.alpha = 1f
+        top.animate().cancel(); top.translationX = 0f; top.translationY = 0f; top.scaleX = 1f; top.scaleY = 1f; top.alpha = 1f
         column.addView(top)
+        // Back from Drive Mode: the car carries on as it arrived (turned the same way, lamps as lit).
+        val back = DriveCar3DView.toHome?.takeIf { it.fresh() }
+        DriveCar3DView.toHome = null
+        if (back != null) (top as? DriveCar3DView)?.takeOver(back)
+        if (top is DriveCar3DView) column.addView(TextView(this).apply {
+            text = "Tap the car for Drive Mode"; textSize = 13f; setTextColor(Style.TEXT2); gravity = android.view.Gravity.CENTER
+            setPadding(0, 0, 0, dp(6))
+            isClickable = true; minHeight = dp(48); setOnClickListener { openDriveMode() }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        returningFromDriveMode = back != null
 
         // While driving: the song (cover + title on one line, full width), its controls on a line of
         // their own underneath - side by side, the three buttons squeezed the title to a letter or two.
@@ -2185,7 +2196,9 @@ class MainActivity : Activity() {
                 addView(TextView(this@MainActivity).apply { text = "›"; textSize = 22f; setTextColor(Style.TEXT2); setPadding(dp(8), 0, 0, 0) })
             })
         }
-        row("🚘", "Drive Mode", "Big buttons and live car data for the drive", accent = true) { openDriveMode() }
+        // Drive Mode without the 3D car (switched off, or a photo instead): a row to open it.
+        if (homeStage !is DriveCar3DView || !prefs.showTurntable || top !is DriveCar3DView)
+            row("🚘", "Drive Mode", "Big buttons and live car data for the drive", accent = true) { openDriveMode() }
         if (prefs.obdEnabled) row("📊", "Car stats", when {
             car != null && com.daand.drivemusic.obd.LastReading.worthKeeping(car) -> "Live" + CarScreen.volts(car.volts).let { if (it == "–") "" else "  ·  $it" }
             saved != null -> com.daand.drivemusic.obd.LastReading.glance(saved).take(2).joinToString("  ·  ") { it.second.substringBefore(" (") } +
@@ -2204,35 +2217,43 @@ class MainActivity : Activity() {
         row("🔧", "Service", serviceStateText()) { go(Page.SERVICE) }
         column.addView(list)
         root.addView(column)
+        // Back from Drive Mode: the car is already in place; everything around it fades back in.
+        if (returningFromDriveMode && Motion.enabled) {
+            returningFromDriveMode = false
+            for (i in 0 until column.childCount) column.getChildAt(i).takeIf { it !== top }?.let { v ->
+                v.alpha = 0f; v.animate().alpha(1f).setStartDelay(60).setDuration(320).start()
+            }
+        }
     }
+
+    private var returningFromDriveMode = false
 
     private var openingDriveMode = false
 
     /**
-     * Into Drive Mode in one move: the home screen slides down and fades while the car glides to the middle
-     * and grows, then Drive Mode fades in over it, settling from a little larger (res/anim/drive_mode_enter).
-     * Straight in when animations are off or the car isn't on screen.
+     * Into Drive Mode in one move: everything but the car fades away, the car stays exactly where it is, and
+     * Drive Mode opens with no animation of its own, drawing the car at that same spot (and turned the same way,
+     * lamps as lit) before gliding it into its place there (DriveModeActivity.arrive). Straight in when
+     * animations are off or the car isn't on screen.
      */
     private fun openDriveMode() {
         val intent = Intent(this, DriveModeActivity::class.java)
-        val car = homeStage?.takeIf { it.isAttachedToWindow && it.isShown && page == Page.HOME }
-        if (!Motion.enabled || car == null) { startActivity(intent); return }
+        val car = (homeStage as? DriveCar3DView)?.takeIf { it.isAttachedToWindow && it.isShown && page == Page.HOME }
+        val rect = car?.imageOnScreen()
+        if (!Motion.enabled || car == null || rect == null) { startActivity(intent); return }
         if (openingDriveMode) return
         openingDriveMode = true
         val column = car.parent as? android.view.ViewGroup
-        // The car travels outside its own box: nothing on the way may clip it.
-        listOf(column, root, scroll).forEach { (it as? android.view.ViewGroup)?.clipChildren = false }
-        val loc = IntArray(2); car.getLocationOnScreen(loc)
-        val dy = resources.displayMetrics.heightPixels * 0.42f - (loc[1] + car.height / 2f)
-        val away = { v: View -> v.animate().alpha(0f).translationY(dp(40).toFloat()).setDuration(260)
-            .setInterpolator(android.view.animation.AccelerateInterpolator()).start() }
-        column?.let { c -> for (i in 0 until c.childCount) c.getChildAt(i).takeIf { it !== car }?.let(away) }
-        for (i in 0 until root.childCount) root.getChildAt(i).takeIf { it !== column }?.let(away)
-        car.animate().translationY(dy).scaleX(1.18f).scaleY(1.18f).setDuration(320)
-            .setInterpolator(android.view.animation.DecelerateInterpolator(1.4f)).withEndAction {
-                openingDriveMode = false
-                startActivity(intent, android.app.ActivityOptions.makeCustomAnimation(this, R.anim.drive_mode_enter, R.anim.hold).toBundle())
-            }.start()
+        column?.let { c -> for (i in 0 until c.childCount) c.getChildAt(i).takeIf { it !== car }?.animate()?.alpha(0f)?.setDuration(180)?.start() }
+        for (i in 0 until root.childCount) root.getChildAt(i).takeIf { it !== column }?.animate()?.alpha(0f)?.setDuration(180)?.start()
+        handler.postDelayed({
+            openingDriveMode = false
+            if (isFinishing || isDestroyed) return@postDelayed
+            // Taken now (after the fade), so it's turned exactly as it is when Drive Mode draws it.
+            DriveCar3DView.toDriveMode = car.handoffState(car.imageOnScreen() ?: rect)
+            startActivity(intent.putExtra(DriveModeActivity.EXTRA_CAR_HANDOFF, true),
+                android.app.ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle())
+        }, 190)
     }
 
     /** The home screen's car, kept across redraws so it keeps turning where it was (and its lamps stay lit). */

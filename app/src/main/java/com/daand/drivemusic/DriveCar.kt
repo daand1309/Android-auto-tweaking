@@ -22,6 +22,75 @@ object DriveCar {
      */
     val LEFT_LAMPS = listOf("head_r", "tail_r")
     val RIGHT_LAMPS = listOf("head_l", "tail_l")
+    /** The doors' spots (on the body side at handle height), left-hand drive: front left is the driver's. */
+    const val DOOR_DRIVER = "door_fl"; const val DOOR_PASSENGER = "door_fr"
+    const val DOOR_REAR_LEFT = "door_rl"; const val DOOR_REAR_RIGHT = "door_rr"
+    val DOORS = listOf(DOOR_DRIVER, DOOR_PASSENGER, DOOR_REAR_LEFT, DOOR_REAR_RIGHT)
+
+    /**
+     * The road under the car, per frame (tools/car3d/anchors.py): for each line (right edge, centre, far edge)
+     * a point per [ys] (along the car, ahead = negative, in model units), as 0..1 of the frame; null where it
+     * would be behind the camera.
+     */
+    class Road(val ys: FloatArray, val frames: List<List<List<android.graphics.PointF?>>>) {
+        /** Where [y] along the car falls on [line] in [frame]: between the two samples around it, or null. */
+        fun at(frame: Int, line: Int, y: Float): android.graphics.PointF? {
+            val pts = frames.getOrNull(frame)?.getOrNull(line) ?: return null
+            if (y < ys.first() || y > ys.last()) return null
+            val step = ys[1] - ys[0]
+            val i = ((y - ys[0]) / step).toInt().coerceIn(0, ys.size - 2)
+            val a = pts[i] ?: return null; val b = pts[i + 1] ?: return null
+            val f = (y - ys[i]) / step
+            return android.graphics.PointF(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
+        }
+        companion object {
+            const val EDGE_RIGHT = 0; const val CENTRE = 1; const val EDGE_LEFT = 2
+            fun parse(json: String): Road? = runCatching {
+                val r = JSONObject(json).getJSONObject("road")
+                val ys = r.getJSONArray("y").let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
+                val fr = r.getJSONArray("frames")
+                Road(ys, (0 until fr.length()).map { f -> fr.getJSONArray(f).let { lines -> (0 until lines.length()).map { l ->
+                    lines.getJSONArray(l).let { pts -> (0 until pts.length()).map { i ->
+                        if (pts.isNull(i)) null else pts.getJSONArray(i).let { p -> android.graphics.PointF(p.getDouble(0).toFloat(), p.getDouble(1).toFloat()) }
+                    } }
+                } } })
+            }.getOrNull()
+        }
+    }
+
+    /** One model unit in metres: the 4.30 m ASX is 1.09 units long in the model. */
+    const val METRES_PER_UNIT = 4.30 / 1.09
+    /** Dutch road markings between lanes: 3 m of line, 9 m gap. */
+    const val DASH_M = 3.0; const val GAP_M = 9.0
+
+    /** How far the road moves under the car in [dtMs] at [kmh], in model units. */
+    fun roadMove(kmh: Int, dtMs: Long): Float = (kmh / 3.6 * dtMs / 1000.0 / METRES_PER_UNIT).toFloat()
+
+    /**
+     * The centre-line dashes between [from] and [to] (along the car, model units) when the road has moved
+     * [travelled] units: (start, end) of each, cut to that stretch. The car drives towards -y, so they move to +y.
+     */
+    fun dashes(travelled: Float, from: Float, to: Float): List<Pair<Float, Float>> {
+        val period = ((DASH_M + GAP_M) / METRES_PER_UNIT).toFloat(); val len = (DASH_M / METRES_PER_UNIT).toFloat()
+        val shift = ((travelled % period) + period) % period
+        val out = ArrayList<Pair<Float, Float>>()
+        // Dashes start at shift + k * period: the last start at or before [from], then every period on.
+        var y = from - (((from - shift) % period) + period) % period
+        while (y < to) {
+            val a = maxOf(y, from); val b = minOf(y + len, to)
+            if (b > a) out += a to b
+            y += period
+        }
+        return out
+    }
+
+    /** The engine running: the body trembles a little, more as it revs (px offset for [tMs], [rpm], [density]). */
+    fun shake(rpm: Int?, tMs: Long, density: Float): Float {
+        if (rpm == null || rpm < 400) return 0f
+        val amp = (0.35f + 0.9f * (rpm.coerceAtMost(6000) / 6000f)) * density
+        // Two uneven waves, so it trembles rather than bobs.
+        return amp * (0.6f * Math.sin(tMs / 1000.0 * 2 * Math.PI * 9.0).toFloat() + 0.4f * Math.sin(tMs / 1000.0 * 2 * Math.PI * 14.3).toFloat())
+    }
 
     /**
      * Where a spot lands in one frame: 0..1 of the frame image's width/height, whether the car hides it, and
@@ -101,9 +170,18 @@ object DriveCar {
         val out = HashMap<String, Label>()
         if (body.bonnetOpen == true) out[BONNET] = Label(if (dutch) "Motorkap open" else "Bonnet open", AMBER)
         if (body.tailgateOpen == true) out[REAR] = Label(if (dutch) "Achterklep open" else "Tailgate open", AMBER)
-        val doors = body.openDoors(dutch, lids = false)
-        if (doors.isNotEmpty()) out[ROOF] = Label("Open: " + doors.joinToString(", "), AMBER)
+        // Each door on the door itself (the view moves it to the roof when that side is out of sight).
+        for ((key, open) in listOf(DOOR_DRIVER to body.driverOpen, DOOR_PASSENGER to body.passengerOpen,
+                DOOR_REAR_LEFT to body.rearLeftOpen, DOOR_REAR_RIGHT to body.rearRightOpen))
+            if (open == true) out[key] = Label(doorName(key, dutch) + (if (dutch) " open" else " open"), AMBER)
         return out
+    }
+
+    fun doorName(key: String, dutch: Boolean): String = when (key) {
+        DOOR_DRIVER -> if (dutch) "Bestuurdersdeur" else "Driver's door"
+        DOOR_PASSENGER -> if (dutch) "Passagiersdeur" else "Passenger door"
+        DOOR_REAR_LEFT -> if (dutch) "Achterdeur links" else "Rear left door"
+        else -> if (dutch) "Achterdeur rechts" else "Rear right door"
     }
 
     const val AMBER = 0xFFFFB020.toInt()

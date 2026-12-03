@@ -274,6 +274,7 @@ class DriveModeActivity : Activity() {
         val p = Prefs(this)
         car3d = if (p.showTurntable && Car3DView.frameNames(this).size >= Car3D.MIN_FRAMES) DriveCar3DView(this).apply {
             onTap = { nudge() }
+            showRoad = true
         } else null
         // Portrait: the car on top, then 4 rows of 2. Landscape: the car beside 4 rows of 2 (2 rows of 4
         // without it), so every tile stays tall enough to read.
@@ -718,7 +719,93 @@ class DriveModeActivity : Activity() {
         UpdatePrompt.addListener(promptChanged)
         promptChanged()
         setContentView(frame)
-        if (Prefs(this).showSplash) playIntro(frame)
+        // Opened by tapping the car on the home screen: the car carries straight on (no intro in between).
+        val handoff = if (intent.getBooleanExtra(EXTRA_CAR_HANDOFF, false)) DriveCar3DView.toDriveMode?.takeIf { it.fresh() } else null
+        DriveCar3DView.toDriveMode = null
+        val car = car3d
+        if (handoff != null && car != null && Motion.enabled) arrive(car, handoff)
+        else if (Prefs(this).showSplash) playIntro(frame)
+    }
+
+    /** The hand-off this Drive Mode came from (the home car's spot), to fly the car back to on closing. */
+    private var cameFrom: DriveCar3DView.Handoff? = null
+    private var cameInOrientation = 0
+    private var flewHome = false
+
+    /** Everything on screen except [car]: the views beside it at every level up to the window. */
+    private fun allBut(car: View): List<View> {
+        val out = ArrayList<View>()
+        var child: View = car
+        var parent = car.parent as? android.view.ViewGroup
+        while (parent != null) {
+            parent.clipChildren = false; parent.clipToPadding = false   // the car travels outside its own box
+            for (i in 0 until parent.childCount) parent.getChildAt(i).takeIf { it !== child }?.let { out += it }
+            if (parent === rootFrame) break
+            child = parent; parent = parent.parent as? android.view.ViewGroup
+        }
+        return out
+    }
+
+    /**
+     * From the home screen: the Car tab, with the car first drawn exactly where (and as) it was on the home
+     * screen, then gliding into its place here while the rest of Drive Mode fades in around it.
+     */
+    private fun arrive(car: DriveCar3DView, h: DriveCar3DView.Handoff) {
+        cameFrom = h; cameInOrientation = resources.configuration.orientation
+        car.takeOver(h); car.labelAlpha = 0f
+        val others = allBut(car)
+        others.forEach { it.alpha = 0f }
+        rootFrame.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                rootFrame.viewTreeObserver.removeOnPreDrawListener(this)
+                pager.goTo(TAB_CAR, animate = false)
+                val from = h.rect; val to = car.imageOnScreen()
+                if (from == null || to == null || to.width() <= 0f) {
+                    others.forEach { it.alpha = 1f }; car.labelAlpha = 1f; return true
+                }
+                val sc = from.width() / to.width()
+                val loc = IntArray(2); car.getLocationOnScreen(loc)
+                car.pivotX = 0f; car.pivotY = 0f; car.scaleX = sc; car.scaleY = sc
+                car.translationX = from.left - (loc[0] + (to.left - loc[0]) * sc)
+                car.translationY = from.top - (loc[1] + (to.top - loc[1]) * sc)
+                car.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(560)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.8f))
+                    .withEndAction { Motion.play(320, update = { f -> car.labelAlpha = f }, end = { car.labelAlpha = 1f }) }.start()
+                others.forEach { it.animate().alpha(1f).setStartDelay(180).setDuration(380).start() }
+                return true
+            }
+        })
+    }
+
+    /**
+     * Closing after coming from the home screen's car: the rest fades away while the car flies back to its spot
+     * on the home screen, which then carries on from there. False when that can't be done (then a plain close).
+     */
+    private fun flyHome(): Boolean {
+        val h = cameFrom ?: return false
+        val car = car3d ?: return false
+        val to = h.rect ?: return false
+        if (!Motion.enabled || !hasWindowFocus() || pager.current != TAB_CAR || !car.isShown ||
+            resources.configuration.orientation != cameInOrientation) return false
+        val rest = car.imageAtRest() ?: return false
+        if (rest.width() <= 0f) return false
+        cameFrom = null
+        car.animate().cancel()
+        val loc = IntArray(2); car.getLocationOnScreen(loc)
+        val lx = loc[0] - car.translationX; val ly = loc[1] - car.translationY   // where the view is laid out
+        val sc = to.width() / rest.width()
+        car.pivotX = 0f; car.pivotY = 0f
+        car.labelAlpha = 0f
+        DriveCar3DView.toHome = car.handoffState(to)
+        allBut(car).forEach { it.animate().alpha(0f).setStartDelay(0).setDuration(200).start() }
+        car.animate().translationX(to.left - (lx + (rest.left - lx) * sc)).translationY(to.top - (ly + (rest.top - ly) * sc))
+            .scaleX(sc).scaleY(sc).setDuration(440).setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+            .withEndAction {
+                // The car where the home screen will draw it: carry on from exactly this.
+                DriveCar3DView.toHome = car.handoffState(to)
+                flewHome = true; finish()
+            }.start()
+        return true
     }
 
     /** Original animated intro: the car name scales in with an accent sweep, then fades away.
@@ -783,11 +870,11 @@ class DriveModeActivity : Activity() {
 
     /** Closing: shrink a little and fade back into the home screen (res/anim/drive_mode_exit). */
     override fun finish() {
+        if (!flewHome && !isFinishing && flyHome()) return
         super.finish()
-        if (Motion.enabled) {
-            @Suppress("DEPRECATION")
-            overridePendingTransition(R.anim.hold, R.anim.drive_mode_exit)
-        }
+        @Suppress("DEPRECATION")
+        if (flewHome) overridePendingTransition(0, 0)   // the home screen is already showing the car in place
+        else if (Motion.enabled) overridePendingTransition(R.anim.hold, R.anim.drive_mode_exit)
     }
 
     override fun onResume() {
@@ -985,6 +1072,8 @@ class DriveModeActivity : Activity() {
         private const val TAB_GO = 1
         private const val TAB_RADIO = 2
         private const val TAB_CAR = 3
+        /** Opened by tapping the home screen's car: take over its [DriveCar3DView.toDriveMode] hand-off. */
+        const val EXTRA_CAR_HANDOFF = "car_handoff"
     }
 
     /** Refreshes song / status / buttons - only touching the views when something changed (saves redraws). */

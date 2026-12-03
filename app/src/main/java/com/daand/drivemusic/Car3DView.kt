@@ -28,6 +28,13 @@ open class Car3DView(context: Context) : CarStage(context) {
     protected var pos = Car3D.START_FRAME.toFloat()
     /** False = no turning by itself (Drive Mode while driving: nothing moves on screen). */
     var autoSpin = true
+    /** Where the car is turned to, in frames (for handing the car from one screen to the next). */
+    var position: Float
+        get() = pos
+        set(v) { fling?.cancel(); pos = v; invalidate() }
+    /** Room kept free below the car, as a share of the view's height (Drive Mode: the road in front of it). */
+    var bottomRoom = 0f
+        set(v) { field = v; invalidate() }
     protected val frameCount get() = names.size
     private var touchedAt = 0L
     private var downX = 0f
@@ -153,17 +160,49 @@ open class Car3DView(context: Context) : CarStage(context) {
         val n = names.size
         val (near, far, t) = Car3D.blend(pos, n)
         val b = frame(near) ?: return
-        val area = RectF(0f, topInset.toFloat(), width.toFloat(), height.toFloat())
-        val scale = minOf(area.width() / b.width, area.height() / b.height)
-        val w = b.width * scale; val h = b.height * scale
-        dst.set(area.centerX() - w / 2, area.bottom - h, area.centerX() + w / 2, area.bottom)
+        imageRect(b.width, b.height, dst)
         drawUnder(canvas, dst)
+        val shake = carShake()
+        if (shake != 0f) { canvas.save(); canvas.translate(0f, shake) }
         // The nearer frame solid, the other faded over it: smooth between the 5-degree steps, never see-through.
         paint.alpha = 255
         canvas.drawBitmap(b, null, dst, paint)
         if (t > 0.02f && Motion.enabled) frame(far)?.let { paint.alpha = (t * 255).toInt(); canvas.drawBitmap(it, null, dst, paint); paint.alpha = 255 }
+        if (shake != 0f) canvas.restore()
         drawOver(canvas, dst, pos)
     }
+
+    /** Where a [bw] x [bh] frame is drawn in this view (fitted, centred, standing on the bottom less [bottomRoom]). */
+    private fun imageRect(bw: Int, bh: Int, out: RectF) {
+        val area = RectF(0f, topInset.toFloat(), width.toFloat(), height * (1 - bottomRoom))
+        val scale = minOf(area.width() / bw, area.height() / bh)
+        val w = bw * scale; val h = bh * scale
+        out.set(area.centerX() - w / 2, area.bottom - h, area.centerX() + w / 2, area.bottom)
+    }
+
+    /**
+     * Where the car picture is on the screen right now (moves and scaling included), or null before the first
+     * frame is loaded. Used to hand the car from the home screen to Drive Mode at exactly the same spot.
+     */
+    fun imageOnScreen(): RectF? {
+        if (names.isEmpty() || width == 0) return null
+        val b = frame(Car3D.frameAt(pos, names.size)) ?: return null
+        val r = RectF(); imageRect(b.width, b.height, r)
+        val loc = IntArray(2); getLocationOnScreen(loc)
+        return RectF(loc[0] + r.left * scaleX, loc[1] + r.top * scaleY, loc[0] + r.right * scaleX, loc[1] + r.bottom * scaleY)
+    }
+
+    /** Where the car picture would be with no move or scaling applied (where a hand-off lands). */
+    fun imageAtRest(): RectF? {
+        val r = imageOnScreen() ?: return null
+        val loc = IntArray(2); getLocationOnScreen(loc)
+        // Undo this view's own translation and scale (pivot at 0,0 while handing off).
+        val ox = loc[0] - translationX; val oy = loc[1] - translationY
+        return RectF(ox + (r.left - loc[0]) / scaleX, oy + (r.top - loc[1]) / scaleY, ox + (r.right - loc[0]) / scaleX, oy + (r.bottom - loc[1]) / scaleY)
+    }
+
+    /** How far to move the car picture down this frame (Drive Mode: the engine running). */
+    protected open fun carShake(): Float = 0f
 
     /** Hooks for a view that adds to the car (Drive Mode): [dst] is where the frame is drawn, [pos] in frames. */
     protected open fun drawUnder(canvas: Canvas, dst: RectF) {}

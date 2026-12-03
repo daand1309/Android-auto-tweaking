@@ -170,6 +170,23 @@ counted for 4 s after the blinking lamp bit was last seen lit), and what's open 
 "Open: driver's door" on the roof, "Tailgate open", "Bonnet open" - with the glow under the car amber. The home
 screen's car shows only those open labels.
 
+**Into Drive Mode with the car** (MainActivity.openDriveMode, DriveModeActivity.arrive / flyHome): tapping the car on
+the home screen (or the hint under it - there's no separate Drive Mode row while the 3D car is shown) fades
+everything else away while the car stays put, then opens Drive Mode with no window animation. Drive Mode opens
+on the Car tab and draws its car exactly where the home car was - same spot and size on screen (scaled and moved
+from its own place), turned the same way, lamps and road as they were (DriveCar3DView.Handoff, a plain object in
+the same process, only used for 3 s) - then glides it into place while the rest fades in and the labels appear.
+Closing does the reverse: the rest fades, the car flies back to its home spot, and the home screen carries on
+from exactly that car while its other parts fade back in. No intro in between; with animations off, a plain open.
+
+**The road** (Drive Mode only): anchors.py also projects a road through the render camera - its right edge just
+right of the car, the dashed centre line on its left, the far edge - so it lines up with every frame. While the
+engine runs or the car moves, and the car faces the way it holds while driving, the car stands on it: the
+dashes (3 m line, 9 m gap) slide past at your real speed (1 model unit = 3.95 m), and it all fades out away
+from the car. The engine running makes the body tremble very slightly, a little more as it revs. Open doors get
+an amber glow on the door itself with "Driver's door open" next to it; a door on the side you can't see is
+named on the roof. No continuous motion with the app's or the phone's animations off.
+
 **Diagnostics** (home grid, and a button on Car data): health checks on demand through the OBD adapter,
 read-only like everything else (the ReadOnly allow-list is unchanged; mode 06 questions were already on it).
 - *Quick check* (~30 s, ignition on or engine running): one reading of every value plus the fault codes

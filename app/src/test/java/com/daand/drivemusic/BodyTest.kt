@@ -73,8 +73,9 @@ class BodyTest {
         assertEquals("Outside 7 °C", l[DriveCar.ROOF]!!.text)
         assertEquals(DriveCar.AMBER, DriveCar.glow(car, tailgate))
         val driver = Body.decode(with(0x7E, 0, 1, false), 1L)
-        assertEquals("Open: driver's door", DriveCar.labels(car, 300, false, false, driver)[DriveCar.ROOF]!!.text)
-        assertEquals(setOf(DriveCar.ROOF), DriveCar.openLabels(driver, false).keys)
+        assertEquals("on the door itself", "Driver's door open", DriveCar.labels(car, 300, false, false, driver)[DriveCar.DOOR_DRIVER]!!.text)
+        assertEquals(setOf(DriveCar.DOOR_DRIVER), DriveCar.openLabels(driver, false).keys)
+        assertEquals("Bestuurdersdeur open", DriveCar.openLabels(driver, true)[DriveCar.DOOR_DRIVER]!!.text)
         assertEquals("all shut: the usual labels", "⛽ 50% · ≈ 300 km", DriveCar.labels(car, 300, false, false, Body.decode(rest, 1L))[DriveCar.REAR]!!.text)
     }
 

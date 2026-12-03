@@ -15,8 +15,21 @@ import com.daand.drivemusic.obd.CarSnapshot
  * of how it is, and the front three-quarter pose held still while you drive.
  */
 class DriveCar3DView(context: Context) : Car3DView(context) {
-    private val anchors: Map<String, List<DriveCar.Spot>> =
-        runCatching { context.assets.open("car3d/anchors.json").use { DriveCar.parseAnchors(it.reader().readText()) } }.getOrDefault(emptyMap())
+    private val anchorsJson = runCatching { context.assets.open("car3d/anchors.json").use { it.reader().readText() } }.getOrDefault("")
+    private val anchors: Map<String, List<DriveCar.Spot>> = DriveCar.parseAnchors(anchorsJson)
+    private val road: DriveCar.Road? = DriveCar.Road.parse(anchorsJson)
+    /** Drive Mode: the car stands on a road that moves with your speed while you drive (room kept below it). */
+    var showRoad = false
+        set(v) { field = v; bottomRoom = if (v && road != null) 0.16f else 0f }
+    private var roadShown = 0f
+    /** How far the road has moved under the car (model units), and when the last frame was drawn. */
+    private var travelled = 0f
+    private var lastDrawAt = 0L
+    private var speedKmh = 0
+    private var rpm: Int? = null
+    /** Labels shown (0..1): Drive Mode lets them fade in once the car has arrived from the home screen. */
+    var labelAlpha = 1f
+        set(v) { field = v; invalidate() }
     private var labels: Map<String, DriveCar.Label> = emptyMap()
     private var glowColor = 0
     /** Shown opacity per spot (0..1), eased towards seen / hidden. */
@@ -59,6 +72,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** New reading (every second on the Car tab). */
     fun update(s: CarSnapshot?, rangeKm: Int?, resting: Boolean, dutch: Boolean) {
         val now = System.currentTimeMillis()
+        speedKmh = s?.speedKmh ?: 0
+        val newRpm = s?.rpm?.takeIf { s.engineRunning }
+        if ((newRpm == null) != (rpm == null)) invalidate()
+        rpm = newRpm
         val moving = (s?.speedKmh ?: 0) >= DriveCar.MOVING_KMH
         if (moving || stillSince == 0L) stillSince = now
         val hold = DriveCar.holdStill(s?.speedKmh, now - stillSince)
@@ -89,7 +106,75 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         else super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
+    /** Continuous motion is allowed: the app's own setting and the phone's "remove animations". */
+    private fun moving() = Motion.enabled && android.animation.ValueAnimator.areAnimatorsEnabled()
+
+    override fun carShake(): Float =
+        if (moving() && powered) DriveCar.shake(rpm, android.os.SystemClock.uptimeMillis(), d) else 0f
+
     override fun drawUnder(canvas: Canvas, dst: RectF) {
+        val now = android.os.SystemClock.uptimeMillis()
+        val dt = if (lastDrawAt == 0L) 0L else minOf(now - lastDrawAt, 100L)
+        lastDrawAt = now
+        val rd = road
+        if (rd != null && showRoad) {
+            // On the road while the engine runs or the car moves, and the car faces the way it was drawn for.
+            val n = frameCount
+            val facing = n > 0 && Math.abs(Car3D.shortestTurn(pos, Car3D.START_FRAME, n)) < 0.6f
+            val want = if (powered && (rpm != null || speedKmh > 0) && facing) 1f else 0f
+            roadShown = if (moving()) (roadShown + (want - roadShown) * 0.08f).let { if (Math.abs(it - want) < 0.01f) want else it } else want
+            if (roadShown > 0f) {
+                if (moving()) travelled += DriveCar.roadMove(speedKmh, dt)
+                drawRoad(canvas, dst, rd, Car3D.frameAt(pos, n))
+            }
+        }
+        drawGlow(canvas, dst)
+    }
+
+    private val roadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF24282E.toInt() }
+    private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = 0xFF7A808A.toInt() }
+    private val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.BUTT; color = 0xFFE6E6E6.toInt() }
+    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+        shader = RadialGradient(0f, 0f, 1f, intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP)
+    }
+    private val roadPath = android.graphics.Path()
+
+    /** The road in [frame]'s perspective: surface, edges and moving centre dashes, fading out away from the car. */
+    private fun drawRoad(canvas: Canvas, dst: RectF, rd: DriveCar.Road, frame: Int) {
+        fun x(p: android.graphics.PointF) = dst.left + p.x * dst.width()
+        fun y(p: android.graphics.PointF) = dst.top + p.y * dst.height()
+        val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (roadShown * 255).toInt())
+        roadPath.reset()
+        val right = rd.ys.toList().mapNotNull { rd.at(frame, DriveCar.Road.EDGE_RIGHT, it) }
+        val left = rd.ys.toList().mapNotNull { rd.at(frame, DriveCar.Road.EDGE_LEFT, it) }
+        if (right.size > 1 && left.size > 1) {
+            right.forEachIndexed { i, p -> if (i == 0) roadPath.moveTo(x(p), y(p)) else roadPath.lineTo(x(p), y(p)) }
+            left.asReversed().forEach { p -> roadPath.lineTo(x(p), y(p)) }
+            roadPath.close()
+            canvas.drawPath(roadPath, roadPaint)
+            edgePaint.strokeWidth = 2f * d
+            for (line in listOf(right, left)) for (i in 1 until line.size) canvas.drawLine(x(line[i - 1]), y(line[i - 1]), x(line[i]), y(line[i]), edgePaint)
+        }
+        dashPaint.strokeWidth = 3f * d
+        for ((a, b) in DriveCar.dashes(travelled, rd.ys.first(), rd.ys.last())) {
+            var prev: android.graphics.PointF? = null
+            for (k in 0..4) {
+                val p = rd.at(frame, DriveCar.Road.CENTRE, a + (b - a) * k / 4f)
+                if (p != null && prev != null) canvas.drawLine(x(prev), y(prev), x(p), y(p), dashPaint)
+                prev = p
+            }
+        }
+        // Fade out towards the view's edges: an oval around where the car stands.
+        canvas.save()
+        canvas.translate(dst.centerX(), dst.bottom - dst.height() * 0.15f)
+        canvas.scale(dst.width() * 0.62f, dst.height() * 0.75f)
+        canvas.drawRect(-20f, -20f, 20f, 20f, maskPaint)
+        canvas.restore()
+        canvas.restoreToCount(layer)
+    }
+
+    private fun drawGlow(canvas: Canvas, dst: RectF) {
         if (glowColor == 0) return
         // Under the wheels (the frames keep a margin of shadow below the car), not cut off by the view's edge.
         val cx = dst.centerX(); val cy = dst.bottom - dst.height() * 0.2f
@@ -145,11 +230,23 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             // Not every frame: a redraw at the next on/off switch is enough (and lets the screen settle in between).
             postInvalidateDelayed(350 - now % 350)
         }
-        if (labels.isEmpty()) { if (settling) postInvalidateOnAnimation(); return }
+        // The road moving, the engine trembling, the road fading in or out: draw again next frame.
+        if (moving() && ((roadShown > 0f && speedKmh > 0) || (powered && rpm != null) || (roadShown > 0f && roadShown < 1f))) settling = true
+        // Open doors: an amber glow on the door; a door out of sight (the other side) is named on the roof instead.
+        val shownLabels = HashMap(labels)
+        val hiddenDoors = ArrayList<String>()
+        for (k in DriveCar.DOORS) {
+            if (k !in labels) continue
+            val sp = anchors[k]?.let { DriveCar.spotAt(it, pos) }
+            if (sp == null || !sp.seen) { shownLabels.remove(k); hiddenDoors += labels.getValue(k).text; continue }
+            lamp(canvas, dst, sp, 0.75f, 0.07f, 0xFFFFE0A0.toInt(), DriveCar.AMBER)
+        }
+        if (hiddenDoors.isNotEmpty()) shownLabels[DriveCar.ROOF] = DriveCar.Label(hiddenDoors.joinToString(" · "), DriveCar.AMBER)
+        if (shownLabels.isEmpty() || labelAlpha <= 0f) { if (settling) postInvalidateOnAnimation(); return }
         val placed = ArrayList<RectF>()
         // Roof first (top middle), then the sides: later labels move down out of the way of earlier ones.
-        for (key in listOf(DriveCar.ROOF, DriveCar.BONNET, DriveCar.REAR)) {
-            val label = labels[key] ?: continue
+        for (key in listOf(DriveCar.ROOF, DriveCar.BONNET, DriveCar.REAR) + DriveCar.DOORS) {
+            val label = shownLabels[key] ?: continue
             val spot = anchors[key]?.let { DriveCar.spotAt(it, pos) } ?: continue
             val target = if (spot.seen) 1f else 0f
             val a0 = shown[key] ?: target
@@ -169,7 +266,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             r.offset(maxOf(0f, 4 * d - r.left) - maxOf(0f, r.right - (width - 4 * d)), maxOf(0f, 2 * d - r.top))
             for (o in placed) if (RectF.intersects(o, r)) r.offset(0f, o.bottom - r.top + 4 * d)
             placed += r
-            val alpha = (a * 255).toInt()
+            val alpha = (a * labelAlpha * 255).toInt()
             val accent = label.color ?: Style.PRIMARY
             line.color = accent; line.alpha = (alpha * 0.8f).toInt()
             canvas.drawLine(px, py, px.coerceIn(r.left, r.right), py.coerceIn(r.top, r.bottom), line)
@@ -182,6 +279,32 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             canvas.drawText(label.text, r.left + padH, r.centerY() - (text.descent() + text.ascent()) / 2, text)
         }
         if (settling) postInvalidateOnAnimation()
+    }
+
+    /** What the car looks like now, to carry on exactly so on the next screen (see [Handoff]). */
+    fun handoffState(rect: RectF?) = Handoff(rect, pos, power, lights, roadShown, travelled, System.currentTimeMillis())
+
+    /** Carry on from [h]: turned the same way, lamps as lit as they were. */
+    fun takeOver(h: Handoff) {
+        position = h.pos; power = h.power; lights = h.lights; roadShown = h.road; travelled = h.travelled
+        invalidate()
+    }
+
+    /**
+     * The car between the home screen and Drive Mode: where its picture was on the screen and how it looked.
+     * Same process, so a plain object; only used within [Handoff.FRESH_MS] of being made.
+     */
+    data class Handoff(val rect: RectF?, val pos: Float, val power: Float, val lights: Float, val road: Float,
+                       val travelled: Float, val at: Long) {
+        fun fresh(now: Long = System.currentTimeMillis()) = now - at < FRESH_MS
+        companion object { const val FRESH_MS = 3_000L }
+    }
+
+    companion object {
+        /** Home -> Drive Mode (set by the home screen just before it opens Drive Mode). */
+        @Volatile var toDriveMode: Handoff? = null
+        /** Drive Mode -> home (set by Drive Mode as it flies the car back). */
+        @Volatile var toHome: Handoff? = null
     }
 
     /** One lamp's glow, added onto the car: a bright core in [core], a halo in [halo], [size] of the car's width. */
