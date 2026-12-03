@@ -27,6 +27,8 @@ object MusicStatus {
         if (f.carScreenGone) return "MUSIC: paused - Android Auto is reconnecting"
         if (f.radio != null) return "MUSIC: radio on - ${f.radio}"
         if (f.ytState == "PLAYING") return "MUSIC: playing" + (f.song?.let { " - $it" } ?: "")
+        // Loading is not silence (the watchdog doesn't count it either: unexplainedSilence).
+        if (f.ytState == "BUFFERING" || f.ytState == "CONNECTING") return "MUSIC: loading (YouTube Music ${f.ytState})" + (f.song?.let { " - $it" } ?: "")
         val why = when {
             f.carScreenGone -> "Android Auto is reconnecting"
             f.youPaused -> "you paused it"

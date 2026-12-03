@@ -784,7 +784,6 @@ class DriveMonitorService : NotificationListenerService() {
 
     // ---------------------------------------------------------------- updates during the drive
 
-    /** Every so often during a drive: weather/road changes and breaking news (silent if nothing). */
     /** Once a minute during a drive: is there music, and if not, why (see [MusicStatus]). */
     private val musicMinute = object : Runnable {
         override fun run() {
@@ -844,6 +843,7 @@ class DriveMonitorService : NotificationListenerService() {
         }
     }
 
+    /** Every so often during a drive: weather/road changes and breaking news (silent if nothing). */
     private val driveUpdate = object : Runnable {
         override fun run() {
             if (!carConnected) return

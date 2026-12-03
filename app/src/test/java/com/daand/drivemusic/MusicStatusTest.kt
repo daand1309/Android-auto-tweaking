@@ -48,4 +48,9 @@ class MusicStatusTest {
     @Test fun aDropIsSaidEvenIfTheAppStillSaysPlaying() {
         assertEquals("MUSIC: paused - Android Auto is reconnecting", MusicStatus.line(Facts(ytState = "PLAYING", carScreenGone = true)))
     }
+
+    @Test fun loadingIsNotSilence() {
+        assertEquals("MUSIC: loading (YouTube Music BUFFERING) - Smile - Lily Allen",
+            MusicStatus.line(MusicStatus.Facts(ytState = "BUFFERING", song = "Smile - Lily Allen")))
+    }
 }
