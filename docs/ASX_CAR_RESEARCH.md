@@ -237,11 +237,17 @@ Present" coding item; the ETACS coding has "Auto door lock/unlock: Disable" as t
 **speed-sensing auto lock exists as a coding item**, off by default (a dealer with M.U.T.-III can enable it).
 [Coding list 2018](https://mmc-manuals.ru/manuals/asx/online/Service_Manual/2018/00/html/M100101500409200ENG.HTM).
 
-**Recall:** Mitsubishi recalled ASX/Lancer/Space Star (2011-2017 ASX) around Dec 2018 because the ECU could
-let AS&G stop the engine with too little battery charge (risk: no restart). That's the opposite of the
-owner's symptom (it doesn't stop), and RDW shows no open recall for the car (owner checked, Dec 2026) -
-either not applicable or already done. Source: CCPC Ireland (page no longer shows it), MLIT Japan
-[notice](https://www.mlit.go.jp/common/001038959.pdf).
+**Recall (UK R/2018/347, Jan 2019; Austria/Ireland/NL the same campaign):** "Inappropriate ECU program for
+battery deterioration judgement (state of charge)" - the AS&G could stop the engine with a battery too weak to
+restart it. Remedy: a **software update** (~18 min at the dealer, Austria: ASX MY2011-2018, campaign from
+16 Jan 2019). UK build range for the ASX: 8 June 2010 - 29 Sept 2011. RDW vehicle reports of 2011 ASX cars
+list it (dated 01-01-2019) as a recall with a done/not-done status. The owner's car shows no *open* recall
+at RDW (Dec 2026): most likely the update was already done. **Consequence:** after that update the car judges
+the battery more strictly, so a tired battery now *blocks* auto stop rather than risking a non-restart -
+which fits the owner's "no Stop & Go since the cold and short trips". Not proven; the engine-ECU's battery
+flags (items 152, 166-168) would say. Sources: [OEAMTC](https://www.oeamtc.at/rueckrufaktionen/mitsubishi-kontrolle-des-auto-stop-go-systems-30819980),
+[car-recalls.eu ASX](https://car-recalls.eu/common-problems/mitsubishi/asx/), CCPC Ireland notice (Dec 2018,
+page no longer shows it).
 
 ## Confirmed on the ASX
 
