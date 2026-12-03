@@ -125,7 +125,10 @@ open class Car3DView(context: Context) : CarStage(context) {
     }
 
     override fun onAttachedToWindow() {
-        super.onAttachedToWindow(); attachedAt = SystemClock.uptimeMillis(); lastSpinAt = 0L; postDelayed(spinTick, 250L)
+        super.onAttachedToWindow()
+        // The start delay only the first time: the home screen re-adds the same car on every redraw.
+        if (attachedAt == 0L) attachedAt = SystemClock.uptimeMillis()
+        lastSpinAt = 0L; postDelayed(spinTick, 250L)
     }
     override fun onDetachedFromWindow() { removeCallbacks(spinTick); fling?.cancel(); cache.evictAll(); super.onDetachedFromWindow() }
 

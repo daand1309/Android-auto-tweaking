@@ -22,6 +22,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** Shown opacity per spot (0..1), eased towards seen / hidden. */
     private val shown = HashMap<String, Float>()
     private var stillSince = 0L
+    /** Live values pinned to the car (Drive Mode); the home screen shows the car clean. */
+    var showLabels = true
     /** Lamps: powered (target) and the shown level easing towards it; braking until [brakeUntil]. */
     private var powered = false
     private var power = 0f
@@ -63,7 +65,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (s?.speedKmh != null && s.at != lastKmhAt) { lastKmh = s.speedKmh; lastKmhAt = s.at }
         if (nowPowered != powered) { powered = nowPowered; invalidate() }
         if (now < brakeUntil || brake > 0f) invalidate()
-        val l = DriveCar.labels(s, rangeKm, resting, dutch)
+        val l = if (showLabels) DriveCar.labels(s, rangeKm, resting, dutch) else emptyMap()
         val g = DriveCar.glow(s)
         if (l != labels || g != glowColor) { labels = l; glowColor = g; invalidate() }
     }
