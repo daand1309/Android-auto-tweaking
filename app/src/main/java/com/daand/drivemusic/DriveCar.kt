@@ -12,16 +12,49 @@ object DriveCar {
     /** The spots rendered into assets/car3d/anchors.json (tools/car3d/anchors.py). */
     const val BONNET = "bonnet"; const val ROOF = "roof"; const val REAR = "rear"
     val SPOTS = listOf(BONNET, ROOF, REAR)
+    /** The lamps, lit while the car is powered (the adapter connected and the car answering). */
+    val HEADLIGHTS = listOf("head_l", "head_r")
+    val TAILLIGHTS = listOf("tail_l", "tail_r")
+    const val HIGH_BRAKE = "brake_high"
 
-    /** Where a spot lands in one frame: 0..1 of the frame image's width/height, and whether the car hides it. */
-    data class Spot(val x: Float, val y: Float, val seen: Boolean)
+    /**
+     * Where a spot lands in one frame: 0..1 of the frame image's width/height, whether the car hides it, and
+     * for a lamp how much it points at you (1 = straight at you).
+     */
+    data class Spot(val x: Float, val y: Float, val seen: Boolean, val facing: Float = 1f)
+
+    /** A spot between two frames ([pos] in frames, fractional while turning): position and facing blended. */
+    fun spotAt(spots: List<Spot>, pos: Float): Spot? {
+        if (spots.isEmpty()) return null
+        val n = spots.size
+        val lo = Math.floor(pos.toDouble()).toInt(); val f = pos - lo
+        val a = spots[Math.floorMod(lo, n)]; val b = spots[Math.floorMod(lo + 1, n)]
+        // Across the back of the car (one side hidden) the blend would cross the body: take the nearer frame.
+        if (a.seen != b.seen || Math.abs(a.x - b.x) > 0.25f) return if (f < 0.5f) a else b
+        return Spot(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.seen, a.facing + (b.facing - a.facing) * f)
+    }
+
+    /** How bright a lamp's glow is (0..1): hidden = 0, side-on dim, pointing at you full - times how powered. */
+    fun lampLevel(spot: Spot, power: Float): Float =
+        if (!spot.seen) 0f else (0.25f + 0.75f * spot.facing).coerceIn(0f, 1f) * power.coerceIn(0f, 1f)
+
+    /** Slowing down at least this hard (km/h per second) lights the brake lights. */
+    const val BRAKING_KMH_PER_S = 5.0
+    /** And keeps them lit this long after the last hard slowing down (readings come once a second). */
+    const val BRAKE_HOLD_MS = 1_500L
+
+    /** Braking, from two speed readings [dtMs] apart. */
+    fun braking(prevKmh: Int?, kmh: Int?, dtMs: Long): Boolean =
+        prevKmh != null && kmh != null && dtMs in 200..3_000 && (prevKmh - kmh) * 1000.0 / dtMs >= BRAKING_KMH_PER_S
 
     /** spot name -> one [Spot] per frame. Empty when the file is missing or damaged (the car shows without labels). */
     fun parseAnchors(json: String): Map<String, List<Spot>> = runCatching {
         val spots = JSONObject(json).getJSONObject("spots")
         spots.keys().asSequence().associateWith { k ->
             val a = spots.getJSONArray(k)
-            (0 until a.length()).map { i -> a.getJSONArray(i).let { Spot(it.getDouble(0).toFloat(), it.getDouble(1).toFloat(), it.getInt(2) == 1) } }
+            (0 until a.length()).map { i -> a.getJSONArray(i).let {
+                Spot(it.getDouble(0).toFloat(), it.getDouble(1).toFloat(), it.getInt(2) == 1, if (it.length() > 3) it.getDouble(3).toFloat() else 1f)
+            } }
         }
     }.getOrDefault(emptyMap())
 

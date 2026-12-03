@@ -17,6 +17,15 @@ SPOTS = {
     "bonnet": (0.0, -0.38, 0.283),    # middle of the bonnet: engine temperature, battery
     "roof": (0.0, 0.08, 0.407),       # roof: outside temperature
     "rear": (0.0, 0.535, 0.30),       # tailgate: fuel and range
+    # Lamps (from the model's hlglass1 / tailight1 / brklight1 parts), lit when the car is powered.
+    "head_l": (-0.17, -0.50, 0.221), "head_r": (0.17, -0.50, 0.221),
+    "tail_l": (-0.18, 0.512, 0.255), "tail_r": (0.18, 0.512, 0.255),
+    "brake_high": (0.0, 0.434, 0.372),
+}
+# Which way a lamp shines: its glow is brightest when it points at the camera (4th value, 0..1).
+FACING = {
+    "head_l": (-0.35, -1, 0.1), "head_r": (0.35, -1, 0.1),
+    "tail_l": (-0.35, 1, 0.05), "tail_r": (0.35, 1, 0.05), "brake_high": (0, 1, 0.3),
 }
 
 def main(glb, out):
@@ -37,7 +46,11 @@ def main(glb, out):
             d = p - eye
             hit, loc, *_ = sc.ray_cast(deps, eye, d.normalized(), distance=d.length + 1)
             seen = (not hit) or (loc - eye).length >= d.length - 0.03
-            res[k].append([round(x, 4), round(y, 4), 1 if seen else 0])
+            e = [round(x, 4), round(y, 4), 1 if seen else 0]
+            if k in FACING:
+                n = mathutils.Vector(FACING[k]).normalized()
+                e.append(round(max(0.0, n.dot((eye - p).normalized())), 3))
+            res[k].append(e)
     with open(out, "w") as f:
         json.dump({"angles": list(range(0, 360, 5)), "spots": res}, f, separators=(",", ":"))
     print("wrote", out, {k: sum(e[2] for e in v) for k, v in res.items()})

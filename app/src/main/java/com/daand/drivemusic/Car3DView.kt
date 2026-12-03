@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.SystemClock
 import android.util.LruCache
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -103,16 +104,29 @@ open class Car3DView(context: Context) : CarStage(context) {
         }
     }
 
+    /**
+     * Turning by itself runs at the screen's refresh rate (not one frame step every 110 ms): each draw moves
+     * the car on by the time since the last one, and the two nearest frames are blended ([onDraw]).
+     * [lastSpinAt] is the uptime of the last step, 0 while not turning; [spinTick] only checks now and then
+     * whether turning should start (after a touch, after the start delay, when allowed again).
+     */
+    private var lastSpinAt = 0L
+    private var attachedAt = 0L
+    private fun spinWanted(now: Long) = autoSpin && Motion.enabled && fling?.isRunning != true && !dragging && isShown &&
+        System.currentTimeMillis() - touchedAt > Car3D.AUTO_PAUSE_MS && now - attachedAt >= Car3D.AUTO_START_MS
+
     private val spinTick = object : Runnable {
         override fun run() {
             if (!isAttachedToWindow) return
-            if (autoSpin && Motion.enabled && fling?.isRunning != true && !dragging &&
-                System.currentTimeMillis() - touchedAt > Car3D.AUTO_PAUSE_MS) { pos += 1f; invalidate() }
-            postDelayed(this, Car3D.AUTO_FRAME_MS)
+            val now = SystemClock.uptimeMillis()
+            if (lastSpinAt == 0L && spinWanted(now)) { lastSpinAt = now; postInvalidateOnAnimation() }
+            postDelayed(this, 250L)
         }
     }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); postDelayed(spinTick, Car3D.AUTO_START_MS) }
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow(); attachedAt = SystemClock.uptimeMillis(); lastSpinAt = 0L; postDelayed(spinTick, 250L)
+    }
     override fun onDetachedFromWindow() { removeCallbacks(spinTick); fling?.cancel(); cache.evictAll(); super.onDetachedFromWindow() }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -122,19 +136,33 @@ open class Car3DView(context: Context) : CarStage(context) {
 
     override fun onDraw(canvas: Canvas) {
         if (names.isEmpty()) return
-        val b = frame(Car3D.frameAt(pos, names.size)) ?: return
+        val now = SystemClock.uptimeMillis()
+        if (lastSpinAt != 0L) {
+            if (spinWanted(now)) {
+                // A dropped frame or a pause doesn't make it jump: at most 100 ms of turning per draw.
+                pos += minOf(now - lastSpinAt, 100L) / Car3D.AUTO_FRAME_MS.toFloat()
+                lastSpinAt = now
+                postInvalidateOnAnimation()
+            } else lastSpinAt = 0L
+        }
+        val n = names.size
+        val (near, far, t) = Car3D.blend(pos, n)
+        val b = frame(near) ?: return
         val area = RectF(0f, topInset.toFloat(), width.toFloat(), height.toFloat())
         val scale = minOf(area.width() / b.width, area.height() / b.height)
         val w = b.width * scale; val h = b.height * scale
         dst.set(area.centerX() - w / 2, area.bottom - h, area.centerX() + w / 2, area.bottom)
         drawUnder(canvas, dst)
+        // The nearer frame solid, the other faded over it: smooth between the 5-degree steps, never see-through.
+        paint.alpha = 255
         canvas.drawBitmap(b, null, dst, paint)
-        drawOver(canvas, dst, Car3D.frameAt(pos, names.size))
+        if (t > 0.02f && Motion.enabled) frame(far)?.let { paint.alpha = (t * 255).toInt(); canvas.drawBitmap(it, null, dst, paint); paint.alpha = 255 }
+        drawOver(canvas, dst, pos)
     }
 
-    /** Hooks for a view that adds to the car (Drive Mode): [dst] is where the frame is drawn. */
+    /** Hooks for a view that adds to the car (Drive Mode): [dst] is where the frame is drawn, [pos] in frames. */
     protected open fun drawUnder(canvas: Canvas, dst: RectF) {}
-    protected open fun drawOver(canvas: Canvas, dst: RectF, frame: Int) {}
+    protected open fun drawOver(canvas: Canvas, dst: RectF, pos: Float) {}
 
     companion object {
         const val GLIDE_AFTER_TOUCH_MS = 8_000L
@@ -157,6 +185,17 @@ object Car3D {
     /** A drag across the whole view turns the car half way round (36 frames). */
     fun dragToFrames(dx: Float, width: Int): Float = if (width <= 0) 0f else -dx / width * 36f
     fun frameAt(pos: Float, n: Int): Int = if (n <= 0) 0 else Math.floorMod(Math.round(pos), n)
+    /**
+     * Between two frames: (the nearer frame, the other one, how much of the other to fade in: 0..0.5).
+     * The nearer one is drawn solid, so the car is never see-through while it turns.
+     */
+    fun blend(pos: Float, n: Int): Triple<Int, Int, Float> {
+        if (n <= 0) return Triple(0, 0, 0f)
+        val lo = Math.floor(pos.toDouble()).toInt()
+        val f = pos - lo
+        val a = Math.floorMod(lo, n); val b = Math.floorMod(lo + 1, n)
+        return if (f < 0.5f) Triple(a, b, f) else Triple(b, a, 1 - f)
+    }
     /** Frames to turn from [pos] to [frame] the short way round (negative = the other direction). */
     fun shortestTurn(pos: Float, frame: Int, n: Int): Float {
         if (n <= 0) return 0f

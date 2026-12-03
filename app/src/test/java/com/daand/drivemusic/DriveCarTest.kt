@@ -52,10 +52,45 @@ class DriveCarTest {
     @Test fun theRenderedSpotsLoad() {
         val json = java.io.File("src/main/assets/car3d/anchors.json").readText()
         val a = DriveCar.parseAnchors(json)
-        assertEquals(DriveCar.SPOTS.toSet(), a.keys)
+        assertEquals(DriveCar.SPOTS.toSet() + DriveCar.HEADLIGHTS + DriveCar.TAILLIGHTS + DriveCar.HIGH_BRAKE, a.keys)
         a.values.forEach { assertEquals(72, it.size) }
         // Frame 0 is the car from the front: bonnet in view, tailgate hidden.
         assertTrue(a[DriveCar.BONNET]!![0].seen); assertFalse(a[DriveCar.REAR]!![0].seen)
         assertTrue(DriveCar.parseAnchors("broken").isEmpty())
+    }
+
+    @Test fun smoothTurningBlendsTheTwoNearestFrames() {
+        assertEquals(Triple(6, 7, 0f), Car3D.blend(6f, 72))
+        assertEquals(Triple(6, 7, 0.25f), Car3D.blend(6.25f, 72))
+        assertEquals("past half way the next frame is the solid one", Triple(7, 6, 0.25f), Car3D.blend(6.75f, 72))
+        assertEquals("round the back to frame 0", Triple(0, 71, 0.25f), Car3D.blend(71.75f, 72))
+        assertEquals(Triple(71, 0, 0.25f), Car3D.blend(-0.75f, 72))
+    }
+
+    @Test fun spotsFollowTheCarBetweenFrames() {
+        val spots = listOf(DriveCar.Spot(0.2f, 0.5f, true, 1f), DriveCar.Spot(0.4f, 0.5f, true, 0.5f), DriveCar.Spot(0.9f, 0.5f, false, 0f))
+        val mid = DriveCar.spotAt(spots, 0.5f)!!
+        assertEquals(0.3f, mid.x, 0.001f); assertEquals(0.75f, mid.facing, 0.001f)
+        assertEquals("turning out of sight: the nearer frame, no sliding across the body", spots[1], DriveCar.spotAt(spots, 1.3f))
+    }
+
+    @Test fun lampsGlowWhenPoweredAndPointingAtYou() {
+        val front = DriveCar.Spot(0.3f, 0.5f, true, 1f)
+        assertEquals(1f, DriveCar.lampLevel(front, 1f), 0.001f)
+        assertEquals("not powered: dark", 0f, DriveCar.lampLevel(front, 0f), 0.001f)
+        assertEquals("hidden behind the car", 0f, DriveCar.lampLevel(front.copy(seen = false), 1f), 0.001f)
+        assertEquals("side-on: dim", 0.25f, DriveCar.lampLevel(front.copy(facing = 0f), 1f), 0.001f)
+        val a = DriveCar.parseAnchors(java.io.File("src/main/assets/car3d/anchors.json").readText())
+        assertTrue("frame 0 is the front: headlights at you", a["head_l"]!![0].facing > 0.8f)
+        assertFalse("and the taillights hidden", a["tail_l"]!![0].seen)
+        assertTrue("frame 36 is the back", a["tail_l"]!![36].seen && a["brake_high"]!![36].seen)
+    }
+
+    @Test fun brakeLightsOnHardSlowingDown() {
+        assertTrue(DriveCar.braking(60, 52, 1_000))
+        assertFalse("easing off", DriveCar.braking(60, 57, 1_000))
+        assertFalse("speeding up", DriveCar.braking(40, 50, 1_000))
+        assertFalse("readings too far apart to say", DriveCar.braking(60, 20, 10_000))
+        assertFalse(DriveCar.braking(null, 20, 1_000))
     }
 }

@@ -22,6 +22,16 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** Shown opacity per spot (0..1), eased towards seen / hidden. */
     private val shown = HashMap<String, Float>()
     private var stillSince = 0L
+    /** Lamps: powered (target) and the shown level easing towards it; braking until [brakeUntil]. */
+    private var powered = false
+    private var power = 0f
+    private var brakeUntil = 0L
+    private var brake = 0f
+    private var lastKmh: Int? = null
+    private var lastKmhAt = 0L
+    private val lampPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD)
+    }
     private val d = resources.displayMetrics.density
 
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -47,6 +57,12 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val hold = DriveCar.holdStill(s?.speedKmh, now - stillSince)
         autoSpin = !hold
         if (hold) glideTo(Car3D.START_FRAME)
+        // Lamps: on while the car answers (ignition on); brake lights when slowing down hard.
+        val nowPowered = s != null && com.daand.drivemusic.obd.LastReading.worthKeeping(s)
+        if (s != null && DriveCar.braking(lastKmh, s.speedKmh, s.at - lastKmhAt)) brakeUntil = now + DriveCar.BRAKE_HOLD_MS
+        if (s?.speedKmh != null && s.at != lastKmhAt) { lastKmh = s.speedKmh; lastKmhAt = s.at }
+        if (nowPowered != powered) { powered = nowPowered; invalidate() }
+        if (now < brakeUntil || brake > 0f) invalidate()
         val l = DriveCar.labels(s, rangeKm, resting, dutch)
         val g = DriveCar.glow(s)
         if (l != labels || g != glowColor) { labels = l; glowColor = g; invalidate() }
@@ -72,14 +88,40 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.restore()
     }
 
-    override fun drawOver(canvas: Canvas, dst: RectF, frame: Int) {
-        if (labels.isEmpty() || anchors.isEmpty()) return
-        val placed = ArrayList<RectF>()
+    override fun drawOver(canvas: Canvas, dst: RectF, pos: Float) {
+        if (anchors.isEmpty()) return
         var settling = false
+        // Lamps first (under the labels). Power on: taillights, then the headlights sweep up after them.
+        val now = System.currentTimeMillis()
+        fun ease(cur: Float, target: Float, step: Float): Float {
+            if (!Motion.enabled) return target
+            val v = if (cur < target) minOf(target, cur + step) else maxOf(target, cur - step)
+            if (v != target) settling = true
+            return v
+        }
+        power = ease(power, if (powered) 1f else 0f, 0.035f)
+        brake = ease(brake, if (now < brakeUntil) 1f else 0f, 0.15f)
+        if (now < brakeUntil) settling = true
+        if (power > 0f) {
+            val tail = (power / 0.6f).coerceAtMost(1f)
+            val head = ((power - 0.35f) / 0.65f).coerceIn(0f, 1f)
+            for (k in DriveCar.HEADLIGHTS) anchors[k]?.let { DriveCar.spotAt(it, pos) }?.let { sp ->
+                lamp(canvas, dst, sp, DriveCar.lampLevel(sp, head), 0.09f, 0xFFFFF6E8.toInt(), 0xFFFFD9A0.toInt())
+            }
+            for (k in DriveCar.TAILLIGHTS) anchors[k]?.let { DriveCar.spotAt(it, pos) }?.let { sp ->
+                lamp(canvas, dst, sp, DriveCar.lampLevel(sp, tail) * (0.55f + 0.45f * brake), 0.05f * (1 + 0.45f * brake),
+                    0xFFFF8070.toInt(), 0xFFFF2A1A.toInt())
+            }
+            if (brake > 0f) anchors[DriveCar.HIGH_BRAKE]?.let { DriveCar.spotAt(it, pos) }?.let { sp ->
+                lamp(canvas, dst, sp, DriveCar.lampLevel(sp, power) * brake, 0.04f, 0xFFFF8070.toInt(), 0xFFFF2A1A.toInt())
+            }
+        }
+        if (labels.isEmpty()) { if (settling) postInvalidateOnAnimation(); return }
+        val placed = ArrayList<RectF>()
         // Roof first (top middle), then the sides: later labels move down out of the way of earlier ones.
         for (key in listOf(DriveCar.ROOF, DriveCar.BONNET, DriveCar.REAR)) {
             val label = labels[key] ?: continue
-            val spot = anchors[key]?.getOrNull(frame) ?: continue
+            val spot = anchors[key]?.let { DriveCar.spotAt(it, pos) } ?: continue
             val target = if (spot.seen) 1f else 0f
             val a0 = shown[key] ?: target
             val a = if (Motion.enabled) a0 + (target - a0) * 0.35f else target
@@ -111,5 +153,16 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             canvas.drawText(label.text, r.left + padH, r.centerY() - (text.descent() + text.ascent()) / 2, text)
         }
         if (settling) postInvalidateOnAnimation()
+    }
+
+    /** One lamp's glow, added onto the car: a bright core in [core], a halo in [halo], [size] of the car's width. */
+    private fun lamp(canvas: Canvas, dst: RectF, sp: DriveCar.Spot, level: Float, size: Float, core: Int, halo: Int) {
+        if (level < 0.02f) return
+        val x = dst.left + sp.x * dst.width(); val y = dst.top + sp.y * dst.height()
+        val r = dst.width() * size * (0.55f + 0.45f * sp.facing)
+        fun a(c: Int, f: Float) = (c and 0xFFFFFF) or ((f * 255).toInt().coerceIn(0, 255) shl 24)
+        lampPaint.shader = RadialGradient(x, y, r, intArrayOf(a(core, level), a(halo, 0.55f * level), a(halo, 0.18f * level), 0),
+            floatArrayOf(0f, 0.18f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawCircle(x, y, r, lampPaint)
     }
 }
