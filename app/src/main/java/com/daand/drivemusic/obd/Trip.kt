@@ -22,6 +22,9 @@ class Trip {
     var briskAccelerations = 0; private set
     var brakeEpisodes = 0; private set
     var firmBrakes = 0; private set
+    /** Every pull-away's / stop's distance from calm, 0 (calm) to 1 (nearly brisk or firm) - see [score]. */
+    private var accelCost = 0.0
+    private var brakeCost = 0.0
     private var accelPeak = 0.0
     private var brakePeak = 0.0
     /** Idling beyond the first [IDLE_FREE_S] of each stop: waiting with the engine running. */
@@ -95,12 +98,15 @@ class Trip {
     private fun closeAccel() {
         accelEpisodes++
         when { accelPeak >= HARD_ACCEL -> hardAccelerations++; accelPeak >= BRISK_ACCEL -> briskAccelerations++ }
+        // Brisk and hard ones are marked down by their count already; this grades the ones in between.
+        if (accelPeak < BRISK_ACCEL) accelCost += ((accelPeak - CALM_ACCEL) / (BRISK_ACCEL - CALM_ACCEL)).coerceIn(0.0, 1.0)
         accelPeak = 0.0
     }
 
     private fun closeBrake() {
         brakeEpisodes++
         when { brakePeak >= HARD_BRAKE -> hardBrakes++; brakePeak >= FIRM_BRAKE -> firmBrakes++ }
+        if (brakePeak < FIRM_BRAKE) brakeCost += ((brakePeak - CALM_BRAKE) / (FIRM_BRAKE - CALM_BRAKE)).coerceIn(0.0, 1.0)
         brakePeak = 0.0
     }
 
@@ -116,11 +122,15 @@ class Trip {
         if (accelPeak > 0) closeAccel()
         if (brakePeak > 0) closeBrake()
         // The share of pull-aways / stops that were brisk, firm or hard - so a few in a long drive cost
-        // a little and every one of them costs a lot. (+3: one firm stop on a short trip isn't 100%.)
-        fun share(n: Int, of: Int) = n.toDouble() / (of + 3)
+        // a little and every one of them costs a lot. (+1: one firm stop on a short trip isn't 100%.)
+        fun share(n: Int, of: Int) = n.toDouble() / (of + 1)
         val manner = BRISK_POINTS * (share(briskAccelerations, accelEpisodes) + share(firmBrakes, brakeEpisodes)) +
             HARD_POINTS * (share(hardAccelerations, accelEpisodes) + share(hardBrakes, brakeEpisodes))
-        val penalty = manner + highRevSeconds / total * 100 * 1.5 + longIdleSeconds / total * 100 * 0.6
+        // Smoothness (since 3 Dec: 99-100 on every drive said nothing): every pull-away and stop that isn't
+        // properly calm costs something, graded by how far it was from calm - so 100 means really gentle.
+        val episodes = accelEpisodes + brakeEpisodes
+        val smooth = if (episodes == 0) 0.0 else SMOOTH_POINTS * (accelCost + brakeCost) / episodes
+        val penalty = manner + smooth + highRevSeconds / total * 100 * 1.5 + longIdleSeconds / total * 100 * 0.6
         return (100 - penalty).toInt().coerceIn(0, 100)
     }
 
@@ -135,7 +145,7 @@ class Trip {
 
     companion object {
         /** Bump when the scoring rules change, so old and new scores are never mixed (TripRecord.scoreVersion). */
-        const val SCORE_VERSION = 2
+        const val SCORE_VERSION = 3
         // The ASX's 1.6 MIVEC (4A92) has little pull low down - peak torque at 4,000 rpm, power at
         // 6,000 - so an active style (revving to ~4,000-4,500 to pull away or merge) is how it's meant to
         // be driven, not bad driving. Only caning it towards the red line counts.
@@ -149,11 +159,16 @@ class Trip {
         const val HARD_BRAKE = 3.4      // m/s²: 50-0 in ~4 s
         const val EPISODE_START = 0.6   // m/s²: speeding up / slowing down on purpose
         const val EPISODE_END = 0.3
-        const val BRISK_POINTS = 25.0
-        const val HARD_POINTS = 45.0
+        // Properly calm: 0-50 in ~11 s, 50-0 in ~9 s. Anything quicker costs a little (up to SMOOTH_POINTS
+        // when every pull-away and stop is brisk/firm), on top of the brisk/firm/hard counts.
+        const val CALM_ACCEL = 1.3
+        const val CALM_BRAKE = 1.5
+        const val SMOOTH_POINTS = 20.0
+        const val BRISK_POINTS = 30.0
+        const val HARD_POINTS = 50.0
         const val IMPOSSIBLE = 10.0    // m/s²: no car changes speed faster - a garbled reading
         const val WINDOW_S = 3.0
-        const val IDLE_FREE_S = 120.0
+        const val IDLE_FREE_S = 90.0
 
         fun scoreWord(score: Int, dutch: Boolean) = when {
             score >= 85 -> if (dutch) "rustig" else "smooth"

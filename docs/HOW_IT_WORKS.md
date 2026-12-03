@@ -347,8 +347,12 @@ fault codes must agree with the car's own count or keep coming back over several
 costs, duration and a **driving score** (0–100: every pull-away and stop is graded – braking
 stays strict, but the 1.6 MIVEC's active style of revving to ~4,500 is free; only near-flat-out
 starts, revs towards the red line and long idling cost points – not the motorway, traffic or the
-warm-up. The summary says what cost points). After parking a quiet
-notification sums it up. The *Trips & costs* page shows this week, month and all time.
+warm-up. Since 3 Dec it's stricter: every pull-away and stop quicker than properly calm (0–50 in
+~11 s, 50–0 in ~9 s) costs a little, so ordinary driving lands around 85–95 and 100 means really
+gentle; older scores aren't mixed into the averages. The summary says what cost points). After parking a quiet
+notification sums it up. The *Trips & costs* page opens with the stats header – the last 30 days' score
+in a ring, this month's km, fuel use and drives, this week's drive days with the streak, and km per
+month as bars – then this week, month and all time.
 
 **Fill-ups** (*Trips & costs*): a fuel level 10+ points higher at the start of a drive than where the
 last ended is a fill-up (litres from the jump and the tank size, priced with the local price). After two:

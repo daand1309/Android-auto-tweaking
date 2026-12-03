@@ -108,16 +108,31 @@ class DrivingScoreTest {
         val d = Drive()
         repeat(12) { d.ramp(5, 50.0, 4500).hold(40, 50.0, 1900).ramp(5, 0.0, 1200).hold(20, 0.0, 800) }
         val s = d.score()
-        assertTrue("every start brisk, every stop firm: $s", s in 45..75)
+        assertTrue("every start brisk, every stop firm: $s", s in 35..65)
     }
 
     @Test fun anActiveMivecStyleIsNotMarkedDown() {
         // The 1.6 MIVEC wants revs: 0-50 in 6 s up to 4,300 rpm and merging at 4,500, with calm stops.
+        // Since 3 Dec (stricter) an eager start costs a little, but it's still "smooth" (85+), not marked down hard.
         val d = Drive()
         repeat(12) { d.ramp(6, 50.0, 4300).hold(40, 50.0, 1900).ramp(8, 0.0, 1200).hold(20, 0.0, 800) }
         d.ramp(10, 100.0, 4500).hold(5 * 60, 100.0, 2800).ramp(15, 0.0, 1200)
         val s = d.score()
-        assertTrue("active MIVEC driving: $s", s >= 88)
+        assertTrue("active MIVEC driving: $s", s >= 85)
+    }
+
+    // ---- stricter (3 Dec): 99-100 on every real drive again said nothing
+
+    @Test fun ordinaryTownDrivingIsGoodButNot100() {
+        val d = Drive()
+        repeat(15) { d.townBlock() }   // away in 8 s, stop in 7 s: normal, not especially gentle
+        assertTrue("ordinary town: ${d.score()}", d.score() in 85..96)
+    }
+
+    @Test fun onlyReallyGentleDrivingGets100() {
+        val d = Drive()
+        repeat(15) { d.ramp(12, 50.0, 2200).hold(40, 50.0, 1900).ramp(11, 0.0, 1100).hold(30, 0.0, 800) }   // 0-50 in 12 s, 50-0 in 11 s
+        assertTrue("gentle: ${d.score()}", d.score() >= 98)
     }
 
     @Test fun canningItTowardsTheRedLineCosts() {
