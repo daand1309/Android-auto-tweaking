@@ -92,13 +92,22 @@ object Diagnostics {
         else Check("cleared", "Codes last cleared", Verdict.OK, "$what ago")
     }
 
+    /** Lowest charging voltage that's still the smart alternator's normal light-charging phase. */
+    const val SMART_LOW_V = 12.9
+
     fun battery(v: Double?, running: Boolean): Check? {
         v ?: return null
         val t = "%.1f V".format(Locale.US, v)
         return if (running) when {
-            v in 13.5..14.8 -> Check("battery", "Charging", Verdict.OK, "$t - the alternator charges well")
-            v in 13.2..15.0 -> Check("battery", "Charging", Verdict.WARN, "$t - " + if (v > 14.8) "on the high side" else "on the low side")
-            else -> Check("battery", "Charging", Verdict.BAD, "$t - " + if (v > 15.0) "too high (voltage regulator?)" else "too low: the alternator isn't keeping up")
+            // The ASX's engine computer sets the alternator voltage by load ("smart charging", workshop manual
+            // 13D): with a full battery and little load it charges low on purpose, ~13.0-13.3 V. The regulated
+            // maximum is 14.2-15.4 V at -20 C, 13.9-14.9 V at 20 C (group 16).
+            v in 13.5..15.0 -> Check("battery", "Charging", Verdict.OK, "$t - the alternator charges well")
+            v in SMART_LOW_V..15.0 -> Check("battery", "Charging", Verdict.OK,
+                "$t - low but normal: this car charges lightly on purpose when the battery is full")
+            v in 12.6..15.4 -> Check("battery", "Charging", Verdict.WARN, "$t - " + if (v > 15.0)
+                "on the high side (fine on a very cold engine)" else "on the low side - see if it rises with the lights on")
+            else -> Check("battery", "Charging", Verdict.BAD, "$t - " + if (v > 15.4) "too high (voltage regulator?)" else "too low: the alternator isn't keeping up")
         } else when {
             // Engine off, the car only answers with the ignition ON: lights, fan, screen and fuel pump draw on
             // it, and the ASX reads ~11.7 V like that (see CarAlerts.LOW_BATTERY_V) - not the 12.4-12.7 V of a

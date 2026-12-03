@@ -58,9 +58,12 @@ class DiagnosticsTest {
         assertEquals(Verdict.WARN, Diagnostics.battery(11.6, running = false)!!.verdict)
         assertEquals("24 Nov 20:29: 11.35 V", Verdict.BAD, Diagnostics.battery(11.35, running = false)!!.verdict)
         assertEquals(Verdict.OK, Diagnostics.battery(14.1, running = true)!!.verdict)
-        assertEquals(Verdict.WARN, Diagnostics.battery(13.3, running = true)!!.verdict)
-        assertEquals(Verdict.BAD, Diagnostics.battery(12.6, running = true)!!.verdict)
-        assertEquals(Verdict.BAD, Diagnostics.battery(15.4, running = true)!!.verdict)
+        // Smart charging: the ASX charges at ~13.2 V on purpose with a full battery (owner saw 13.18 V).
+        assertEquals(Verdict.OK, Diagnostics.battery(13.18, running = true)!!.verdict)
+        assertEquals(Verdict.WARN, Diagnostics.battery(12.7, running = true)!!.verdict)
+        assertEquals(Verdict.BAD, Diagnostics.battery(12.5, running = true)!!.verdict)
+        assertEquals("cold engine: up to 15.4 V is in spec", Verdict.WARN, Diagnostics.battery(15.3, running = true)!!.verdict)
+        assertEquals(Verdict.BAD, Diagnostics.battery(15.6, running = true)!!.verdict)
     }
 
     @Test fun fuelTrimOnlyJudgedWarm() {

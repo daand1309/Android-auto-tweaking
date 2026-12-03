@@ -106,6 +106,8 @@ object ObdManager {
     /** This connection's first fuel level was compared with where the last drive ended (fill-up check). */
     @Volatile private var fuelChecked = false
     @Volatile private var gearCoach = GearCoach()
+    /** Auto Stop & Go this drive: why it didn't stop, and the auto stops (log lines only). */
+    @Volatile private var stopGo = StopGo.Watch()
     /** The last few fuel levels - the median is saved at the end (one odd reading on a slope doesn't count). */
     private val recentFuel = java.util.ArrayDeque<Int>()
     @Volatile private var batteryLogged = false
@@ -222,7 +224,7 @@ object ObdManager {
         running = true
         val myGen = ++gen
         linkedTold = false
-        latest = null; trip = Trip(); lastEcuAnswerAt = 0L; connectedThisDrive = false; adapterReachedThisDrive = false; movingAtLastAnswer = false
+        latest = null; trip = Trip(); stopGo = StopGo.Watch(); lastEcuAnswerAt = 0L; connectedThisDrive = false; adapterReachedThisDrive = false; movingAtLastAnswer = false
         // A new drive starts with a clean slate: the same fault happening again next drive is news,
         // and the log is what you read afterwards to see how often something goes wrong.
         lastProblem = null
@@ -276,6 +278,7 @@ object ObdManager {
             DriveLog.log("BATTERY: last reading this drive %.2f V (%s)".format(java.util.Locale.ROOT, v,
                 if (latest?.engineRunning == true) "engine running - charging" else "engine off"))
         }
+        stopGo.summary()?.let { DriveLog.log(it) }
         saveTrip()
         val summary = trip.summary(dutch = false)
         val codes = latest?.codes?.takeIf { it.isNotEmpty() }?.let { " · fault codes ${it.joinToString()}" } ?: ""
@@ -487,6 +490,7 @@ object ObdManager {
                 }
             }
             trip.add(snap)
+            stopGo.feed(snap)?.let { DriveLog.log(it) }
             // Gears are learned from every drive; a hint only when it's on and the engine is warm.
             gearCoach.add(snap, warm = (snap.coolantC ?: 0) >= 70)?.let { h ->
                 if (appCtx?.let { Prefs(it).gearCoach } == true) {
