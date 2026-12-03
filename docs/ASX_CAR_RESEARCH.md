@@ -319,6 +319,21 @@ Source: the 2013 Europe ASX service manual mirror at mitsubishi.automotive-manua
   ABS/ASC (U0121), steering sensor (U0126), EPS (U0131), ETACS (U0141), SRS (U0151), meter (U0155), A/C
   (U0164), KOS/WCM (U0168), headlamp levelling (U0181), OSS (U1000), **AS&G (U1004)**, corner sensor (U1005).
 
+### The ASX's networks (group 54C, 2013)
+- **CAN-C (powertrain, high speed):** engine-ECU, **AS&G-ECU**, ABS or ASC, EPS (power steering), steering
+  wheel sensor, headlamp levelling, corner/back sensors, CVT, 4WD (the last two not on a manual 2WD).
+  Terminated (~120 ohm) in the ETACS and the engine-ECU.
+- **CAN-B (body):** ETACS, combination meter, SRS (airbags), heater/A/C control panel, WCM (keyless entry;
+  KOS-ECU and OSS-ECU on keyless-operation cars).
+- **Diagnosis CAN-C:** only the OBD port (pin 6 CAN-H, pin 14 CAN-L), wired to the **ETACS, the gateway**.
+- **LIN (ETACS master):** steering column switches, driver's power window switch, rain/light sensor,
+  alarm siren and sensor. The battery current sensor is wired straight to the engine-ECU (analogue).
+- No CAN ids, message names or diagnostic addresses are given anywhere in the manual - the explorer has to
+  find them. Candidates to answer it: engine, AS&G, ABS/ASC, EPS, steering sensor, ETACS, meter, SRS, A/C,
+  WCM (and headlamp levelling / corner sensors if fitted).
+- **Model code GA1W = ASX 1.6 MPI 4A92** (Europe); 5th character of the model code = gearbox (J 6MT, N 5MT,
+  T CVT). M.U.T.-III system names: MPI/GDI/DIESEL, SRS-AIR BAG, ETACS, Meter, KOS&Immobi / Immobi&Keyless.
+
 **What this means for the app:**
 - The voltage "charging" check (13.5-14.8 V OK) may flag the smart alternator's deliberate low phases as
   "weak charging" (the owner saw 13.18 V). Worth softening for this car: judge charging over a drive, not one
