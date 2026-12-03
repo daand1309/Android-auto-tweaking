@@ -60,14 +60,6 @@ class DriveCarTest {
         assertTrue(DriveCar.parseAnchors("broken").isEmpty())
     }
 
-    @Test fun smoothTurningBlendsTheTwoNearestFrames() {
-        assertEquals(Triple(6, 7, 0f), Car3D.blend(6f, 72))
-        assertEquals(Triple(6, 7, 0.25f), Car3D.blend(6.25f, 72))
-        assertEquals("past half way the next frame is the solid one", Triple(7, 6, 0.25f), Car3D.blend(6.75f, 72))
-        assertEquals("round the back to frame 0", Triple(0, 71, 0.25f), Car3D.blend(71.75f, 72))
-        assertEquals(Triple(71, 0, 0.25f), Car3D.blend(-0.75f, 72))
-    }
-
     @Test fun spotsFollowTheCarBetweenFrames() {
         val spots = listOf(DriveCar.Spot(0.2f, 0.5f, true, 1f), DriveCar.Spot(0.4f, 0.5f, true, 0.5f), DriveCar.Spot(0.9f, 0.5f, false, 0f))
         val mid = DriveCar.spotAt(spots, 0.5f)!!

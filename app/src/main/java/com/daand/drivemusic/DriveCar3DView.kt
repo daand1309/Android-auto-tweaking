@@ -278,9 +278,6 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (settling) postInvalidateOnAnimation()
     }
 
-    /** No mirror floor while it's on the road (it fades out as the road fades in). */
-    override fun reflection() = 1f - roadShown
-
     /** What the car looks like now, to carry on exactly so on the next screen (see [Handoff]). */
     fun handoffState(rect: RectF?) = Handoff(rect, pos, power, lights, roadShown, travelled, System.currentTimeMillis())
 
