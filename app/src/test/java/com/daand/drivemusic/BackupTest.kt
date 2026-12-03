@@ -112,4 +112,21 @@ class BackupTest {
         Prefs(ctx).importJson(json)
         assertEquals("all 20 stations back (a long string)", stations, Radio.decode(Prefs(ctx).radioStations))
     }
+
+    /** service_date / service_sync_at are longs, and restore had no branch for longs: counted, never written. */
+    @Test fun theServiceDateComesBack() {
+        val p = Prefs(ctx)
+        p.serviceDate = 1_700_000_000_000L; p.serviceSyncAt = 1_700_000_100_000L
+        val json = p.exportJson()
+        ctx.getSharedPreferences("drive_music", Context.MODE_PRIVATE).edit().clear().commit()
+        Prefs(ctx).importJson(json)
+        assertEquals(1_700_000_000_000L, Prefs(ctx).serviceDate)
+        assertEquals(1_700_000_100_000L, Prefs(ctx).serviceSyncAt)
+    }
+
+    /** A setting nobody listed for backups stays out of the file (allow-list, not deny-list). */
+    @Test fun anUnlistedSettingIsNotExported() {
+        ctx.getSharedPreferences("drive_music", Context.MODE_PRIVATE).edit().putString("some_new_personal_thing", "secret").commit()
+        assertFalse(Prefs(ctx).exportJson().contains("secret"))
+    }
 }

@@ -649,11 +649,15 @@ class Prefs(context: Context) {
         "fm_frequency" to "float",
     )
 
-    /** All settings as JSON (each value tagged with its type so it restores exactly). */
+    /**
+     * Your settings as JSON (each value tagged with its type so it restores exactly). Only what a restore
+     * accepts ([restorable]): a setting added later stays out of the file until it is listed there on
+     * purpose, so nothing personal ends up in a shared backup by default.
+     */
     fun exportJson(): String {
         val o = org.json.JSONObject()
         for ((k, v) in sp.all) {
-            if (k in notBackedUp || v == null) continue
+            if (k in notBackedUp || k !in restorable || v == null) continue
             val type = when (v) {
                 is Boolean -> "bool"; is Int -> "int"; is Long -> "long"; is Float -> "float"; is String -> "string"
                 else -> continue
@@ -682,6 +686,7 @@ class Prefs(context: Context) {
                     "bool" -> e.putBoolean(k, item.getBoolean("v"))
                     "int" -> e.putInt(k, item.getInt("v"))
                     "float" -> e.putFloat(k, item.getDouble("v").toFloat())
+                    "long" -> e.putLong(k, item.getLong("v"))
                     "string" -> e.putString(k, item.getString("v"))
                 }
             }.isSuccess

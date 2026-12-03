@@ -148,8 +148,27 @@ object Explorer {
     private val VIN = Regex("""[A-HJ-NPR-Z0-9]{17}""")
     fun redact(s: String): String = VIN.replace(s, "<VIN hidden>")
 
-    fun hex(bytes: List<Int>, max: Int = 48): String =
-        bytes.take(max).joinToString(" ") { "%02X".format(it) } + if (bytes.size > max) " …(${bytes.size} bytes)" else ""
+    /**
+     * The bytes as hex, for the report. A run of 17+ bytes that spells a VIN in ASCII is hidden too: a
+     * computer can keep a copy of the VIN inside a data block, and hex would carry it past [redact].
+     */
+    fun hex(bytes: List<Int>, max: Int = 48): String {
+        val vinChar = { b: Int -> b in 0x30..0x39 || (b in 0x41..0x5A && b != 0x49 && b != 0x4F && b != 0x51) }
+        val hidden = BooleanArray(bytes.size)
+        var i = 0
+        while (i < bytes.size) {
+            var j = i
+            while (j < bytes.size && vinChar(bytes[j])) j++
+            if (j - i >= 17) for (k in i until j) hidden[k] = true
+            i = maxOf(j, i + 1)
+        }
+        val out = ArrayList<String>()
+        for (k in 0 until minOf(bytes.size, max)) {
+            if (!hidden[k]) out += "%02X".format(bytes[k])
+            else if (k == 0 || !hidden[k - 1]) out += "<VIN hidden>"
+        }
+        return out.joinToString(" ") + if (bytes.size > max) " …(${bytes.size} bytes)" else ""
+    }
 
     /** Name a well-known request id, as a hint (the report shows what each computer itself says). */
     fun guess(requestId: Int): String = when (requestId) {

@@ -158,4 +158,10 @@ class ExplorerTest {
         val r = Explorer.Report(0, emptyList(), listOf(Explorer.Ecu(0x688, 0x511, true, listOf("part number" to "7820A403"))), 1)
         assertTrue(Explorer.text(r, "x").contains("Computer 688 -> 511 = climate control"))
     }
+
+    @Test fun aVinInsideADataBlockIsHiddenInTheHexToo() {
+        val vin = "ZZZ0TESTXYZ000001".map { it.code }   // made up, VIN-shaped
+        assertEquals("21 05 <VIN hidden> 00 FF", Explorer.hex(listOf(0x21, 0x05) + vin + listOf(0x00, 0xFF)))
+        assertEquals("ordinary data stays", "41 42 43 00 01", Explorer.hex(listOf(0x41, 0x42, 0x43, 0x00, 0x01)))
+    }
 }
