@@ -56,4 +56,11 @@ class LogFilterTest {
         assertFalse(LogFilter.keep("GREETING: spoken", problemsOnly = true))
         assertTrue("everything when the filter is off", LogFilter.keep("GREETING: spoken", problemsOnly = false))
     }
+
+    @Test fun aNewFaultSinceTheDriveBeforeIsAProblem() {
+        assertTrue(LogFilter.isProblem("STATS: since the drive before (14 h earlier): fuel 43 → 40%, new fault code P0171"))
+        assertTrue(LogFilter.isProblem("STATS: since the drive before (2 h earlier): check-engine light came ON"))
+        assertFalse(LogFilter.isProblem("STATS: since the drive before (2 h earlier): battery 12.46 → 12.31 V (engine off)"))
+        assertFalse(LogFilter.isProblem("STATS: since the drive before (2 h earlier): fault code gone P0171, check-engine light went off"))
+    }
 }

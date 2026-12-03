@@ -17,7 +17,12 @@ object LastReading {
     const val SAVE_EVERY_MS = 30_000L
     private const val FILE = "last_reading.json"
 
-    data class Saved(val snapshot: CarSnapshot, val rangeKm: Int? = null)
+    /**
+     * [changes]: what differs from the drive before (see [changes]), and [changesSince] when that drive's
+     * reading was taken - kept with the reading so the page can show them too.
+     */
+    data class Saved(val snapshot: CarSnapshot, val rangeKm: Int? = null,
+                     val changes: List<String> = emptyList(), val changesSince: Long? = null)
 
     /** A reading worth keeping: the engine computer actually answered (not a quiet round after the ignition went off). */
     fun worthKeeping(s: CarSnapshot): Boolean = s.rpm != null || s.coolantC != null || s.speedKmh != null
@@ -30,6 +35,8 @@ object LastReading {
             s.fuelPct?.let { put("fuel", it) }; s.volts?.let { put("volts", it) }; s.ambientC?.let { put("ambient", it) }
             s.checkEngine?.let { put("mil", it) }; s.runtimeS?.let { put("runtime", it) }
             s.litresPerHour?.let { put("lph", it) }; saved.rangeKm?.let { put("range", it) }
+            if (saved.changes.isNotEmpty()) put("changes", JSONArray(saved.changes))
+            saved.changesSince?.let { put("changesSince", it) }
             s.readiness?.let { put("ready", JSONArray(listOf(it.first, it.second))) }
             put("codes", JSONArray(s.codes)); put("pending", JSONArray(s.pendingCodes)); put("permanent", JSONArray(s.permanentCodes))
             put("extra", JSONObject().apply { s.extra.forEach { (pid, v) -> put("%02X".format(Locale.ROOT, pid), v) } })
@@ -48,7 +55,7 @@ object LastReading {
             extra = extra, pendingCodes = list("pending"), permanentCodes = list("permanent"),
             readiness = o.optJSONArray("ready")?.let { it.getInt(0) to it.getInt(1) },
             litresPerHour = if (o.has("lph")) o.getDouble("lph") else null,
-        ), int("range"))
+        ), int("range"), list("changes"), if (o.has("changesSince")) o.getLong("changesSince") else null)
     }.getOrNull()
 
     fun save(ctx: Context, saved: Saved) {
@@ -69,6 +76,43 @@ object LastReading {
             min < 48 * 60 -> if (dutch) "${min / 60} uur geleden" else "${min / 60} h ago"
             else -> (min / (24 * 60)).let { if (dutch) "$it dagen geleden" else "$it days ago" }
         }
+    }
+
+    /**
+     * What changed between two readings (normally the end of the drive before and the end of this one), one
+     * short phrase each; empty when nothing worth mentioning changed. Pure, unit tested.
+     */
+    fun changes(old: CarSnapshot, new: CarSnapshot): List<String> {
+        val out = mutableListOf<String>()
+        fun state(s: CarSnapshot) = if ((s.rpm ?: 0) > 400) "charging" else "engine off"
+        val ov = old.volts; val nv = new.volts
+        if (ov != null && nv != null && (Math.abs(nv - ov) >= 0.05 || state(old) != state(new))) out +=
+            if (state(old) == state(new)) "battery %.2f → %.2f V (%s)".format(Locale.ROOT, ov, nv, state(new))
+            else "battery %.2f V (%s) → %.2f V (%s)".format(Locale.ROOT, ov, state(old), nv, state(new))
+        val of = old.fuelPct; val nf = new.fuelPct
+        if (of != null && nf != null && of != nf) out += "fuel $of → $nf%" + if (nf - of >= 10) " (filled up)" else ""
+        if (old.checkEngine != null && new.checkEngine != null && old.checkEngine != new.checkEngine)
+            out += if (new.checkEngine == true) "check-engine light came ON" else "check-engine light went off"
+        fun codes(label: String, a: List<String>, b: List<String>) {
+            (b - a.toSet()).takeIf { it.isNotEmpty() }?.let { out += "new $label ${it.joinToString()}" }
+            (a - b.toSet()).takeIf { it.isNotEmpty() }?.let { out += "$label gone ${it.joinToString()}" }
+        }
+        codes("fault code", old.codes, new.codes)
+        codes("pending code", old.pendingCodes, new.pendingCodes)
+        codes("permanent code", old.permanentCodes, new.permanentCodes)
+        val or = old.readiness; val nr = new.readiness
+        if (or != null && nr != null && or.first != nr.first) out += "emissions self-tests ${or.first} → ${nr.first} of ${nr.second} complete"
+        val oa = old.ambientC; val na = new.ambientC
+        if (oa != null && na != null && Math.abs(na - oa) >= 3) out += "outside $oa → $na °C"
+        return out
+    }
+
+    /** The drive-log line for [Saved.changes], or null when there's no reading from before. */
+    fun logLine(saved: Saved, now: Long = saved.snapshot.at): String? {
+        val since = saved.changesSince ?: return null
+        val gap = ago(now - since).removeSuffix(" ago")
+        return "STATS: since the drive before ($gap earlier): " +
+            if (saved.changes.isEmpty()) "no changes" else saved.changes.joinToString(", ")
     }
 
     /** The few numbers people look for first, as (label, value). */

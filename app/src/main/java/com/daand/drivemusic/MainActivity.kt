@@ -1013,6 +1013,10 @@ class MainActivity : Activity() {
                 java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(at)))
         liveReport((if (dutch) "In één oogopslag" else "At a glance") + "\n" +
             lr.glance(saved, dutch).joinToString("\n") { (k, v) -> "  $k: $v" })
+        saved.changesSince?.let { since ->
+            liveReport("Since the drive before (" + lr.ago(at - since).removeSuffix(" ago") + " earlier)\n" +
+                saved.changes.ifEmpty { listOf("no changes") }.joinToString("\n") { "  $it" })
+        }
         header(if (dutch) "Alles wat de auto deelde" else "Everything the car shared")
         liveReport(com.daand.drivemusic.obd.CarStatusText.report(saved.snapshot, dutch))
         text("Saved on your phone every 30 s while driving and when the drive ends, so this is how the car was when " +

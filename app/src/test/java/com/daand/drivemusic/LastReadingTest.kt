@@ -57,4 +57,29 @@ class LastReadingTest {
         assertEquals("5 h ago", LastReading.ago(5 * 3_600_000L))
         assertEquals("3 days ago", LastReading.ago(3 * 86_400_000L))
     }
+
+    @Test fun changesSinceTheDriveBefore() {
+        val later = snap.copy(at = snap.at + 14 * 3_600_000L, volts = 12.31, fuelPct = 95, pendingCodes = emptyList(),
+            codes = listOf("P0171"), checkEngine = true, readiness = 6 to 6, ambientC = -1)
+        assertEquals(listOf("battery 12.46 → 12.31 V (engine off)", "fuel 43 → 95% (filled up)", "check-engine light came ON",
+            "new fault code P0171", "pending code gone P0420", "emissions self-tests 5 → 6 of 6 complete", "outside 4 → -1 °C"),
+            LastReading.changes(snap, later))
+        assertEquals("tiny wobbles aren't changes", emptyList<String>(), LastReading.changes(snap, snap.copy(volts = 12.48, ambientC = 5)))
+        assertEquals(listOf("battery 12.46 V (engine off) → 13.60 V (charging)"),
+            LastReading.changes(snap, snap.copy(rpm = 900, volts = 13.6)))
+    }
+
+    @Test fun theLogLine() {
+        val now = snap.at + 14 * 3_600_000L
+        assertEquals("STATS: since the drive before (14 h earlier): fuel 43 → 40%",
+            LastReading.logLine(LastReading.Saved(snap.copy(at = now), changes = listOf("fuel 43 → 40%"), changesSince = snap.at)))
+        assertEquals("STATS: since the drive before (14 h earlier): no changes",
+            LastReading.logLine(LastReading.Saved(snap.copy(at = now), changesSince = snap.at)))
+        assertNull("first drive: nothing to compare", LastReading.logLine(LastReading.Saved(snap)))
+    }
+
+    @Test fun changesSurviveTheRoundTrip() {
+        val saved = LastReading.Saved(snap, 300, listOf("fuel 43 → 40%"), snap.at - 1000)
+        assertEquals(saved, LastReading.fromJson(LastReading.toJson(saved)))
+    }
 }

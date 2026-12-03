@@ -21,6 +21,8 @@ object LogFilter {
         "OBD: alert OVERHEAT", "OBD: alert CHECK_ENGINE", "OBD: alert EARLY_CODE",
         "OBD: alert WEAK_CHARGING", "OBD: alert LOW_BATTERY", "OBD: alert THERMOSTAT",
         "OBD: alert LOW_FUEL", "early warning",
+        // The end-of-drive "STATS: since the drive before" line (obd/LastReading.changes).
+        "check-engine light came ON", "new fault code", "new permanent code",
         // Not "no position": the fuel lookup says that on every app open on a phone without location
         // (the manual price is used) - normal, not something to fix.
     )
