@@ -180,18 +180,36 @@ class DiagnosticsActivity : Activity() {
                 "Read. The app reads the body computer each time (read questions only, nothing is changed) and notes which " +
                 "signals changed. Skip anything you can't or don't want to do.\n\n" +
                 "The normal readings pause meanwhile. It stops by itself if the battery drops below 11.5 V.")
-            .setPositiveButton("Start") { _, _ -> startTeach() }
+            .setPositiveButton("Next") { _, _ -> pickTeachSteps() }
             .setNegativeButton("Cancel", null).show()
     }
 
-    private fun startTeach() {
-        taught.clear(); teachNoisy.clear(); teachRest = emptyMap()
+    /** Which steps to teach this time: the ones not taught yet are ticked (redo any of the others by ticking them). */
+    private fun pickTeachSteps() {
+        val t = com.daand.drivemusic.obd.Teach
+        val before = t.fromJson(Prefs(this).teachMap)
+        val steps = t.STEPS
+        val ticked = BooleanArray(steps.size) { before[steps[it].key]?.found.isNullOrEmpty() }
+        AlertDialog.Builder(this).setTitle("What to teach this time?")
+            .setMultiChoiceItems(steps.map { it.title + if (before[it.key]?.found.isNullOrEmpty()) "" else "  ✓" }.toTypedArray(), ticked) { _, i, on -> ticked[i] = on }
+            .setPositiveButton("Start") { _, _ ->
+                val plan = steps.filterIndexed { i, _ -> ticked[i] }
+                if (plan.isEmpty()) alert("Nothing ticked", "Tick at least one thing to teach.") else startTeach(plan)
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private var teachPlan: List<com.daand.drivemusic.obd.Teach.Step> = emptyList()
+
+    private fun startTeach(plan: List<com.daand.drivemusic.obd.Teach.Step>) {
+        taught.clear(); teachNoisy.clear(); teachRest = emptyMap(); teachPlan = plan
         val ok = ObdManager.teach { why -> handler.post { teachEnded(why) } }
         if (!ok) { alert("Couldn't start", "The adapter isn't connected, or the explorer or teaching is already running."); return }
         running = true; teachRunning = true
-        DriveLog.log("TEACH: started (read questions only, body computer)")
-        teachScreen("Hands off", "Leave everything as it is for a moment: the app reads the car at rest three times, to " +
-            "learn which signals change by themselves.", null)
+        DriveLog.log("TEACH: started (read questions only, body computer, ${plan.size} step(s))")
+        teachScreen("Before we start", "Close all doors, tailgate and bonnet. All lights off, indicators off, wipers off, " +
+            "handbrake up, in neutral, feet off the pedals.\n\nThen keep your hands off for a moment: the app reads the car " +
+            "three times, to learn which signals change by themselves.", null)
         val samples = ArrayList<com.daand.drivemusic.obd.Sample>()
         fun next() {
             ObdManager.teachRead { sample -> handler.post {
@@ -209,53 +227,85 @@ class DiagnosticsActivity : Activity() {
         next()
     }
 
-    /** One screen of the teaching: [heading], what to do, and the action button (null = reading, wait). */
-    private fun teachScreen(heading: String, what: String, action: Pair<String, () -> Unit>?, skip: (() -> Unit)? = null) {
+    /** One screen of the teaching: [heading], what to do, the Read button (null = reading, wait), and [extra] buttons. */
+    private fun teachScreen(heading: String, what: String, read: (() -> Unit)?, vararg extra: Pair<String, () -> Unit>) {
         root.removeAllViews()
         title("Teach the car") {}
-        text(heading, Style.TEXT, 22f)
-        text(what, Style.TEXT2)
-        if (action == null) text("Reading…", Style.PRIMARY, 18f)
-        else button(action.first) { action.second() }
-        skip?.let { button("Skip this one") { it() } }
-        button(if (taught.isEmpty()) "Stop" else "Finish and save", danger = taught.isEmpty()) { teachFinish() }
+        text(heading, Style.TEXT2, 15f)
+        text(what, Style.TEXT, 22f)
+        if (read == null) text("Reading… keep it like this.", Style.PRIMARY, 17f)
+        else {
+            text("Then tap Read.", Style.TEXT2)
+            button("Done - Read") { read() }
+        }
+        if (read != null) for ((label, act) in extra) button(label) { act() }
+        if (read != null) button(if (taught.isEmpty()) "Stop" else "Finish and save", danger = taught.isEmpty()) { teachFinish() }
     }
 
+    /** Read once, then [then] with the reading (on the main thread, if still teaching). */
+    private fun teachReadThen(then: (com.daand.drivemusic.obd.Sample) -> Unit) =
+        ObdManager.teachRead { r -> handler.post { if (teachRunning) then(r) } }
+
+    private fun stepHeading(i: Int, part: String = "") =
+        "Step ${i + 1} of ${teachPlan.size} · ${teachPlan[i].title}" + if (part.isEmpty()) "" else " · $part"
+
+    /** Step [i]: get ready (if it needs to), do it, undo it, back to normal (if it needs to). */
     private fun teachStep(i: Int) {
-        val steps = com.daand.drivemusic.obd.Teach.STEPS
-        if (i >= steps.size) { teachFinish(); return }
-        val st = steps[i]
-        teachScreen("${i + 1} of ${steps.size}: ${st.en}", "Do it, then tap Read. Keep everything else as it is.",
-            "Done - read it" to {
-                teachScreen("${i + 1} of ${steps.size}: ${st.en}", "Keep it like this a moment.", null)
-                ObdManager.teachRead { done -> handler.post {
-                    if (!teachRunning) return@post
-                    val found = com.daand.drivemusic.obd.Teach.stepChanges(teachRest, done, teachNoisy)
-                    teachUndo(i, found)
-                } }
-            }, skip = { teachStep(i + 1) })
+        if (i >= teachPlan.size) { teachFinish(); return }
+        val st = teachPlan[i]
+        val skip = "Skip this one" to { teachBackToNormal(i) }
+        val prep = st.prep
+        if (prep == null) { teachDo(i); return }
+        teachScreen(stepHeading(i, "get ready"), prep, {
+            teachScreen(stepHeading(i, "get ready"), prep, null)
+            teachReadThen { r -> teachRest = r; teachDo(i) }
+        }, skip)
+    }
+
+    private fun teachDo(i: Int) {
+        val st = teachPlan[i]
+        teachScreen(stepHeading(i), st.action, {
+            teachScreen(stepHeading(i), st.action, null)
+            teachReadThen { done -> teachUndo(i, com.daand.drivemusic.obd.Teach.stepChanges(teachRest, done, teachNoisy)) }
+        }, "Skip this one" to { teachBackToNormal(i) })
+    }
+
+    /** After a step that set the car up first (or skipping it): everything back to normal, read as the next start. */
+    private fun teachBackToNormal(i: Int) {
+        val after = teachPlan[i].after ?: run { teachStep(i + 1); return }
+        teachScreen(stepHeading(i, "back to normal"), after, {
+            teachScreen(stepHeading(i, "back to normal"), after, null)
+            teachReadThen { r -> teachRest = r; teachStep(i + 1) }
+        })
     }
 
     private fun teachUndo(i: Int, found: List<com.daand.drivemusic.obd.Teach.Change>) {
-        val steps = com.daand.drivemusic.obd.Teach.STEPS
-        val st = steps[i]
-        val seen = if (found.isEmpty()) "No signal changed for that one." else "${found.size} signal(s) changed."
-        teachScreen("${i + 1} of ${steps.size}: ${st.undoEn}", "$seen Now put it back, then tap Read.",
-            "Done - read it" to {
-                teachScreen("${i + 1} of ${steps.size}: ${st.undoEn}", "Keep it like this a moment.", null)
-                ObdManager.teachRead { undone -> handler.post {
-                    if (!teachRunning) return@post
-                    val t = com.daand.drivemusic.obd.Teach
-                    val stuck = t.stuck(found, teachRest, undone)
-                    // Anything else that moved meanwhile changes by itself: leave it out from now on.
-                    val foundBits = found.map { it.bit }.toSet()
-                    teachNoisy += t.changes(teachRest, undone).map { it.bit }.filter { it !in foundBits }
-                    taught[st.key] = com.daand.drivemusic.obd.Teach.Result(found, stuck)
-                    DriveLog.log("TEACH: ${st.en}: " + (if (found.isEmpty()) "no change seen" else found.joinToString(", ")))
-                    teachRest = undone
-                    teachStep(i + 1)
-                } }
-            })
+        val st = teachPlan[i]
+        val seen = if (found.isEmpty()) "No signal changed for that one." else "Got it: ${found.size} signal(s) changed."
+        teachScreen(stepHeading(i, "undo") + "\n$seen", st.undo, {
+            teachScreen(stepHeading(i, "undo"), st.undo, null)
+            teachReadThen { undone ->
+                val t = com.daand.drivemusic.obd.Teach
+                val stuck = t.stuck(found, teachRest, undone)
+                // Anything else that moved meanwhile changes by itself: leave it out from now on.
+                val foundBits = found.map { it.bit }.toSet()
+                teachNoisy += t.changes(teachRest, undone).map { it.bit }.filter { it !in foundBits }
+                taught[st.key] = com.daand.drivemusic.obd.Teach.Result(found, stuck)
+                DriveLog.log("TEACH: ${st.title}: " + (if (found.isEmpty()) "no change seen" else found.joinToString(", ")))
+                teachRest = undone
+                if (st.after != null) teachBackToNormal(i) else teachStep(i + 1)
+            }
+        }, "Something went wrong - redo this step" to { teachRedo(i) })
+    }
+
+    /** Back to how it was before the step, read that, and do the step again. */
+    private fun teachRedo(i: Int) {
+        val st = teachPlan[i]
+        val back = listOfNotNull(st.undo, st.after).joinToString(" ")
+        teachScreen(stepHeading(i, "redo"), "Put everything back as it was before this step. $back", {
+            teachScreen(stepHeading(i, "redo"), "Put everything back as it was before this step.", null)
+            teachReadThen { r -> teachRest = r; teachStep(i) }
+        })
     }
 
     private fun teachFail(why: String) {

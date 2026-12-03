@@ -49,8 +49,8 @@ class TeachTest {
         val r = Teach.report(mapOf("door_driver" to Teach.Result(listOf(Change(Bit(0x53, 0, 7), true))),
             "hazards" to Teach.Result(emptyList())), 3, "3 Dec 19:00")
         assertTrue(r.startsWith("Drive Music - taught the car (body computer 620 -> 504) - 3 Dec 19:00\n3 bit(s)"))
-        assertTrue(r.contains("Open the driver's door: 2153 byte 0 bit 7 0→1\n"))
-        assertTrue(r.contains("Switch the hazard lights on: no change seen\n"))
+        assertTrue(r.contains("Driver's door: 2153 byte 0 bit 7 0→1\n"))
+        assertTrue(r.contains("Hazard lights: no change seen\n"))
     }
 
     @Test fun onlyReadQuestionsGoToTheCar() {
@@ -59,5 +59,7 @@ class TeachTest {
         assertFalse(ReadOnly.allowed("2701"))
         assertFalse(ReadOnly.allowed("1092"))
         assertEquals("every step has a unique key", Teach.STEPS.size, Teach.STEPS.map { it.key }.toSet().size)
+        // A step that sets the car up first must put it back afterwards, or the next step starts from the wrong state.
+        for (st in Teach.STEPS) assertEquals(st.key, st.prep != null, st.after != null)
     }
 }

@@ -36,30 +36,41 @@ object Teach {
         override fun toString() = "$bit ${if (on) "0→1" else "1→0"}"
     }
 
-    /** A thing to do. [key] names it in the saved map. */
-    data class Step(val key: String, val en: String, val nl: String, val undoEn: String, val undoNl: String)
+    /**
+     * A thing to do. [key] names it in the saved map; [title] in the report. [prep]: first set the car up like this
+     * (read, and that's what the step is compared with) - so fog lights are found apart from the headlights they
+     * need. [after]: back to everything off once the step is undone (read again, as the start of the next step).
+     * Plain words, one action per line: the first wording ("dipped", "switch them off") was hard to follow.
+     */
+    data class Step(val key: String, val title: String, val action: String, val undo: String,
+                    val prep: String? = null, val after: String? = null)
 
     val STEPS = listOf(
-        Step("door_driver", "Open the driver's door", "Open de bestuurdersdeur", "Close the driver's door", "Sluit de bestuurdersdeur"),
-        Step("door_passenger", "Open the front passenger door", "Open de voorste passagiersdeur", "Close it", "Sluit hem"),
-        Step("door_rear_left", "Open the rear left door", "Open de achterdeur links", "Close it", "Sluit hem"),
-        Step("door_rear_right", "Open the rear right door", "Open de achterdeur rechts", "Close it", "Sluit hem"),
-        Step("tailgate", "Open the tailgate", "Open de achterklep", "Close the tailgate", "Sluit de achterklep"),
-        Step("bonnet", "Open the bonnet", "Open de motorkap", "Close the bonnet", "Sluit de motorkap"),
-        Step("side_lights", "Switch the side lights on", "Zet de stadslichten aan", "Switch them off", "Zet ze uit"),
-        Step("dipped", "Switch the dipped headlights on", "Zet het dimlicht aan", "Switch them off", "Zet het uit"),
-        Step("main_beam", "Dipped on, then main beam on", "Dimlicht aan, dan grootlicht aan", "Main beam and lights off", "Grootlicht en lichten uit"),
-        Step("fog_front", "Switch the front fog lights on", "Zet de mistlampen voor aan", "Switch them off", "Zet ze uit"),
-        Step("fog_rear", "Switch the rear fog light on", "Zet de mistachterlamp aan", "Switch it off", "Zet hem uit"),
-        Step("indicator_left", "Indicate left", "Richtingaanwijzer links", "Indicator off", "Richtingaanwijzer uit"),
-        Step("indicator_right", "Indicate right", "Richtingaanwijzer rechts", "Indicator off", "Richtingaanwijzer uit"),
-        Step("hazards", "Switch the hazard lights on", "Zet de alarmlichten aan", "Switch them off", "Zet ze uit"),
-        Step("brake", "Press the brake pedal and hold it", "Trap het rempedaal in en houd vast", "Let go of the brake", "Laat de rem los"),
-        Step("handbrake", "Release the handbrake (foot on the brake)", "Haal de handrem eraf (voet op de rem)", "Pull the handbrake up", "Trek de handrem aan"),
-        Step("reverse", "Clutch down, select reverse", "Koppeling in, achteruit inschakelen", "Back to neutral", "Terug naar neutraal"),
-        Step("wipers", "Switch the front wipers on (slow)", "Zet de ruitenwissers aan (langzaam)", "Switch them off", "Zet ze uit"),
-        Step("seat_belt", "Fasten the driver's seat belt", "Doe de gordel van de bestuurder om", "Unfasten it", "Maak hem los"),
-        Step("lock", "Lock the car from inside (central locking)", "Vergrendel de auto van binnen (centrale vergrendeling)", "Unlock it", "Ontgrendel hem"),
+        Step("door_driver", "Driver's door", "Open the driver's door.", "Close the driver's door."),
+        Step("door_passenger", "Front passenger door", "Open the front passenger door.", "Close the front passenger door."),
+        Step("door_rear_left", "Rear left door", "Open the rear left door.", "Close the rear left door."),
+        Step("door_rear_right", "Rear right door", "Open the rear right door.", "Close the rear right door."),
+        Step("tailgate", "Tailgate", "Open the tailgate (the boot).", "Close the tailgate."),
+        Step("bonnet", "Bonnet", "Pull the bonnet lever, open the bonnet, and close the driver's door again.", "Close the bonnet."),
+        Step("side_lights", "Side lights", "Turn the light switch on the stalk to the first click: the small parking lights.",
+            "Turn the light switch back to OFF."),
+        Step("dipped", "Headlights (low beam)", "Turn the light switch on the stalk to the headlights: normal low beam.",
+            "Turn the light switch back to OFF."),
+        Step("main_beam", "High beam", "Push the stalk away from you: high beam.", "Pull the stalk back: low beam again.",
+            prep = "Turn the headlights on (normal low beam).", after = "Turn the light switch back to OFF."),
+        Step("fog_front", "Front fog lights", "Switch the front fog lights on.", "Switch the front fog lights off. Keep the headlights on.",
+            prep = "Turn the headlights on (normal low beam).", after = "Now turn the light switch back to OFF."),
+        Step("fog_rear", "Rear fog light", "Switch the rear fog light on.", "Switch the rear fog light off. Keep the headlights on.",
+            prep = "Turn the headlights on (normal low beam).", after = "Now turn the light switch back to OFF."),
+        Step("indicator_left", "Indicator left", "Indicator stalk down: indicate LEFT.", "Indicator stalk back to the middle."),
+        Step("indicator_right", "Indicator right", "Indicator stalk up: indicate RIGHT.", "Indicator stalk back to the middle."),
+        Step("hazards", "Hazard lights", "Press the hazard button (red triangle).", "Press the hazard button again: off."),
+        Step("brake", "Brake pedal", "Press the brake pedal and keep it down.", "Let go of the brake pedal."),
+        Step("handbrake", "Handbrake", "Keep the brake pressed and put the handbrake down.", "Pull the handbrake up again.",
+            prep = "Press the brake pedal and keep it down.", after = "Let go of the brake pedal."),
+        Step("reverse", "Reverse gear", "Press the clutch and put it in reverse.", "Back to neutral, and let go of the clutch."),
+        Step("wipers", "Front wipers", "Switch the front wipers on (slowest setting).", "Switch the wipers off and wait until they have stopped."),
+        Step("lock", "Central locking", "With all doors shut, press the lock button on the driver's door.", "Press the unlock button."),
     )
 
     /** Every bit that differs between [a] and [b] (blocks both have; a block that changed length: all its bits). */
@@ -119,7 +130,7 @@ object Teach {
         append("$noisy bit(s) changed by themselves and were left out\n\n")
         for (st in STEPS) {
             val r = map[st.key] ?: continue
-            append(st.en).append(": ")
+            append(st.title).append(": ")
             append(if (r.found.isEmpty()) "no change seen" else r.found.joinToString(", "))
             if (r.stuck.isNotEmpty()) append("  (didn't go back: ${r.stuck.joinToString(", ") { it.bit.toString() }})")
             append('\n')

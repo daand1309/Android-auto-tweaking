@@ -148,8 +148,11 @@ into the drive log as EXPLORE: lines and can be shared.
 **Teach the car** (Diagnostics → Teach the car, obd/Teach): parked with the ignition on, the app holds the adapter
 (like the explorer), points it at the body computer (ATH1, ATSH620, ATCF504 + ATCM7FF) and reads its 53 data blocks
 (21 xx, read questions only) on each tap. First three readings hands-off: bits that change by themselves (counters,
-sensors) are left out. Then step by step - each door, tailgate, bonnet, each light, indicators, hazards, brake,
-handbrake, reverse, wipers, seat belt, locking: do it, Read, undo it, Read. The bits that changed are kept for that
+sensors) are left out. First you tick what to teach (the steps not taught yet are ticked). Then step by step - each door,
+tailgate, bonnet, each light, indicators, hazards, brake, handbrake, reverse, wipers, locking: do it, Read, undo it,
+Read. Steps whose thing needs something else on (fog lights and high beam need the headlights, the handbrake a foot
+on the brake) first read the car set up like that, and read it again once everything is back to off, so only the
+thing itself is found. Every instruction is one plain action; any step can be redone if it went wrong. The bits that changed are kept for that
 step; any that didn't go back are marked and not trusted; anything else that moved meanwhile joins the noisy set.
 Any step can be skipped; a later run keeps earlier steps it skipped. Saved on the phone (not in backups), logged as
 TEACH: lines and shown as a shareable report (bits only). Stops by itself after 10 minutes without a reading, below
