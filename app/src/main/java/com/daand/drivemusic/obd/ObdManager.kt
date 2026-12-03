@@ -215,6 +215,9 @@ object ObdManager {
     fun setLiveForTest(snapshot: CarSnapshot?, testTrip: Trip = Trip()) { latest = snapshot; trip = testTrip }
 
     /** Fresh reading (less than 20 s old) or null. */
+    /** Stop & Go has the engine stopped right now (see [StopGo.Watch.resting]). */
+    fun engineResting(): Boolean = live() != null && stopGo.resting
+
     fun live(): CarSnapshot? = latest?.takeIf { System.currentTimeMillis() - it.at < 20_000 }
 
     @Synchronized

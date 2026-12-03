@@ -98,7 +98,7 @@ class DriveModeActivity : Activity() {
         override fun run() {
             if (closeIfLeftCar()) return
             val onCar = ::pager.isInitialized && pager.current == TAB_CAR
-            if (onCar) updateCarPage() else updateDynamic()
+            if (onCar) updateCarPage() else { updateDynamic(); car3d?.autoSpin = false }   // no turning on a hidden tab
             updateStrip()
             // On the Radio tab: the stations near you follow you (looked up again when 10 minutes are up).
             if (::pager.isInitialized && pager.current == TAB_RADIO) RadioNearby.refresh(this@DriveModeActivity) { if (!isFinishing) refreshRadio() }
@@ -253,6 +253,8 @@ class DriveModeActivity : Activity() {
     private val carLabels = HashMap<String, TextView>()
     private lateinit var carWarning: TextView
     private lateinit var carStatus: TextView
+    /** The 3D car with live values; null when switched off or the frames are missing. */
+    private var car3d: DriveCar3DView? = null
     /** The tile rows: hidden while the adapter isn't set up (eight empty "—" tiles said nothing). */
     private val tileRows = mutableListOf<View>()
 
@@ -268,12 +270,29 @@ class DriveModeActivity : Activity() {
             "speed" to "Speed", "rpm" to "RPM", "coolant" to "Engine", "fuel" to "Fuel now",
             "trip" to "This trip", "battery" to "Battery", "load" to "Throttle · load", "temps" to "Outside · intake",
         )
-        // Portrait: 4 rows of 2. Landscape: 2 rows of 4, so every tile stays tall enough to read.
-        val tiles = all.chunked(if (wide) 4 else 2)
+        // The 3D car with live values (DriveCar3DView), unless it's switched off ("Hide the turning car").
+        val p = Prefs(this)
+        car3d = if (p.showTurntable && Car3DView.frameNames(this).size >= Car3D.MIN_FRAMES) DriveCar3DView(this).apply {
+            onTap = { nudge() }
+        } else null
+        // Portrait: the car on top, then 4 rows of 2. Landscape: the car beside 4 rows of 2 (2 rows of 4
+        // without it), so every tile stays tall enough to read.
+        val tileHost: LinearLayout = if (wide && car3d != null) {
+            val side = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            side.addView(car3d, LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(8) })
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            side.addView(col, LinearLayout.LayoutParams(0, -1, 1.25f))
+            root.addView(side, vLp(weight = 1f))
+            col
+        } else {
+            car3d?.let { root.addView(it, vLp(weight = 1.7f)) }
+            root
+        }
+        val tiles = all.chunked(if (wide && car3d == null) 4 else 2)
         for (row in tiles) {
             val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for ((key, label) in row) r.addView(carTile(key, label), hLp(1f))
-            root.addView(r, vLp(weight = 1f))
+            tileHost.addView(r, vLp(weight = 1f))
             tileRows += r
         }
         carStatus = TextView(this).apply { setTextColor(Style.TEXT2); textSize = 14f; gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) }
@@ -312,6 +331,7 @@ class DriveModeActivity : Activity() {
         val s = if (p.obdEnabled) obd.live() else null
         val range = if (s != null) obd.rangeKm(s) else null
         val v = CarDash.values(s, obd.trip, p.greetingDutch, range)
+        car3d?.update(s, range, obd.engineResting(), p.greetingDutch)
         carLabels["load"]?.let { val l = CarDash.loadLabel(range, p.greetingDutch); if (it.text != l) it.text = l }
         for ((key, sub) in carSubs) {
             // Landscape tiles are too short for a second line: it would shrink the main number.

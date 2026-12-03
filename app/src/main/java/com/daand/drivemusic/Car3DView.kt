@@ -20,11 +20,14 @@ import kotlin.math.abs
  * flick keeps it turning; it spins slowly by itself until touched (never with animations off). Frames are
  * decoded on demand with a small cache, so memory stays low.
  */
-class Car3DView(context: Context) : CarStage(context) {
+open class Car3DView(context: Context) : CarStage(context) {
     private val names = frameNames(context)
     private val cache = object : LruCache<Int, Bitmap>(Car3D.CACHE_FRAMES) {}
     /** Position in frames (fractional while turning). */
-    private var pos = Car3D.START_FRAME.toFloat()
+    protected var pos = Car3D.START_FRAME.toFloat()
+    /** False = no turning by itself (Drive Mode while driving: nothing moves on screen). */
+    var autoSpin = true
+    protected val frameCount get() = names.size
     private var touchedAt = 0L
     private var downX = 0f
     private var downPos = 0f
@@ -78,7 +81,18 @@ class Car3DView(context: Context) : CarStage(context) {
 
     override fun performClick(): Boolean = super.performClick()
 
-    private fun spinBy(frames: Float) {
+    /** Turn the shortest way to [frame] (e.g. the front three-quarter view when you drive off). */
+    fun glideTo(frame: Int) {
+        if (names.isEmpty()) return
+        val n = names.size
+        val d = Car3D.shortestTurn(pos, frame, n)
+        if (Math.abs(d) < 0.5f) return
+        // Never against your finger: not while dragging or turning, nor in the seconds after a touch.
+        if (fling?.isRunning == true || dragging || System.currentTimeMillis() - touchedAt < GLIDE_AFTER_TOUCH_MS) return
+        spinBy(d)
+    }
+
+    protected fun spinBy(frames: Float) {
         fling?.cancel()
         if (!Motion.enabled) { pos += frames; invalidate(); return }
         val from = pos
@@ -89,17 +103,17 @@ class Car3DView(context: Context) : CarStage(context) {
         }
     }
 
-    private val autoSpin = object : Runnable {
+    private val spinTick = object : Runnable {
         override fun run() {
             if (!isAttachedToWindow) return
-            if (Motion.enabled && fling?.isRunning != true && !dragging &&
+            if (autoSpin && Motion.enabled && fling?.isRunning != true && !dragging &&
                 System.currentTimeMillis() - touchedAt > Car3D.AUTO_PAUSE_MS) { pos += 1f; invalidate() }
             postDelayed(this, Car3D.AUTO_FRAME_MS)
         }
     }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); postDelayed(autoSpin, Car3D.AUTO_START_MS) }
-    override fun onDetachedFromWindow() { removeCallbacks(autoSpin); fling?.cancel(); cache.evictAll(); super.onDetachedFromWindow() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); postDelayed(spinTick, Car3D.AUTO_START_MS) }
+    override fun onDetachedFromWindow() { removeCallbacks(spinTick); fling?.cancel(); cache.evictAll(); super.onDetachedFromWindow() }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -113,10 +127,17 @@ class Car3DView(context: Context) : CarStage(context) {
         val scale = minOf(area.width() / b.width, area.height() / b.height)
         val w = b.width * scale; val h = b.height * scale
         dst.set(area.centerX() - w / 2, area.bottom - h, area.centerX() + w / 2, area.bottom)
+        drawUnder(canvas, dst)
         canvas.drawBitmap(b, null, dst, paint)
+        drawOver(canvas, dst, Car3D.frameAt(pos, names.size))
     }
 
+    /** Hooks for a view that adds to the car (Drive Mode): [dst] is where the frame is drawn. */
+    protected open fun drawUnder(canvas: Canvas, dst: RectF) {}
+    protected open fun drawOver(canvas: Canvas, dst: RectF, frame: Int) {}
+
     companion object {
+        const val GLIDE_AFTER_TOUCH_MS = 8_000L
         fun frameNames(context: Context): List<String> =
             runCatching { context.assets.list("car3d")?.filter { it.endsWith(".webp") }?.sorted() }.getOrNull().orEmpty()
     }
@@ -136,4 +157,12 @@ object Car3D {
     /** A drag across the whole view turns the car half way round (36 frames). */
     fun dragToFrames(dx: Float, width: Int): Float = if (width <= 0) 0f else -dx / width * 36f
     fun frameAt(pos: Float, n: Int): Int = if (n <= 0) 0 else Math.floorMod(Math.round(pos), n)
+    /** Frames to turn from [pos] to [frame] the short way round (negative = the other direction). */
+    fun shortestTurn(pos: Float, frame: Int, n: Int): Float {
+        if (n <= 0) return 0f
+        var d = (frame - pos) % n
+        if (d > n / 2f) d -= n
+        if (d < -n / 2f) d += n
+        return d
+    }
 }

@@ -46,6 +46,8 @@ object StopGo {
         private var autoStopAt = 0L
         private var autoStopped = false
         var autoStops = 0; private set
+        /** The engine is auto-stopped right now (Stop & Go), until it restarts. */
+        val resting get() = autoStopped
         var keptRunning = 0; private set
         /** The engine stopped at a standstill while Stop & Go was blocked: a stall, not an auto stop. */
         var stalls = 0; private set

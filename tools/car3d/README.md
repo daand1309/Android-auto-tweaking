@@ -31,3 +31,8 @@ patches); the grille surround is chrome. A frame takes about 15 s alone, about 1
 
 **Ideas to fine-tune:** tow bar (a small cylinder + ball under the rear bumper), the camera height, the
 colour (`PAINT` in render.py), or a better model with the same file names.
+
+**Live-label spots (`anchors.py`).** Drive Mode pins live values to the bonnet, roof and tailgate. After
+rendering, run `python anchors.py model.glb ../../app/src/main/assets/car3d/anchors.json` with the same bpy:
+it projects each spot through the same camera for every angle into the cropped frame (0..1), and casts a ray
+from the camera to mark spots the car hides. Re-run it whenever the camera, crop or model changes.
