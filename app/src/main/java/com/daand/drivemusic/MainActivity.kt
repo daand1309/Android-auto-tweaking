@@ -1418,7 +1418,7 @@ class MainActivity : Activity() {
         header("Theme")
         Style.ALL_THEMES.forEach { t ->
             val current = Style.theme(prefs.theme).id == t.id
-            stepperLike(t.name + if (current) "  ✓" else "", if (current) "In use" else "Use", swatch = t) {
+            stepperLike(t.name, if (current) "In use" else "Use", swatch = t, inUse = current) {
                 if (!current) { prefs.theme = t.id; Style.apply(t.id); recreate() }
             }
         }
@@ -1474,7 +1474,7 @@ class MainActivity : Activity() {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(16), dp(12), dp(14), dp(12)); minimumHeight = dp(56)
                     addView(TextView(this@MainActivity).apply {
-                        text = i.title; textSize = 15f; setTypeface(typeface, Typeface.BOLD)
+                        text = i.title; textSize = 15f; typeface = Ui.MEDIUM
                         setTextColor(if (level == com.daand.drivemusic.obd.WatchList.Level.FAULT) Style.AMBER else Style.TEXT)
                     })
                     addView(TextView(this@MainActivity).apply {
@@ -1496,7 +1496,7 @@ class MainActivity : Activity() {
             if (log.isEmpty()) return@let
             header("Catalytic converter self-test")
             val now = log.last().second
-            statRow("Latest", "%d%% of its limit %s".format(java.util.Locale.ROOT, Math.round(now * 100), if (now <= 1.0) "✓" else "✗"))
+            statRow("Latest", "%d%% of its limit · %s".format(java.util.Locale.ROOT, Math.round(now * 100), if (now <= 1.0) "within it" else "over it"))
             if (log.size >= 3) statRow("Over ${log.size} drives", "%d%% → %d%%".format(java.util.Locale.ROOT,
                 Math.round(log.first().second * 100), Math.round(now * 100)))
             text("The car tests its own catalytic converter while driving; above 100% it stores P0420.")
@@ -1609,7 +1609,7 @@ class MainActivity : Activity() {
             } else if (upd.notes.isNotBlank()) {
                 text(upd.notes.take(400))
             }
-            button(if (updateBusy) "Downloading..." else "⬇  Install ${upd.versionName}", accent = true,
+            button(if (updateBusy) "Downloading..." else "Install ${upd.versionName}", accent = true,
                 enabled = !updateBusy) { if (!updateBusy) installUpdate(upd) }
             text("Drive Music checks the file's checksum and signature before handing it to Android, " +
                 "and Android always asks you to confirm.")
@@ -1692,7 +1692,7 @@ class MainActivity : Activity() {
         header("Call (up to ${Shortcuts.MAX_FAVOURITES} favourites)")
         val favs = Shortcuts.decodeFavourites(prefs.favourites)
         favs.forEachIndexed { i, f ->
-            stepperLike("📞 ${f.name}", "Remove") {
+            stepperLike(f.name, "Remove") {
                 prefs.favourites = Shortcuts.encodeFavourites(favs.filterIndexed { j, _ -> j != i }); render()
             }
         }
@@ -2318,7 +2318,7 @@ class MainActivity : Activity() {
         box.addView(TextView(this).apply { text = msg; textSize = 14f; setPadding(0, 0, 0, dp(8)) })
         items.forEach { (label, action) ->
             box.addView(TextView(this).apply {
-                text = label; textSize = 16f; setTextColor(Style.PRIMARY); setPadding(0, dp(12), 0, dp(12))
+                text = label; textSize = 16f; Ui.link(this); setPadding(0, dp(12), 0, dp(12))
                 setOnClickListener { dialog.dismiss(); action() }
             })
         }
@@ -2398,19 +2398,18 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 addView(TextView(this@MainActivity).apply {
-                    text = title; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(Style.TEXT)
+                    text = title; textSize = 16f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT)
                 })
                 addView(TextView(this@MainActivity).apply {
                     text = subtitle; textSize = 13f; setTextColor(Style.TEXT2); setPadding(0, dp(2), 0, 0)
                 })
             })
-            addView(TextView(this@MainActivity).apply { text = "›"; textSize = 24f; setTextColor(Style.TEXT2) })
+            addView(Ui.icon(this@MainActivity, LineIcon.Kind.CHEVRON, 16).apply { alpha = 0.6f }, LinearLayout.LayoutParams(dp(16), dp(16)))
         })
 
     /** Half-width button for the home screen's quick actions. */
     private fun quickBtn(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label; isAllCaps = false; textSize = 15f; setTextColor(Style.TEXT)
-        background = Style.button(Style.SURFACE2, dp(Style.R_CARD).toFloat()); stateListAnimator = null
+        text = label; textSize = 15f; Ui.secondary(this)
         setPadding(dp(12), dp(14), dp(12), dp(14))
         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
             setMargins(0, dp(6), dp(6), 0)
@@ -2425,7 +2424,7 @@ class MainActivity : Activity() {
      * A setting as a card: "Name: value" shows the name small on top and the value big underneath,
      * with the action as an accent word on the right. The whole card is the tap target.
      */
-    private fun stepperLike(label: String, action: String, swatch: Style.Theme? = null, onClick: () -> Unit) {
+    private fun stepperLike(label: String, action: String, swatch: Style.Theme? = null, inUse: Boolean = false, onClick: () -> Unit) {
         val cut = label.indexOf(": ")
         val title = if (cut > 0) label.substring(0, cut) else label
         val value = if (cut > 0) label.substring(cut + 2) else ""
@@ -2451,14 +2450,21 @@ class MainActivity : Activity() {
                     setTextColor(if (value.isEmpty()) Style.TEXT else Style.TEXT2)
                 })
                 if (value.isNotEmpty()) addView(TextView(this@MainActivity).apply {
-                    text = value; textSize = 16f; setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD)
+                    text = value; textSize = 16f; setTextColor(Style.TEXT); typeface = Ui.MEDIUM
                     setPadding(0, dp(2), 0, 0)
                 })
             })
-            addView(TextView(this@MainActivity).apply {
-                text = action; textSize = 14f; setTextColor(Style.PRIMARY); setTypeface(typeface, Typeface.BOLD)
+            // "In use" is a state, not an action: a grey word with a check in the theme colour.
+            val actionView: View = if (inUse) LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(8), dp(4), dp(8))
-            })
+                addView(Ui.icon(this@MainActivity, LineIcon.Kind.CHECK, 16, Style.PRIMARY),
+                    LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(6) })
+                addView(TextView(this@MainActivity).apply { text = action; textSize = 14f; setTextColor(Style.TEXT2); typeface = Ui.MEDIUM })
+            } else TextView(this@MainActivity).apply {
+                text = action; textSize = 14f; Ui.link(this); setPadding(dp(12), dp(8), dp(4), dp(8))
+            }
+            addView(actionView)
         })
     }
 
@@ -2502,9 +2508,9 @@ class MainActivity : Activity() {
         text(when {
             c == null -> "Read with the ignition on before starting (lights and radio draw on it, so ~11.5-12.3 V is normal). " +
                 "Answer the 'take the adapter out' reminder and after a few nights parked with it in and out, this shows whether it drains the battery."
-            c.drainSuspected -> "⚠ After 12 h+ parked: %.2f V with the adapter left in vs %.2f V taken out - it looks like the adapter drains the battery. Take it out when parking for longer."
+            c.drainSuspected -> "After 12 h+ parked: %.2f V with the adapter left in vs %.2f V taken out - it looks like the adapter drains the battery. Take it out when parking for longer."
                 .format(java.util.Locale.ROOT, c.leftIn, c.out)
-            else -> "✓ After 12 h+ parked: %.2f V with the adapter left in vs %.2f V taken out - no sign that it drains the battery."
+            else -> "After 12 h+ parked: %.2f V with the adapter left in vs %.2f V taken out - no sign that it drains the battery."
                 .format(java.util.Locale.ROOT, c.leftIn, c.out)
         })
         if (com.daand.drivemusic.obd.CarAlerts.batteryTrendWeak(prefs.batteryLog)) warnCard("The battery is getting weaker over the last days.")
@@ -2522,8 +2528,13 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).also {
                 it.topMargin = dp(8); layoutParams = it
             }
-            addView(TextView(this@MainActivity).apply {
-                text = "⚠  $msg"; textSize = 14f; setTextColor(Style.TEXT); setLineSpacing(dp(2).toFloat(), 1f)
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.TOP
+                addView(Ui.icon(this@MainActivity, LineIcon.Kind.WARN, 20, Style.AMBER),
+                    LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(10) })
+                addView(TextView(this@MainActivity).apply {
+                    text = msg; textSize = 14f; setTextColor(Style.TEXT); setLineSpacing(dp(2).toFloat(), 1f)
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             })
             if (action != null && onClick != null) addView(Button(this@MainActivity).apply {
                 text = action; isAllCaps = false; textSize = 14f; setTextColor(Style.ON_BRIGHT)
@@ -2545,8 +2556,8 @@ class MainActivity : Activity() {
             it.topMargin = dp(8); layoutParams = it
         }
         addView(TextView(this@MainActivity).apply {
-            text = "$n"; textSize = 14f; setTypeface(typeface, Typeface.BOLD); gravity = android.view.Gravity.CENTER
-            setTextColor(Style.ON_BRIGHT); background = Style.rounded(Style.AMBER, dp(13).toFloat())
+            text = "$n"; textSize = 14f; typeface = Ui.MEDIUM; gravity = android.view.Gravity.CENTER
+            setTextColor(Style.TEXT); background = Style.rounded(Style.SURFACE2, dp(13).toFloat())
             val sz = dp(26); layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginEnd = dp(12) }
         })
         addView(TextView(this@MainActivity).apply {
@@ -2794,7 +2805,7 @@ class MainActivity : Activity() {
         val fmt = java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.getDefault())
         for (t in trips.sortedBy { it.at }.takeLast(30).reversed()) {  // newest first
             statRow(fmt.format(java.util.Date(t.at)), com.daand.drivemusic.obd.TripNotice.text(t, price, prefs.greetingDutch, multiline = true) +
-                if (t.codes.isNotEmpty()) "\n⚠ ${t.codes.joinToString()}" else "")
+                if (t.codes.isNotEmpty()) "\n${t.codes.joinToString()}" else "")
         }
         button("Clear trip history", danger = true) {
             AlertDialog.Builder(this).setTitle("Clear all trips?").setMessage("Distance, fuel and costs for every drive - this can't be undone.")
@@ -2823,7 +2834,7 @@ class MainActivity : Activity() {
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
                     addView(TextView(this@MainActivity).apply {
-                        text = line.trim(); textSize = 13f; setTextColor(Style.TEXT2); setTypeface(typeface, Typeface.BOLD)
+                        text = line.trim(); textSize = 13f; setTextColor(Style.TEXT2); typeface = Ui.MEDIUM
                         setPadding(0, 0, 0, dp(4))
                     })
                 }
@@ -2835,7 +2846,7 @@ class MainActivity : Activity() {
             val label = line.substring(0, colon).trim(); val value = line.substring(colon + 2).trim()
             if (value.length > 22) {
                 // A long value (a fault code's meaning): label on top, value under it, not squeezed right.
-                c.addView(TextView(this).apply { text = label; textSize = 15f; setTextColor(Style.TEXT); setTypeface(typeface, Typeface.BOLD); setPadding(0, dp(6), 0, 0) })
+                c.addView(TextView(this).apply { text = label; textSize = 15f; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; setPadding(0, dp(6), 0, 0) })
                 c.addView(TextView(this).apply { text = value; textSize = 14f; setTextColor(Style.TEXT2); setPadding(0, dp(2), 0, dp(4)) })
                 continue
             }
@@ -2847,7 +2858,7 @@ class MainActivity : Activity() {
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 addView(TextView(this@MainActivity).apply {
                     text = value; textSize = 15f; setTextColor(Style.TEXT)
-                    setTypeface(typeface, Typeface.BOLD); gravity = android.view.Gravity.END
+                    typeface = Ui.MEDIUM; gravity = android.view.Gravity.END
                     fontFeatureSettings = "tnum"
                 }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             })
@@ -3125,7 +3136,7 @@ class MainActivity : Activity() {
         Thread {
             val (release, msg) = try {
                 val r = Updater.checkForUpdate(this)
-                r to (if (r == null) "You have the latest version ✅" else "Version ${r.versionName} is available")
+                r to (if (r == null) "You have the latest version" else "Version ${r.versionName} is available")
             } catch (e: Throwable) {
                 // Throwable: an Error here would leave updateBusy set and the button saying "Checking..."
                 // for the rest of the session.
@@ -3162,7 +3173,7 @@ class MainActivity : Activity() {
                 DriveLog.log("UPDATE: download verified (checksum + signature OK)")
                 Updater.install(this, apk)
                 runOnUiThread {
-                    updateBusy = false; updateMessage = "Verified ✅ - confirm the update on the next screen"
+                    updateBusy = false; updateMessage = "Verified - confirm the update on the next screen"
                     if (!isFinishing && !isDestroyed) render()
                 }
             } catch (e: Throwable) {
@@ -3170,7 +3181,7 @@ class MainActivity : Activity() {
                 // set, and the Updates page would say "Downloading..." until the app was restarted.
                 DriveLog.log("UPDATE: failed - ${e.javaClass.simpleName}: ${e.message}")
                 runOnUiThread {
-                    updateBusy = false; updateMessage = "❌ ${e.message ?: "something went wrong"}"
+                    updateBusy = false; updateMessage = e.message ?: "something went wrong"
                     if (!isFinishing && !isDestroyed) render()
                 }
             }
@@ -3219,13 +3230,7 @@ class MainActivity : Activity() {
     private fun title(s: String) = root.addView(LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, 0, 0, dp(6))
-        addView(TextView(this@MainActivity).apply {
-            text = s; textSize = 30f; setTypeface(typeface, Typeface.BOLD); setTextColor(Style.TEXT)
-        })
-        addView(View(this@MainActivity).apply {
-            background = Style.rounded(Style.PRIMARY, dp(2).toFloat())
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(4)).apply { topMargin = dp(6) }
-        })
+        addView(TextView(this@MainActivity).apply { text = s; Ui.title(this, 30f) })
     })
 
     /** A section heading; the rows after it go into a new card. */
@@ -3275,7 +3280,7 @@ class MainActivity : Activity() {
             val tail = if (folded) "  More ›" else "  Less ‹"
             return android.text.SpannableStringBuilder(if (folded) short else s).append(tail).apply {
                 setSpan(android.text.style.ForegroundColorSpan(Style.TEXT), length - tail.length, length, 0)
-                setSpan(android.text.style.StyleSpan(Typeface.BOLD), length - tail.length, length, 0)
+                setSpan(android.text.style.TypefaceSpan("sans-serif-medium"), length - tail.length, length, 0)
             }
         }
         val tv = TextView(this).apply {
@@ -3336,10 +3341,11 @@ class MainActivity : Activity() {
 
     /** A value you nudge up/down: card with the name on the left and compact round − value + on the right. */
     private fun stepper(label: String, value: String, minus: () -> Unit, plus: () -> Unit) {
-        fun round(sign: String, desc: String, act: () -> Unit) = TextView(this).apply {
-            text = sign; textSize = 22f; gravity = android.view.Gravity.CENTER; setTextColor(Style.TEXT)
+        fun round(kind: LineIcon.Kind, desc: String, act: () -> Unit) = Ui.icon(this, kind, 18, Style.TEXT).apply {
             background = Style.button(Style.SURFACE2, dp(22).toFloat())
+            setPadding(dp(13), dp(13), dp(13), dp(13))
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             isClickable = true; contentDescription = "$desc $label"
             setOnClickListener { act(); render() }
             Feel.press(this, 0.9f)
@@ -3357,13 +3363,13 @@ class MainActivity : Activity() {
                 text = label; textSize = 15f; setTextColor(Style.TEXT)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
-            addView(round("−", "Less", minus))
+            addView(round(LineIcon.Kind.MINUS, "Less", minus))
             addView(TextView(this@MainActivity).apply {
-                text = value; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(Style.TEXT)
+                text = value; textSize = 16f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT)
                 gravity = android.view.Gravity.CENTER; maxLines = 1; fontFeatureSettings = Style.TABULAR
                 minWidth = dp(64); setPadding(dp(6), 0, dp(6), 0)
             })
-            addView(round("+", "More", plus))
+            addView(round(LineIcon.Kind.PLUS, "More", plus))
         })
     }
 
@@ -3376,10 +3382,8 @@ class MainActivity : Activity() {
             (LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)).also {
                 it.topMargin = dp(8); layoutParams = it
             }
-            addView(TextView(this@MainActivity).apply {
-                text = if (ok) "✓" else "!"
-                setTypeface(typeface, Typeface.BOLD); textSize = 16f; gravity = android.view.Gravity.CENTER
-                setTextColor(Color.WHITE)
+            addView(Ui.icon(this@MainActivity, if (ok) LineIcon.Kind.CHECK else LineIcon.Kind.WARN, 26, Color.WHITE).apply {
+                setPadding(dp(6), dp(6), dp(6), dp(6))
                 background = Style.rounded(if (ok) Style.GREEN else Style.AMBER, dp(13).toFloat())
                 val sz = dp(26); layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginEnd = dp(12) }
             })
@@ -3387,7 +3391,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 addView(TextView(this@MainActivity).apply {
-                    text = label; textSize = 15f; setTypeface(typeface, Typeface.BOLD); setTextColor(Style.TEXT)
+                    text = label; textSize = 15f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT)
                 })
                 addView(TextView(this@MainActivity).apply {
                     text = help; textSize = 13f; setTextColor(Style.TEXT2); setLineSpacing(dp(2).toFloat(), 1f)
@@ -3395,8 +3399,7 @@ class MainActivity : Activity() {
                 })
                 // The fix button sits under the text, so the title gets the full width.
                 if (!ok) addView(Button(this@MainActivity).apply {
-                    text = action; isAllCaps = false; textSize = 14f; setTextColor(Style.ON_PRIMARY)
-                    background = Style.button(Style.PRIMARY, dp(12).toFloat()); stateListAnimator = null
+                    text = action; textSize = 14f; Ui.secondary(this)
                     setPadding(dp(18), dp(10), dp(18), dp(10)); minHeight = dp(44)
                     Feel.press(this)
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
