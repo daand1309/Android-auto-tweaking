@@ -4,12 +4,15 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -79,15 +82,15 @@ class DiagnosticsActivity : Activity() {
 
     private fun showStart() {
         root.removeAllViews()
-        title("‹  Diagnostics") { finish() }
+        header("Diagnostics") { finish() }
         val connected = ObdManager.isConnected()
         text(if (connected) "Adapter connected - ready." else
             "The adapter isn't connected. Switch the ignition on (or start the engine) with the adapter in, " +
-                "and wait until Car data says Connected.", if (connected) Style.TEXT2 else Style.AMBER)
-        bigButton("⚡  Quick check", "About 30 seconds · ignition on or engine running", connected) { runQuick() }
-        bigButton("🔬  Full test", "About 5 minutes · parked, engine running (best when warm) · you follow 4 steps", connected) { runFull() }
-        bigButton("🎓  Teach the car", "About 5 minutes · parked, ignition on · you open each door, switch each light on and off, and the app learns which signals they are - so the 3D car can show them", connected) { runTeach() }
-        bigButton("🧭  Explore the car", "About 10-15 minutes · parked, ignition on (engine idling is best) · finds the car's computers and what they share, for a report to study", connected) { runExplore() }
+                "and wait until Car data says Connected.", if (connected) Style.TEXT2 else Style.AMBER, 15f)
+        bigButton("Quick check", "About 30 seconds · ignition on or engine running", LineIcon.Kind.BOLT, connected) { runQuick() }
+        bigButton("Full test", "About 5 minutes · parked, engine running (best when warm) · you follow 4 steps", LineIcon.Kind.SEARCH, connected) { runFull() }
+        bigButton("Teach the car", "About 5 minutes · parked, ignition on · you open each door, switch each light on and off, and the app learns which signals they are - so the 3D car can show them", LineIcon.Kind.CAP, connected) { runTeach() }
+        bigButton("Explore the car", "About 10-15 minutes · parked, ignition on (engine idling is best) · finds the car's computers and what they share, for a report to study", LineIcon.Kind.COMPASS, connected) { runExplore() }
         text("Read-only: the app only asks the car questions. It never clears codes or changes anything.", Style.TEXT2, 13f)
         Prefs(this).exploreReport.takeIf { it.isNotBlank() }?.let { rep ->
             label("Car explorer")
@@ -95,7 +98,7 @@ class DiagnosticsActivity : Activity() {
         }
         Prefs(this).teachReport.takeIf { it.isNotBlank() }?.let { rep ->
             label("Taught")
-            row("What the car showed", rep.lineSequence().drop(1).firstOrNull() ?: "") { showReport("‹  Taught the car", rep) }
+            row("What the car showed", rep.lineSequence().drop(1).firstOrNull() ?: "") { showReport("Taught the car", rep) }
         }
         val history = Diagnostics.decode(Prefs(this).diagResults).reversed()
         if (history.isNotEmpty()) {
@@ -126,7 +129,7 @@ class DiagnosticsActivity : Activity() {
     private fun startExplore() {
         running = true; exploreRunning = true
         root.removeAllViews()
-        title("Exploring the car") {}
+        header("Exploring the car", null)
         val status = text("Starting…", Style.TEXT, 18f)
         text("Read questions only. Keep the ignition on; you can stop at any time.", Style.TEXT2, 13f)
         button("Stop", danger = true) { stopRun(); showStart() }
@@ -149,11 +152,11 @@ class DiagnosticsActivity : Activity() {
         if (!isFinishing && !isDestroyed) showExplore(report)
     }
 
-    private fun showExplore(report: String) = showReport("‹  Car explorer", report)
+    private fun showExplore(report: String) = showReport("Car explorer", report)
 
     private fun showReport(heading: String, report: String) {
         root.removeAllViews()
-        title(heading) { showStart() }
+        header(heading) { showStart() }
         root.addView(TextView(this).apply {
             text = report; textSize = 12f; typeface = Typeface.MONOSPACE; setTextColor(Style.TEXT); setTextIsSelectable(true)
             background = Style.rounded(Style.SURFACE, dp(Style.R_CARD).toFloat()); setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -230,10 +233,10 @@ class DiagnosticsActivity : Activity() {
     /** One screen of the teaching: [heading], what to do, the Read button (null = reading, wait), and [extra] buttons. */
     private fun teachScreen(heading: String, what: String, read: (() -> Unit)?, vararg extra: Pair<String, () -> Unit>) {
         root.removeAllViews()
-        title("Teach the car") {}
+        header("Teach the car", null)
         text(heading, Style.TEXT2, 15f)
         text(what, Style.TEXT, 22f)
-        if (read == null) text("Reading… keep it like this.", Style.PRIMARY, 17f)
+        if (read == null) text("Reading… keep it like this.", Style.TEXT, 17f)
         else {
             text("Then tap Read.", Style.TEXT2)
             button("Done - Read") { read() }
@@ -326,7 +329,7 @@ class DiagnosticsActivity : Activity() {
         Prefs(this).teachMap = t.toJson(all)
         Prefs(this).teachReport = report
         DriveLog.log("TEACH: saved ${taught.size} step(s), ${teachNoisy.size} bit(s) left out as changing by themselves")
-        showReport("‹  Taught the car", report)
+        showReport("Taught the car", report)
     }
 
     /** The adapter side ended (monitor stopped, battery, idle); [why] null = we ended it. */
@@ -339,7 +342,7 @@ class DiagnosticsActivity : Activity() {
         if (!ObdManager.isConnected()) { alert("Adapter not connected", "Switch the ignition on with the adapter in, then try again."); showStart(); return }
         running = true
         root.removeAllViews()
-        title("Quick check") {}
+        header("Quick check", null)
         val status = text("Reading the car: every value and the fault codes…", Style.TEXT)
         val startedAt = System.currentTimeMillis()
         ObdManager.diagnosing = true
@@ -390,10 +393,10 @@ class DiagnosticsActivity : Activity() {
         if (i >= steps.size) { stopRun(); done(); return }
         val step = steps[i]
         root.removeAllViews()
-        title("Full test · step ${i + 1} of ${steps.size}") {}
+        header("Full test · step ${i + 1} of ${steps.size}", null)
         label(step.title)
         text(step.todo, Style.TEXT, 19f)
-        val count = text("", Style.PRIMARY, 40f).apply { gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD }
+        val count = text("", Style.TEXT, 40f).apply { gravity = Gravity.CENTER; typeface = Ui.MEDIUM }
         val live = text("", Style.TEXT2, 16f)
         button("Stop the test", danger = true) { stopRun(); showStart() }
         val startedAt = System.currentTimeMillis()
@@ -425,7 +428,7 @@ class DiagnosticsActivity : Activity() {
 
     private fun showResult(r: Diagnostics.Result, saved: Boolean) {
         root.removeAllViews()
-        title("‹  ${if (r.full) "Full test" else "Quick check"}") { showStart() }
+        header(if (r.full) "Full test" else "Quick check") { showStart() }
         text("${date(r.at)} · ${r.summary()}", Style.TEXT2)
         val order = listOf(Diagnostics.Verdict.BAD, Diagnostics.Verdict.WARN, Diagnostics.Verdict.OK, Diagnostics.Verdict.INFO)
         r.checks.sortedBy { order.indexOf(it.verdict) }.forEach { c -> checkRow(c) }
@@ -453,47 +456,64 @@ class DiagnosticsActivity : Activity() {
     }
 
     private fun checkRow(c: Diagnostics.Check) {
-        val color = when (c.verdict) {
-            Diagnostics.Verdict.OK -> Style.GREEN; Diagnostics.Verdict.WARN -> Style.AMBER
-            Diagnostics.Verdict.BAD -> Style.DANGER; Diagnostics.Verdict.INFO -> Style.TEXT2
+        val (color, kind) = when (c.verdict) {
+            Diagnostics.Verdict.OK -> Style.GREEN to LineIcon.Kind.CHECK
+            Diagnostics.Verdict.WARN -> Style.AMBER to LineIcon.Kind.WARN
+            Diagnostics.Verdict.BAD -> Style.DANGER to LineIcon.Kind.CLOSE
+            Diagnostics.Verdict.INFO -> Style.TEXT2 to LineIcon.Kind.INFO
         }
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             background = Style.rounded(Style.SURFACE, dp(Style.R_CARD).toFloat())
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            addView(TextView(this@DiagnosticsActivity).apply {
-                text = c.verdict.mark; textSize = 22f; setTextColor(color); typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, 0, dp(12), 0)
-            })
+            addView(Ui.icon(this@DiagnosticsActivity, kind, 22, color),
+                LinearLayout.LayoutParams(dp(22), dp(22)).apply { setMargins(0, dp(2), dp(12), 0) })
             addView(LinearLayout(this@DiagnosticsActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(TextView(this@DiagnosticsActivity).apply { text = c.title; textSize = 16f; setTextColor(Style.TEXT); typeface = Typeface.DEFAULT_BOLD })
+                addView(TextView(this@DiagnosticsActivity).apply { text = c.title; textSize = 16f; setTextColor(Style.TEXT); typeface = Ui.MEDIUM })
                 addView(TextView(this@DiagnosticsActivity).apply { text = c.detail; textSize = 14f; setTextColor(Style.TEXT2) })
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }, lp(top = 8))
     }
 
-    private fun title(t: String, onClick: () -> Unit) = root.addView(TextView(this).apply {
-        text = t; textSize = 24f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Style.TEXT)
-        setPadding(0, dp(10), 0, dp(8)); setOnClickListener { onClick() }
+    /** The page header, as on the settings pages: a back chevron, then the title. [onBack] null = no back button. */
+    private fun header(heading: String, onBack: (() -> Unit)?) = root.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, dp(2), 0, dp(12))
+        val slot = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(4) }
+        if (onBack == null) addView(View(this@DiagnosticsActivity), slot)
+        else addView(ImageView(this@DiagnosticsActivity).apply {
+            setImageDrawable(LineIcon(LineIcon.Kind.CHEVRON, Style.TEXT)); rotation = 180f
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = Style.button(Color.TRANSPARENT, dp(24).toFloat())
+            contentDescription = "Back"; setOnClickListener { onBack() }
+        }, slot)
+        addView(TextView(this@DiagnosticsActivity).apply { text = heading; Ui.title(this, 24f) },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
     })
 
     private fun label(t: String) = root.addView(TextView(this).apply {
-        text = t.uppercase(); textSize = 13f; setTextColor(Style.PRIMARY); typeface = Typeface.DEFAULT_BOLD
-        letterSpacing = 0.08f; setPadding(0, dp(18), 0, dp(4))
+        text = t; textSize = 15f; setTextColor(Style.TEXT2); typeface = Ui.MEDIUM
+        setPadding(0, dp(18), 0, dp(4))
     })
 
     private fun text(t: String, color: Int, size: Float = 15f) = TextView(this).apply {
         text = t; textSize = size; setTextColor(color); setPadding(0, dp(6), 0, dp(6))
     }.also { root.addView(it) }
 
-    private fun bigButton(t: String, sub: String, enabled: Boolean, onClick: () -> Unit) = root.addView(LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
+    /** An option card: a line icon at the left, the name and what it does. Reduced alpha while the adapter is off. */
+    private fun bigButton(t: String, sub: String, icon: LineIcon.Kind, enabled: Boolean, onClick: () -> Unit) = root.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         background = Style.button(Style.SURFACE, dp(Style.R_BIG).toFloat())
         setPadding(dp(18), dp(16), dp(18), dp(16))
         isEnabled = enabled; alpha = if (enabled) 1f else 0.5f
-        addView(TextView(this@DiagnosticsActivity).apply { text = t; textSize = 21f; setTextColor(Style.TEXT); typeface = Typeface.DEFAULT_BOLD })
-        addView(TextView(this@DiagnosticsActivity).apply { text = sub; textSize = 14f; setTextColor(Style.TEXT2) })
+        addView(Ui.icon(this@DiagnosticsActivity, icon, 24, Style.TEXT2),
+            LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(14) })
+        addView(LinearLayout(this@DiagnosticsActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(this@DiagnosticsActivity).apply { text = t; textSize = 17f; setTextColor(Style.TEXT); typeface = Ui.MEDIUM })
+            addView(TextView(this@DiagnosticsActivity).apply { text = sub; textSize = 14f; setTextColor(Style.TEXT2) })
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         if (enabled) { setOnClickListener { onClick() }; Feel.press(this, 0.98f) }
     }, lp(top = 10))
 
@@ -508,9 +528,8 @@ class DiagnosticsActivity : Activity() {
     }, lp(top = 6))
 
     private fun button(t: String, danger: Boolean = false, onClick: () -> Unit) = root.addView(Button(this).apply {
-        text = t; isAllCaps = false; textSize = 16f
-        setTextColor(if (danger) android.graphics.Color.WHITE else Style.TEXT)
-        background = Style.button(if (danger) Style.DANGER else Style.SURFACE2, dp(Style.R_CARD).toFloat()); stateListAnimator = null
+        text = t; textSize = 16f
+        if (danger) Ui.danger(this) else Ui.secondary(this)
         minHeight = dp(52)
         setOnClickListener { onClick() }
     }, lp(top = 12))

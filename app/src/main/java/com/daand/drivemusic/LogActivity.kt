@@ -13,7 +13,9 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.view.Gravity
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -35,11 +37,18 @@ class LogActivity : Activity() {
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         DriveLog.init(this)
 
-        // Same shape as every page in the app: a title you can tap to go back, then the actions.
-        val title = TextView(this).apply {
-            text = "‹  Drive logs"; textSize = 24f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Style.TEXT)
-            setPadding(dp(14), dp(12), dp(10), dp(6))
-            setOnClickListener { finish() }
+        // Same header as the settings pages: a back chevron, then the title; the actions below.
+        val title = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), dp(10), dp(4))
+            addView(ImageView(this@LogActivity).apply {
+                setImageDrawable(LineIcon(LineIcon.Kind.CHEVRON, Style.TEXT)); rotation = 180f
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = Style.button(Color.TRANSPARENT, dp(24).toFloat())
+                contentDescription = "Back"; setOnClickListener { finish() }
+            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(4) })
+            addView(TextView(this@LogActivity).apply { text = "Drive logs"; Ui.title(this, 24f) },
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
         val buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -70,7 +79,7 @@ class LogActivity : Activity() {
         }
         scroll = ScrollView(this).apply {
             addView(logView)
-            background = Style.rounded(Style.SURFACE, dp(14).toFloat())
+            background = Style.rounded(Style.SURFACE, dp(Style.R_CARD).toFloat())
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
                 setMargins(dp(10), 0, dp(10), dp(10))
             }
@@ -103,9 +112,8 @@ class LogActivity : Activity() {
      * words ("Refres/h" and "Proble/ms only" on a normal phone), all four the same height.
      */
     private fun btn(label: String, danger: Boolean = false, weight: Float = 1f, onClick: () -> Unit) = Button(this).apply {
-        text = label; isAllCaps = false
-        setTextColor(if (danger) Color.WHITE else Style.TEXT)
-        background = Style.button(if (danger) Style.DANGER else Style.SURFACE2, dp(12).toFloat()); stateListAnimator = null
+        text = label
+        if (danger) Ui.danger(this) else Ui.secondary(this)
         setPadding(dp(6), dp(10), dp(6), dp(10)); minHeight = dp(48); minimumHeight = dp(48)
         maxLines = 2
         breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
