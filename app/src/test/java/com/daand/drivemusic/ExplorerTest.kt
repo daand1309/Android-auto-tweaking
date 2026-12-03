@@ -33,11 +33,12 @@ class ExplorerTest {
     }
 
     @Test fun onlyReadQuestionsAreAllowed() {
-        for (ok in listOf("2101", "21FF", "22F187", "1A87", "0904", "090A", "ATH1", "ATSH7E0", "ATCF700", "ATCM700", "ATST32", "ATAR"))
+        for (ok in listOf("2101", "21FF", "22F187", "1A87", "0904", "090A", "ATH1", "ATSH7E0", "ATCF700", "ATCM700", "ATST32", "ATAR", "1902FF", "1802FF00"))
             assertTrue(ok, ReadOnly.allowed(ok))
         // Writes, controls, sessions, resets, security access, routines, downloads - never.
         for (no in listOf("04", "1003", "1001", "1101", "14FFFFFF", "2701", "2EF19041", "3B01", "2F000000", "3101FF00",
-                "3400", "3E00", "85", "28", "22F1", "22F18700", "21", "2101FF", "ATSH7E", "ATSH7E00", "ATCRA7E8", "ATMA"))
+                "3400", "3E00", "85", "28", "22F1", "22F18700", "21", "2101FF", "ATSH7E", "ATSH7E00", "ATCRA7E8", "ATMA",
+                "14FF00", "1904", "18", "1801FF00", "1902"))
             assertFalse("'$no'", ReadOnly.allowed(no))
     }
 
@@ -61,6 +62,10 @@ class ExplorerTest {
                 0x750 to "22F187" -> "758037F2211"
                 0x750 to "1A87" -> "758055A87414243"
                 0x750 to "2110" -> "75804611 0AABB".replace(" ", "")
+                0x750 to "2111" -> "758037F2131"
+                0x750 to "2112" -> "758037F2131"
+                0x750 to "1802FF00" -> "75805580193010A"         // KWP 58: 1 code, B1301, status 0A
+                0x7E0 to "1902FF" -> "7E8035902FF"               // UDS 59 02 FF: no codes
                 // A body computer the Mitsubishi way: asked on 620, answering on 504.
                 0x620 to "22F187" -> "504037F2211"
                 0x620 to "2101" -> "504066101DEADBE"
@@ -91,7 +96,11 @@ class ExplorerTest {
         assertTrue(car.sent.none { it == "0902" || it == "22F190" || it == "22F18C" })
         assertEquals("ATZ", car.sent.first { it == "ATZ" })
         assertTrue("reset after exploring", car.sent.lastIndexOf("ATZ") > car.sent.indexOf("2101"))
+        assertEquals("KWP fault codes", listOf("B1301"), body.codes)
+        assertEquals(mapOf(0x31 to 2), body.refusals)
+        assertEquals(emptyList<String>(), engine.codes)
         val text = Explorer.text(r, "2 Dec")
+        assertTrue(text, text.contains("fault codes: B1301") && text.contains("21xx refused: 2x out of range"))
         assertTrue(text, text.contains("Computer 7E0 -> 7E8 = engine computer - UDS") && text.contains("2101: 11 22 33"))
     }
 
@@ -126,6 +135,16 @@ class ExplorerTest {
         val r = ObdSession(FakeCar { "14.1V" }).explore(progress = {}, cancelled = { false })
         assertEquals(null, r.stoppedEarly)
         assertEquals(14.1, r.voltsEnd!!, 0.01)
+    }
+
+    @Test fun faultCodesAreDecoded() {
+        assertEquals("P0420", Explorer.dtc(0x04, 0x20))
+        assertEquals("B1301", Explorer.dtc(0x93, 0x01))
+        assertEquals("U1004", Explorer.dtc(0xD0, 0x04))
+        assertEquals("C0047", Explorer.dtc(0x40, 0x47))
+        // UDS, after the 59: 02 (echo), availability mask, then code hi, lo, failure type, status (0 = nothing).
+        assertEquals(listOf("U1004"), Explorer.codes(listOf(0x02, 0xFF, 0xD0, 0x04, 0x00, 0x09, 0x93, 0x01, 0x00, 0x00), uds = true))
+        assertEquals(listOf("B1301", "P0830"), Explorer.codes(listOf(0x02, 0x93, 0x01, 0x0A, 0x08, 0x30, 0x20), uds = false))
     }
 
     @Test fun aPartNumberNamesTheComputer() {

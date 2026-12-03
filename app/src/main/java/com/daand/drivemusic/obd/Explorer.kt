@@ -43,6 +43,10 @@ object Explorer {
         val ident: List<Pair<String, String>> = emptyList(),
         /** Mitsubishi local ids (21 xx) that answered, with their data bytes (after the 61 xx echo). */
         val localIds: Map<Int, List<Int>> = emptyMap(),
+        /** Its stored fault codes (null = it didn't answer the question). */
+        val codes: List<String>? = null,
+        /** Why it said no to 21 xx questions: refusal code -> how many times (tells e.g. "needs a session"). */
+        val refusals: Map<Int, Int> = emptyMap(),
     )
 
     data class Report(
@@ -100,6 +104,36 @@ object Explorer {
         payload[0] == service + 0x40 -> Answer.Positive(payload.drop(1))
         payload[0] == 0x7F && payload.size >= 3 && payload[1] == service -> Answer.Negative(payload[2])
         else -> Answer.None
+    }
+
+    /** Read fault codes: UDS (19 02, all status bits) and KWP2000 (18, status 02, all groups). */
+    const val CODES_UDS = "1902FF"
+    const val CODES_KWP = "1802FF00"
+
+    /** Code letters by the top two bits: P powertrain, C chassis, B body, U network. */
+    fun dtc(hi: Int, lo: Int): String =
+        "PCBU"[hi shr 6] + "%X%X%02X".format((hi shr 4) and 3, hi and 0xF, lo)
+
+    /**
+     * Fault codes from a positive answer's data (service byte removed). UDS 59 02: availability mask, then
+     * 4 bytes per code (2 code bytes, failure type, status). KWP 58: count, then 3 bytes per code (2 code
+     * bytes, status). Codes whose status shows nothing (all zero) are left out.
+     */
+    fun codes(data: List<Int>, uds: Boolean): List<String> = if (uds) {
+        data.drop(2).chunked(4).filter { it.size == 4 && it[3] != 0 }.map { dtc(it[0], it[1]) }.distinct()
+    } else {
+        data.drop(1).chunked(3).filter { it.size == 3 && (it[0] != 0 || it[1] != 0) }.map { dtc(it[0], it[1]) }.distinct()
+    }
+
+    /** The refusal codes the report explains. */
+    fun refusal(code: Int): String = when (code) {
+        0x11 -> "service not supported"
+        0x12 -> "not supported in this form"
+        0x22 -> "conditions not correct"
+        0x31 -> "out of range (no such id)"
+        0x33 -> "security access needed"
+        0x7E, 0x7F -> "not in this session (needs a diagnostic session)"
+        else -> "code %02X".format(code)
     }
 
     /** "Service not supported" - the computer is there but doesn't speak this kind of question. */
@@ -164,6 +198,13 @@ object Explorer {
             else guess(e.requestId).takeIf { it.isNotEmpty() }?.let { append(" (").append(it).append("?)") }
             append(if (e.speaksUds) " - UDS" else " - KWP").append('\n')
             e.ident.forEach { (k, v) -> append("  ").append(k).append(": ").append(v).append('\n') }
+            when {
+                e.codes == null -> {}
+                e.codes.isEmpty() -> append("  fault codes: none\n")
+                else -> append("  fault codes: ").append(e.codes.joinToString(" ")).append('\n')
+            }
+            if (e.refusals.isNotEmpty()) append("  21xx refused: ").append(e.refusals.entries.sortedByDescending { it.value }
+                .joinToString(", ") { "${it.value}x ${refusal(it.key)}" }).append('\n')
             if (e.localIds.isNotEmpty()) {
                 append("  21xx answered: ").append(e.localIds.keys.sorted().joinToString(" ") { "%02X".format(it) }).append('\n')
                 e.localIds.toSortedMap().forEach { (id, d) -> append("  21%02X: ".format(id)).append(hex(d)).append('\n') }

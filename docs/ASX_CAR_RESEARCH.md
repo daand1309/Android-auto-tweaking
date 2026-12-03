@@ -139,6 +139,24 @@ ETACS only offers automatic *unlocking* when the ignition goes to LOCK.
 3. Each confirmed value gets a line in the table below and, if useful, a place in the app (Car data / the
    3D car screen idea).
 
+## Talking to the computers better (plan, Dec 2026)
+
+Now in the explorer (read-only): each computer's **own fault codes** (UDS `19 02 FF` / KWP `18 02 FF 00` - the
+codes stay in the computer; the AS&G-ECU's B1301/B1302 etc. are only visible this way), and **why it refuses**
+`21 xx` reads (refusal codes counted per computer). After the first report:
+
+1. **Map the computers** to the manual's list (engine, AS&G, ABS/ASC, EPS, steering sensor, ETACS, meter, SRS,
+   A/C, WCM) by part number type and by which answers they give.
+2. **"What changed" scans** on the answering ids only, one change at a time, a few seconds each:
+   ETACS - open/close the driver's door, bonnet, lights, wipers, brake pedal (data list items 256-290 say
+   these exist); meter - odometer/fuel; AS&G - clutch, neutral, belt (its data list items 4-26); engine - warm
+   vs cold. Diff the bytes, name the bits, add the useful ones to the app.
+3. **If the computers refuse with "not in this session"** (refusal 7E/7F): live data needs a *diagnostic
+   session* (`10 92` on Mitsubishi, per the Outlander PHEV thread). A session isn't a write, but it changes how
+   the computer behaves until it times out - the owner decides, and only parked with the engine off or idling.
+   Not built.
+4. **If they refuse with "security access needed"** (33): stop there. Security access is never asked.
+
 ## Mitsubishi part numbers (name a computer from its part number)
 
 Mitsubishi part numbers start with a type code. Seen so far: **1860** engine ECU, **8637** ETACS body

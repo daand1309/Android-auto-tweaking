@@ -348,6 +348,13 @@ class ObdSession(
                     val ans = Explorer.judge(Explorer.parse(ask("1A%02X".format(lid), 1_000))[rid], 0x1A)
                     if (ans is Explorer.Answer.Positive && ans.data.size > 1) ident += "1A%02X".format(lid) to Explorer.text(ans.data.drop(1))
                 }
+                // Its own stored fault codes (they stay in the computer: a read, never a clear).
+                val codes = run {
+                    val (q, svc) = if (uds) Explorer.CODES_UDS to 0x19 else Explorer.CODES_KWP to 0x18
+                    val ans = Explorer.judge(Explorer.parse(ask(q, 2_000))[rid], svc)
+                    if (ans is Explorer.Answer.Positive) Explorer.codes(ans.data, uds) else null
+                }
+                val refusals = HashMap<Int, Int>()
                 val local = LinkedHashMap<Int, List<Int>>()
                 for (lid in 0x00..0xFF) {
                     if (cancelled()) { stopped = "stopped"; break }
@@ -355,8 +362,9 @@ class ObdSession(
                     if (lid % 32 == 0) progress("Computer ${n + 1} of ${found.size} (%03X): reading… ${lid * 100 / 256}%%".format(id))
                     val ans = Explorer.judge(Explorer.parse(ask("21%02X".format(lid), 600))[rid], 0x21)
                     if (ans is Explorer.Answer.Positive && ans.data.isNotEmpty() && ans.data[0] == lid) local[lid] = ans.data.drop(1)
+                    else if (ans is Explorer.Answer.Negative) refusals[ans.code] = (refusals[ans.code] ?: 0) + 1
                 }
-                ecus += Explorer.Ecu(id, rid, uds, ident, local)
+                ecus += Explorer.Ecu(id, rid, uds, ident, local, codes, refusals)
             }
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt(); throw e

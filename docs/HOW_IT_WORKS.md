@@ -109,6 +109,11 @@ the same question CarConnection asks) every 20 s for 30 minutes, and a "connecte
 - 26 Nov 12:26 Android Auto (just updated to 18.1) reconnected after the engine start without announcing it,
 and the app sat out the whole drive.
 
+**Stop & Go watcher** (obd/StopGo): log lines only. A stop of 8 s+ with the engine running -> "STOPGO: ...
+kept running - blocked by" the car's own rules the app can read (outside <= 0 C, coolant < 60 C, < 3 min since
+start, never 5 km/h; ASX workshop manual), else what it can't see. Engine at 0 rpm while the car still answers
+= an auto stop (counted, restart timed) or a stall. One summary line at the end of the drive.
+
 **3D car:** when assets/car3d has its frames, the car screen shows Car3DView instead of the photos: 72 frames
 5 degrees apart rendered from a 3D model of the 2010-2012 ASX tuned to the owner's car (titanium grey, no roof
 rails) - drag to spin, flick to keep it turning, slow auto spin until touched. On the home card the 3D car comes first, even when an own photo was added earlier; long-press it for "Show my
@@ -125,7 +130,8 @@ home card to use your own photo or hide it. A real 3D model can take its place l
 
 **Car explorer** (Diagnostics → Explore the car): finds the car's computers and what each shares, to learn
 what can be added to the app. Read questions only: ReadOnly now also allows 21 xx (Mitsubishi read-by-local-id),
-22 xxxx (UDS read-by-identifier), 1A xx (KWP read identification), 09 00/04/0A, and the adapter settings to
+22 xxxx (UDS read-by-identifier), 1A xx (KWP read identification), 19 02 FF / 18 02 FF 00 (each computer's stored fault codes - read, never
+cleared), 09 00/04/0A, and the adapter settings to
 address other computers (ATH1, ATSH hhh, ATCF/ATCM hhh, ATST hh, ATAR). Still refused: 04, 08, 10, 11, 14,
 27, 2E, 2F, 31, 34-37, 3B, 3E - tests pin both lists. Steps: standard info (no VIN); one probe (22 F187) to
 every request id 400-7F7 - any answer, even "not supported", means a computer is there; for each computer its
