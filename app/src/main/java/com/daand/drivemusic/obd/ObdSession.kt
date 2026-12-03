@@ -400,6 +400,26 @@ class ObdSession(
         return out
     }
 
+    /**
+     * The body computer's doors / lamps / pedals ([Body]), between two normal rounds: header to the body computer,
+     * only its answers heard (ATCRA), four read questions (21 xx), then back to the normal set-up (ATAR: answers
+     * from the engine computer again, broadcast header, no headers shown). Empty when nothing answered.
+     */
+    fun readBody(): Map<Int, List<Int>> {
+        val out = LinkedHashMap<Int, List<Int>>()
+        try {
+            for (cmd in listOf("ATH1", "ATSH%03X".format(Teach.BODY_REQUEST), "ATCRA%03X".format(Teach.BODY_REPLY))) link.send(cmd, 1_000)
+            for (id in Body.IDS) {
+                val lines = runCatching { Elm327.lines(link.send("21%02X".format(id), 400)) }.getOrDefault(emptyList())
+                val ans = Explorer.judge(Explorer.parse(lines)[Teach.BODY_REPLY], 0x21)
+                if (ans is Explorer.Answer.Positive && ans.data.isNotEmpty() && ans.data[0] == id) out[id] = ans.data.drop(1)
+            }
+        } finally {
+            for (cmd in listOf("ATAR", "ATSH7DF", "ATH0")) runCatching { link.send(cmd, 1_000) }
+        }
+        return out
+    }
+
     fun close() { runCatching { link.close() } }
 
     /** The battery voltage measured by the adapter itself (ATRV - fast, doesn't involve the car's computer). */

@@ -377,6 +377,28 @@ this way. Which bit in the ETACS blocks is which door or lamp is not in any manu
 **Teach the car** (Diagnostics) finds out - it reads 620 -> 504 while the owner opens each door and switches each
 light, and keeps the bits that follow. Results go in the table below once taught.
 
+Taught on 3 Dec 2026 (ignition on, parked). Bytes count from the first data byte after the echoed id.
+
 | Thing | ETACS bit (21 xx, byte, bit) | How we know |
 |---|---|---|
-| *(after Teach the car)* | | |
+| Driver's door | 217E byte 0 bit 1 (1 = shut) | taught; went back when shut |
+| Front passenger door | 217E byte 0 bit 2 (1 = shut) | taught |
+| Rear left door | 217E byte 0 bit 4 (1 = shut) | taught |
+| Rear right door | 217E byte 0 bit 3 (1 = shut) | taught |
+| Tailgate | 217E byte 0 bit 5 (1 = shut) | taught |
+| Bonnet | 217E byte 1 bit 3 (1 = shut) | taught (the driver's door was open too, to pull the release) |
+| Any door open | 2172 byte 0 bit 5; 2178 byte 2 bits 6/5/2 look like the interior lamp, 2178 byte 3 bits 6/5/2 the luggage lamp | taught, not used |
+| Side lights | 217A byte 0 bit 7 (switch); 2178 byte 0 bits 6/5/2 look like the lamp outputs | taught |
+| Front fog lights | 217A byte 0 bit 1 | taught once, lights left on afterwards: less sure |
+| Rear fog light | - | no change seen (it may need the dipped beam on) |
+| Indicator stalk | 2173 byte 0 bit 3 left, bit 4 right (steady) | taught |
+| Indicator lamps | 217A byte 1 bit 0 - blinks, so a reading can catch it off | lit in the hazards step and once with the right indicator; off in the left one |
+| Hazards | only the lamp bit above, without a stalk bit | taught |
+| Brake pedal | 217E byte 4 bit 4 | taught |
+| Reverse gear | 217E byte 4 bit 3 | taught |
+| Front wipers | 217E byte 4 bit 5, 2173 bytes 2-3 (several bits stayed changed: wiper position?) | taught, not used yet |
+| Central locking | 2171 byte 1 bit 3 (0 = locked) | taught once: less sure |
+| Driver's seat belt | - | not on the body computer (no change) |
+| Dipped / main beam, handbrake | - | skipped this time |
+
+217C changed in many steps and often didn't go back: a timer or counter, not used.

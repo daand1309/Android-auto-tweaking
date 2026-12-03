@@ -138,7 +138,7 @@ home card to use your own photo or hide it. A real 3D model can take its place l
 what can be added to the app. Read questions only: ReadOnly now also allows 21 xx (Mitsubishi read-by-local-id),
 22 xxxx (UDS read-by-identifier), 1A xx (KWP read identification), 19 02 FF / 18 02 FF 00 (each computer's stored fault codes - read, never
 cleared), 09 00/04/0A, and the adapter settings to
-address other computers (ATH1, ATSH hhh, ATCF/ATCM hhh, ATST hh, ATAR). Still refused: 04, 08, 10, 11, 14,
+address other computers (ATH1, ATSH hhh, ATCRA hhh, ATCF/ATCM hhh, ATST hh, ATAR). Still refused: 04, 08, 10, 11, 14,
 27, 2E, 2F, 31, 34-37, 3B, 3E - tests pin both lists. Steps: standard info (no VIN); one probe (22 F187) to
 every request id 400-7F7 - any answer, even "not supported", means a computer is there; for each computer its
 identification (never F190 VIN / F18C serial; VIN-like text is hidden) and a sweep of 21 00-FF. Request ids 400-7F7, replies heard from 400-7FF (Mitsubishi body computers sit below 7xx). Battery guard: stops below 11.5 V. What we know about the ASX lives in docs/ASX_CAR_RESEARCH.md. Runs on the
@@ -153,8 +153,19 @@ handbrake, reverse, wipers, seat belt, locking: do it, Read, undo it, Read. The 
 step; any that didn't go back are marked and not trusted; anything else that moved meanwhile joins the noisy set.
 Any step can be skipped; a later run keeps earlier steps it skipped. Saved on the phone (not in backups), logged as
 TEACH: lines and shown as a shareable report (bits only). Stops by itself after 10 minutes without a reading, below
-11.5 V, or when the adapter goes; the normal set-up is put back afterwards (resetAdapter). Next: read the taught
-blocks live so the 3D car shows the real doors and lamps.
+11.5 V, or when the adapter goes; the normal set-up is put back afterwards (resetAdapter). The taught bits are in
+docs/ASX_CAR_RESEARCH.md.
+
+**Doors and lamps on the 3D car** (obd/Body): while a 3D car is on screen (home or Drive Mode) and the car answers,
+the poll loop reads 4 blocks of the body computer between its normal rounds - every 2 s standing, every 5 s
+moving: header 620, ATCRA504 (hear only the body computer), 21 7E / 7A / 73 / 71, then ATAR + ATSH7DF + ATH0
+put the normal set-up back. If the engine computer is quiet in the round straight after, or the body computer
+doesn't answer 3 times, it stops for that connection (logged as BODY:). The car then shows: side lights (head
+and tail lamps; without a body reading they still light while the car answers), brake lights from the pedal
+(from hard slowing down without one), reverse lights, amber indicators blinking on their own side (hazards
+counted for 4 s after the blinking lamp bit was last seen lit), and what's open as an amber label where it is -
+"Open: driver's door" on the roof, "Tailgate open", "Bonnet open" - with the glow under the car amber. The home
+screen's car shows only those open labels.
 
 **Diagnostics** (home grid, and a button on Car data): health checks on demand through the OBD adapter,
 read-only like everything else (the ReadOnly allow-list is unchanged; mode 06 questions were already on it).

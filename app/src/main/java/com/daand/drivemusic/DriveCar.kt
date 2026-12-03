@@ -16,6 +16,12 @@ object DriveCar {
     val HEADLIGHTS = listOf("head_l", "head_r")
     val TAILLIGHTS = listOf("tail_l", "tail_r")
     const val HIGH_BRAKE = "brake_high"
+    /**
+     * The lamps on each side of the car, for the indicators. The model's front faces -y with z up, so the car's
+     * own left is +x: the spots named "_r" in anchors.py (named by the picture's side, seen from the front).
+     */
+    val LEFT_LAMPS = listOf("head_r", "tail_r")
+    val RIGHT_LAMPS = listOf("head_l", "tail_l")
 
     /**
      * Where a spot lands in one frame: 0..1 of the frame image's width/height, whether the car hides it, and
@@ -65,21 +71,38 @@ object DriveCar {
      * What each spot says. Bonnet: engine temperature and battery (or that Stop & Go has the engine resting);
      * roof: outside temperature; tailgate: fuel and range. A value the car doesn't share is left out.
      */
-    fun labels(s: CarSnapshot?, rangeKm: Int?, resting: Boolean, dutch: Boolean): Map<String, Label> {
+    fun labels(s: CarSnapshot?, rangeKm: Int?, resting: Boolean, dutch: Boolean, body: com.daand.drivemusic.obd.Body? = null): Map<String, Label> {
         if (s == null) return emptyMap()
         val out = HashMap<String, Label>()
+        // Something open comes first, where it is.
+        out.putAll(openLabels(body, dutch))
         val coolant = s.coolantC
         val volts = s.volts
         val coolantColor = coolant?.let { c -> when { c < 60 -> CarDash.COLD; c >= 105 -> CarDash.HOT; else -> CarDash.GOOD } }
         val batteryBad = volts != null && ((s.engineRunning && volts < 12.8) || (!s.engineRunning && volts < 12.0))
-        if (resting) out[BONNET] = Label(if (dutch) "Stop & Go: motor rust" else "Stop & Go: engine resting", CarDash.GOOD)
+        if (BONNET in out) { /* the open bonnet says more than the values */ }
+        else if (resting) out[BONNET] = Label(if (dutch) "Stop & Go: motor rust" else "Stop & Go: engine resting", CarDash.GOOD)
         else {
             val parts = listOfNotNull(coolant?.let { "$it °C" }, volts?.let { "%.1f V".format(Locale.ROOT, it) })
             if (parts.isNotEmpty()) out[BONNET] = Label(parts.joinToString(" · "), if (batteryBad) CarDash.HOT else coolantColor)
         }
-        s.ambientC?.let { out[ROOF] = Label((if (dutch) "Buiten " else "Outside ") + "$it °C", if (it <= 3) CarDash.COLD else null) }
+        if (ROOF !in out) s.ambientC?.let { out[ROOF] = Label((if (dutch) "Buiten " else "Outside ") + "$it °C", if (it <= 3) CarDash.COLD else null) }
         val fuel = listOfNotNull(s.fuelPct?.let { "$it%" }, rangeKm?.let { "≈ $it km" })
-        if (fuel.isNotEmpty()) out[REAR] = Label("⛽ " + fuel.joinToString(" · "), if (rangeKm != null && rangeKm < 60) CarDash.HOT else null)
+        if (fuel.isNotEmpty() && REAR !in out) out[REAR] = Label("⛽ " + fuel.joinToString(" · "), if (rangeKm != null && rangeKm < 60) CarDash.HOT else null)
+        return out
+    }
+
+    /**
+     * What's open, pinned where it is: the bonnet on the bonnet, the tailgate on the tailgate, the doors on the
+     * roof. The home screen's car shows only these (it shows no values).
+     */
+    fun openLabels(body: com.daand.drivemusic.obd.Body?, dutch: Boolean): Map<String, Label> {
+        if (body == null) return emptyMap()
+        val out = HashMap<String, Label>()
+        if (body.bonnetOpen == true) out[BONNET] = Label(if (dutch) "Motorkap open" else "Bonnet open", AMBER)
+        if (body.tailgateOpen == true) out[REAR] = Label(if (dutch) "Achterklep open" else "Tailgate open", AMBER)
+        val doors = body.openDoors(dutch, lids = false)
+        if (doors.isNotEmpty()) out[ROOF] = Label("Open: " + doors.joinToString(", "), AMBER)
         return out
     }
 
@@ -89,10 +112,10 @@ object DriveCar {
      * The glow under the car: red = stop / be careful, amber = get it checked, blue turning green while the
      * engine warms up (20 -> 60 degC), green = all fine. 0 = no glow (no reading).
      */
-    fun glow(s: CarSnapshot?): Int {
+    fun glow(s: CarSnapshot?, body: com.daand.drivemusic.obd.Body? = null): Int {
         if (s == null) return 0
         if (CarDash.warningIsSevere(s)) return CarDash.HOT
-        if (CarDash.warning(s, false) != null) return AMBER
+        if (CarDash.warning(s, false) != null || body?.openDoors()?.isNotEmpty() == true) return AMBER
         val c = s.coolantC ?: return CarDash.GOOD
         return blend(CarDash.COLD, CarDash.GOOD, ((c - 20) / 40f).coerceIn(0f, 1f))
     }

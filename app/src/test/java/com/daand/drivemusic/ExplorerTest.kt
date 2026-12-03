@@ -33,11 +33,11 @@ class ExplorerTest {
     }
 
     @Test fun onlyReadQuestionsAreAllowed() {
-        for (ok in listOf("2101", "21FF", "22F187", "1A87", "0904", "090A", "ATH1", "ATSH7E0", "ATCF700", "ATCM700", "ATST32", "ATAR", "1902FF", "1802FF00"))
+        for (ok in listOf("2101", "21FF", "22F187", "1A87", "0904", "090A", "ATH1", "ATSH7E0", "ATCF700", "ATCM700", "ATCRA504", "ATST32", "ATAR", "1902FF", "1802FF00"))
             assertTrue(ok, ReadOnly.allowed(ok))
         // Writes, controls, sessions, resets, security access, routines, downloads - never.
         for (no in listOf("04", "1003", "1001", "1101", "14FFFFFF", "2701", "2EF19041", "3B01", "2F000000", "3101FF00",
-                "3400", "3E00", "85", "28", "22F1", "22F18700", "21", "2101FF", "ATSH7E", "ATSH7E00", "ATCRA7E8", "ATMA",
+                "3400", "3E00", "85", "28", "22F1", "22F18700", "21", "2101FF", "ATSH7E", "ATSH7E00", "ATCRA7E", "ATCRA", "ATMA",
                 "14FF00", "1904", "18", "1801FF00", "1902"))
             assertFalse("'$no'", ReadOnly.allowed(no))
     }

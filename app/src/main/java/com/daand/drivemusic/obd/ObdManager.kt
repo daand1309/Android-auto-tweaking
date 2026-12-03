@@ -415,6 +415,17 @@ object ObdManager {
 
     fun cancelExplore() { exploreCancel = true }
 
+    /** The doors and lamps ([Body]), read while something wants them ([wantBody]); null when not known (or stale). */
+    @Volatile private var body: Body? = null
+    @Volatile private var bodyWantedAt = 0L
+    fun body(): Body? = body?.takeIf { System.currentTimeMillis() - it.at < Body.STALE_MS }
+    /** A 3D car is on screen: keep reading the doors and lamps for the next [BODY_WANTED_MS]. */
+    fun wantBody() { bodyWantedAt = System.currentTimeMillis() }
+    private const val BODY_WANTED_MS = 5_000L
+    private const val BODY_EVERY_STILL_MS = 2_000L
+    private const val BODY_EVERY_MOVING_MS = 5_000L
+    private const val BODY_MOVING_KMH = 5
+
     /** "Teach the car" has the adapter (see [teach]). */
     @Volatile var teaching = false; private set
     @Volatile private var teachEnd = false
@@ -488,6 +499,8 @@ object ObdManager {
         var catalystChecks = 0
         var lastReset = 0L
         var lastCatalystCheck = System.currentTimeMillis()
+        var bodyOk = true; var bodyMisses = 0; var lastBodyAt = 0L; var bodyCheck = false; var answeredBeforeBody = false
+        body = null
         while (alive(myGen)) {
             val roundStart = System.currentTimeMillis()
             val full = n == 0 || roundStart - lastFullAt >= FULL_EVERY_MS || diagnosing || codesWanted
@@ -522,6 +535,26 @@ object ObdManager {
             if (LastReading.worthKeeping(snap)) { lastAnswered = snap; saveLastReading() }
             snap.fuelPct?.takeIf { it in 0..100 }?.let { pct -> appCtx?.let { c -> runCatching { trackFuel(c, pct) } } }
             val answered = snap.coolantC != null || snap.rpm != null || snap.speedKmh != null
+            // Doors and lamps (Body) while a 3D car is on screen: every 2 s standing, every 5 s moving.
+            if (bodyCheck && !answered && answeredBeforeBody) {
+                bodyOk = false
+                DriveLog.log("BODY: the engine computer went quiet right after reading the doors - not reading them again this connection")
+            }
+            bodyCheck = false
+            val bodyNow = System.currentTimeMillis()
+            if (bodyOk && answered && bodyNow - bodyWantedAt < BODY_WANTED_MS &&
+                bodyNow - lastBodyAt >= if ((snap.speedKmh ?: 0) < BODY_MOVING_KMH) BODY_EVERY_STILL_MS else BODY_EVERY_MOVING_MS) {
+                lastBodyAt = bodyNow
+                val b = Body.decode(runCatching { session.readBody() }.getOrDefault(emptyMap()), System.currentTimeMillis())
+                if (b != null) {
+                    if (body == null) DriveLog.log("BODY: reading the doors and lamps from the body computer")
+                    body = b; bodyMisses = 0
+                } else if (++bodyMisses >= 3) {
+                    bodyOk = false
+                    DriveLog.log("BODY: the body computer didn't answer 3 times - not asking again this connection")
+                }
+                bodyCheck = true; answeredBeforeBody = true
+            }
             if (answered) {
                 lastEcuAnswerAt = snap.at
                 silent = 0

@@ -22,7 +22,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** Shown opacity per spot (0..1), eased towards seen / hidden. */
     private val shown = HashMap<String, Float>()
     private var stillSince = 0L
-    /** Live values pinned to the car (Drive Mode); the home screen shows the car clean. */
+    /** Live values pinned to the car (Drive Mode); the home screen shows the car clean (only what's open). */
     var showLabels = true
     /** Lamps: powered (target) and the shown level easing towards it; braking until [brakeUntil]. */
     private var powered = false
@@ -30,6 +30,11 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private var brakeUntil = 0L
     private var brake = 0f
     private var lastKmh: Int? = null
+    /** Doors and lamps from the body computer (null = not known: lamps follow [powered] instead). */
+    private var body: com.daand.drivemusic.obd.Body? = null
+    private val blinkers = com.daand.drivemusic.obd.Body.Blinkers()
+    /** Lamps shown (0..1), easing towards on / off. */
+    private var lights = 0f
     private var lastKmhAt = 0L
     private val lampPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD)
@@ -61,12 +66,19 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (hold) glideTo(Car3D.START_FRAME)
         // Lamps: on while the car answers (ignition on); brake lights when slowing down hard.
         val nowPowered = s != null && com.daand.drivemusic.obd.LastReading.worthKeeping(s)
+        // While the car answers and this car is on screen, ask for the doors and lamps too.
+        val obd = com.daand.drivemusic.obd.ObdManager
+        if (nowPowered && isShown) obd.wantBody()
+        val b = if (nowPowered) obd.body() else null
+        if (b != body) { body = b; invalidate() }
+        blinkers.update(b, now)
+        if (blinkers.left || blinkers.right) invalidate()
         if (s != null && DriveCar.braking(lastKmh, s.speedKmh, s.at - lastKmhAt)) brakeUntil = now + DriveCar.BRAKE_HOLD_MS
         if (s?.speedKmh != null && s.at != lastKmhAt) { lastKmh = s.speedKmh; lastKmhAt = s.at }
         if (nowPowered != powered) { powered = nowPowered; invalidate() }
         if (now < brakeUntil || brake > 0f) invalidate()
-        val l = if (showLabels) DriveCar.labels(s, rangeKm, resting, dutch) else emptyMap()
-        val g = DriveCar.glow(s)
+        val l = if (showLabels) DriveCar.labels(s, rangeKm, resting, dutch, b) else DriveCar.openLabels(b, dutch)
+        val g = DriveCar.glow(s, b)
         if (l != labels || g != glowColor) { labels = l; glowColor = g; invalidate() }
     }
 
@@ -102,21 +114,36 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             return v
         }
         power = ease(power, if (powered) 1f else 0f, 0.035f)
-        brake = ease(brake, if (now < brakeUntil) 1f else 0f, 0.15f)
-        if (now < brakeUntil) settling = true
-        if (power > 0f) {
-            val tail = (power / 0.6f).coerceAtMost(1f)
-            val head = ((power - 0.35f) / 0.65f).coerceIn(0f, 1f)
+        val b = body
+        // Side lights from the body computer when it answers; otherwise lit while the car is powered.
+        lights = ease(lights, if (b?.sideLights != null) (if (b.sideLights == true || b.frontFog == true) 1f else 0f) else power, 0.06f)
+        val braking = b?.brake ?: (now < brakeUntil)
+        brake = ease(brake, if (braking) 1f else 0f, 0.15f)
+        if (b?.brake == null && now < brakeUntil) settling = true
+        val red = 0xFFFF8070.toInt(); val deepRed = 0xFFFF2A1A.toInt()
+        if (lights > 0f || brake > 0f || b?.reverse == true) {
+            val tail = (lights / 0.6f).coerceAtMost(1f)
+            val head = ((lights - 0.35f) / 0.65f).coerceIn(0f, 1f)
             for (k in DriveCar.HEADLIGHTS) anchors[k]?.let { DriveCar.spotAt(it, pos) }?.let { sp ->
                 lamp(canvas, dst, sp, DriveCar.lampLevel(sp, head), 0.09f, 0xFFFFF6E8.toInt(), 0xFFFFD9A0.toInt())
             }
             for (k in DriveCar.TAILLIGHTS) anchors[k]?.let { DriveCar.spotAt(it, pos) }?.let { sp ->
-                lamp(canvas, dst, sp, DriveCar.lampLevel(sp, tail) * (0.55f + 0.45f * brake), 0.05f * (1 + 0.45f * brake),
-                    0xFFFF8070.toInt(), 0xFFFF2A1A.toInt())
+                lamp(canvas, dst, sp, DriveCar.lampLevel(sp, 1f) * maxOf(tail * 0.55f, brake), 0.05f * (1 + 0.45f * brake), red, deepRed)
+                if (b?.reverse == true) lamp(canvas, dst, sp, DriveCar.lampLevel(sp, 1f) * 0.8f, 0.035f, 0xFFFFFFFF.toInt(), 0xFFE8F0FF.toInt())
             }
             if (brake > 0f) anchors[DriveCar.HIGH_BRAKE]?.let { DriveCar.spotAt(it, pos) }?.let { sp ->
-                lamp(canvas, dst, sp, DriveCar.lampLevel(sp, power) * brake, 0.04f, 0xFFFF8070.toInt(), 0xFFFF2A1A.toInt())
+                lamp(canvas, dst, sp, DriveCar.lampLevel(sp, 1f) * brake, 0.04f, red, deepRed)
             }
+        }
+        // Indicators: amber, blinking at the car's own pace (about 85 a minute), front and back of that side.
+        if (blinkers.left || blinkers.right) {
+            val lit = (now / 350) % 2 == 0L
+            if (lit) for ((side, on) in listOf(DriveCar.LEFT_LAMPS to blinkers.left, DriveCar.RIGHT_LAMPS to blinkers.right)) if (on)
+                for (k in side) anchors[k]?.let { DriveCar.spotAt(it, pos) }?.let { sp ->
+                    lamp(canvas, dst, sp, DriveCar.lampLevel(sp, 1f), 0.055f, 0xFFFFE0A0.toInt(), DriveCar.AMBER)
+                }
+            // Not every frame: a redraw at the next on/off switch is enough (and lets the screen settle in between).
+            postInvalidateDelayed(350 - now % 350)
         }
         if (labels.isEmpty()) { if (settling) postInvalidateOnAnimation(); return }
         val placed = ArrayList<RectF>()
