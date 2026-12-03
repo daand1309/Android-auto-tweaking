@@ -210,7 +210,8 @@ class DriveFlowTest {
         waitFor("second pause logged", 5_000) { log().contains("!!! PAUSE #2") }
         val pauseLine = log().lines().last { it.contains("PAUSE #2") }
         assertTrue("pause should have no clues: $pauseLine\n${log()}", pauseLine.contains("no clues"))
-        assertTrue(log().contains("looks deliberate"))
+        // Logged just after the pause line: reading the log the moment that appears can miss it.
+        waitFor("judged deliberate", 5_000) { log().contains("looks deliberate") }
         SystemClock.sleep(6_000)
         assertEquals(PlaybackState.STATE_PAUSED, currentState)
     }
