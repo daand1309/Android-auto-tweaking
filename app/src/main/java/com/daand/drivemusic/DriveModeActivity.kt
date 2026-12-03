@@ -781,6 +781,15 @@ class DriveModeActivity : Activity() {
     }
 
 
+    /** Closing: shrink a little and fade back into the home screen (res/anim/drive_mode_exit). */
+    override fun finish() {
+        super.finish()
+        if (Motion.enabled) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.hold, R.anim.drive_mode_exit)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         onScreen = true

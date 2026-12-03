@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drive Mode arrives over the home screen's car zoom: fades in while settling from a little larger. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/decelerate_cubic" android:duration="380">
+    <alpha android:fromAlpha="0" android:toAlpha="1" />
+    <scale android:fromXScale="1.06" android:toXScale="1" android:fromYScale="1.06" android:toYScale="1"
+        android:pivotX="50%" android:pivotY="40%" />
+</set>
