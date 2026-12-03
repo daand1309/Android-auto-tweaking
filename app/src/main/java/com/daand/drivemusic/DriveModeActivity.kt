@@ -118,7 +118,8 @@ class DriveModeActivity : Activity() {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(12), dp(10), dp(12), dp(2)) }
         // Big, solid tab buttons: easy to find and hit at a glance (64 dp tall; a bit less in landscape).
         val tabHeight = dp(if (wide) 52 else 64)
-        listOf(R.drawable.ic_music to "Music", R.drawable.ic_navigate to "Go", R.drawable.ic_radio to "Radio", R.drawable.ic_gauge to "Car").forEachIndexed { i, (icon, label) ->
+        // The car first: it's where Drive Mode opens (the car carries on from the home screen), then the rest.
+        listOf(R.drawable.ic_gauge to "Car", R.drawable.ic_music to "Music", R.drawable.ic_navigate to "Go", R.drawable.ic_radio to "Radio").forEachIndexed { i, (icon, label) ->
             val tv = TextView(this).apply {
                 // Four tabs: one line each, shrinking a little on narrow phones rather than wrapping.
                 text = label; textSize = if (wide) 17f else 15f; gravity = Gravity.CENTER
@@ -133,10 +134,10 @@ class DriveModeActivity : Activity() {
         column.addView(buildStrip(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
         // The tabs go at the bottom (added below): that's where the thumb is with the phone in a holder.
         pager = SwipePager(this)
+        pager.addPage(buildCarPage())
         pager.addPage(buildUi())
         pager.addPage(buildGoPage())
         pager.addPage(buildRadioPage())
-        pager.addPage(buildCarPage())
         pager.onPageChanged = { i ->
             highlightTab(i)
             // Only the Car tab asks the car fast: the numbers above the tabs are fine at the normal pace
@@ -1137,10 +1138,11 @@ class DriveModeActivity : Activity() {
                 if (a.sawCarConnected) { DriveLog.log("Drive Mode: closed - you left the car"); a.finish() }
             }
         }
-        private const val TAB_MUSIC = 0
-        private const val TAB_GO = 1
-        private const val TAB_RADIO = 2
-        private const val TAB_CAR = 3
+        // In this order on screen (3 Dec: the car first - it's the tab Drive Mode opens on).
+        const val TAB_CAR = 0
+        const val TAB_MUSIC = 1
+        const val TAB_GO = 2
+        const val TAB_RADIO = 3
         /** Opened by tapping the home screen's car: take over its [DriveCar3DView.toDriveMode] hand-off. */
         const val EXTRA_CAR_HANDOFF = "car_handoff"
     }

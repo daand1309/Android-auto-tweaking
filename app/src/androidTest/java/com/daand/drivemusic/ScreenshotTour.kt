@@ -152,6 +152,8 @@ class ScreenshotTour {
         if (landscape) { instr.runOnMainSync { a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }; SystemClock.sleep(2_000) }
         val dm = driveMode() ?: return
         val o = if (landscape) "land" else "port"
+        instr.runOnMainSync { dm.pagerForTest().goTo(DriveModeActivity.TAB_MUSIC, animate = false) }
+        SystemClock.sleep(800)
         snap("${prefix}drive_${o}_1music")
         // The ⋯ panel (Welcome, auto-resume, Close).
         instr.runOnMainSync { dm.showMoreForTest() }
@@ -159,13 +161,13 @@ class ScreenshotTour {
         snap("${prefix}drive_${o}_1more")
         instr.runOnMainSync { dm.closeSheetForTest() }
         refreshLive()
-        instr.runOnMainSync { dm.pagerForTest().goTo(1, animate = false) }
+        instr.runOnMainSync { dm.pagerForTest().goTo(DriveModeActivity.TAB_GO, animate = false) }
         SystemClock.sleep(2_500)
         snap("${prefix}drive_${o}_2go")
-        instr.runOnMainSync { dm.pagerForTest().goTo(2, animate = false) }
+        instr.runOnMainSync { dm.pagerForTest().goTo(DriveModeActivity.TAB_RADIO, animate = false) }
         SystemClock.sleep(1_500)
         snap("${prefix}drive_${o}_2radio")
-        instr.runOnMainSync { dm.pagerForTest().goTo(3, animate = false) }
+        instr.runOnMainSync { dm.pagerForTest().goTo(DriveModeActivity.TAB_CAR, animate = false) }
         SystemClock.sleep(2_500)
         snap("${prefix}drive_${o}_2car")
         instr.runOnMainSync { UpdatePrompt.open(ctx, "Breaking news", "I do apologise, sir, but there is an update. Shall I go ahead?") }

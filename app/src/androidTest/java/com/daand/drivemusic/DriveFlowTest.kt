@@ -718,22 +718,24 @@ class DriveFlowTest {
                 .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).filterIsInstance<DriveModeActivity>().first()
         }
         val a = activity!!
-        assertEquals(0, a.currentTab())
+        // Drive Mode opens on the Car tab, the first one (3 Dec).
+        val CAR = DriveModeActivity.TAB_CAR; val MUSIC = DriveModeActivity.TAB_MUSIC; val GO = DriveModeActivity.TAB_GO
+        assertEquals(CAR, a.currentTab())
         // The tab buttons are big enough to find and hit at a glance, and tapping one switches tabs.
         var carTab: android.widget.TextView? = null
         onMain {
             fun find(v: android.view.View) {
-                if (v is android.widget.TextView && v.text.toString().trim() == "Car" && v.isShown) carTab = v
+                if (v is android.widget.TextView && v.text.toString().trim() == "Music" && v.isShown) carTab = v
                 if (v is android.view.ViewGroup) for (k in 0 until v.childCount) find(v.getChildAt(k))
             }
             find(a.window.decorView)
         }
         val minPx = (56 * ctx.resources.displayMetrics.density).toInt()
-        assertTrue("Car tab is ${carTab?.height}px tall, want >= $minPx", (carTab?.height ?: 0) >= minPx)
+        assertTrue("Music tab is ${carTab?.height}px tall, want >= $minPx", (carTab?.height ?: 0) >= minPx)
         onMain { carTab!!.performClick() }
         SystemClock.sleep(500)
-        assertEquals("tapping the Car tab opens it", 3, a.currentTab())
-        onMain { a.pagerForTest().goTo(0, animate = false) }
+        assertEquals("tapping the Music tab opens it", MUSIC, a.currentTab())
+        onMain { a.pagerForTest().goTo(MUSIC, animate = false) }
         SystemClock.sleep(300)
         val instr = InstrumentationRegistry.getInstrumentation()
 
@@ -755,9 +757,9 @@ class DriveFlowTest {
         val w = pager.width.toFloat()
         val midY = loc[1] + pager.height * 0.5f
 
-        // Swipe left -> the Go tab (Music · Go · Car).
+        // Swipe left -> the Go tab (Car · Music · Go · Radio).
         swipe(loc[0] + w * 0.85f, loc[0] + w * 0.1f, midY)
-        assertEquals("swipe left opens the Go tab", 1, a.currentTab())
+        assertEquals("swipe left opens the Go tab", GO, a.currentTab())
         // The Go tab: fuel, Home / Work and calls, each a big button.
         var goRows = 0
         onMain {
@@ -770,7 +772,7 @@ class DriveFlowTest {
         assertEquals("Go tab shows the Fuel, Home, Work and Call tiles", 4, goRows)
         // Swipe right -> back to music.
         swipe(loc[0] + w * 0.1f, loc[0] + w * 0.85f, midY)
-        assertEquals(0, a.currentTab())
+        assertEquals(MUSIC, a.currentTab())
 
         // A swipe that STARTS on a big button still switches tabs (and doesn't press it).
         var play: android.view.View? = null
@@ -785,14 +787,14 @@ class DriveFlowTest {
         onMain { play!!.getLocationOnScreen(b) }
         val playCallsBefore = playCalls
         swipe(b[0] + play!!.width * 0.9f, b[0] - w * 0.6f, b[1] + play!!.height / 2f)
-        assertEquals("swipe from a button switches tabs", 1, a.currentTab())
+        assertEquals("swipe from a button switches tabs", GO, a.currentTab())
         assertEquals("...without pressing the button", playCallsBefore, playCalls)
 
         // Tapping a tab name switches too; the car tab shows its guidance without OBD.
-        onMain { pager.goTo(0) }
+        onMain { pager.goTo(MUSIC) }
         SystemClock.sleep(400)
-        assertEquals(0, a.currentTab())
-        onMain { pager.goTo(3) }
+        assertEquals(MUSIC, a.currentTab())
+        onMain { pager.goTo(CAR) }
         SystemClock.sleep(1_500)
         var guidance = ""
         onMain {
