@@ -1,0 +1,176 @@
+# Drive Music — working notes for Claude
+
+A personal Android app for one owner, who drives a **2011 Mitsubishi ASX 1.6 MIVEC** (first-gen,
+titanium grey, manual, halogen headlights) with an **ELM327 "Android-Vlink" OBD adapter**, a
+**Samsung A57 on Android 17**. The owner is Dutch; the app speaks English and Dutch.
+
+The app detects driving (car Bluetooth / Android Auto), starts music, greets with a voice, reads the
+car over OBD, and shows a calm full-screen in-car UI plus Android Auto screens.
+
+---
+
+## Hard rules — never break these
+
+These are the owner's decisions. They are not up for re-litigation; honour them even if a task
+seems to want otherwise.
+
+- **Read-only toward the car.** Never write, never clear fault codes, never actuate anything.
+  `obd/ObdLink.kt` (`ReadOnly`) is the single gate and tests pin it. Allowed: `21 xx`, `22 xxxx`,
+  `1A xx`, `09 00/02/04/0A`, and adapter settings (`ATH1`, `ATSH`, `ATCF`, `ATCM`, `ATST`, `ATAR`).
+  Refused: `04` clear, `08` control, `10` sessions, `11` reset, `14` clear, `27` security access,
+  `2E`/`3B` write, `2F` actuators, `31` routines, `34-37` download, `3E` tester present.
+- **No security access (service 27), ever.** The immobiliser/keyless computer (600) returns 17
+  blocks behind service 27 — left alone for good. Do not bypass, brute-force, or build toward it.
+- **No phone unlocking of the car.** The owner decided against it (insurance / SCM alarm). If they
+  ask about phone keyless entry, the route is an aftermarket alarm/telematics module that wires into
+  central locking — never an OBD/immobiliser bypass.
+- **Diagnostic sessions (`10 92`) are not built.** A session isn't a write but it changes how a
+  computer behaves; it's the owner's explicit call, only ever parked, engine off or idling.
+- **Privacy.** Never store, log, commit, or send to any service: the VIN, number plate, names,
+  Home/Work addresses, or favourites' phone numbers. The plate is never stored or shown anywhere.
+  No example VINs/plates in docs. Logs say "Home"/"Work"/"favourite 2", never the value. The owner's
+  email is for attribution/identity only — never to external services.
+- **No horn or lights control** without the owner's explicit decision.
+
+## Git & delivery
+
+- **Branch:** commit and push only to `claude/android-auto-driving-music-0woij0`. Never any other
+  branch without explicit permission. **No pull requests** unless asked.
+- **Commit trailer:** end every commit message with these two lines (no model identifier anywhere
+  else — not in code comments, PR text, or pushed artifacts):
+  ```
+  Co-Authored-By: Claude <noreply@anthropic.com>
+  Claude-Session: https://claude.ai/code/session_01EM6NbRUMcADrH8KJv3Gw2q
+  ```
+  The `Claude-Session` URL is constant across this project. For the `Co-Authored-By` model name,
+  use whatever the session's own attribution reminder specifies (it has been "Claude Opus 5.5";
+  a later session may be told a different model — follow the reminder, don't hardcode).
+- **Stop hook** requires everything committed and pushed before the turn ends. `.claude/` (agent
+  worktrees) is excluded via `.git/info/exclude`.
+- **GitHub** via `gh api` REST only (no `gh pr`/`gh issue` porcelain, no `mcp__github__*`).
+- **APK delivery:** the owner prefers the APK sent straight to them ("saves me time"). After CI goes
+  green, download the `DriveMusic-apk` artifact, verify the signer SHA-256 is
+  `a65272c1ae927bf91b21fcdb277121bafac5de9e7ac97874f246a2314351ef87`, check the version with aapt2
+  and the sha256 against `DriveMusic.apk.sha256`, then send with SendUserFile. Version = `1.<run_number>`.
+
+## Build, test, CI
+
+```
+cd /home/user/Android-auto-tweaking
+./gradlew -q --offline -Dorg.gradle.jvmargs=-Xmx2g compileDebugKotlin compileDebugAndroidTestKotlin testDebugUnitTest lintDebug
+```
+
+- CI jobs: **build, unit-tests, emulator-tests** (ScreenshotTour → "screenshots" artifact), **release**.
+- Poll a run by head SHA:
+  `gh api "repos/daand1309/Android-auto-tweaking/actions/runs?head_sha=$sha" --jq '.workflow_runs[0]|"\(.id) \(.run_number) \(.status) \(.conclusion)"'`
+  Then jobs: `.../runs/<id>/jobs`, logs: `.../jobs/<id>/logs`.
+- **Robolectric has no native graphics** (nativeruntime excluded) — icons/canvas can't be unit-tested
+  by rendering; preview by re-rendering in Python if needed. Don't add a test that needs native draw.
+- The emulator tests use `DriveModeActivity.TAB_*` public consts and look for exact log strings and
+  contentDescriptions — before changing a visible string or a contentDescription,
+  `grep -rn "<text>" app/src/androidTest app/src/test` and keep what a test checks.
+
+---
+
+## Layout
+
+Kotlin, **all UI built in code — no XML layouts**. Package `com.daand.drivemusic`.
+
+- `MainActivity.kt` (~3500 lines) — the phone app: home grid + settings pages. `render()` rebuilds the
+  page; `homeTick` refreshes every 5 s (gated by `homeSignature()` / `lastLiveSignature`, and skipped
+  while `touching`). Pages are a `Page` enum.
+- `DriveModeActivity.kt` (~1300) — the full-screen in-car UI. Tabs **Car(0) / Music(1) / Go(2) /
+  Radio(3)** via `SwipePager.kt`. Opens on Car. `tick` updates live values. Static `open` WeakReference;
+  `mediaChanged()` refreshes the song instantly from the service.
+- `DriveMonitorService.kt` (~1900) — the automation brain (NotificationListenerService). Detects the
+  drive, runs the greeting, starts music, watches YouTube Music, routes car alerts (`onCarAlert`).
+- `Greeting.kt` / `GreetingText.kt` — spoken greeting; `CloudVoice.kt` premium voice (Azure).
+- `car/` — Android Auto: `DriveCarAppService.kt` (host allowlist in `res/values/car_hosts.xml`),
+  `DriveMediaService.kt`, `CarScreens.kt`, `CarTemplate.kt`.
+- `obd/` — car reading: `ObdManager.kt` (connect/poll/reconnect), `ObdSession.kt`, `ObdLink.kt`
+  (the read-only gate), `Explorer.kt` (probes ids 400-7F7), `Teach.kt` (bit-mapping), `Body.kt`
+  (decoded ETACS doors/lights/pedals), `Trip.kt` (driving score), `TripStats.kt`, `CarHealth.kt`.
+- 3D car: `Car3DView.kt` (base turntable, background frame decode), `DriveCar3DView.kt` (Drive Mode
+  variant with road/glow/lamps), `Car3D` object (pure maths, tested). 72 webp frames in
+  `assets/car3d/`, 5° apart.
+- `StatsViews.kt` — Tesla-style stats header (ScoreRingView, WeekDotsView, MonthBarsView).
+
+## Design system — use it, don't invent
+
+Calm dark "car-maker app" look (Tesla-like). The kit already exists:
+
+- `Ui.kt`: `Ui.icon(ctx, LineIcon.Kind.X, sizeDp, color)`, `Ui.main(btn)` (near-white, dark text —
+  the one main action), `Ui.secondary(btn)` (dark grey), `Ui.danger(btn)` (soft red text),
+  `Ui.link(tv)`, `Ui.switch(sw)`, `Ui.title(tv, sp)`, `Ui.MEDIUM`, `Ui.LIGHT`.
+- `LineIcon.kt`: enum `Kind` of ~56 thin-line icons. **No emoji as icons** (except inside spoken text,
+  greetings, news, logs, test strings, and flag emoji for a voice's country).
+- `Style.kt`: `BG`, `SURFACE`, `SURFACE2`, `TEXT`, `TEXT2` (grey), `PRIMARY` (theme colour — only for
+  "on"/selected/progress/the score ring), `GREEN`/`AMBER`/`DANGER` (status only), `R_CARD` corners.
+- Type is **medium weight** (`Ui.MEDIUM`), never bold. Section headers sentence-case grey, no caps.
+- `Motion.kt` — the app's own animation clock (Choreographer, works even with system animations off;
+  gated by `Motion.enabled`). `Feel.press(view)` — press-dip + haptic tick for touch targets.
+- Touch targets ≥ 56 dp, especially in Drive Mode.
+
+## The driving score
+
+`obd/Trip.kt` — `SCORE_VERSION 3`, deliberately strict (owner didn't want constant 100s). Episodes
+graded vs `CALM_ACCEL 1.3` / `CALM_BRAKE 1.5`; `SMOOTH 20 / BRISK 30 / HARD 50`; idle free 90 s × 0.6.
+Tested in `DrivingScoreTest.kt` — ordinary town driving should score well but not 100.
+
+---
+
+## What the car scan found (3 Dec 2026) — full detail in `docs/ASX_CAR_RESEARCH.md`
+
+Read `docs/ASX_CAR_RESEARCH.md` before any car-decoding work; `docs/HOW_IT_WORKS.md` explains the app.
+
+The OBD port sits behind the **ETACS body computer (gateway)**, so the app can only *ask* (21/22
+reads), not overhear normal CAN traffic. Body data refreshes every few seconds, not instantly.
+
+Computers that answer the app:
+- **Engine (7E0→7E8):** standard OBD, 35 live values — already used everywhere.
+- **Body/ETACS (620→504):** 53 blocks, no session needed. **Decoded** (via Teach the car, in `Body.kt`):
+  all 4 doors, tailgate, bonnet, side + front fog lights, indicator stalk + lamps/hazards, brake
+  pedal, reverse gear, central locking. Shown on the 3D car.
+- **Cluster (6A0→514):** 23 blocks; 21AD/21BF look like the **odometer in km** — decode next.
+- **Climate (688→511):** 18 blocks — outside/cabin temp, A/C, fan likely.
+- **Steering sensor (622→484):** 3 blocks — the live steering angle.
+- **Unnamed (6B0, 6E0, 758, 784, 794):** answer but not identified; 784 may be ABS, 794 power steering.
+- **Keyless/immobiliser (600→500):** 10 blocks; 17 refused "security access needed" — **off limits**.
+
+**Decoding outlook** (all read-only): on/off items (main beam, handbrake, wipers, A/C buttons, dash
+lamps) are near-certain via Teach — but Teach currently only reads the body computer; extend it to
+other computers. Numbers (odometer, steering angle, temperatures) need "record while it changes, then
+compare to a known value". Odometer + steering angle are very likely; temps likely; wheel speeds
+(if 784 is ABS) a maybe, via a drive recorder.
+
+---
+
+## Current state (as of 1.378)
+
+Latest good CI run was **378 → version 1.378**, sent to the owner. Recent work:
+
+- **Audit** (1.377): car-screen host allowlist, Greeter leak fix, handlers cleared on close,
+  turntable area reuse, Drive Mode "full screen" log fix.
+- **QoL + smoothness** (1.378, from three Haiku brainstorm agents): finger-following pager with
+  velocity fling + haptic, background 3D-frame decode, cached car gradients, instant song refresh on
+  the Music tab, OBD keeps retrying once a minute instead of giving up after ~2 min, no redraw under a
+  finger, OBD/Stats redraw only on change, MicroG app-scan once per visit, log read/share off the main
+  thread, text dialogs open keyboard-ready with Done = OK + number keyboards, switch haptics, confirm
+  before resetting the radio list, bigger landscape touch targets.
+
+### Open proposals (waiting on the owner's decision)
+
+1. **Night dimming** of Drive Mode when the car's lights are on / after dark (sideLights is decoded).
+2. **3D car spinning at red lights** — after 30 s stopped it auto-spins; should it hold still in Drive Mode?
+3. **Faster music start** — wake the music app *during* the greeting, not after.
+4. **Previous track on the Android Auto screen** — it's under "More"; promoting it displaces something (e.g. Call).
+5. Remember the **last Drive Mode tab** instead of always opening on Car.
+6. "Removed X — **Undo**" row for removing radio stations / call favourites.
+7. **Car decoding next steps**: odometer (confirm against the dash), outside temp, steering angle,
+   extra Teach steps (main beam, handbrake, wipers) — each needs ~10 min parked, ignition on.
+
+### Style/preferences of the owner
+
+- Prefers the APK sent directly rather than a link.
+- Wants it to "feel high quality" / "really get that Tesla experience" — smoothness and polish matter.
+- Agents: only spawn when asked. When asked, has preferred **Haiku** for brainstorming.
