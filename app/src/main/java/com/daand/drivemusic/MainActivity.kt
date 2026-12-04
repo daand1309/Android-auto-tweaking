@@ -1403,6 +1403,7 @@ class MainActivity : Activity() {
 
         header("How it opens")
         switch("Intro animation", prefs.showSplash) { prefs.showSplash = it; render() }
+        switch("Chime when a door opens", prefs.doorChime) { prefs.doorChime = it; if (it) DoorChime.play(this) }
 
         if (prefs.showSplash) {
             header("Intro")

@@ -36,3 +36,25 @@ colour (`PAINT` in render.py), or a better model with the same file names.
 rendering, run `python anchors.py model.glb ../../app/src/main/assets/car3d/anchors.json` with the same bpy:
 it projects each spot through the same camera for every angle into the cropped frame (0..1), and casts a ray
 from the camera to mark spots the car hides. Re-run it whenever the camera, crop or model changes.
+
+**Ground under the car (`ground.py`).** `python3 ground.py ../../app/src/main/assets/car3d/anchors.json` fits a
+3x3 ground-plane mapping per frame to the road samples anchors.py wrote and adds it as `"ground"`. The app
+uses it to draw anything flat on the ground at every angle (the parking bay, `DriveCar.Ground`). Re-run after
+anchors.py.
+
+**Opening doors (`doors.py` + `sprites.py`, 4 Dec).** Each door, the bonnet and the tailgate are hinged in
+Blender (mesh groups and hinge edges in doors.py; the low-poly model is hollow, so a dark cabin, engine bay and
+boot are added behind them, each visible only for its own part) and rendered open:
+
+    python doors.py asx.glb frames fl,rl,bonnet,fr,rr,tailgate 0,5,...,355            # fully open, 72 angles
+    python doors.py asx.glb frames fl,bonnet 30 0.15,0.3,0.45,0.6,0.75,0.9             # opening steps at the
+    python doors.py asx.glb frames rl 90 ...; fr 330; rr 270; tailgate 200             # part's show angle
+
+Only the part's region is rendered (about 5 s a frame instead of 20). Then
+
+    python3 sprites.py frames ../../app/src/main/assets/car3d
+
+keeps only what changed against the shipped frame (solid pixels only, so no shadow edges), feathers it and
+writes `car3d/doors/<part>_<frame>.webp`, `car3d/doors/<part>_s<percent>.webp` and `car3d/doors.json`
+(boxes 0..1 of the frame; null = out of sight). The app (`CarDoors`, `DriveCar3DView.drawOnCar`) draws them
+over the frame: at the show angle the steps play as the door swings, elsewhere the open part fades in.

@@ -58,8 +58,79 @@ object DriveCar {
         }
     }
 
+    /**
+     * The ground under the car in each frame's perspective (tools/car3d/ground.py): a 3x3 mapping per frame,
+     * [u, v, w] = H [x, y, 1] for a ground point (model units, ahead = -y, the car's left = +x), seen at
+     * (u / w, v / w) as 0..1 of the frame. w is 1 under the car and falls towards the camera: at or below
+     * [MIN_W] the point is (nearly) behind it, so shapes are cut there first ([clip]).
+     */
+    class Ground(private val h: List<FloatArray>) {
+        val frames get() = h.size
+        fun w(frame: Int, x: Float, y: Float): Float = h.getOrNull(frame)?.let { it[6] * x + it[7] * y + it[8] } ?: 0f
+
+        /** Where ground point ([x], [y]) is in [frame] (0..1 of the frame) into [out]; false = behind the camera. */
+        fun project(frame: Int, x: Float, y: Float, out: android.graphics.PointF): Boolean {
+            val m = h.getOrNull(frame) ?: return false
+            val w = m[6] * x + m[7] * y + m[8]
+            if (w < MIN_W) return false
+            out.set((m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w)
+            return true
+        }
+
+        /**
+         * The part of polygon [pts] (x, y pairs) in front of the camera in [frame] (w >= [MIN_W]): one edge of
+         * a Sutherland-Hodgman clip, since w is linear on the ground. Empty when nothing is left.
+         */
+        fun clip(frame: Int, pts: FloatArray): FloatArray {
+            val out = ArrayList<Float>(pts.size + 4)
+            val n = pts.size / 2
+            for (i in 0 until n) {
+                val ax = pts[2 * i]; val ay = pts[2 * i + 1]
+                val bx = pts[2 * ((i + 1) % n)]; val by = pts[2 * ((i + 1) % n) + 1]
+                val wa = w(frame, ax, ay) - MIN_W; val wb = w(frame, bx, by) - MIN_W
+                if (wa >= 0) { out += ax; out += ay }
+                if ((wa >= 0) != (wb >= 0)) {
+                    val t = wa / (wa - wb)
+                    out += ax + (bx - ax) * t; out += ay + (by - ay) * t
+                }
+            }
+            return if (out.size < 6) FloatArray(0) else out.toFloatArray()
+        }
+
+        companion object {
+            const val MIN_W = 0.12f
+            fun parse(json: String): Ground? = runCatching {
+                val g = JSONObject(json).getJSONArray("ground")
+                Ground((0 until g.length()).map { f -> g.getJSONArray(f).let { a -> FloatArray(9) { a.getDouble(it).toFloat() } } })
+                    .takeIf { it.frames > 0 }
+            }.getOrNull()
+        }
+    }
+
+    /**
+     * The parking bay the car stands in when parked: painted lines on the ground (x0, y0, x1, y1 in model
+     * units), the car's bay and one either side, closed behind the car. [offset] moves it back (+y) as the car
+     * drives out, so the bay slides away behind.
+     */
+    fun bayLines(offset: Float): List<FloatArray> {
+        val front = BAY_FRONT + offset; val back = BAY_BACK + offset
+        val sides = listOf(-BAY_W * 2.5f, -BAY_W * 1.5f, -BAY_W / 2, BAY_W / 2, BAY_W * 1.5f, BAY_W * 2.5f)
+        return sides.map { x -> floatArrayOf(x, front, x, back) } + listOf(floatArrayOf(sides.first(), back, sides.last(), back))
+    }
+
+    /** The bay fades as it slides away: gone [BAY_FADE] units (about 10 m) after driving off. */
+    fun bayAlpha(offset: Float): Float = (1f - offset / BAY_FADE).coerceIn(0f, 1f)
+
     /** One model unit in metres: the 4.30 m ASX is 1.09 units long in the model. */
     const val METRES_PER_UNIT = 4.30 / 1.09
+    /** A Dutch parking bay: 2.5 m wide, 5 m long, round the 1.09-unit car (front at -0.545). */
+    const val BAY_W = (2.5 / METRES_PER_UNIT).toFloat()
+    const val BAY_FRONT = -0.62f
+    const val BAY_BACK = BAY_FRONT + (5.0 / METRES_PER_UNIT).toFloat()
+    const val BAY_FADE = 2.5f
+    /** Painted line width on the ground (10 cm). */
+    const val BAY_LINE = (0.10 / METRES_PER_UNIT).toFloat()
+
     /** Dutch road markings between lanes: 3 m of line, 9 m gap. */
     const val DASH_M = 3.0; const val GAP_M = 9.0
 

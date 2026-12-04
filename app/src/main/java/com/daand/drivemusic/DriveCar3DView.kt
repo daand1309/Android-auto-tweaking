@@ -18,6 +18,26 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private val anchorsJson = runCatching { context.assets.open("car3d/anchors.json").use { it.reader().readText() } }.getOrDefault("")
     private val anchors: Map<String, List<DriveCar.Spot>> = DriveCar.parseAnchors(anchorsJson)
     private val road: DriveCar.Road? = DriveCar.Road.parse(anchorsJson)
+    private val ground: DriveCar.Ground? = DriveCar.Ground.parse(anchorsJson)
+    /** The opening doors, bonnet and tailgate (assets/car3d/doors.json and the pictures in doors/), or null without them. */
+    private val doors: CarDoors? = runCatching { context.assets.open("car3d/doors.json").use { it.reader().readText() } }
+        .getOrNull()?.let { CarDoors.parse(it) }
+    /** The parts open now (from the body computer), how far each is shown open (0..1), and since when it waits. */
+    private var doorTarget: Set<String> = emptySet()
+    private val doorShown = HashMap<String, Float>()
+    /** A part just opened: the car turns to show it, and it swings open once it's there (or after a moment). */
+    private var showcase: String? = null
+    private var showcaseAt = 0L
+    private var lastDoorAt = 0L
+    private val sprites = object : android.util.LruCache<String, android.graphics.Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount
+    }
+    private val missing = HashSet<String>()
+    private val spritePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val spriteRect = RectF()
+    /** The parking bay: how far it has slid back since driving off (model units; [DriveCar.BAY_FADE] = gone). */
+    private var bayOffset = -1f
+    private var parkShown = 0f
     /** Drive Mode: the car stands on a road that moves with your speed while you drive (room kept below it). */
     var showRoad = false
         set(v) { field = v; bottomRoom = if (v && road != null) 0.16f else 0f }
@@ -81,8 +101,12 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val moving = (s?.speedKmh ?: 0) >= DriveCar.MOVING_KMH
         if (moving || stillSince == 0L) stillSince = now
         val hold = DriveCar.holdStill(s?.speedKmh, now - stillSince)
-        autoSpin = !hold
-        if (hold) glideTo(Car3D.START_FRAME)
+        // Something open: keep still so it can be seen (a finger can still turn the car round it).
+        autoSpin = !hold && doorTarget.isEmpty()
+        if (hold && doorTarget.isEmpty()) glideTo(Car3D.START_FRAME)
+        // The bay: there when parked with the engine off, already gone if this screen opens on the move.
+        if (bayOffset < 0f) bayOffset = if (speedKmh >= DriveCar.MOVING_KMH) DriveCar.BAY_FADE else 0f
+        else if (s != null && newRpm == null && !resting && speedKmh == 0 && bayOffset > 0f) { bayOffset = 0f; invalidate() }
         // Lamps: on while the car answers (ignition on); brake lights when slowing down hard.
         val nowPowered = s != null && com.daand.drivemusic.obd.LastReading.worthKeeping(s)
         // While the car answers and this car is on screen, ask for the doors and lamps too.
@@ -90,6 +114,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (nowPowered && isShown) obd.wantBody()
         val b = if (nowPowered) obd.body() else null
         if (b != body) { body = b; invalidate() }
+        updateDoors(b)
         blinkers.update(b, now)
         if (blinkers.left || blinkers.right) invalidate()
         if (s != null && DriveCar.braking(lastKmh, s.speedKmh, s.at - lastKmhAt)) brakeUntil = now + DriveCar.BRAKE_HOLD_MS
@@ -120,15 +145,22 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         lastDrawAt = now
         val rd = road
         if (rd != null && showRoad) {
-            // On the road while the engine runs or the car moves, and the car faces the way it was drawn for.
+            // On the road while the engine runs or the car moves, at every angle. Parked, in a bay instead: it
+            // slides away behind as the car drives out, and the road takes over.
             val n = frameCount
-            val facing = n > 0 && Math.abs(Car3D.shortestTurn(pos, Car3D.START_FRAME, n)) < 0.6f
-            val want = if (powered && (rpm != null || speedKmh > 0) && facing) 1f else 0f
+            val frame = Car3D.frameAt(pos, n)
+            val want = if (powered && (rpm != null || speedKmh > 0)) 1f else 0f
             roadShown = if (moving()) (roadShown + (want - roadShown) * 0.08f).let { if (Math.abs(it - want) < 0.01f) want else it } else want
+            val parkWant = if (powered) 1f else 0f
+            parkShown = if (moving()) (parkShown + (parkWant - parkShown) * 0.08f).let { if (Math.abs(it - parkWant) < 0.01f) parkWant else it } else parkWant
+            val off = bayOffset.coerceAtLeast(0f)
+            if (speedKmh > 0 && off < DriveCar.BAY_FADE) bayOffset = if (moving()) off + DriveCar.roadMove(speedKmh, dt) else DriveCar.BAY_FADE
+            val bay = DriveCar.bayAlpha(bayOffset.coerceAtLeast(0f)) * parkShown
             if (roadShown > 0f) {
                 if (moving()) travelled += DriveCar.roadMove(speedKmh, dt)
-                drawRoad(canvas, dst, rd, Car3D.frameAt(pos, n))
+                if (roadShown * (1f - bay) > 0.01f) drawRoad(canvas, dst, rd, frame, roadShown * (1f - bay))
             }
+            ground?.let { g -> if (bay > 0.01f) drawBay(canvas, dst, g, frame, bay) }
         }
         drawGlow(canvas, dst)
     }
@@ -148,14 +180,14 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private val pinOrder: List<String> by lazy { listOf(DriveCar.ROOF, DriveCar.BONNET, DriveCar.REAR) + DriveCar.DOORS }
 
     /** The road in [frame]'s perspective: surface, edges and moving centre dashes, fading out away from the car. */
-    private fun drawRoad(canvas: Canvas, dst: RectF, rd: DriveCar.Road, frame: Int) {
+    private fun drawRoad(canvas: Canvas, dst: RectF, rd: DriveCar.Road, frame: Int, alpha: Float) {
         fun x(p: android.graphics.PointF) = dst.left + p.x * dst.width()
         fun y(p: android.graphics.PointF) = dst.top + p.y * dst.height()
         // Only the fade oval's box (the mask below clears everything outside it): far less to fill per frame.
         val ocx = dst.centerX(); val ocy = dst.bottom - dst.height() * 0.15f
         val orx = dst.width() * 0.62f; val ory = dst.height() * 0.75f
         val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
-            minOf(height.toFloat(), ocy + ory), (roadShown * 255).toInt())
+            minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
         roadPath.reset()
         val right = rd.ys.toList().mapNotNull { rd.at(frame, DriveCar.Road.EDGE_RIGHT, it) }
         val left = rd.ys.toList().mapNotNull { rd.at(frame, DriveCar.Road.EDGE_LEFT, it) }
@@ -183,6 +215,113 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.drawRect(-20f, -20f, 20f, 20f, maskPaint)
         canvas.restore()
         canvas.restoreToCount(layer)
+    }
+
+    private val bayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD8DCE2.toInt() }
+    private val bayGround = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E2227.toInt() }
+    private val gp = android.graphics.PointF()
+    private val bayQuad = FloatArray(8)
+
+    /**
+     * The parking bay on the ground in [frame]'s perspective: a patch of tarmac and the painted lines, cut where
+     * they would pass the camera, fading out towards the view's edges like the road.
+     */
+    private fun drawBay(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, alpha: Float) {
+        val ocx = dst.centerX(); val ocy = dst.bottom - dst.height() * 0.15f
+        val orx = dst.width() * 0.62f; val ory = dst.height() * 0.75f
+        val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
+            minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
+        val off = bayOffset.coerceAtLeast(0f)
+        // The tarmac round the bays (it moves with them, so the ground itself is seen to slide away).
+        groundPath(g, frame, dst, floatArrayOf(-1.9f, DriveCar.BAY_FRONT - 0.5f + off, 1.9f, DriveCar.BAY_FRONT - 0.5f + off,
+            1.9f, DriveCar.BAY_BACK + 0.6f + off, -1.9f, DriveCar.BAY_BACK + 0.6f + off))?.let { canvas.drawPath(it, bayGround) }
+        val hw = DriveCar.BAY_LINE / 2
+        for (l in DriveCar.bayLines(off)) {
+            // Each line as a strip on the ground, so it narrows into the distance like a painted line does.
+            val dx = l[2] - l[0]; val dy = l[3] - l[1]
+            val len = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat().takeIf { it > 0f } ?: continue
+            val nx = -dy / len * hw; val ny = dx / len * hw
+            bayQuad[0] = l[0] + nx; bayQuad[1] = l[1] + ny; bayQuad[2] = l[2] + nx; bayQuad[3] = l[3] + ny
+            bayQuad[4] = l[2] - nx; bayQuad[5] = l[3] - ny; bayQuad[6] = l[0] - nx; bayQuad[7] = l[1] - ny
+            groundPath(g, frame, dst, bayQuad)?.let { canvas.drawPath(it, bayPaint) }
+        }
+        canvas.save()
+        canvas.translate(ocx, ocy)
+        canvas.scale(orx, ory)
+        canvas.drawRect(-20f, -20f, 20f, 20f, maskPaint)
+        canvas.restore()
+        canvas.restoreToCount(layer)
+    }
+
+    /** A ground polygon (model x, y pairs) as a path on screen, cut in front of the camera; null if all behind. */
+    private fun groundPath(g: DriveCar.Ground, frame: Int, dst: RectF, pts: FloatArray): android.graphics.Path? {
+        val c = g.clip(frame, pts)
+        if (c.isEmpty()) return null
+        roadPath.reset()
+        for (i in 0 until c.size / 2) {
+            if (!g.project(frame, c[2 * i], c[2 * i + 1], gp)) continue
+            val x = dst.left + gp.x * dst.width(); val y = dst.top + gp.y * dst.height()
+            if (roadPath.isEmpty) roadPath.moveTo(x, y) else roadPath.lineTo(x, y)
+        }
+        roadPath.close()
+        return roadPath
+    }
+
+    /** The open doors, bonnet and tailgate (see [CarDoors]), easing open and shut. */
+    private fun updateDoors(b: com.daand.drivemusic.obd.Body?) {
+        val d = doors ?: return
+        val open = CarDoors.openParts(b).filterTo(HashSet()) { it in d.parts }
+        if (open == doorTarget) return
+        val opened = CarDoors.ORDER.firstOrNull { it in open && it !in doorTarget }
+        doorTarget = open
+        if (opened != null) {
+            // Turn to where it shows best (the driver's door: the usual front three-quarter view).
+            showcase = opened; showcaseAt = android.os.SystemClock.uptimeMillis()
+            d.parts[opened]?.show?.takeIf { it >= 0 }?.let { glideTo(it) }
+            autoSpin = false
+        } else if (showcase !in open) showcase = null
+        invalidate()
+    }
+
+    private fun sprite(file: String): android.graphics.Bitmap? {
+        sprites.get(file)?.let { return it }
+        if (file in missing) return null
+        val bm = runCatching { context.assets.open("car3d/doors/$file.webp").use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull()
+        if (bm == null) { missing += file; return null }
+        sprites.put(file, bm)
+        return bm
+    }
+
+    override fun drawOnCar(canvas: Canvas, dst: RectF, frame: Int) {
+        val d = doors ?: return
+        if (doorTarget.isEmpty() && doorShown.isEmpty()) return
+        val now = android.os.SystemClock.uptimeMillis()
+        val dt = if (lastDoorAt == 0L || now - lastDoorAt > 100L) 16L else now - lastDoorAt
+        lastDoorAt = now
+        var swinging = false
+        for (part in CarDoors.ORDER) {
+            val target = if (part in doorTarget) 1f else 0f
+            var p = doorShown[part] ?: 0f
+            // The part just opened waits until the car has turned to show it (at most a second and a half).
+            val waiting = part == showcase && target == 1f && p == 0f && frame != d.parts[part]?.show && now - showcaseAt < 1_500L
+            p = when {
+                waiting -> 0f
+                !Motion.enabled -> target
+                p < target -> minOf(target, p + dt / CarDoors.SWING_MS.toFloat())
+                else -> maxOf(target, p - dt / CarDoors.SWING_MS.toFloat())
+            }
+            if (p != target) swinging = true
+            if (p <= 0f && target == 0f) { doorShown.remove(part); continue }
+            doorShown[part] = p
+            for (draw in d.pick(part, frame, CarDoors.ease(p))) {
+                val bm = sprite(draw.file) ?: continue
+                spriteRect.set(dst.left + draw.box[0] * dst.width(), dst.top + draw.box[1] * dst.height(),
+                    dst.left + (draw.box[0] + draw.box[2]) * dst.width(), dst.top + (draw.box[1] + draw.box[3]) * dst.height())
+                spritePaint.alpha = (draw.alpha * 255).toInt().coerceIn(0, 255)
+                canvas.drawBitmap(bm, null, spriteRect, spritePaint)
+            }
+        }
+        if (swinging) postInvalidateOnAnimation()
     }
 
     private var glowShaderColor = 0
@@ -262,14 +401,16 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             postInvalidateDelayed(350 - now % 350)
         }
         // The road moving, the engine trembling, the road fading in or out: draw again next frame.
-        if (moving() && ((roadShown > 0f && speedKmh > 0) || (powered && rpm != null) || (roadShown > 0f && roadShown < 1f))) settling = true
+        if (moving() && ((roadShown > 0f && speedKmh > 0) || (powered && rpm != null) || (roadShown > 0f && roadShown < 1f) ||
+                (parkShown > 0f && parkShown < 1f) || (speedKmh > 0 && bayOffset in 0f..DriveCar.BAY_FADE - 0.001f))) settling = true
         // Open doors: an amber glow on the door; a door out of sight (the other side) is named on the roof instead.
         shownLabels.clear(); shownLabels.putAll(labels); hiddenDoors.clear(); placed.clear()
         for (k in DriveCar.DOORS) {
             if (k !in labels) continue
             val sp = anchors[k]?.let { DriveCar.spotAt(it, pos) }
             if (sp == null || !sp.seen) { shownLabels.remove(k); hiddenDoors += labels.getValue(k).text; continue }
-            lamp(canvas, dst, sp, 0.75f, 0.07f, 0xFFFFE0A0.toInt(), DriveCar.AMBER)
+            // The door itself swings open on the car: no marker needed (only without the door pictures).
+            if (doors?.parts?.keys?.any { CarDoors.spotOf(it) == k } != true) lamp(canvas, dst, sp, 0.75f, 0.07f, 0xFFFFE0A0.toInt(), DriveCar.AMBER)
         }
         if (hiddenDoors.isNotEmpty()) shownLabels[DriveCar.ROOF] = DriveCar.Label(hiddenDoors.joinToString(" · "), DriveCar.AMBER)
         if (shownLabels.isEmpty() || labelAlpha <= 0f) { if (settling) postInvalidateOnAnimation(); return }

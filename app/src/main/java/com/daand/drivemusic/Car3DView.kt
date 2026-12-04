@@ -208,6 +208,7 @@ open class Car3DView(context: Context) : CarStage(context) {
         val shake = carShake()
         if (shake != 0f) { canvas.save(); canvas.translate(0f, shake) }
         canvas.drawBitmap(b, null, dst, paint)
+        drawOnCar(canvas, dst, at)   // moving with the car (the doors)
         if (shake != 0f) canvas.restore()
         drawOver(canvas, dst, Math.round(pos).toFloat())   // lamps and labels on the frame shown
     }
@@ -248,6 +249,8 @@ open class Car3DView(context: Context) : CarStage(context) {
     /** Hooks for a view that adds to the car (Drive Mode): [dst] is where the frame is drawn, [pos] in frames. */
     protected open fun drawUnder(canvas: Canvas, dst: RectF) {}
     protected open fun drawOver(canvas: Canvas, dst: RectF, pos: Float) {}
+    /** Drawn onto the car itself, shaking with it: [frame] is the frame just drawn. */
+    protected open fun drawOnCar(canvas: Canvas, dst: RectF, frame: Int) {}
 
     companion object {
         const val GLIDE_AFTER_TOUCH_MS = 8_000L

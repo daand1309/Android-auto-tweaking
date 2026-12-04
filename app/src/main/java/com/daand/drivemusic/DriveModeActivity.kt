@@ -984,10 +984,16 @@ class DriveModeActivity : Activity() {
         goImmersive()
         watchBars()
         handler.post(tick)
+        // A door or lamp changed: the car shows it now, not at the next once-a-second tick.
+        com.daand.drivemusic.obd.ObdManager.onBodyChanged = { handler.post(bodyNow) }
     }
+
+    private val bodyNow = Runnable { if (onScreen) updateCarPage() }
 
     override fun onPause() {
         super.onPause()
+        com.daand.drivemusic.obd.ObdManager.onBodyChanged = null
+        handler.removeCallbacks(bodyNow)
         onScreen = false
         handler.removeCallbacks(reHide)
         handler.removeCallbacks(tick)

@@ -146,6 +146,18 @@ compare to a known value". Odometer + steering angle are very likely; temps like
 
 ---
 
+## Current state (as of the doors build, after 1.383)
+
+- **Opening doors** on the 3D car: every door, the bonnet and the tailgate really swing open (Blender renders
+  → overlay sprites, `tools/car3d/doors.py` + `sprites.py`, `CarDoors.kt`, `DriveCar3DView.drawOnCar`). On
+  opening, the car turns to that part's show angle and plays 6 opening steps; elsewhere the open part fades in.
+- **Door chime** (`DoorChime.kt`, generated, no sound file) when a door/bonnet/tailgate goes shut→open;
+  setting "Chime when a door opens" (Drive Mode page, `Prefs.doorChime`). Triggered in `ObdManager.gotBody`.
+- **Faster body reads**: parked, the gap between engine rounds is filled with back-to-back body reads
+  (`ObdSession.readBodyBurst`, ~450 ms each) and Drive Mode redraws on change (`ObdManager.onBodyChanged`).
+- **Parking bay + road at every angle**: ground homography per frame in anchors.json (`tools/car3d/ground.py`,
+  `DriveCar.Ground`); the bay slides back and fades over ~10 m as you drive out, the road taking over.
+
 ## Current state (as of 1.382)
 
 Latest good CI run was **382 → version 1.382**, sent to the owner. Recent work:

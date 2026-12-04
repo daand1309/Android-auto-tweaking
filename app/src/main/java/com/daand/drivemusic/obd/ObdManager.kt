@@ -433,6 +433,13 @@ object ObdManager {
     /** A 3D car is on screen: keep reading the doors and lamps for the next [BODY_WANTED_MS]. */
     fun wantBody() { bodyWantedAt = System.currentTimeMillis() }
     private const val BODY_WANTED_MS = 5_000L
+    /** Only fill a wait this long or longer with body readings (one takes ~0.45 s plus the set-up). */
+    private const val BODY_BURST_MIN_MS = 700L
+    /**
+     * Called (on the poll thread) when the doors or lamps change: Drive Mode redraws the car straight away
+     * instead of at its next once-a-second refresh.
+     */
+    @Volatile var onBodyChanged: (() -> Unit)? = null
     private const val BODY_EVERY_STILL_MS = 2_000L
     private const val BODY_EVERY_MOVING_MS = 5_000L
     private const val BODY_MOVING_KMH = 5
@@ -559,10 +566,7 @@ object ObdManager {
                 bodyNow - lastBodyAt >= if ((snap.speedKmh ?: 0) < BODY_MOVING_KMH) BODY_EVERY_STILL_MS else BODY_EVERY_MOVING_MS) {
                 lastBodyAt = bodyNow
                 val b = Body.decode(runCatching { session.readBody() }.getOrDefault(emptyMap()), System.currentTimeMillis())
-                if (b != null) {
-                    if (body == null) DriveLog.log("BODY: reading the doors and lamps from the body computer")
-                    body = b; bodyMisses = 0
-                } else if (++bodyMisses >= 3) {
+                if (gotBody(b)) { bodyMisses = 0 } else if (++bodyMisses >= 3) {
                     bodyOk = false
                     DriveLog.log("BODY: the body computer didn't answer 3 times - not asking again this connection")
                 }
@@ -671,8 +675,43 @@ object ObdManager {
                     }
                     sleep(150L)
                 }
-            } else sleep((interval - (System.currentTimeMillis() - roundStart)).coerceAtLeast(200L))
+            } else {
+                // Parked with the car on screen: spend the wait reading the doors and lamps (set up once),
+                // so opening a door shows within a second. Driving: the normal pace above (every 5 s).
+                val waitUntil = roundStart + interval
+                val burst = bodyOk && answered && System.currentTimeMillis() - bodyWantedAt < BODY_WANTED_MS &&
+                    (snap.speedKmh ?: 0) < BODY_MOVING_KMH && waitUntil - System.currentTimeMillis() > BODY_BURST_MIN_MS
+                if (burst) {
+                    var any = false
+                    runCatching {
+                        session.readBodyBurst(waitUntil, { !alive(myGen) }) { blocks ->
+                            if (gotBody(Body.decode(blocks, System.currentTimeMillis()))) any = true
+                        }
+                    }
+                    lastBodyAt = System.currentTimeMillis()
+                    if (any) bodyMisses = 0 else if (++bodyMisses >= 3) {
+                        bodyOk = false
+                        DriveLog.log("BODY: the body computer didn't answer 3 times - not asking again this connection")
+                    }
+                    bodyCheck = true; answeredBeforeBody = true
+                }
+                sleep((waitUntil - System.currentTimeMillis()).coerceAtLeast(if (burst) 50L else 200L))
+            }
         }
+    }
+
+    /** A body reading arrived (null = nothing answered): keep it, and tell the screen at once if anything changed. */
+    private fun gotBody(b: Body?): Boolean {
+        if (b == null) return false
+        if (body == null) DriveLog.log("BODY: reading the doors and lamps from the body computer")
+        val changed = body?.copy(at = 0L) != b.copy(at = 0L)
+        val before = body
+        body = b
+        // A door, the tailgate or the bonnet just opened (not merely found open on the first reading): chime.
+        if (before != null && changed && com.daand.drivemusic.CarDoors.openParts(b).any { it !in com.daand.drivemusic.CarDoors.openParts(before) })
+            appCtx?.let { c -> runCatching { if (com.daand.drivemusic.Prefs(c).doorChime) com.daand.drivemusic.DoorChime.play(c) } }
+        if (changed) runCatching { onBodyChanged?.invoke() }
+        return true
     }
 
     /**

@@ -406,18 +406,33 @@ class ObdSession(
      * from the engine computer again, broadcast header, no headers shown). Empty when nothing answered.
      */
     fun readBody(): Map<Int, List<Int>> {
-        val out = LinkedHashMap<Int, List<Int>>()
+        var out: Map<Int, List<Int>> = emptyMap()
+        readBodyBurst(0L, { false }) { out = it }
+        return out
+    }
+
+    /**
+     * Doors and lamps over and over until [until] (wall clock), set up for the body computer once: the
+     * set-up and the way back cost six questions, the readings three each - so while parked the gap between
+     * engine rounds becomes several fresh readings (a door shows in well under a second, not 2-4 s).
+     * [onRead] gets every reading (empty when nothing answered). At least one reading, whatever [until] says.
+     */
+    fun readBodyBurst(until: Long, cancelled: () -> Boolean, onRead: (Map<Int, List<Int>>) -> Unit) {
         try {
             for (cmd in listOf("ATH1", "ATSH%03X".format(Teach.BODY_REQUEST), "ATCRA%03X".format(Teach.BODY_REPLY))) link.send(cmd, 1_000)
-            for (id in Body.IDS) {
-                val lines = runCatching { Elm327.lines(link.send("21%02X".format(id), 400)) }.getOrDefault(emptyList())
-                val ans = Explorer.judge(Explorer.parse(lines)[Teach.BODY_REPLY], 0x21)
-                if (ans is Explorer.Answer.Positive && ans.data.isNotEmpty() && ans.data[0] == id) out[id] = ans.data.drop(1)
-            }
+            do {
+                val out = LinkedHashMap<Int, List<Int>>()
+                for (id in Body.IDS) {
+                    val lines = runCatching { Elm327.lines(link.send("21%02X".format(id), 400)) }.getOrDefault(emptyList())
+                    val ans = Explorer.judge(Explorer.parse(lines)[Teach.BODY_REPLY], 0x21)
+                    if (ans is Explorer.Answer.Positive && ans.data.isNotEmpty() && ans.data[0] == id) out[id] = ans.data.drop(1)
+                }
+                onRead(out)
+                if (out.isEmpty()) break   // not answering: don't keep asking a silent computer
+            } while (!cancelled() && System.currentTimeMillis() + BODY_READ_MS < until)
         } finally {
             for (cmd in listOf("ATAR", "ATSH7DF", "ATH0")) runCatching { link.send(cmd, 1_000) }
         }
-        return out
     }
 
     fun close() { runCatching { link.close() } }
@@ -436,3 +451,6 @@ class ObdSession(
         return ok
     }
 }
+
+/** About how long one reading of the doors and lamps (three blocks) takes. */
+private const val BODY_READ_MS = 450L
