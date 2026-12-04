@@ -23,6 +23,8 @@ data class Body(
     /** The indicator lamps lit at the moment of reading (blinking: see [Blinkers]). */
     val flasher: Boolean? = null,
     val brake: Boolean? = null, val reverse: Boolean? = null, val locked: Boolean? = null,
+    /** Handbrake up. Not on the body computer: taught from the instrument cluster (Teach step handbrake_cluster), merged in by ObdManager. */
+    val handbrake: Boolean? = null,
     val at: Long = 0L,
 ) {
     /** The open doors, front to back, as words ("driver's door", "tailgate"...); [lids] false = the four doors only. */

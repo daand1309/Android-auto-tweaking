@@ -406,3 +406,23 @@ byte after the echoed id.
 | Handbrake | - | no change on the body computer (4 Dec): probably the instrument cluster (6A0) - Teach only reads 620 |
 
 217C changed in many steps and often didn't go back: a timer or counter, not used.
+
+## Decoding outlook: steering wheel and handbrake (built, not yet run on the car)
+
+Both are read-only (21 xx on 622 -> 484 and 6A0 -> 514), parked, ignition on, engine may idle. Run from
+**Diagnostics -> Teach the car -> "What to teach?"**:
+
+- **Steering wheel (stuur):** five steps, each recorded continuously (~5-10 readings a second, tap Done when
+  the step is finished): wheel straight - turn fully left - back to straight - turn fully right - back to
+  straight. The first time the app also searches 21 00..21 FF on 622 for the sensor's blocks (up to a minute,
+  kept afterwards). `SteeringDecode` scores every byte offset of every block (8/16 bit, both byte orders,
+  signed and unsigned) on: still and the same value at each straight step, a big excursion one way for left and
+  the other way for right, reached steadily. Hypothesis (i-MiEV CAN 0x236, 2007 Outlander Torque 2104 on
+  7B6; unverified): 16-bit big-endian, centre 0x1000, 0.5 degree per bit, positive = left. If the winner has
+  that shape those numbers are used; otherwise the scale assumes full lock = +-540 degrees (about 3.0 turns
+  lock to lock - an assumption, not measured). The result and a shareable report are kept on the phone
+  (the mapping is in settings backups); share the report so the field can be checked by hand.
+- **Handbrake (handrem):** pull up / put down, reading the cluster 6A0 -> 514 blocks (blocks found the first
+  time like above). The bit is kept as Teach step `handbrake_cluster` and shows as `Body.handbrake`.
+- **Live:** once taught, `ObdManager.steeringDeg()` (left positive, null when unknown or older than 2 s;
+  call `wantSteering()` while it is on screen) and `Body.handbrake` (merged into `ObdManager.body()`).

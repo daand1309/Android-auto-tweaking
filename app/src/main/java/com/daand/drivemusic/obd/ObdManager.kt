@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import kotlin.math.abs
 import com.daand.drivemusic.DriveLog
 import com.daand.drivemusic.Prefs
 
@@ -431,7 +432,7 @@ object ObdManager {
     @Volatile private var bodyWantedAt = 0L
     fun body(): Body? = body?.takeIf { System.currentTimeMillis() - it.at < Body.STALE_MS }
     /** A 3D car is on screen: keep reading the doors and lamps for the next [BODY_WANTED_MS]. */
-    fun wantBody() { bodyWantedAt = System.currentTimeMillis() }
+    fun wantBody() { bodyWantedAt = System.currentTimeMillis(); if (!learnedLoaded) reloadLearned() }
     private const val BODY_WANTED_MS = 5_000L
     /** Only fill a wait this long or longer with body readings (one takes ~0.45 s plus the set-up). */
     private const val BODY_BURST_MIN_MS = 700L
@@ -444,6 +445,59 @@ object ObdManager {
     private const val BODY_EVERY_MOVING_MS = 5_000L
     private const val BODY_MOVING_KMH = 5
 
+    // --- Steering angle (obd/SteeringDecode) and handbrake (cluster, taught with Teach), read live ---------------------
+
+    /** What "Teach the steering wheel" found; null = not taught yet (nothing is read from the steering sensor then). */
+    @Volatile var steeringMapping: SteeringDecode.Mapping? = null; private set
+    @Volatile private var steerDeg = 0f
+    @Volatile private var steerAt = 0L
+    @Volatile private var steerWantedAt = 0L
+    @Volatile private var steerOk = true
+    @Volatile private var learnedLoaded = false
+    @Volatile private var handbrakeIds: List<Int> = emptyList()
+    @Volatile private var handbrakeMap: Map<String, Teach.Result> = emptyMap()
+    @Volatile private var handbrake: Boolean? = null
+    @Volatile private var handbrakeAt = 0L
+
+    /** The steering wheel angle in degrees, left positive, 0 = straight; null when not taught or older than 2 s. */
+    fun steeringDeg(): Float? =
+        if (steeringMapping != null && System.currentTimeMillis() - steerAt < STEER_STALE_MS) steerDeg else null
+    /** Someone is showing the steering angle: keep reading it for the next [STEER_WANTED_MS]. */
+    fun wantSteering() { steerWantedAt = System.currentTimeMillis(); if (!learnedLoaded) reloadLearned() }
+    /** Fired (on the poll thread) when the steering angle moved by more than 1 degree. */
+    @Volatile var onSteeringChanged: (() -> Unit)? = null
+    private const val STEER_STALE_MS = 2_000L
+    private const val STEER_WANTED_MS = 5_000L
+    private const val STEER_BURST_MIN_MS = 300L
+    private const val STEER_CHANGE_DEG = 1f
+
+    /** Load what was taught (steering mapping, handbrake bits) from the saved settings; call again after teaching. */
+    fun reloadLearned() {
+        val c = appCtx ?: return
+        val p = Prefs(c)
+        steeringMapping = SteeringDecode.fromJson(p.steeringMap)
+        handbrakeMap = Teach.fromJson(p.teachMap)
+        handbrakeIds = Teach.idsOf(handbrakeMap, "handbrake_cluster")
+        steerOk = true; steerAt = 0L; handbrake = null
+        learnedLoaded = true
+    }
+
+    private fun gotSteering(bytes: List<Int>) {
+        val deg = steeringMapping?.angle(bytes) ?: return
+        val moved = steerAt == 0L || abs(deg - steerDeg) > STEER_CHANGE_DEG
+        steerAt = System.currentTimeMillis()
+        if (moved) { steerDeg = deg; runCatching { onSteeringChanged?.invoke() } }
+    }
+
+    private fun gotCluster(sample: Sample) {
+        val v = Teach.isOn(handbrakeMap, "handbrake_cluster", sample) ?: return
+        handbrakeAt = System.currentTimeMillis()
+        if (v == handbrake) return
+        handbrake = v
+        body?.let { body = it.copy(handbrake = v) }
+        runCatching { onBodyChanged?.invoke() }
+    }
+
     /** "Teach the car" has the adapter (see [teach]). */
     @Volatile var teaching = false; private set
     @Volatile private var teachEnd = false
@@ -454,28 +508,49 @@ object ObdManager {
      * Ends with [endTeach], when the monitor stops, after [TEACH_IDLE_MS] without a reading, or when the battery
      * runs low; [ended] is called then (on the poll thread). False when no adapter is connected or it's running.
      */
-    fun teach(ended: (String?) -> Unit): Boolean {
+    fun teach(computer: Teach.Computer = Teach.BODY, ended: (String?) -> Unit): Boolean {
         if (teaching || exploring) return false
-        teachEnd = false; teachAsks.clear()
+        teachEnd = false; teachAsks.clear(); teachRecorder = null; teachBlocks = emptyList(); teachProgress = ""
         teaching = true
         val queued = onAdapter { s ->
             var why: String? = null
             try {
-                s.teachBegin()
+                s.teachBegin(computer)
+                // A computer whose blocks aren't known yet: find them first (read questions 21 00..21 FF, up to a minute).
+                var ids = computer.ids
+                if (ids.isEmpty()) {
+                    teachProgress = "Looking for the blocks of the ${computer.name}…"
+                    ids = s.discoverBlocks(computer, { teachEnd || !running }) { teachProgress = "Looking for the blocks of the ${computer.name}… $it%" }
+                    teachProgress = ""
+                    if (ids.isEmpty() && !teachEnd && running) why = "the ${computer.name} didn't answer. Is the ignition on?"
+                }
+                teachBlocks = ids
                 var idleSince = System.currentTimeMillis()
-                while (!teachEnd && running) {
+                var sweeps = 0
+                while (why == null && !teachEnd && running) {
+                    val rec = teachRecorder
+                    if (rec != null) {
+                        // Continuous recording: sweep again and again, as fast as the adapter answers.
+                        if (sweeps++ % 25 == 0 && Explorer.batteryTooLow(s.adapterVolts())) { why = "battery under ${Explorer.STOP_VOLTS} V - stopped to spare it"; break }
+                        val sample = s.teachSweep(ids, { teachEnd || !running || teachRecorder == null }, computer)
+                        lastEcuAnswerAt = System.currentTimeMillis()
+                        idleSince = lastEcuAnswerAt
+                        runCatching { rec(sample) }
+                        continue
+                    }
                     val ask = teachAsks.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS)
                     if (ask == null) {
                         if (System.currentTimeMillis() - idleSince > TEACH_IDLE_MS) { why = "stopped after 10 minutes without a reading"; break }
                         continue
                     }
                     if (Explorer.batteryTooLow(s.adapterVolts())) { why = "battery under ${Explorer.STOP_VOLTS} V - stopped to spare it"; break }
-                    ask(s.teachSweep(Teach.BODY_IDS) { teachEnd || !running })
+                    ask(s.teachSweep(ids, { teachEnd || !running }, computer))
                     lastEcuAnswerAt = System.currentTimeMillis()
                     idleSince = System.currentTimeMillis()
                 }
                 if (!running) why = "the adapter disconnected"
             } finally {
+                teachRecorder = null
                 runCatching { s.resetAdapter() }
                 teaching = false
                 ended(why)
@@ -488,6 +563,19 @@ object ObdManager {
     /** One reading of the body computer while teaching; [done] gets it on the poll thread. */
     fun teachRead(done: (Sample) -> Unit) { if (teaching) teachAsks += done }
     fun endTeach() { teachEnd = true }
+
+    /** The blocks the taught computer answers (given, or found), once teaching has started. */
+    @Volatile var teachBlocks: List<Int> = emptyList(); private set
+    /** While looking for a computer's blocks: what it's doing, for the screen. */
+    @Volatile var teachProgress = ""; private set
+    @Volatile private var teachRecorder: ((Sample) -> Unit)? = null
+
+    /**
+     * Record continuously while teaching: [onSample] gets every full reading of the taught computer (on the poll
+     * thread, ~5-10 a second, an empty map when nothing answered) until [teachRecordStop]. Read questions only.
+     */
+    fun teachRecord(onSample: (Sample) -> Unit) { if (teaching) teachRecorder = onSample }
+    fun teachRecordStop() { teachRecorder = null }
     private const val TEACH_IDLE_MS = 10 * 60_000L
     /** The car's own catalyst test result this connection, if it has run. */
     val catalyst: OnBoardTests.Catalyst? get() = lastSession?.catalyst
@@ -517,8 +605,9 @@ object ObdManager {
         var catalystChecks = 0
         var lastReset = 0L
         var lastCatalystCheck = System.currentTimeMillis()
+        var steerMisses = 0
         var bodyOk = true; var bodyMisses = 0; var lastBodyAt = 0L; var bodyCheck = false; var answeredBeforeBody = false
-        body = null
+        body = null; steerOk = true; steerAt = 0L
         while (alive(myGen)) {
             val roundStart = System.currentTimeMillis()
             val full = n == 0 || roundStart - lastFullAt >= FULL_EVERY_MS || diagnosing || codesWanted
@@ -679,21 +768,39 @@ object ObdManager {
                 // Parked with the car on screen: spend the wait reading the doors and lamps (set up once),
                 // so opening a door shows within a second. Driving: the normal pace above (every 5 s).
                 val waitUntil = roundStart + interval
-                val burst = bodyOk && answered && System.currentTimeMillis() - bodyWantedAt < BODY_WANTED_MS &&
+                val bodyBurst = bodyOk && answered && System.currentTimeMillis() - bodyWantedAt < BODY_WANTED_MS &&
                     (snap.speedKmh ?: 0) < BODY_MOVING_KMH && waitUntil - System.currentTimeMillis() > BODY_BURST_MIN_MS
+                // The steering angle (once taught), also while driving: fast, a few readings per round.
+                val steerMap = steeringMapping
+                val steerBurst = steerMap != null && steerOk && answered && System.currentTimeMillis() - steerWantedAt < STEER_WANTED_MS &&
+                    waitUntil - System.currentTimeMillis() > STEER_BURST_MIN_MS
+                val burst = bodyBurst || steerBurst
                 if (burst) {
                     var any = false
+                    var steerAny = false
+                    val extras = ObdSession.Extras(
+                        steeringBlock = steerMap?.field?.block?.takeIf { steerBurst },
+                        clusterBlocks = if (bodyBurst) handbrakeIds else emptyList(),
+                        onSteering = { steerAny = true; gotSteering(it) }, onCluster = { gotCluster(it) })
                     runCatching {
-                        session.readBodyBurst(waitUntil, { !alive(myGen) }) { blocks ->
+                        session.readBurst(waitUntil, { !alive(myGen) }, withBody = bodyBurst, extras = extras) { blocks ->
                             if (gotBody(Body.decode(blocks, System.currentTimeMillis()))) any = true
                         }
                     }
-                    lastBodyAt = System.currentTimeMillis()
-                    if (any) bodyMisses = 0 else if (++bodyMisses >= 3) {
-                        bodyOk = false
-                        DriveLog.log("BODY: the body computer didn't answer 3 times - not asking again this connection")
+                    if (steerBurst) {
+                        if (steerAny) steerMisses = 0 else if (++steerMisses >= 3) {
+                            steerOk = false
+                            DriveLog.log("STEERING: the steering sensor didn't answer 3 times - not asking again this connection")
+                        }
                     }
-                    bodyCheck = true; answeredBeforeBody = true
+                    if (bodyBurst) {
+                        lastBodyAt = System.currentTimeMillis()
+                        if (any) bodyMisses = 0 else if (++bodyMisses >= 3) {
+                            bodyOk = false
+                            DriveLog.log("BODY: the body computer didn't answer 3 times - not asking again this connection")
+                        }
+                        bodyCheck = true; answeredBeforeBody = true
+                    }
                 }
                 sleep((waitUntil - System.currentTimeMillis()).coerceAtLeast(if (burst) 50L else 200L))
             }
@@ -701,9 +808,10 @@ object ObdManager {
     }
 
     /** A body reading arrived (null = nothing answered): keep it, and tell the screen at once if anything changed. */
-    private fun gotBody(b: Body?): Boolean {
-        if (b == null) return false
+    private fun gotBody(b0: Body?): Boolean {
+        if (b0 == null) return false
         if (body == null) DriveLog.log("BODY: reading the doors and lamps from the body computer")
+        val b = if (handbrake != null && System.currentTimeMillis() - handbrakeAt < Body.STALE_MS) b0.copy(handbrake = handbrake) else b0
         val changed = body?.copy(at = 0L) != b.copy(at = 0L)
         val before = body
         body = b

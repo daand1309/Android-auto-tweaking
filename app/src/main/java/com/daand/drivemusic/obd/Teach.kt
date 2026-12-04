@@ -26,6 +26,18 @@ object Teach {
         0x79, 0x7A, 0x7B, 0x7C, 0x7D, 0x7E, 0x7F, 0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xC0, 0xE0, 0xE1, 0xE4,
         0xE5, 0xEB)
 
+    /**
+     * A computer on the car's network that a teach step can read: asked on [request], it answers on [reply]. [ids] are
+     * its 21 xx data blocks; empty = not known yet, [ObdSession.discoverBlocks] finds them (read questions only).
+     */
+    data class Computer(val name: String, val request: Int, val reply: Int, val ids: List<Int> = emptyList())
+
+    val BODY = Computer("body computer", BODY_REQUEST, BODY_REPLY, BODY_IDS)
+    /** Instrument cluster / combination meter (explorer, 3 Dec): 23 blocks, 21 70 and 21 A1..EF. */
+    val CLUSTER = Computer("instrument cluster", 0x6A0, 0x514)
+    /** Steering angle sensor (explorer, 3 Dec): 3 blocks, ids not in the report - found by [ObdSession.discoverBlocks]. */
+    val STEERING = Computer("steering angle sensor", 0x622, 0x484)
+
     /** One bit: block 21 [id], byte [byte] (0 = first data byte), bit [bit] (0 = lowest). */
     data class Bit(val id: Int, val byte: Int, val bit: Int) {
         override fun toString() = "21%02X byte %d bit %d".format(Locale.ROOT, id, byte, bit)
@@ -43,7 +55,7 @@ object Teach {
      * Plain words, one action per line: the first wording ("dipped", "switch them off") was hard to follow.
      */
     data class Step(val key: String, val title: String, val action: String, val undo: String,
-                    val prep: String? = null, val after: String? = null)
+                    val prep: String? = null, val after: String? = null, val computer: Computer = BODY)
 
     val STEPS = listOf(
         Step("door_driver", "Driver's door (bestuurdersdeur)", "Open the driver's door (bestuurdersdeur).", "Close the driver's door."),
@@ -78,6 +90,9 @@ object Teach {
         Step("handbrake", "Handbrake (handrem)", "Keep the brake pressed and put the handbrake (handrem) down.",
             "Pull the handbrake (handrem) up again.",
             prep = "Press the brake pedal (rempedaal) and keep it down.", after = "Let go of the brake pedal."),
+        // The handbrake isn't on the body computer (4 Dec): read the instrument cluster instead. "On" = handbrake up.
+        Step("handbrake_cluster", "Handbrake (handrem), instrument cluster", "Pull the handbrake (handrem) up.",
+            "Put the handbrake (handrem) down.", computer = CLUSTER),
         Step("reverse", "Reverse gear (achteruit)", "Press the clutch (koppeling) and put it in reverse (achteruit).",
             "Back to neutral (neutraal), and let go of the clutch."),
         Step("wipers", "Front wipers (ruitenwissers)", "Switch the front wipers (ruitenwissers) on, slowest setting.",
@@ -85,6 +100,23 @@ object Teach {
         Step("lock", "Central locking (centrale vergrendeling)",
             "With all doors shut, press the lock button on the driver's door (centrale vergrendeling).", "Press the unlock button (ontgrendelen)."),
     )
+
+    /** The steps that read [c]. */
+    fun stepsFor(c: Computer): List<Step> = STEPS.filter { it.computer.request == c.request }
+
+    /** The data blocks a taught step's bits sit in (read only those when watching live). */
+    fun idsOf(map: Map<String, Result>, key: String): List<Int> =
+        map[key]?.found?.filter { c -> map[key]!!.stuck.none { it.bit == c.bit } }?.map { it.bit.id }?.distinct()?.sorted().orEmpty()
+
+    /** Blocks found by discovery, per request id ("622" -> [..]): so the search runs once. */
+    fun blocksToJson(m: Map<Int, List<Int>>): String = JSONObject().apply {
+        for ((k, v) in m) put("%03X".format(Locale.ROOT, k), JSONArray(v))
+    }.toString()
+
+    fun blocksFromJson(text: String): Map<Int, List<Int>> = runCatching {
+        val o = JSONObject(text)
+        o.keys().asSequence().associate { k -> k.toInt(16) to (0 until o.getJSONArray(k).length()).map { o.getJSONArray(k).getInt(it) } }
+    }.getOrDefault(emptyMap())
 
     /** Every bit that differs between [a] and [b] (blocks both have; a block that changed length: all its bits). */
     fun changes(a: Sample, b: Sample): List<Change> {
@@ -143,7 +175,7 @@ object Teach {
         append("$noisy bit(s) changed by themselves and were left out\n\n")
         for (st in STEPS) {
             val r = map[st.key] ?: continue
-            append(st.title).append(": ")
+            append(st.title).append(if (st.computer === BODY) "" else " [%03X -> %03X]".format(Locale.ROOT, st.computer.request, st.computer.reply)).append(": ")
             append(if (r.found.isEmpty()) "no change seen" else r.found.joinToString(", "))
             if (r.stuck.isNotEmpty()) append("  (didn't go back: ${r.stuck.joinToString(", ") { it.bit.toString() }})")
             append('\n')

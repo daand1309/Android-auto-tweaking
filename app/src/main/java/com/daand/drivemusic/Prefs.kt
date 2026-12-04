@@ -319,6 +319,16 @@ class Prefs(context: Context) {
     var teachReport: String
         get() = sp.getString("teach_report", "") ?: ""
         set(v) = sp.edit().putString("teach_report", v).apply()
+    /** "Teach the steering wheel": the learned field (obd/SteeringDecode.toJson), its shareable report, and blocks found per computer. */
+    var steeringMap: String
+        get() = sp.getString("steering_map", "") ?: ""
+        set(v) = sp.edit().putString("steering_map", v).apply()
+    var steeringReport: String
+        get() = sp.getString("steering_report", "") ?: ""
+        set(v) = sp.edit().putString("steering_report", v).apply()
+    var teachBlocks: String
+        get() = sp.getString("teach_blocks", "") ?: ""
+        set(v) = sp.edit().putString("teach_blocks", v).apply()
     /** Diagnostics results (obd/Diagnostics.encode), newest last. */
     var diagResults: String
         get() = sp.getString("diag_results", "") ?: ""
@@ -663,6 +673,8 @@ class Prefs(context: Context) {
         // Radio and the new switches (stations are checked again when read: Radio.decode).
         "radio_stations" to "string", "radio_resume" to "bool", "radio_fallback" to "bool", "gear_coach" to "bool",
         "fm_frequency" to "float",
+        // What Teach the steering wheel learned about this car (a few numbers, nothing personal).
+        "steering_map" to "string", "teach_blocks" to "string",
     )
 
     /**

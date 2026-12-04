@@ -382,18 +382,35 @@ class ObdSession(
      * "Teach the car" set-up: headers on, every question to the body computer, and only its answers heard.
      * Read questions follow ([teachSweep]); [resetAdapter] puts the normal set-up back afterwards.
      */
-    fun teachBegin() {
-        for (cmd in listOf("ATH1", "ATSH%03X".format(Teach.BODY_REQUEST), "ATCF%03X".format(Teach.BODY_REPLY), "ATCM7FF", "ATST32"))
+    fun teachBegin(c: Teach.Computer = Teach.BODY) {
+        for (cmd in listOf("ATH1", "ATSH%03X".format(c.request), "ATCF%03X".format(c.reply), "ATCM7FF", "ATST32"))
             runCatching { link.send(cmd, 1_500) }
     }
 
+    /**
+     * Which 21 xx data blocks computer [c] answers (read questions only, 21 00 .. 21 FF; a refusal or silence
+     * means "not there"). Needs [teachBegin] for [c] first. Takes up to a minute; [progress] gets 0..100.
+     */
+    fun discoverBlocks(c: Teach.Computer, cancelled: () -> Boolean, progress: (Int) -> Unit = {}): List<Int> {
+        val found = ArrayList<Int>()
+        for (id in 0x00..0xFF) {
+            if (cancelled()) break
+            if (id % 16 == 0) progress(id * 100 / 256)
+            val lines = runCatching { Elm327.lines(link.send("21%02X".format(id), 600)) }.getOrDefault(emptyList())
+            val ans = Explorer.judge(Explorer.parse(lines)[c.reply], 0x21)
+            if (ans is Explorer.Answer.Positive && ans.data.isNotEmpty() && ans.data[0] == id) found += id
+        }
+        if (found.isNotEmpty()) lastAnswerAt = System.currentTimeMillis()
+        return found
+    }
+
     /** One reading of the body computer's data blocks (21 xx, read questions only); a block that didn't answer is left out. */
-    fun teachSweep(ids: List<Int>, cancelled: () -> Boolean): Sample {
+    fun teachSweep(ids: List<Int>, cancelled: () -> Boolean, c: Teach.Computer = Teach.BODY): Sample {
         val out = LinkedHashMap<Int, List<Int>>()
         for (id in ids) {
             if (cancelled()) break
             val lines = runCatching { Elm327.lines(link.send("21%02X".format(id), 600)) }.getOrDefault(emptyList())
-            val ans = Explorer.judge(Explorer.parse(lines)[Teach.BODY_REPLY], 0x21)
+            val ans = Explorer.judge(Explorer.parse(lines)[c.reply], 0x21)
             if (ans is Explorer.Answer.Positive && ans.data.isNotEmpty() && ans.data[0] == id) out[id] = ans.data.drop(1)
         }
         if (out.isNotEmpty()) lastAnswerAt = System.currentTimeMillis()
@@ -417,19 +434,59 @@ class ObdSession(
      * engine rounds becomes several fresh readings (a door shows in well under a second, not 2-4 s).
      * [onRead] gets every reading (empty when nothing answered). At least one reading, whatever [until] says.
      */
-    fun readBodyBurst(until: Long, cancelled: () -> Boolean, onRead: (Map<Int, List<Int>>) -> Unit) {
+    fun readBodyBurst(until: Long, cancelled: () -> Boolean, onRead: (Map<Int, List<Int>>) -> Unit) =
+        readBurst(until, cancelled, withBody = true, onBody = onRead)
+
+    /** What to read live besides the body: the steering angle sensor's block ([Steering]) and the cluster's handbrake blocks. */
+    class Extras(val steeringBlock: Int? = null, val clusterBlocks: List<Int> = emptyList(),
+                 val onSteering: (List<Int>) -> Unit = {}, val onCluster: (Sample) -> Unit = {})
+
+    /**
+     * [readBodyBurst] plus the optional [extras], batched so the adapter changes computer as little as possible: per
+     * round the body blocks (if [withBody]), then the steering block read [STEER_READS_PER_ROUND] times in a row (one
+     * header switch, ~3-4 readings), then the cluster blocks once. Steering alone ([withBody] false) stays on the
+     * one header and reads as fast as the adapter answers. Read questions only (21 xx); the normal set-up comes back after.
+     */
+    fun readBurst(until: Long, cancelled: () -> Boolean, withBody: Boolean, extras: Extras? = null,
+                  onBody: (Map<Int, List<Int>>) -> Unit = {}) {
+        var onHeader = 0
+        fun aim(c: Teach.Computer) {
+            if (onHeader == c.request) return
+            for (cmd in listOf("ATSH%03X".format(c.request), "ATCRA%03X".format(c.reply))) link.send(cmd, 1_000)
+            onHeader = c.request
+        }
+        fun block(c: Teach.Computer, id: Int, ms: Long): List<Int>? {
+            val lines = runCatching { Elm327.lines(link.send("21%02X".format(id), ms)) }.getOrDefault(emptyList())
+            val ans = Explorer.judge(Explorer.parse(lines)[c.reply], 0x21)
+            return if (ans is Explorer.Answer.Positive && ans.data.isNotEmpty() && ans.data[0] == id) ans.data.drop(1) else null
+        }
+        val steerId = extras?.steeringBlock
+        val clusterIds = extras?.clusterBlocks.orEmpty()
         try {
-            for (cmd in listOf("ATH1", "ATSH%03X".format(Teach.BODY_REQUEST), "ATCRA%03X".format(Teach.BODY_REPLY))) link.send(cmd, 1_000)
+            link.send("ATH1", 1_000)
             do {
-                val out = LinkedHashMap<Int, List<Int>>()
-                for (id in Body.IDS) {
-                    val lines = runCatching { Elm327.lines(link.send("21%02X".format(id), 400)) }.getOrDefault(emptyList())
-                    val ans = Explorer.judge(Explorer.parse(lines)[Teach.BODY_REPLY], 0x21)
-                    if (ans is Explorer.Answer.Positive && ans.data.isNotEmpty() && ans.data[0] == id) out[id] = ans.data.drop(1)
+                var answered = false
+                if (withBody) {
+                    aim(Teach.BODY)
+                    val out = LinkedHashMap<Int, List<Int>>()
+                    for (id in Body.IDS) block(Teach.BODY, id, 400)?.let { out[id] = it }
+                    onBody(out)
+                    if (out.isNotEmpty()) answered = true
                 }
-                onRead(out)
-                if (out.isEmpty()) break   // not answering: don't keep asking a silent computer
-            } while (!cancelled() && System.currentTimeMillis() + BODY_READ_MS < until)
+                if (steerId != null) {
+                    aim(Teach.STEERING)
+                    repeat(if (withBody) STEER_READS_PER_ROUND else 1) {
+                        block(Teach.STEERING, steerId, 300)?.let { extras?.onSteering?.invoke(it); answered = true }
+                    }
+                }
+                if (clusterIds.isNotEmpty() && withBody) {
+                    aim(Teach.CLUSTER)
+                    val cs = LinkedHashMap<Int, List<Int>>()
+                    for (id in clusterIds) block(Teach.CLUSTER, id, 300)?.let { cs[id] = it }
+                    if (cs.isNotEmpty()) { extras?.onCluster?.invoke(cs); answered = true }
+                }
+                if (!answered) break   // not answering: don't keep asking a silent computer
+            } while (!cancelled() && System.currentTimeMillis() + (if (withBody) BODY_READ_MS else STEER_READ_MS) < until)
         } finally {
             for (cmd in listOf("ATAR", "ATSH7DF", "ATH0")) runCatching { link.send(cmd, 1_000) }
         }
@@ -454,3 +511,6 @@ class ObdSession(
 
 /** About how long one reading of the doors and lamps (three blocks) takes. */
 private const val BODY_READ_MS = 450L
+/** Steering readings taken in a row after each body reading (one header switch for all of them). */
+private const val STEER_READS_PER_ROUND = 3
+private const val STEER_READ_MS = 120L
