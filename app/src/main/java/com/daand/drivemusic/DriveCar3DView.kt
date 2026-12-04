@@ -206,7 +206,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** The road around the car in model units (see [roadGeometry]): rebuilt when the road source has news. */
     private class RoadGeo(val centreM: FloatArray, val layout: com.daand.drivemusic.drive.RoadLayout,
                           val surface: FloatArray, val edges: List<FloatArray>, val solid: List<FloatArray>, val sides: List<FloatArray>,
-                          val buildings: List<com.daand.drivemusic.drive.Buildings3D.Block> = emptyList(), val buildingsMovedM: Float = 0f)
+                          val buildings: List<com.daand.drivemusic.drive.Buildings3D.Block> = emptyList(), val buildingsMovedM: Float = 0f,
+                          val buildingsTurnRad: Float = 0f)
 
     private fun roadGeometry(now: Long): RoadGeo {
         roadGeo?.let { if (now - roadGeoAt < ROAD_EVERY_MS) return it }
@@ -239,7 +240,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             }
         }
         travelledAtGeo = travelled
-        return RoadGeo(centre, lay, surface, listOf(left, right), solid, sides, r?.buildings.orEmpty(), r?.buildingsMovedM ?: 0f)
+        return RoadGeo(centre, lay, surface, listOf(left, right), solid, sides, r?.buildings.orEmpty(), r?.buildingsMovedM ?: 0f, r?.buildingsTurnRad ?: 0f)
             .also { roadGeo = it; roadGeoAt = now }
     }
     private val straightRoad by lazy { com.daand.drivemusic.drive.RoadShape.build(null) }
@@ -322,7 +323,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (buildingsShown < 0.01f || lastBuildings.isEmpty()) return
         val u = DriveCar.METRES_PER_UNIT.toFloat()
         val moved = (r?.buildingsMovedM ?: 0f) + (travelled - travelledAtGeo) * u
-        buildingMesh.build(lastBuildings, moved, cam, u, BUILDING_WALL, BUILDING_ROOF)
+        buildingMesh.build(lastBuildings, moved, cam, u, BUILDING_WALL, BUILDING_ROOF, r?.buildingsTurnRad ?: 0f)
         val n = buildingMesh.vertCount
         if (n == 0) return
         if (buildingVerts.size < n * 2) buildingVerts = FloatArray(buildingMesh.verts.size)

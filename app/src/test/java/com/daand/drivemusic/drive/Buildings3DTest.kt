@@ -83,4 +83,26 @@ class Buildings3DTest {
         assertArrayEquals(intArrayOf(0, 1, 2), Buildings3D.triangulate(floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f)))
         assertNotNull(Buildings3D.cameraCentre(floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 1f)))
     }
+
+    @Test fun turningRightSwingsWhatWasAheadToTheLeft() {
+        // A house straight ahead; the car turns right 0.3 rad since: the house is drawn where the same house,
+        // turned 0.3 rad anticlockwise about the car (towards the car's left, x positive), would be.
+        // Frame 36: seen from behind the car, so it stands beyond it.
+        val p = cam.of(36)!!
+        val m = Buildings3D.Mesh()
+        val pts = floatArrayOf(-5f, -40f, 5f, -40f, 5f, -30f, -5f, -30f)
+        m.build(listOf(Buildings3D.block(pts, 8f)!!), 0f, p, u, 0xFF5C6570.toInt(), 0xFF7A838E.toInt())
+        val straight = m.verts.copyOf(m.vertCount * 2)
+        m.build(listOf(Buildings3D.block(pts, 8f)!!), 0f, p, u, 0xFF5C6570.toInt(), 0xFF7A838E.toInt(), turnRad = 0.3f)
+        val turned = m.verts.copyOf(m.vertCount * 2)
+        val c = kotlin.math.cos(0.3f); val sn = kotlin.math.sin(0.3f)
+        val rotated = FloatArray(pts.size) { k -> val x = pts[k - k % 2]; val y = pts[k - k % 2 + 1]; if (k % 2 == 0) x * c - y * sn else x * sn + y * c }
+        m.build(listOf(Buildings3D.block(rotated, 8f)!!), 0f, p, u, 0xFF5C6570.toInt(), 0xFF7A838E.toInt())
+        val reference = m.verts.copyOf(m.vertCount * 2)
+        assertTrue(straight.isNotEmpty() && reference.isNotEmpty())
+        assertTrue(!straight.contentEquals(turned))
+        assertTrue("swung to the left of the picture", turned[0] < straight[0])
+        assertEquals(reference.size, turned.size)
+        for (i in reference.indices) assertEquals(reference[i], turned[i], 1e-3f)
+    }
 }

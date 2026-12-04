@@ -71,7 +71,7 @@ object MapRoad {
  * Drive Mode's link to the road map: GPS fixes (also steering [CarMotion]'s heading) matched to the map on a
  * background thread while the screen shows. Positions stay in memory only, never logged or kept.
  */
-class MapRoadFeed(context: Context, motion: CarMotion) {
+class MapRoadFeed(context: Context, private val motion: CarMotion) {
     private val ctx = context.applicationContext
     private val feed = LocationFeed(ctx, motion)
     private var thread: HandlerThread? = null
@@ -81,12 +81,15 @@ class MapRoadFeed(context: Context, motion: CarMotion) {
     /** The latest road around the car from the map, and when (elapsed realtime) its fix was taken. */
     @Volatile var latest: RoadAhead.Result? = null; private set
     @Volatile var latestAt = 0L; private set
+    /** The car's heading ([CarMotion.heading], radians) when [latest] was made: what it turned since moves the buildings. */
+    @Volatile var latestHeading = 0f; private set
 
     private val listener = LocationFeed.Listener { lat, lon, bearing, speed, accuracy, atMs ->
         worker?.post {
             val t = tracker ?: return@post
             val fix = MapMatcher.Fix(lat, lon, bearing?.toDouble(), (speed ?: 0f).toDouble(), (accuracy ?: 25f).toDouble())
             val r = runCatching { t.onFix(fix) }.getOrNull()
+            latestHeading = motion.heading()
             latest = r; latestAt = if (atMs > 0) atMs else SystemClock.elapsedRealtime()
         }
     }

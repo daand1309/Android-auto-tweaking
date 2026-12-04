@@ -1021,7 +1021,17 @@ class DriveModeActivity : Activity() {
         return com.daand.drivemusic.drive.RoadAround(centre,
             map?.let { mr.layout(it) } ?: com.daand.drivemusic.drive.RoadLayout.TWO_WAY,
             map?.let { mr.sideRoads(it, moved) }.orEmpty(),
-            map?.let { mr.buildings(it) }.orEmpty(), moved, fromMap = map != null, speedLimitKmh = map?.maxSpeedKmh ?: 0)
+            map?.let { mr.buildings(it) }.orEmpty(), moved,
+            buildingsTurnRad = if (map != null && carMotion.hasHeading()) turnSince(mapRoad.latestHeading, carMotion.heading()) else 0f,
+            fromMap = map != null, speedLimitKmh = map?.maxSpeedKmh ?: 0)
+    }
+
+    /** From heading [a] to [b] (radians, clockwise), the short way round: positive = turned right. */
+    private fun turnSince(a: Float, b: Float): Float {
+        var d = b - a
+        while (d > Math.PI) d -= (2 * Math.PI).toFloat()
+        while (d < -Math.PI) d += (2 * Math.PI).toFloat()
+        return d
     }
 
     override fun onPause() {

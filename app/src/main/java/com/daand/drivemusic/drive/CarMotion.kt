@@ -294,6 +294,9 @@ class CarMotion {
     /** Heading in radians from north clockwise. */
     fun heading(): Float = synchronized(lock) { core.heading() }
 
+    /** Has a GPS fix given the heading a start yet? */
+    fun hasHeading(): Boolean = synchronized(lock) { core.hasHeading() }
+
     /** x positive = car's left, y negative = ahead, y positive = behind; metres; oldest first, last = car (0,0). */
     fun trailInCarFrame(): List<PointF> = synchronized(lock) { core.trailInCarFrame() }
 }

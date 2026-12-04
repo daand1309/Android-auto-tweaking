@@ -119,23 +119,25 @@ object Buildings3D {
         private var carL = 0f; private var carT = 0f; private var carR = 0f; private var carB = 0f; private var carW = 0f
 
         /**
-         * Builds the frame: [blocks] moved [movedM] towards the back (driven since they were placed), seen
+         * Builds the frame: [blocks] moved [movedM] towards the back (driven since they were placed) and turned
+         * [turnRad] about the car (it turned right by that much since: the world turns the other way), seen
          * through [cam] (12 floats) with [mPerUnit] metres per model unit. Colours: [wall] and [roof] (opaque
          * ARGB) shaded by a light from ahead-left above, faded to transparent towards the camera.
          */
-        fun build(blocks: List<Block>, movedM: Float, cam: FloatArray, mPerUnit: Float, wall: Int, roof: Int) {
+        fun build(blocks: List<Block>, movedM: Float, cam: FloatArray, mPerUnit: Float, wall: Int, roof: Int, turnRad: Float = 0f) {
+            mv = movedM; cs = kotlin.math.cos(turnRad); sn = kotlin.math.sin(turnRad)
             vertCount = 0; lineCount = 0
             val c = cameraCentre(cam) ?: return
             val cxM = c[0] * mPerUnit; val cyM = c[1] * mPerUnit; val czM = c[2] * mPerUnit
             order.clear(); depth.clear()
             for (b in blocks) {
-                val y = b.cy + movedM
-                if (hypot(b.cx, y) > 200f) continue
+                val x = px(b.cx, b.cy); val y = py(b.cx, b.cy)
+                if (hypot(x, y) > 200f) continue
                 // Nearest corner to the car: too close and it stands on the road the car is on.
                 var near = Float.MAX_VALUE
-                for (k in 0 until b.n) near = minOf(near, hypot(b.pts[2 * k], b.pts[2 * k + 1] + movedM))
+                for (k in 0 until b.n) near = minOf(near, hypot(px(b.pts[2 * k], b.pts[2 * k + 1]), py(b.pts[2 * k], b.pts[2 * k + 1])))
                 if (near < CLEAR_M) continue
-                val w = cam[8] * (b.cx / mPerUnit) + cam[9] * (y / mPerUnit) + cam[10] * (b.heightM / 2 / mPerUnit) + cam[11]
+                val w = cam[8] * (x / mPerUnit) + cam[9] * (y / mPerUnit) + cam[10] * (b.heightM / 2 / mPerUnit) + cam[11]
                 if (w < MIN_W) continue
                 depth[b] = w
                 order += b
@@ -153,15 +155,22 @@ object Buildings3D {
                 val py = (cam[4] * x + cam[5] * y + cam[6] * z + cam[7]) / w
                 carL = minOf(carL, px); carR = maxOf(carR, px); carT = minOf(carT, py); carB = maxOf(carB, py); carW = maxOf(carW, w)
             }
-            for (b in order) add(b, movedM, cam, mPerUnit, cxM, cyM, czM, wall, roof)
+            for (b in order) add(b, cam, mPerUnit, cxM, cyM, czM, wall, roof)
         }
 
-        private fun add(b: Block, movedM: Float, cam: FloatArray, u: Float, cxM: Float, cyM: Float, czM: Float, wall: Int, roof: Int) {
+        /** A block's point where it is now (moved on and turned), car frame, metres. */
+        private var mv = 0f; private var cs = 1f; private var sn = 0f
+        private fun px(x: Float, y: Float) = x * cs - (y + mv) * sn
+        private fun py(x: Float, y: Float) = x * sn + (y + mv) * cs
+        private val gx = FloatArray(128); private val gy = FloatArray(128)
+
+        private fun add(b: Block, cam: FloatArray, u: Float, cxM: Float, cyM: Float, czM: Float, wall: Int, roof: Int) {
             val n = minOf(b.n, 64)
+            for (k in 0 until n) { gx[k] = px(b.pts[2 * k], b.pts[2 * k + 1]); gy[k] = py(b.pts[2 * k], b.pts[2 * k + 1]) }
             var wMin = Float.MAX_VALUE
             var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var bt = -Float.MAX_VALUE
             for (k in 0 until n) for (top in 0..1) {
-                val x = b.pts[2 * k] / u; val y = (b.pts[2 * k + 1] + movedM) / u; val z = if (top == 1) b.heightM / u else 0f
+                val x = gx[k] / u; val y = gy[k] / u; val z = if (top == 1) b.heightM / u else 0f
                 val w = cam[8] * x + cam[9] * y + cam[10] * z + cam[11]
                 if (w < 0.05f) return                                          // (nearly) behind the camera
                 wMin = minOf(wMin, w)
@@ -181,8 +190,8 @@ object Buildings3D {
             // Walls facing the camera, shaded by how they face the light (ahead-left, above).
             for (k in 0 until n) {
                 val j = (k + 1) % n
-                val ax = b.pts[2 * k]; val ay = b.pts[2 * k + 1] + movedM
-                val bx = b.pts[2 * j]; val by = b.pts[2 * j + 1] + movedM
+                val ax = gx[k]; val ay = gy[k]
+                val bx = gx[j]; val by = gy[j]
                 val nx = by - ay; val ny = -(bx - ax)                           // outward normal (anticlockwise outline)
                 if ((cxM - ax) * nx + (cyM - ay) * ny <= 0f) continue           // facing away
                 val len = sqrt(nx * nx + ny * ny).coerceAtLeast(1e-4f)
