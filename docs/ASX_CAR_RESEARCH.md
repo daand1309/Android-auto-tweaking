@@ -377,28 +377,32 @@ this way. Which bit in the ETACS blocks is which door or lamp is not in any manu
 **Teach the car** (Diagnostics) finds out - it reads 620 -> 504 while the owner opens each door and switches each
 light, and keeps the bits that follow. Results go in the table below once taught.
 
-Taught on 3 Dec 2026 (ignition on, parked). Bytes count from the first data byte after the echoed id.
+Taught on 3 Dec 2026 and again on 4 Dec 2026 (ignition on, parked; the second run added low/high beam, rear
+fog and handbrake, and 30 bits that changed by themselves were left out). Bytes count from the first data
+byte after the echoed id.
 
 | Thing | ETACS bit (21 xx, byte, bit) | How we know |
 |---|---|---|
-| Driver's door | 217E byte 0 bit 1 (1 = shut) | taught; went back when shut |
-| Front passenger door | 217E byte 0 bit 2 (1 = shut) | taught |
-| Rear left door | 217E byte 0 bit 4 (1 = shut) | taught |
-| Rear right door | 217E byte 0 bit 3 (1 = shut) | taught |
-| Tailgate | 217E byte 0 bit 5 (1 = shut) | taught |
+| Driver's door | 217E byte 0 bit 1 (1 = shut) | taught twice; went back when shut |
+| Front passenger door | 217E byte 0 bit 2 (1 = shut) | taught twice (3 and 4 Dec) |
+| Rear left door | 217E byte 0 bit 4 (1 = shut) | taught twice (3 and 4 Dec) |
+| Rear right door | 217E byte 0 bit 3 (1 = shut) | taught twice (3 and 4 Dec) |
+| Tailgate | 217E byte 0 bit 5 (1 = shut) | taught twice (3 and 4 Dec) |
 | Bonnet | 217E byte 1 bit 3 (1 = shut) | taught (the driver's door was open too, to pull the release) |
 | Any door open | 2172 byte 0 bit 5; 2178 byte 2 bits 6/5/2 look like the interior lamp, 2178 byte 3 bits 6/5/2 the luggage lamp | taught, not used |
-| Side lights | 217A byte 0 bit 7 (switch); 2178 byte 0 bits 6/5/2 look like the lamp outputs | taught |
-| Front fog lights | 217A byte 0 bit 1 | taught once, lights left on afterwards: less sure |
-| Rear fog light | - | no change seen (it may need the dipped beam on) |
-| Indicator stalk | 2173 byte 0 bit 3 left, bit 4 right (steady) | taught |
+| Light switch | 2173 byte 0: bit 0 side lights (also set on low beam), bit 1 low beam (dimlicht) | taught 4 Dec, both went back; used since 4 Dec |
+| Side lights (3 Dec reading) | 217A byte 0 bit 7; 2178 byte 0 bits 6/5/2 | seen 3 Dec only, not on 4 Dec: no longer used |
+| High beam | 217A byte 0 bit 0 (lamp); 2173 byte 0 bit 2 and byte 1 bit 4 (stalk) | taught 4 Dec, with low beam on |
+| Front fog lights | 217A byte 0 bit 1 | taught twice (4 Dec with low beam on): sure |
+| Rear fog light | 217A byte 2 bit 4 (the front fog bit comes on with it) | taught 4 Dec, with low beam on |
+| Indicator stalk | 2173 byte 0 bit 3 left, bit 4 right (steady) | taught twice (3 and 4 Dec) |
 | Indicator lamps | 217A byte 1 bit 0 - blinks, so a reading can catch it off | lit in the hazards step and once with the right indicator; off in the left one |
-| Hazards | only the lamp bit above, without a stalk bit | taught |
-| Brake pedal | 217E byte 4 bit 4 | taught |
-| Reverse gear | 217E byte 4 bit 3 | taught |
-| Front wipers | 217E byte 4 bit 5, 2173 bytes 2-3 (several bits stayed changed: wiper position?) | taught, not used yet |
-| Central locking | 2171 byte 1 bit 3 (0 = locked) | taught once: less sure |
+| Hazards | only the lamp bit above, without a stalk bit | taught twice (3 and 4 Dec) |
+| Brake pedal | 217E byte 4 bit 4 | taught twice (3 and 4 Dec) |
+| Reverse gear | 217E byte 4 bit 3 | taught twice (3 and 4 Dec) |
+| Front wipers | 217E byte 4 bit 5 (in both runs, went back); 2173 byte 2 bits 0/1 the stalk, 217A byte 3 bit 0 the motor? | decoded since 4 Dec, not shown yet |
+| Central locking | 217E byte 2 bit 0 and byte 4 bit 6 (1 = locked) | taught 4 Dec, both went back; used since 4 Dec (2171 byte 1 bit 3, seen once on 3 Dec, wasn't seen again) |
 | Driver's seat belt | - | not on the body computer (no change) |
-| Dipped / main beam, handbrake | - | skipped this time |
+| Handbrake | - | no change on the body computer (4 Dec): probably the instrument cluster (6A0) - Teach only reads 620 |
 
 217C changed in many steps and often didn't go back: a timer or counter, not used.

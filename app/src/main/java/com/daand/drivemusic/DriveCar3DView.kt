@@ -48,6 +48,9 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private val blinkers = com.daand.drivemusic.obd.Body.Blinkers()
     /** Lamps shown (0..1), easing towards on / off. */
     private var lights = 0f
+    /** How bright the headlights are (side lights only: a dim parking glow) and how far towards high beam. */
+    private var beam = 0f
+    private var high = 0f
     private var lastKmhAt = 0L
     private val lampPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD)
@@ -216,17 +219,29 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         }
         power = ease(power, if (powered) 1f else 0f, 0.035f)
         val b = body
-        // Side lights from the body computer when it answers; otherwise lit while the car is powered.
-        lights = ease(lights, if (b?.sideLights != null) (if (b.sideLights == true || b.frontFog == true) 1f else 0f) else power, 0.06f)
+        // The lamps from the body computer when it answers (taught 4 Dec: side lights, low and high beam,
+        // fogs); otherwise lit while the car is powered.
+        val known = b?.sideLights != null
+        val lit = b != null && (b.sideLights == true || b.lowBeam == true || b.highBeam == true || b.frontFog == true || b.rearFog == true)
+        lights = ease(lights, if (known) (if (lit) 1f else 0f) else power, 0.06f)
+        val beamTarget = when {
+            !known -> ((lights - 0.35f) / 0.65f).coerceIn(0f, 1f)
+            b?.highBeam == true || b?.lowBeam == true -> 1f
+            b?.sideLights == true || b?.frontFog == true -> 0.3f   // the small parking lamps in the headlight units
+            else -> 0f
+        }
+        beam = ease(beam, beamTarget, 0.06f)
+        high = ease(high, if (b?.highBeam == true) 1f else 0f, 0.08f)
         val braking = b?.brake ?: (now < brakeUntil)
         brake = ease(brake, if (braking) 1f else 0f, 0.15f)
         if (b?.brake == null && now < brakeUntil) settling = true
         val red = 0xFFFF8070.toInt(); val deepRed = 0xFFFF2A1A.toInt()
         if (lights > 0f || brake > 0f || b?.reverse == true) {
             val tail = (lights / 0.6f).coerceAtMost(1f)
-            val head = ((lights - 0.35f) / 0.65f).coerceIn(0f, 1f)
+            // High beam: a wider, whiter glow than low beam.
             for (k in DriveCar.HEADLIGHTS) anchors[k]?.let { DriveCar.spotAt(it, pos) }?.let { sp ->
-                lamp(canvas, dst, sp, DriveCar.lampLevel(sp, head), 0.09f, 0xFFFFF6E8.toInt(), 0xFFFFD9A0.toInt())
+                lamp(canvas, dst, sp, DriveCar.lampLevel(sp, beam), 0.09f * (1 + 0.4f * high),
+                    if (high > 0.5f) 0xFFFFFFFF.toInt() else 0xFFFFF6E8.toInt(), if (high > 0.5f) 0xFFE8F0FF.toInt() else 0xFFFFD9A0.toInt())
             }
             for (k in DriveCar.TAILLIGHTS) anchors[k]?.let { DriveCar.spotAt(it, pos) }?.let { sp ->
                 lamp(canvas, dst, sp, DriveCar.lampLevel(sp, 1f) * maxOf(tail * 0.55f, brake), 0.05f * (1 + 0.45f * brake), red, deepRed)

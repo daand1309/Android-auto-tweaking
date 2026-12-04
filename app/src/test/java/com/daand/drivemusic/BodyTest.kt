@@ -11,11 +11,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The doors and lamps of the 2011 ASX, from the Teach the car report of 3 Dec 2026. */
+/** The doors and lamps of the 2011 ASX, from the Teach the car reports of 3 and 4 Dec 2026. */
 class BodyTest {
     // At rest, from the explorer report: every door shut (217E byte 0 = BE), lights off, nothing set.
     private val rest = mapOf(0x7E to listOf(0xBE, 0xBD, 0xFE, 0x1E, 0x04), 0x7A to listOf(0x20, 0x0A, 0x60, 0x20, 0x06),
-        0x73 to listOf(0x00, 0x00, 0x01, 0x4E), 0x71 to listOf(0x00, 0xD3))
+        0x73 to listOf(0x00, 0x00, 0x01, 0x4E))
 
     private fun with(id: Int, byte: Int, bit: Int, on: Boolean) = rest.toMutableMap().apply {
         val b = getValue(id).toMutableList()
@@ -27,6 +27,8 @@ class BodyTest {
         val b = Body.decode(rest, 1L)!!
         assertEquals(emptyList<String>(), b.openDoors())
         assertEquals(false, b.sideLights); assertEquals(false, b.brake); assertEquals(false, b.reverse)
+        assertEquals(false, b.lowBeam); assertEquals(false, b.highBeam); assertEquals(false, b.frontFog); assertEquals(false, b.rearFog)
+        assertEquals(false, b.wipers); assertEquals(false, b.locked)
         assertEquals(false, b.indicatorLeft); assertEquals(false, b.indicatorRight)
         assertNull("nothing answered", Body.decode(emptyMap(), 1L))
     }
@@ -43,13 +45,19 @@ class BodyTest {
     }
 
     @Test fun lampsAndPedals() {
-        assertEquals(true, Body.decode(with(0x7A, 0, 7, true), 1L)!!.sideLights)
+        assertEquals(true, Body.decode(with(0x73, 0, 0, true), 1L)!!.sideLights)
+        assertEquals(true, Body.decode(with(0x73, 0, 1, true), 1L)!!.lowBeam)
+        assertEquals(true, Body.decode(with(0x7A, 0, 0, true), 1L)!!.highBeam)
+        assertEquals(true, Body.decode(with(0x7A, 0, 1, true), 1L)!!.frontFog)
+        assertEquals(true, Body.decode(with(0x7A, 2, 4, true), 1L)!!.rearFog)
+        assertEquals(true, Body.decode(with(0x7E, 4, 5, true), 1L)!!.wipers)
         assertEquals(true, Body.decode(with(0x7E, 4, 4, true), 1L)!!.brake)
         assertEquals(true, Body.decode(with(0x7E, 4, 3, true), 1L)!!.reverse)
         assertEquals(true, Body.decode(with(0x73, 0, 3, true), 1L)!!.indicatorLeft)
         assertEquals(true, Body.decode(with(0x73, 0, 4, true), 1L)!!.indicatorRight)
-        assertEquals(true, Body.decode(with(0x71, 1, 3, false), 1L)!!.locked)
-        assertEquals("a block that didn't answer is unknown, not 'off'", null, Body.decode(rest - 0x7A, 1L)!!.sideLights)
+        assertEquals(true, Body.decode(with(0x7E, 2, 0, true), 1L)!!.locked)
+        assertEquals("a block that didn't answer is unknown, not 'off'", null, Body.decode(rest - 0x73, 1L)!!.sideLights)
+        assertEquals(null, Body.decode(rest - 0x7A, 1L)!!.highBeam)
     }
 
     @Test fun hazardsShowThroughTheBlinkingLampBit() {

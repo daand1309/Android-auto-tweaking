@@ -128,16 +128,17 @@ reads), not overhear normal CAN traffic. Body data refreshes every few seconds, 
 
 Computers that answer the app:
 - **Engine (7E0→7E8):** standard OBD, 35 live values — already used everywhere.
-- **Body/ETACS (620→504):** 53 blocks, no session needed. **Decoded** (via Teach the car, in `Body.kt`):
-  all 4 doors, tailgate, bonnet, side + front fog lights, indicator stalk + lamps/hazards, brake
-  pedal, reverse gear, central locking. Shown on the 3D car.
+- **Body/ETACS (620→504):** 53 blocks, no session needed. **Decoded** (via Teach the car, 3 + 4 Dec, in
+  `Body.kt`; reads 217E/217A/2173): all 4 doors, tailgate, bonnet, light switch (side lights, low beam),
+  high beam, front + rear fog, indicator stalk + lamps/hazards, brake pedal, reverse gear, wipers,
+  central locking. Lamps/doors shown on the 3D car. **Handbrake isn't on the body computer** (likely cluster).
 - **Cluster (6A0→514):** 23 blocks; 21AD/21BF look like the **odometer in km** — decode next.
 - **Climate (688→511):** 18 blocks — outside/cabin temp, A/C, fan likely.
 - **Steering sensor (622→484):** 3 blocks — the live steering angle.
 - **Unnamed (6B0, 6E0, 758, 784, 794):** answer but not identified; 784 may be ABS, 794 power steering.
 - **Keyless/immobiliser (600→500):** 10 blocks; 17 refused "security access needed" — **off limits**.
 
-**Decoding outlook** (all read-only): on/off items (main beam, handbrake, wipers, A/C buttons, dash
+**Decoding outlook** (all read-only): on/off items (handbrake, A/C buttons, dash
 lamps) are near-certain via Teach — but Teach currently only reads the body computer; extend it to
 other computers. Numbers (odometer, steering angle, temperatures) need "record while it changes, then
 compare to a known value". Odometer + steering angle are very likely; temps likely; wheel speeds
@@ -145,9 +146,16 @@ compare to a known value". Odometer + steering angle are very likely; temps like
 
 ---
 
-## Current state (as of 1.378)
+## Current state (as of 1.382)
 
-Latest good CI run was **378 → version 1.378**, sent to the owner. Recent work:
+Latest good CI run was **382 → version 1.382**, sent to the owner. Recent work:
+
+- **Review fixes** (1.382, four Haiku review agents, each finding verified): OBD socket leak on stall,
+  score no longer altered by the mid-drive draft (test pins it), greeting audio-focus leak on premium→phone
+  voice fallback, rain radar in parallel, Drive Mode keeps its tab on rotation, pager mid-settle jump,
+  3D frames kept across home redraws, no launcher re-scan every 5 s, guarded file pickers.
+- **4 Dec teach run** decoded low/high beam, rear fog, wipers, a better lock bit; side lights moved to
+  2173 byte 0 bit 0 (the 3 Dec 217A bit 7 wasn't seen again). 3D car: parking glow / low / high beam.
 
 - **Audit** (1.377): car-screen host allowlist, Greeter leak fix, handlers cleared on close,
   turntable area reuse, Drive Mode "full screen" log fix.
