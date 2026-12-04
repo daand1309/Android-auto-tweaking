@@ -146,7 +146,7 @@ compare to a known value". Odometer + steering angle are very likely; temps like
 
 ---
 
-## Current state (as of the doors build, after 1.383)
+## Current state (as of 1.384)
 
 - **Opening doors** on the 3D car: every door, the bonnet and the tailgate really swing open (Blender renders
   → overlay sprites, `tools/car3d/doors.py` + `sprites.py`, `CarDoors.kt`, `DriveCar3DView.drawOnCar`). On
