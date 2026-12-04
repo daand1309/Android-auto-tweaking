@@ -1,0 +1,227 @@
+package com.daand.drivemusic.drive
+
+import android.graphics.PointF
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.sin
+
+/**
+ * The road centreline around the car, pure maths.
+ *
+ * Car frame, metres: x positive = car's LEFT, y negative = AHEAD, y positive = behind. The car is at
+ * (0,0), heading along -y; the centreline of the car's lane passes through the car. Curvature k is
+ * positive when the road bends left (x increases ahead).
+ *
+ * The centreline is a FloatArray of x,y pairs, ordered from behind to ahead, one point every
+ * [STEP] metres from [BEHIND] m behind to [AHEAD] m ahead; the car is point [CAR_INDEX].
+ */
+object RoadShape {
+    const val STEP = 2f
+    const val BEHIND = 40f
+    const val AHEAD = 120f
+    const val CAR_INDEX = 20
+    const val POINTS = 81
+
+    /** Curvature decays to straight over this distance ahead (m). */
+    const val DECAY_M = 80f
+    /** The predicted road never turns more than this far (rad) from the car's heading. */
+    const val MAX_TURN = 1.5
+    const val BLEND_FROM = 25f
+    const val BLEND_TO = 45f
+
+    /**
+     * @param curvature 1/m, positive = left; null = unknown (straight)
+     * @param trail the car's own path, oldest first, ending at (0,0); null = straight behind
+     * @param mapAhead map polyline ahead, from the car outward, in the car frame; null = none
+     */
+    fun build(curvature: Float?, trail: List<PointF>? = null, mapAhead: List<PointF>? = null): FloatArray {
+        val out = FloatArray(POINTS * 2)
+
+        // Behind: trail resampled by arc length, else straight.
+        val back = trail?.takeIf { it.size >= 2 }?.let { Poly(it.asReversed().map { p -> p.x }, it.asReversed().map { p -> p.y }) }
+        for (i in 0 until CAR_INDEX) {
+            val d = (CAR_INDEX - i) * STEP
+            if (back != null) {
+                val p = back.at(d)
+                out[i * 2] = p[0]; out[i * 2 + 1] = p[1]
+            } else {
+                out[i * 2] = 0f; out[i * 2 + 1] = d
+            }
+        }
+        out[CAR_INDEX * 2] = 0f; out[CAR_INDEX * 2 + 1] = 0f
+
+        // Ahead: constant curvature that eases to straight, optionally blended to the map.
+        val k0 = (curvature ?: 0f).coerceIn(-0.125f, 0.125f)
+        val map = mapAhead?.takeIf { it.isNotEmpty() }?.let { pts ->
+            val xs = ArrayList<Float>(); val ys = ArrayList<Float>()
+            if (hypot(pts[0].x, pts[0].y) > 0.5f) { xs.add(0f); ys.add(0f) }
+            for (p in pts) { xs.add(p.x); ys.add(p.y) }
+            Poly(xs, ys)
+        }
+        var x = 0.0; var y = 0.0; var th = 0.0
+        val sub = 8
+        val h = STEP.toDouble() / sub
+        for (i in CAR_INDEX + 1 until POINTS) {
+            for (j in 0 until sub) {
+                val s = (i - CAR_INDEX - 1) * STEP + j * h
+                val kMid = if (abs(th) >= MAX_TURN) 0.0 else k0 * decay(s + h / 2)
+                val thMid = th + kMid * h / 2
+                x += sin(thMid) * h
+                y -= cos(thMid) * h
+                th += kMid * h
+            }
+            val s = (i - CAR_INDEX) * STEP
+            var px = x.toFloat(); var py = y.toFloat()
+            if (map != null) {
+                val w = smoothstep((s - BLEND_FROM) / (BLEND_TO - BLEND_FROM))
+                if (w > 0f) {
+                    val m = map.at(s)
+                    px += (m[0] - px) * w
+                    py += (m[1] - py) * w
+                }
+            }
+            out[i * 2] = px; out[i * 2 + 1] = py
+        }
+
+        smooth(out)
+        return out
+    }
+
+    private fun decay(s: Double): Double =
+        if (s >= DECAY_M) 0.0 else 0.5 * (1 + cos(PI * s / DECAY_M))
+
+    private fun smoothstep(t: Float): Float {
+        val c = t.coerceIn(0f, 1f)
+        return c * c * (3 - 2 * c)
+    }
+
+    /** Light [1 2 1] smoothing, twice, ends kept. Straight lines stay exactly straight. */
+    private fun smooth(p: FloatArray) {
+        val n = p.size / 2
+        repeat(2) {
+            var px = p[0]; var py = p[1]
+            for (i in 1 until n - 1) {
+                val cx = p[i * 2]; val cy = p[i * 2 + 1]
+                p[i * 2] = (px + 2 * cx + p[(i + 1) * 2]) / 4
+                p[i * 2 + 1] = (py + 2 * cy + p[(i + 1) * 2 + 1]) / 4
+                px = cx; py = cy
+            }
+        }
+    }
+
+    class Ribbon(val left: FloatArray, val right: FloatArray)
+
+    /** Left unit normal at point i (x,y pairs), pointing to the car's left. */
+    private fun normal(c: FloatArray, i: Int, out: FloatArray) {
+        val n = c.size / 2
+        val a = maxOf(i - 1, 0); val b = minOf(i + 1, n - 1)
+        var tx = c[b * 2] - c[a * 2]
+        var ty = c[b * 2 + 1] - c[a * 2 + 1]
+        val l = hypot(tx, ty)
+        if (l < 1e-6f) { tx = 0f; ty = -1f } else { tx /= l; ty /= l }
+        out[0] = -ty; out[1] = tx
+    }
+
+    /** Left and right road edges at the given half widths (m) either side of the centreline. */
+    fun ribbon(centre: FloatArray, halfWidthLeft: Float, halfWidthRight: Float): Ribbon {
+        val n = centre.size / 2
+        val l = FloatArray(n * 2); val r = FloatArray(n * 2)
+        val nv = FloatArray(2)
+        for (i in 0 until n) {
+            normal(centre, i, nv)
+            l[i * 2] = centre[i * 2] + nv[0] * halfWidthLeft
+            l[i * 2 + 1] = centre[i * 2 + 1] + nv[1] * halfWidthLeft
+            r[i * 2] = centre[i * 2] - nv[0] * halfWidthRight
+            r[i * 2 + 1] = centre[i * 2 + 1] - nv[1] * halfWidthRight
+        }
+        return Ribbon(l, r)
+    }
+
+    /**
+     * Dashes along the centreline offset sideways by [offsetX] (positive = left, e.g. the lane line).
+     * Dash phase follows the distance along the road: the pattern is anchored to [travelledM], so
+     * as the car travels the dashes slide towards (and past) the car. Phase is measured along the
+     * centreline from the car point. Each dash is a polyline of x,y pairs.
+     */
+    fun dashes(
+        centre: FloatArray, travelledM: Float, dashM: Float = 3f, gapM: Float = 9f, offsetX: Float = 0f,
+    ): List<FloatArray> {
+        val n = centre.size / 2
+        if (n < 2) return emptyList()
+        // Cumulative centreline length, zero at the car point.
+        val u = FloatArray(n)
+        for (i in 1 until n) u[i] = u[i - 1] + hypot(centre[i * 2] - centre[(i - 1) * 2], centre[i * 2 + 1] - centre[(i - 1) * 2 + 1])
+        val uCar = u[minOf(CAR_INDEX, n - 1)]
+        for (i in 0 until n) u[i] -= uCar
+        val off = FloatArray(n * 2)
+        val nv = FloatArray(2)
+        for (i in 0 until n) {
+            normal(centre, i, nv)
+            off[i * 2] = centre[i * 2] + nv[0] * offsetX
+            off[i * 2 + 1] = centre[i * 2 + 1] + nv[1] * offsetX
+        }
+        val period = dashM + gapM
+        val out = ArrayList<FloatArray>()
+        // World coordinate w = u + travelled; dashes cover [m*period, m*period + dashM].
+        val first = floor((u[0] + travelledM) / period).toInt()
+        var m = first
+        while (m * period - travelledM <= u[n - 1]) {
+            val a = m * period - travelledM
+            val b = a + dashM
+            if (b > u[0] && a < u[n - 1]) {
+                val pts = ArrayList<Float>()
+                val ca = maxOf(a, u[0]); val cb = minOf(b, u[n - 1])
+                addAt(off, u, ca, pts)
+                for (i in 0 until n) if (u[i] > ca && u[i] < cb) { pts.add(off[i * 2]); pts.add(off[i * 2 + 1]) }
+                addAt(off, u, cb, pts)
+                out.add(pts.toFloatArray())
+            }
+            m++
+        }
+        return out
+    }
+
+    private fun addAt(p: FloatArray, u: FloatArray, at: Float, into: MutableList<Float>) {
+        val n = u.size
+        var i = 1
+        while (i < n - 1 && u[i] < at) i++
+        val span = u[i] - u[i - 1]
+        val t = if (span < 1e-6f) 0f else ((at - u[i - 1]) / span).coerceIn(0f, 1f)
+        into.add(p[(i - 1) * 2] + (p[i * 2] - p[(i - 1) * 2]) * t)
+        into.add(p[(i - 1) * 2 + 1] + (p[i * 2 + 1] - p[(i - 1) * 2 + 1]) * t)
+    }
+
+    /** Polyline with arc-length lookup; beyond either end it continues straight along the end tangent. */
+    private class Poly(xs: List<Float>, ys: List<Float>) {
+        private val px = ArrayList<Float>()
+        private val py = ArrayList<Float>()
+        private val cum = ArrayList<Float>()
+
+        init {
+            for (i in xs.indices) {
+                if (px.isNotEmpty() && hypot(xs[i] - px.last(), ys[i] - py.last()) < 1e-4f) continue
+                if (px.isEmpty()) cum.add(0f) else cum.add(cum.last() + hypot(xs[i] - px.last(), ys[i] - py.last()))
+                px.add(xs[i]); py.add(ys[i])
+            }
+        }
+
+        fun at(d: Float): FloatArray {
+            val n = px.size
+            if (n == 1) return floatArrayOf(px[0], py[0])
+            if (d <= 0f) return floatArrayOf(px[0], py[0])
+            if (d >= cum[n - 1]) {
+                val dx = px[n - 1] - px[n - 2]; val dy = py[n - 1] - py[n - 2]
+                val l = hypot(dx, dy)
+                val e = d - cum[n - 1]
+                return floatArrayOf(px[n - 1] + dx / l * e, py[n - 1] + dy / l * e)
+            }
+            var i = 1
+            while (cum[i] < d) i++
+            val t = (d - cum[i - 1]) / (cum[i] - cum[i - 1])
+            return floatArrayOf(px[i - 1] + (px[i] - px[i - 1]) * t, py[i - 1] + (py[i] - py[i - 1]) * t)
+        }
+    }
+}
