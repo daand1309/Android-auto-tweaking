@@ -123,14 +123,29 @@ class LogActivity : Activity() {
         setOnClickListener { onClick() }
     }
 
+    /** Which load is the latest: an older one finishing late doesn't overwrite it. */
+    private var loadGen = 0
+
+    /** Reads the log (up to 1.5 MB on disk) and colours it on a background thread; the screen never waits for it. */
     private fun load() {
+        val gen = ++loadGen
+        val onlyProblems = problemsOnly
+        if (logView.text.isNullOrEmpty()) logView.text = "Loading…"
+        Thread({
+            val text = runCatching { build(onlyProblems) }.getOrElse { "Couldn't read the log (${it.message})" }
+            runOnUiThread {
+                if (gen != loadGen || isFinishing) return@runOnUiThread
+                logView.text = text
+                scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+            }
+        }, "log-load").start()
+    }
+
+    private fun build(problemsOnly: Boolean): CharSequence {
         var lines = DriveLog.readAll().lines().filter { it.isNotBlank() }
         lines = lines.filter { LogFilter.keep(it, problemsOnly) }
         lines = lines.takeLast(600)
-        if (lines.isEmpty()) {
-            logView.text = if (problemsOnly) "No problems logged 🎉" else "No logs yet. Go for a drive!"
-            return
-        }
+        if (lines.isEmpty()) return if (problemsOnly) "No problems logged 🎉" else "No logs yet. Go for a drive!"
         // Colour-code: red = problems, green = success, blue = start/end of a drive.
         val sb = SpannableStringBuilder()
         for (line in lines) {
@@ -147,8 +162,7 @@ class LogActivity : Activity() {
                 sb.setSpan(StyleSpan(Typeface.BOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
-        logView.text = sb
-        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+        return sb
     }
 
     private fun share() {
@@ -167,9 +181,16 @@ class LogActivity : Activity() {
             appendLine("Monitor running: ${DriveMonitorService.instance != null}")
             appendLine("----")
         }
-        val dir = File(cacheDir, "shared").apply { mkdirs() }
-        val file = File(dir, "drive-music-log.txt")
-        file.writeText(header + DriveLog.readAll())
+        // Reading and writing the whole log off the main thread, then the share sheet.
+        Thread({
+            val dir = File(cacheDir, "shared").apply { mkdirs() }
+            val file = File(dir, "drive-music-log.txt")
+            val ok = runCatching { file.writeText(header + DriveLog.readAll()) }.isSuccess
+            runOnUiThread { if (!isFinishing) { if (ok) shareFile(file) else android.widget.Toast.makeText(this, "Couldn't read the log", android.widget.Toast.LENGTH_SHORT).show() } }
+        }, "log-share").start()
+    }
+
+    private fun shareFile(file: File) {
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"

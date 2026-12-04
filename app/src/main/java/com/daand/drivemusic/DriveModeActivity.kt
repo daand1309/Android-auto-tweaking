@@ -122,8 +122,8 @@ class DriveModeActivity : Activity() {
     private fun buildTabs(): View {
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Style.BG) }
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(12), dp(10), dp(12), dp(2)) }
-        // Big, solid tab buttons: easy to find and hit at a glance (64 dp tall; a bit less in landscape).
-        val tabHeight = dp(if (wide) 52 else 64)
+        // Big, solid tab buttons: easy to find and hit at a glance (64 dp tall; 56 in landscape - the least for a tap while driving).
+        val tabHeight = dp(if (wide) 56 else 64)
         // The car first: it's where Drive Mode opens (the car carries on from the home screen), then the rest.
         listOf(R.drawable.ic_gauge to "Car", R.drawable.ic_music to "Music", R.drawable.ic_navigate to "Go", R.drawable.ic_radio to "Radio").forEachIndexed { i, (icon, label) ->
             val tv = TextView(this).apply {
@@ -219,7 +219,7 @@ class DriveModeActivity : Activity() {
                 isDuplicateParentStateEnabled = true
                 setOnClickListener { pager.goTo(TAB_CAR) }
                 addView(v)
-                addView(TextView(this@DriveModeActivity).apply { text = unit; textSize = 11f; setTextColor(Style.TEXT2); gravity = Gravity.CENTER })
+                addView(TextView(this@DriveModeActivity).apply { text = unit; textSize = 12f; setTextColor(Style.TEXT2); gravity = Gravity.CENTER })
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
         }
         return strip
@@ -769,7 +769,7 @@ class DriveModeActivity : Activity() {
             showSheet(if (dutch) "Jouw zenders" else "Your stations", mine.map { s ->
                 SheetItem(LineIcon.Kind.RADIO, s.name, if (RadioPlayer.on && s == st) (if (dutch) "speelt nu" else "on now") else "") { RadioPlayer.toggle(this, s) } })
         }, hLp(1f))
-        radioList.addView(chips, LinearLayout.LayoutParams(-1, dp(if (wide) 52 else 60)))
+        radioList.addView(chips, LinearLayout.LayoutParams(-1, dp(if (wide) 56 else 60)))
     }
 
     /** True once the car has been connected while this screen was open. */
@@ -1163,6 +1163,17 @@ class DriveModeActivity : Activity() {
                 if (a.sawCarConnected) { DriveLog.log("Drive Mode: closed - you left the car"); a.finish() }
             }
         }
+        /**
+         * The song or play state changed (the music app said so): show it now, not at the next 3-second tick -
+         * a skip from the steering wheel shows the new title straight away.
+         */
+        fun mediaChanged() {
+            val a = open?.get() ?: return
+            a.runOnUiThread {
+                if (a.isFinishing || a.isDestroyed || !a.built()) return@runOnUiThread
+                a.updateDynamic()
+            }
+        }
         // In this order on screen (3 Dec: the car first - it's the tab Drive Mode opens on).
         const val TAB_CAR = 0
         const val TAB_MUSIC = 1
@@ -1171,6 +1182,8 @@ class DriveModeActivity : Activity() {
         /** Opened by tapping the home screen's car: take over its [DriveCar3DView.toDriveMode] hand-off. */
         const val EXTRA_CAR_HANDOFF = "car_handoff"
     }
+
+    private fun built() = ::nowPlaying.isInitialized && ::status.isInitialized && ::playBtn.isInitialized && ::cover.isInitialized && ::sourceBtn.isInitialized
 
     /** Refreshes song / status / buttons - only touching the views when something changed (saves redraws). */
     private fun updateDynamic() {

@@ -103,6 +103,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        microGLooked = false   // back from the settings: apps may have been installed or removed
+        touching = false
         if (hasNotificationAccess()) {
             NotificationListenerService.requestRebind(ComponentName(this, DriveMonitorService::class.java))
         }
@@ -216,6 +218,15 @@ class MainActivity : Activity() {
     private class SetupItem(val label: String, val help: String, val ok: Boolean, val action: String, val onClick: () -> Unit)
 
     /** Everything the app needs from the phone, used both for the home-screen badge and the Setup page. */
+    // Looking for MicroG lists every app on the phone: once per visit, not on every redraw of the home screen
+    // (which happens on each new song).
+    private var microGLooked = false
+    private var microGPkg: String? = null
+    private fun microG(): String? {
+        if (!microGLooked) { microGPkg = MusicApps.findMicroG(this); microGLooked = true }
+        return microGPkg
+    }
+
     private fun setupItems(): List<SetupItem> {
         val pm = getSystemService(PowerManager::class.java)
         val music = prefs.musicPackage
@@ -233,7 +244,7 @@ class MainActivity : Activity() {
             SetupItem("Android Auto: battery Unrestricted", "Battery → Unrestricted.",
                 pm.isIgnoringBatteryOptimizations(DriveMonitorService.ANDROID_AUTO), "Open") { openAppSettings(DriveMonitorService.ANDROID_AUTO) },
         )
-        MusicApps.findMicroG(this)?.let { mg ->
+        microG()?.let { mg ->
             items += SetupItem("MicroG: battery Unrestricted", "Keeps patched YouTube Music signed in.",
                 pm.isIgnoringBatteryOptimizations(mg), "Open") { openAppSettings(mg) }
         }
@@ -699,7 +710,13 @@ class MainActivity : Activity() {
             }
         }
         if (stations.size < Radio.MAX_STATIONS) button("Add a station") { addRadioStation() }
-        if (prefs.radioStations.isNotBlank()) button("Back to the Dutch stations") { prefs.radioStations = ""; render() }
+        if (prefs.radioStations.isNotBlank()) button("Back to the Dutch stations") {
+            // Wipes every station you added or removed: ask first.
+            AlertDialog.Builder(this).setTitle("Back to the Dutch stations?")
+                .setMessage("Your own list of stations is replaced by the standard Dutch ones.")
+                .setPositiveButton("Reset") { _, _ -> prefs.radioStations = ""; render() }
+                .setNegativeButton("Cancel", null).show()
+        }
         switch("Radio on when I parked: start it again next drive", prefs.radioResume) { prefs.radioResume = it }
         switch("YouTube Music won't start: play the radio instead", prefs.radioFallback) { prefs.radioFallback = it }
 
@@ -1676,7 +1693,7 @@ class MainActivity : Activity() {
             "(here, Home and Work) - set it on the screen and on the car radio.")
         val fm = prefs.fmFrequency
         stepperLike("Your FM frequency: " + (if (fm > 0) "%.1f MHz".format(java.util.Locale.ROOT, fm) else "not set"), if (fm > 0) "Change" else "Set") {
-            askText("FM frequency", "87.5 - 108.0, e.g. 107.9", if (fm > 0) "%.1f".format(java.util.Locale.ROOT, fm) else "") { v ->
+            askText("FM frequency", "87.5 - 108.0, e.g. 107.9", if (fm > 0) "%.1f".format(java.util.Locale.ROOT, fm) else "", numeric = true) { v ->
                 val f = FmTip.parseMhz(v)
                 if (f == null) toast("FM runs from 87.5 to 108.0 MHz - check the number on the screen") else { prefs.fmFrequency = f; render() }
             }
@@ -1941,16 +1958,33 @@ class MainActivity : Activity() {
      */
     private val homeTick = object : Runnable {
         override fun run() {
+            if (touching) { handler.postDelayed(this, 1000); return }   // try again just after the finger lifts
             if (page == Page.HOME && homeQuery.isBlank()) {   // never redraw under someone typing a search
                 updateHomeCar()
                 val sig = homeSignature()
                 if (sig != lastHomeSignature) render()
-            } else if ((page == Page.OBD || page == Page.STATS) && prefs.obdEnabled) render()  // live values
+            } else if ((page == Page.OBD || page == Page.STATS) && prefs.obdEnabled) {
+                // Live values: redraw only when something shown changed (a rebuild under a finger loses the tap).
+                val o = com.daand.drivemusic.obd.ObdManager
+                val sig = "${o.status}|${o.live()?.copy(at = 0L)}|${o.trip.km.let { Math.round(it * 10) }}"
+                if (sig != lastLiveSignature) { lastLiveSignature = sig; render() }
+            }
             handler.postDelayed(this, 5000)
         }
     }
 
     private var lastHomeSignature = ""
+    private var lastLiveSignature = ""
+    /** A finger is on the screen: the 5-second live redraw waits (it would swallow the tap). */
+    private var touching = false
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> touching = true
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> touching = false
+        }
+        return super.dispatchTouchEvent(ev)
+    }
 
     /** Everything the home screen shows that can change on its own (the rest changes via taps / resume). */
     private fun homeSignature(): String {
@@ -2572,7 +2606,7 @@ class MainActivity : Activity() {
     })
 
     /** Copy the car's own service reminder: km left, then time left (days, weeks or months). */
-    private fun syncServiceWithCar() = askText("Service: km left", "What the dashboard shows, e.g. 3200", "") { kmIn ->
+    private fun syncServiceWithCar() = askText("Service: km left", "What the dashboard shows, e.g. 3200", "", numeric = true) { kmIn ->
         val km = kmIn.filter { it.isDigit() || it == '-' }.toIntOrNull()
         if (km == null) { toast("Type the km the dashboard shows"); return@askText }
         askText("Service: time left", "e.g. 45 days or 2 months", "") { timeIn ->
@@ -2583,7 +2617,7 @@ class MainActivity : Activity() {
             DriveLog.log("Setting changed: service synced with the dashboard ($km km, $days days)")
             render()
             // The ODO line under it (optional): the app keeps it up to date with your drives.
-            askText("Odometer (ODO) - optional", "e.g. 168815 (leave empty to skip)", "") { odoIn ->
+            askText("Odometer (ODO) - optional", "e.g. 168815 (leave empty to skip)", "", numeric = true) { odoIn ->
                 val odo = odoIn.filter { it.isDigit() }.toIntOrNull()?.takeIf { it in 1..2_000_000 } ?: return@askText
                 prefs.odoKm = odo; prefs.odoAt = System.currentTimeMillis()
                 DriveLog.log("Setting changed: odometer synced with the dashboard")   // the reading itself isn't logged
@@ -2594,7 +2628,7 @@ class MainActivity : Activity() {
 
     /** A number input (comma or dot both fine); empty = 0. */
     private fun askNumber(title: String, hint: String, initial: Double, onOk: (Double) -> Unit) =
-        askText(title, hint, if (initial > 0) "%.2f".format(java.util.Locale.ROOT, initial).trimEnd('0').trimEnd('.') else "") { input ->
+        askText(title, hint, if (initial > 0) "%.2f".format(java.util.Locale.ROOT, initial).trimEnd('0').trimEnd('.') else "", numeric = true) { input ->
             val v = input.replace(',', '.').trim().toDoubleOrNull() ?: 0.0
             onOk(v); render()
         }
@@ -2936,17 +2970,29 @@ class MainActivity : Activity() {
         addView(TextView(this@MainActivity).apply { text = value; textSize = 16f; setTextColor(Style.TEXT); setPadding(0, dp(2), 0, 0) })
     })
 
-    private fun askText(title: String, hint: String, initial: String, onOk: (String) -> Unit) {
+    /** A one-line question: the keyboard is up straight away, the text selected, and its Done key answers OK. */
+    private fun askText(title: String, hint: String, initial: String, numeric: Boolean = false, onOk: (String) -> Unit) {
         val input = android.widget.EditText(this).apply {
             setText(initial); this.hint = hint; setSingleLine()
+            if (numeric) inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            setSelectAllOnFocus(true)
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(title)
             .setView(input)
             .setPositiveButton("OK") { _, _ -> onOk(input.text.toString().trim()) }
             .setNegativeButton("Cancel", null)
-            .show()
+            .create()
+        input.setOnEditorActionListener { _, action, _ ->
+            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.performClick(); true
+            } else false
+        }
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        dialog.show()
+        input.requestFocus()
     }
 
     private fun askPronunciation() = askText(
@@ -3422,7 +3468,8 @@ class MainActivity : Activity() {
         (LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)).also {
             it.topMargin = dp(8); layoutParams = it
         }
-        setOnCheckedChangeListener { _, v ->
+        setOnCheckedChangeListener { sw, v ->
+            sw.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
             onChange(v); DriveLog.log("Setting changed: $label = $v")
         }
     })

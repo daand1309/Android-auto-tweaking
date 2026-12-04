@@ -18,9 +18,14 @@ class SwipePager(context: Context) : FrameLayout(context) {
     var onPageChanged: (Int) -> Unit = {}
 
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private val density = resources.displayMetrics.density
     private var downX = 0f
     private var downY = 0f
+    /** Where the finger was when the swipe was recognised, and how far the page already was then. */
+    private var dragFromX = 0f
+    private var dragBase = 0f
     private var dragging = false
+    private var settling = false
     private var tracker: VelocityTracker? = null
 
     val pageCount get() = pages.size
@@ -36,11 +41,14 @@ class SwipePager(context: Context) : FrameLayout(context) {
         place(0f)
     }
 
+    /** Pages at [dragDx] from their rest: only the current one and the one it's being dragged towards are drawn. */
     private fun place(dragDx: Float) {
+        if (dragDx == 0f) settling = false
+        val toward = when { dragDx < 0 -> current + 1; dragDx > 0 -> current - 1; else -> current }
         pages.forEachIndexed { i, v ->
             (v.getTag(R.id.motion_enter) as? Motion.Handle)?.cancel()
             v.translationX = (i - current) * width + dragDx
-            v.visibility = if (i == current || dragDx != 0f) View.VISIBLE else View.INVISIBLE
+            v.visibility = if (i == current || i == toward) View.VISIBLE else View.INVISIBLE
         }
     }
 
@@ -51,31 +59,39 @@ class SwipePager(context: Context) : FrameLayout(context) {
         return abs(dx) > slop * 2 && abs(dx) > abs(dy) * 1.5f
     }
 
+    /** The swipe is recognised here: from now on the page follows the finger exactly, without a jump. */
+    private fun startDrag(ev: MotionEvent) {
+        dragging = true
+        dragFromX = ev.x
+        parent?.requestDisallowInterceptTouchEvent(true)
+    }
+
+    private fun down(ev: MotionEvent) {
+        downX = ev.x; downY = ev.y; dragging = false
+        tracker?.recycle(); tracker = VelocityTracker.obtain().also { it.addMovement(ev) }
+        // Caught while still settling: hold it where it is, a drag carries on from there.
+        dragBase = if (settling) pages.getOrNull(current)?.translationX ?: 0f else 0f
+        if (settling) { settling = false; place(dragBase); dragging = true; dragFromX = ev.x }
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = ev.x; downY = ev.y; dragging = false
-                tracker?.recycle(); tracker = VelocityTracker.obtain().also { it.addMovement(ev) }
-            }
+            MotionEvent.ACTION_DOWN -> { down(ev); if (dragging) return true }
             MotionEvent.ACTION_MOVE -> {
                 tracker?.addMovement(ev)
-                if (isSideways(ev)) { dragging = true; parent?.requestDisallowInterceptTouchEvent(true); return true }
+                if (isSideways(ev)) { startDrag(ev); return true }
             }
         }
         return false
     }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
-            downX = ev.x; downY = ev.y; dragging = false
-            tracker?.recycle(); tracker = VelocityTracker.obtain()
-        }
-        tracker?.addMovement(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) down(ev) else tracker?.addMovement(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
-                if (!dragging && isSideways(ev)) dragging = true
+                if (!dragging && isSideways(ev)) startDrag(ev)
                 if (dragging) {
-                    var dx = ev.x - downX
+                    var dx = dragBase + ev.x - dragFromX
                     // Resist at the first/last tab so it's clear there's nothing further.
                     if ((current == 0 && dx > 0) || (current == pages.size - 1 && dx < 0)) dx /= 3
                     place(dx)
@@ -83,12 +99,16 @@ class SwipePager(context: Context) : FrameLayout(context) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (dragging) {
-                    val dx = ev.x - downX
+                    val dx = dragBase + ev.x - dragFromX
                     tracker?.computeCurrentVelocity(1000)
-                    val vx = tracker?.xVelocity ?: 0f
+                    val vx = (tracker?.xVelocity ?: 0f) / density   // dp per second
+                    // A clear flick decides on its own (even back the way it came); otherwise past a quarter.
                     val target = when {
-                        (dx < -width * 0.25f || vx < -800) && current < pages.size - 1 -> current + 1
-                        (dx > width * 0.25f || vx > 800) && current > 0 -> current - 1
+                        vx < -FLING_DP && current < pages.size - 1 -> current + 1
+                        vx > FLING_DP && current > 0 -> current - 1
+                        abs(vx) > FLING_DP -> current
+                        dx < -width * 0.25f && current < pages.size - 1 -> current + 1
+                        dx > width * 0.25f && current > 0 -> current - 1
                         else -> current
                     }
                     goTo(target)
@@ -100,21 +120,34 @@ class SwipePager(context: Context) : FrameLayout(context) {
         return true
     }
 
-    /** Go to a tab (animated). */
+    /** Go to a tab (animated: quicker the less there is left to go). */
     fun goTo(index: Int, animate: Boolean = true) {
         val old = current
         current = index.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+        val left = pages.getOrNull(current)?.translationX?.let { abs(it) } ?: 0f
+        val ms = if (width > 0) (140 + 160 * (left / width)).toLong().coerceIn(140, 300) else 0L
+        if (animate && width > 0) settling = true
         pages.forEachIndexed { i, v ->
             val target = ((i - current) * width).toFloat()
-            v.visibility = View.VISIBLE
-            if (animate && width > 0) {
+            val moving = i == current || i == old || abs(v.translationX) < width
+            v.visibility = if (moving) View.VISIBLE else View.INVISIBLE
+            if (animate && width > 0 && moving) {
                 val from = v.translationX
                 (v.getTag(R.id.motion_enter) as? Motion.Handle)?.cancel()
-                v.setTag(R.id.motion_enter, Motion.play(220, update = { f -> v.translationX = from + (target - from) * f },
-                    end = { if (i != current) v.visibility = View.INVISIBLE }))
+                v.setTag(R.id.motion_enter, Motion.play(ms, update = { f -> v.translationX = from + (target - from) * f },
+                    end = { if (i != current) v.visibility = View.INVISIBLE; if (i == current) settling = false }))
             }
-            else { v.translationX = target; v.visibility = if (i == current) View.VISIBLE else View.INVISIBLE }
+            else { (v.getTag(R.id.motion_enter) as? Motion.Handle)?.cancel(); v.translationX = target; v.visibility = if (i == current) View.VISIBLE else View.INVISIBLE }
         }
-        if (old != current) onPageChanged(current)
+        if (!animate || width == 0) settling = false
+        if (old != current) {
+            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+            onPageChanged(current)
+        }
+    }
+
+    private companion object {
+        /** A flick faster than this (dp/s) turns the page whatever the distance. */
+        const val FLING_DP = 450f
     }
 }

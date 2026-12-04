@@ -1467,10 +1467,13 @@ class DriveMonitorService : NotificationListenerService() {
     }
 
     private val ytmCallback = object : MediaController.Callback() {
+        override fun onMetadataChanged(metadata: android.media.MediaMetadata?) { DriveModeActivity.mediaChanged() }
+
         override fun onPlaybackStateChanged(state: PlaybackState?) {
             val s = state?.state ?: return
             val prev = lastYtmState
             if (s == prev) return
+            DriveModeActivity.mediaChanged()
             lastYtmState = s
             if (s == PlaybackState.STATE_PLAYING && startRunnable != null) {
                 // Finish the start routine the moment music plays, so it can never

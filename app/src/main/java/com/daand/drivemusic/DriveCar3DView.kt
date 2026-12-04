@@ -173,13 +173,21 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.restoreToCount(layer)
     }
 
+    private var glowShaderColor = 0
+    /** Lamp gradients drawn once on a unit circle per colour pair and brightness step, then scaled into place. */
+    private val lampShaders = HashMap<Triple<Int, Int, Int>, Shader>()
+
     private fun drawGlow(canvas: Canvas, dst: RectF) {
         if (glowColor == 0) return
         // Under the wheels (the frames keep a margin of shadow below the car), not cut off by the view's edge.
         val cx = dst.centerX(); val cy = dst.bottom - dst.height() * 0.2f
         val rx = dst.width() * 0.42f; val ry = dst.height() * 0.12f
-        glowPaint.shader = RadialGradient(0f, 0f, 1f, intArrayOf((glowColor and 0xFFFFFF) or (0x88 shl 24), (glowColor and 0xFFFFFF) or (0x33 shl 24), 0),
-            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        // The same colour as last time: keep its gradient (a new one every frame while driving is wasted work).
+        if (glowShaderColor != glowColor || glowPaint.shader == null) {
+            glowPaint.shader = RadialGradient(0f, 0f, 1f, intArrayOf((glowColor and 0xFFFFFF) or (0x88 shl 24), (glowColor and 0xFFFFFF) or (0x33 shl 24), 0),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            glowShaderColor = glowColor
+        }
         canvas.save()
         canvas.translate(cx, cy); canvas.scale(rx, ry)
         canvas.drawCircle(0f, 0f, 1f, glowPaint)
@@ -310,8 +318,16 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val x = dst.left + sp.x * dst.width(); val y = dst.top + sp.y * dst.height()
         val r = dst.width() * size * (0.55f + 0.45f * sp.facing)
         fun a(c: Int, f: Float) = (c and 0xFFFFFF) or ((f * 255).toInt().coerceIn(0, 255) shl 24)
-        lampPaint.shader = RadialGradient(x, y, r, intArrayOf(a(core, level), a(halo, 0.55f * level), a(halo, 0.18f * level), 0),
-            floatArrayOf(0f, 0.18f, 0.5f, 1f), Shader.TileMode.CLAMP)
-        canvas.drawCircle(x, y, r, lampPaint)
+        val step = (level.coerceIn(0f, 1f) * 32).toInt()
+        val lv = step / 32f
+        val key = Triple(core, halo, step)
+        lampPaint.shader = lampShaders.getOrPut(key) {
+            RadialGradient(0f, 0f, 1f, intArrayOf(a(core, lv), a(halo, 0.55f * lv), a(halo, 0.18f * lv), 0),
+                floatArrayOf(0f, 0.18f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        }
+        canvas.save()
+        canvas.translate(x, y); canvas.scale(r, r)
+        canvas.drawCircle(0f, 0f, 1f, lampPaint)
+        canvas.restore()
     }
 }

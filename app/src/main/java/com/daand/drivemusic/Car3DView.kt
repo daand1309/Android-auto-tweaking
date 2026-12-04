@@ -19,7 +19,7 @@ import kotlin.math.abs
  * The owner's car in 3D: a full turn rendered from a 3D model of the 2010-2012 ASX (titanium grey, no roof
  * rails - see docs/ASX_CAR_RESEARCH.md), 72 frames 5 degrees apart in assets/car3d. Drag to spin it, a
  * flick keeps it turning; it spins slowly by itself until touched (never with animations off). Frames are
- * decoded on demand with a small cache, so memory stays low.
+ * decoded in the background a few steps ahead, with a cache of half a turn, so turning never waits on one.
  */
 open class Car3DView(context: Context) : CarStage(context) {
     private val names = frameNames(context)
@@ -53,11 +53,41 @@ open class Car3DView(context: Context) : CarStage(context) {
 
     override fun nudge() = spinBy(Car3D.FRAMES_PER_NUDGE.toFloat())
 
+    private fun decode(i: Int): Bitmap? =
+        runCatching { context.assets.open("car3d/" + names[i]).use { BitmapFactory.decodeStream(it) } }.getOrNull()
+
+    /** A frame, decoded right here if it isn't cached (only for the very first one, or a hand-off). */
     private fun frame(i: Int): Bitmap? {
         cache.get(i)?.let { return it }
-        val b = runCatching { context.assets.open("car3d/" + names[i]).use { BitmapFactory.decodeStream(it) } }.getOrNull() ?: return null
+        val b = decode(i) ?: return null
         cache.put(i, b)
         return b
+    }
+
+    /** Frames being decoded in the background (main thread only). */
+    private val loading = HashSet<Int>()
+
+    /** Decode frame [i] in the background, so turning never waits for a picture on the main thread. */
+    private fun preload(i: Int) {
+        val n = names.size
+        if (n == 0) return
+        val k = Math.floorMod(i, n)
+        if (cache.get(k) != null || !loading.add(k)) return
+        LOADER.execute {
+            val b = decode(k)
+            post { loading.remove(k); if (b != null && isAttachedToWindow) { cache.put(k, b); invalidate() } }
+        }
+    }
+
+    /** The frame for [i] if it's ready; otherwise the nearest one that is (the next draw has the right one). */
+    private fun frameOrNearest(i: Int): Bitmap? {
+        cache.get(i)?.let { return it }
+        val n = names.size
+        for (d in 1..4) {
+            cache.get(Math.floorMod(i + d, n))?.let { preload(i); return it }
+            cache.get(Math.floorMod(i - d, n))?.let { preload(i); return it }
+        }
+        return frame(i)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -139,7 +169,7 @@ open class Car3DView(context: Context) : CarStage(context) {
         if (attachedAt == 0L) attachedAt = SystemClock.uptimeMillis()
         lastSpinAt = 0L; postDelayed(spinTick, 250L)
     }
-    override fun onDetachedFromWindow() { removeCallbacks(spinTick); fling?.cancel(); cache.evictAll(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { removeCallbacks(spinTick); fling?.cancel(); cache.evictAll(); loading.clear(); super.onDetachedFromWindow() }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -160,7 +190,10 @@ open class Car3DView(context: Context) : CarStage(context) {
         val n = names.size
         // One frame, the nearest, always sharp. (Fading the next frame over it left a ghost outline
         // while turning - 3 Dec on the A57; at 5 degrees a step, the steps don't show.)
-        val b = frame(Car3D.frameAt(pos, n)) ?: return
+        val at = Car3D.frameAt(pos, n)
+        val b = frameOrNearest(at) ?: return
+        // The frames either side, ready before the car gets there.
+        for (d in 1..Car3D.PRELOAD) { preload(at + d); preload(at - d) }
         imageRect(b.width, b.height, dst)
         drawUnder(canvas, dst)
         val shake = carShake()
@@ -209,6 +242,10 @@ open class Car3DView(context: Context) : CarStage(context) {
 
     companion object {
         const val GLIDE_AFTER_TOUCH_MS = 8_000L
+        /** One background thread decodes frames for every car on screen, in the order asked. */
+        private val LOADER: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "car3d-frames").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 }
+        }
         fun frameNames(context: Context): List<String> =
             runCatching { context.assets.list("car3d")?.filter { it.endsWith(".webp") }?.sorted() }.getOrNull().orEmpty()
     }
@@ -219,7 +256,10 @@ object Car3D {
     const val MIN_FRAMES = 24
     /** 72 frames, 5 degrees apart; frame 6 (30 degrees) is the front three-quarter view. */
     const val START_FRAME = 6
-    const val CACHE_FRAMES = 18
+    /** Half a turn in memory (~0.7 MB a frame). */
+    const val CACHE_FRAMES = 36
+    /** Frames decoded ahead on each side of the one shown. */
+    const val PRELOAD = 3
     /** Auto spin: one frame every 110 ms (a full turn in ~8 s), after 2 s, and 15 s after a touch. */
     const val AUTO_FRAME_MS = 110L
     const val AUTO_START_MS = 2_000L

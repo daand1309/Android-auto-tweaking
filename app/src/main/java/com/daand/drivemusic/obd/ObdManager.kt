@@ -26,6 +26,8 @@ object ObdManager {
     const val CATALYST_EVERY_MS = 4 * 60_000L
     const val CATALYST_CHECKS = 6
     const val RETRY_MS = 20_000L
+    /** After [CONNECT_TRIES] quick tries: look for the adapter this often for the rest of the drive. */
+    const val SLOW_RETRY_MS = 60_000L
 
     /** Latest reading (null = none this drive). */
     @Volatile var latest: CarSnapshot? = null; private set
@@ -314,9 +316,12 @@ object ObdManager {
 
     private fun loop(ctx: Context, address: String, myGen: Int, onAlert: (CarAlerts.Alert) -> Unit) {
         var tries = 0
-        while (alive(myGen) && tries < CONNECT_TRIES) {
+        while (alive(myGen)) {
             tries++
-            status = "Connecting (try $tries)..."
+            // After the quick tries, keep looking once a minute for the rest of the drive: an adapter
+            // that wakes late (ignition turned on long after the phone connected) still gets picked up.
+            if (tries == CONNECT_TRIES + 1) DriveLog.log("OBD: adapter not reachable - trying again every ${SLOW_RETRY_MS / 1000} s this drive")
+            status = if (tries <= CONNECT_TRIES) "Connecting (try $tries)..." else "Adapter not reachable - trying again every minute"
             try {
                 val l = BluetoothObd.connect(ctx, address, cancelled = { !alive(myGen) }) { socket = it }
                 link = l
@@ -362,12 +367,13 @@ object ObdManager {
                 break
             } catch (e: Exception) {
                 if (!alive(myGen)) break
-                status = "Can't reach the adapter (${e.message})"
-                DriveLog.log("OBD: connection failed (${e.javaClass.simpleName}: ${e.message})")
-                sleep(RETRY_MS)
+                if (tries <= CONNECT_TRIES) {
+                    status = "Can't reach the adapter (${e.message})"
+                    DriveLog.log("OBD: connection failed (${e.javaClass.simpleName}: ${e.message})")
+                } else status = "Adapter not reachable - trying again every minute"
+                sleep(if (tries < CONNECT_TRIES) RETRY_MS else SLOW_RETRY_MS)
             }
         }
-        if (alive(myGen) && tries >= CONNECT_TRIES) { status = "Gave up for this drive - adapter not reachable"; DriveLog.log("OBD: gave up for this drive") }
     }
 
     /** Poll faster while counting down to "ready to drive", so it's said on time. */
