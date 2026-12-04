@@ -1019,6 +1019,7 @@ class DriveModeActivity : Activity() {
     private val reHide = Runnable { if (onScreen) goImmersive() }
     /** Logged once per opening: is it really full screen (so a drive log shows it)? */
     private var fullScreenLogged = false
+    private var barsLogged = false
 
     /** The bars came back (a pop-up, a swipe): hide them again after a moment, so you can still use what popped up. */
     private fun watchBars() {
@@ -1026,8 +1027,10 @@ class DriveModeActivity : Activity() {
             val barsShown = insets.isVisible(WindowInsetsCompat.Type.statusBars()) || insets.isVisible(WindowInsetsCompat.Type.navigationBars())
             handler.removeCallbacks(reHide)
             if (barsShown && onScreen) handler.postDelayed(reHide, 3_000)
-            if (!fullScreenLogged && onScreen && hasWindowFocus()) {
-                fullScreenLogged = true
+            // "full screen" is logged when it really happens - the bars can still be on their way out at the
+            // first look; "still showing" (once) only says it wasn't full screen yet then.
+            if (!fullScreenLogged && onScreen && hasWindowFocus() && (!barsShown || !barsLogged)) {
+                if (barsShown) barsLogged = true else fullScreenLogged = true
                 val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
                 DriveLog.log("Drive Mode: " + if (!barsShown) "full screen" + (if (locked) " (over the lock screen)" else "")
                     else "the system bars are still showing" + if (locked) " (over the lock screen)" else "")
