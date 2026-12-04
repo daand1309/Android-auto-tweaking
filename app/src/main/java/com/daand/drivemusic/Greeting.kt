@@ -1019,7 +1019,10 @@ object Voice {
 }
 
 /** Speaks text through the car speakers, then calls [onDone] (always, even if speech fails). */
-class Greeter(private val context: Context) {
+class Greeter(context: Context) {
+    // The app's context, not the screen that asked: a greeting outlives a closed screen, and the
+    // voice being kept in [Voice] mustn't keep that whole screen in memory (lint StaticFieldLeak).
+    private val context: Context = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
     private var player: android.media.MediaPlayer? = null

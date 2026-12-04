@@ -53,6 +53,7 @@ class DriveModeActivity : Activity() {
         if (open?.get() === this) open = null
         UpdatePrompt.removeListener(promptChanged)
         RadioPlayer.removeListener(radioChanged)
+        handler.removeCallbacksAndMessages(null)   // nothing scheduled may run on a closed screen
         super.onDestroy()
     }
 

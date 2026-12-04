@@ -1966,6 +1966,11 @@ class MainActivity : Activity() {
             com.daand.drivemusic.obd.ObdManager.live()?.let { "${it.coolantC}|${it.volts?.let { v -> Math.round(v * 10) }}|${it.codes}" }).joinToString("|")
     }
 
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)   // nothing scheduled may run on a closed screen
+        super.onDestroy()
+    }
+
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(homeTick)

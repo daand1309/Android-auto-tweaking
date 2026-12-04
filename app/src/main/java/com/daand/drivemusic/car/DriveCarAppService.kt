@@ -20,7 +20,7 @@ class DriveCarAppService : CarAppService() {
         } else {
             // Release builds: only the real Android Auto / Automotive hosts (Google-signed).
             HostValidator.Builder(applicationContext)
-                .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample)
+                .addAllowedHosts(com.daand.drivemusic.R.array.car_hosts_allowed)
                 .build()
         }
 
