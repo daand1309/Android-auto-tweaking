@@ -1431,43 +1431,54 @@ class MainActivity : Activity() {
         }
     }
 
-    /** "Real road around the car": the switch, the offline road map's status and its download button. */
+    /** "Real road around the car": the switch, the offline road map's status and its download button; then the 3D buildings. */
     private fun roadMapBlock() {
-        val store = com.daand.drivemusic.roads.RoadPackStore
         val dutch = prefs.greetingDutch
+        header(if (dutch) "Echte weg" else "Real road")
+        switch(if (dutch) "Echte weg rond de auto" else "Real road around the car", prefs.realRoad) { prefs.realRoad = it }
+        mapPackRows(com.daand.drivemusic.roads.RoadPackStore, if (dutch) "Wegenkaart" else "Road map",
+            if (dutch) "Download de wegenkaart" else "Download the road map", dutch)
+        if (com.daand.drivemusic.roads.RoadPackStore.installed(this) == null) return
+        switch(if (dutch) "3D-gebouwen langs de weg" else "3D buildings along the road", prefs.buildings3d) { prefs.buildings3d = it }
+        mapPackRows(com.daand.drivemusic.roads.BuildingPackStore, if (dutch) "Gebouwenkaart" else "Buildings map",
+            if (dutch) "Download de gebouwenkaart" else "Download the buildings map", dutch)
+        text(if (dutch) "Gebouwen uit OpenStreetMap, met hun hoogte waar die bekend is. De kaart is groter dan de wegenkaart: download hem via wifi."
+             else "Buildings from OpenStreetMap, with their height where it is known. The map is bigger than the road map: download it on Wi-Fi.")
+    }
+
+    /** A map pack's status row and download button ([store]: the road map or the buildings map). */
+    private fun mapPackRows(store: com.daand.drivemusic.roads.MapPackStore<*>, title: String, downloadLabel: String, dutch: Boolean) {
         val st = store.status(this)
         val have = store.installed(this)
         // A download reports progress from its own thread; redraw this page while it is showing.
         store.onChange = { runOnUiThread { if (!isDestroyed && page == Page.DRIVE_MODE) render() } }
-        header(if (dutch) "Echte weg" else "Real road")
-        switch(if (dutch) "Echte weg rond de auto" else "Real road around the car", prefs.realRoad) { prefs.realRoad = it }
         val value = when (st) {
-            is com.daand.drivemusic.roads.RoadPackStore.Status.None -> if (dutch) "Nog niet gedownload" else "Not downloaded yet"
-            is com.daand.drivemusic.roads.RoadPackStore.Status.Downloading -> (if (dutch) "Downloaden " else "Downloading ") + st.percent + "%"
-            is com.daand.drivemusic.roads.RoadPackStore.Status.Ready -> roadMapSummary(st, dutch)
-            is com.daand.drivemusic.roads.RoadPackStore.Status.Failed -> when (st.why) {
-                com.daand.drivemusic.roads.RoadPackStore.Why.NEEDS_WIFI ->
+            is com.daand.drivemusic.roads.MapPackStore.Status.None -> if (dutch) "Nog niet gedownload" else "Not downloaded yet"
+            is com.daand.drivemusic.roads.MapPackStore.Status.Downloading -> (if (dutch) "Downloaden " else "Downloading ") + st.percent + "%"
+            is com.daand.drivemusic.roads.MapPackStore.Status.Ready -> roadMapSummary(st, dutch)
+            is com.daand.drivemusic.roads.MapPackStore.Status.Failed -> when (st.why) {
+                com.daand.drivemusic.roads.MapPackStore.Why.NEEDS_WIFI ->
                     if (dutch) "Wacht op wifi - tik nogmaals om mobiel internet te gebruiken" else "Waiting for Wi-Fi - tap again to use mobile data"
-                com.daand.drivemusic.roads.RoadPackStore.Why.OFFLINE -> if (dutch) "Geen verbinding, probeer het later" else "No connection, try again later"
-                com.daand.drivemusic.roads.RoadPackStore.Why.NO_SPACE -> if (dutch) "Te weinig opslagruimte" else "Not enough free storage"
-                com.daand.drivemusic.roads.RoadPackStore.Why.NOT_PUBLISHED -> if (dutch) "De kaart is nog niet gepubliceerd" else "The map is not published yet"
-                com.daand.drivemusic.roads.RoadPackStore.Why.BAD_CHECKSUM -> if (dutch) "Download beschadigd, probeer opnieuw" else "Download damaged, try again"
+                com.daand.drivemusic.roads.MapPackStore.Why.OFFLINE -> if (dutch) "Geen verbinding, probeer het later" else "No connection, try again later"
+                com.daand.drivemusic.roads.MapPackStore.Why.NO_SPACE -> if (dutch) "Te weinig opslagruimte" else "Not enough free storage"
+                com.daand.drivemusic.roads.MapPackStore.Why.NOT_PUBLISHED -> if (dutch) "De kaart is nog niet gepubliceerd" else "The map is not published yet"
+                com.daand.drivemusic.roads.MapPackStore.Why.BAD_CHECKSUM -> if (dutch) "Download beschadigd, probeer opnieuw" else "Download damaged, try again"
                 else -> if (dutch) "Downloaden mislukt" else "Download failed"
             } + (if (have != null) "\n" + roadMapSummary(have, dutch) else "")
         }
-        statRow(if (dutch) "Wegenkaart" else "Road map", value)
-        val busy = st is com.daand.drivemusic.roads.RoadPackStore.Status.Downloading
+        statRow(title, value)
+        val busy = st is com.daand.drivemusic.roads.MapPackStore.Status.Downloading
         val label = when {
             busy -> if (dutch) "Bezig met downloaden..." else "Downloading..."
-            have == null -> if (dutch) "Download de wegenkaart" else "Download the road map"
+            have == null -> downloadLabel
             else -> if (dutch) "Zoek een nieuwere kaart" else "Check for a newer map"
         }
         button(label, accent = have == null && !busy, enabled = !busy) {
-            store.download(this, allowMetered = st is com.daand.drivemusic.roads.RoadPackStore.Status.Failed && st.needsUnmetered)
+            store.download(this, allowMetered = st is com.daand.drivemusic.roads.MapPackStore.Status.Failed && st.needsUnmetered)
         }
     }
 
-    private fun roadMapSummary(r: com.daand.drivemusic.roads.RoadPackStore.Status.Ready, dutch: Boolean): String {
+    private fun roadMapSummary(r: com.daand.drivemusic.roads.MapPackStore.Status.Ready, dutch: Boolean): String {
         val months = java.text.DateFormatSymbols(java.util.Locale(if (dutch) "nl" else "en")).shortMonths
         val m = (r.buildDate / 100 % 100 - 1).coerceIn(0, 11)
         return (if (dutch) "Nederland" else "Netherlands") + ", ${Math.round(r.sizeBytes / 1_048_576.0)} MB, ${r.buildDate % 100} ${months[m]}"

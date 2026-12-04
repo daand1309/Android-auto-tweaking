@@ -42,6 +42,11 @@ from the camera to mark spots the car hides. Re-run it whenever the camera, crop
 uses it to draw anything flat on the ground at every angle (the parking bay, `DriveCar.Ground`). Re-run after
 anchors.py.
 
+**Whole camera per frame (`camera.py`).** `./bvenv/bin/python -I camera.py model/asx.glb ../../app/src/main/assets/car3d/anchors.json`
+(Blender + the same model as `render.py`) fits each frame's 3x4 projection from a 3D grid of points and writes it as
+`"camera"`: [u, v, w] = P [x, y, z, 1] in model units (z up), w = 1 at the car. It must agree with `"ground"` at
+z = 0 (checked; it refuses to write if not). Drive Mode draws the 3D buildings with it (`drive/Buildings3D`).
+
 **Opening doors (`doors.py` + `sprites.py`, 4 Dec).** Each door, the bonnet and the tailgate are hinged in
 Blender (mesh groups and hinge edges in doors.py; the low-poly model is hollow, so a dark cabin, engine bay and
 boot are added behind them, each visible only for its own part) and rendered open:

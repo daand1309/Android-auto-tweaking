@@ -5,7 +5,28 @@ package com.daand.drivemusic.drive
  * across ([layout]), plus the side roads at junctions just ahead. Car frame, metres: x positive = the car's
  * LEFT, y negative = ahead; the centre line runs through the middle of the car's own lane.
  */
-class RoadAround(val centre: FloatArray, val layout: RoadLayout, val sideRoads: List<SideRoad> = emptyList()) {
+class RoadAround(
+    val centre: FloatArray, val layout: RoadLayout, val sideRoads: List<SideRoad> = emptyList(),
+    /** Buildings round the car (car frame, metres), drawn moved on by [buildingsMovedM] towards the back. */
+    val buildings: List<Buildings3D.Block> = emptyList(), val buildingsMovedM: Float = 0f,
+    /** Drawn from the road map (side roads and lanes are real), not guessed. */
+    val fromMap: Boolean = false,
+    /** The map's speed limit on this road (km/h), 0 = not known. */
+    val speedLimitKmh: Int = 0,
+) {
+    /**
+     * With the map: is there a road branching off to the [left] (else right) with its junction within [aheadM]
+     * ahead? Null without the map (nothing known).
+     */
+    fun sideRoadThatWay(left: Boolean, aheadM: Float): Boolean? {
+        if (!fromMap) return null
+        return sideRoads.any { s ->
+            val n = s.centre.size / 2
+            n >= 2 && s.centre[1] <= 2f && s.centre[1] >= -aheadM &&
+                (s.centre[2 * (n - 1)] - s.centre[0]).let { dx -> if (left) dx > 2f else dx < -2f }
+        }
+    }
+
     /** A road branching off: its centre line (car frame, metres, from the junction outwards) and half its width. */
     class SideRoad(val centre: FloatArray, val halfWidth: Float)
 }

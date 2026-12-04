@@ -46,6 +46,19 @@ object MapRoad {
         return RoadLayout.of(mine, other, r.laneWidthM.takeIf { it in 2.5f..4.5f } ?: RoadLayout.LANE_M)
     }
 
+    /**
+     * The buildings round the car, ready to draw ([Buildings3D.Block]: outlined anticlockwise, roofs cut into
+     * triangles). Made once per map result (the drawing moves them on by itself), so remembered for the last one.
+     */
+    fun buildings(r: RoadAhead.Result): List<Buildings3D.Block> {
+        lastBlocks?.let { if (lastFor === r) return it }
+        val out = r.buildings.mapNotNull { Buildings3D.block(it.pts, it.heightM) }
+        lastFor = r; lastBlocks = out
+        return out
+    }
+    @Volatile private var lastFor: RoadAhead.Result? = null
+    @Volatile private var lastBlocks: List<Buildings3D.Block>? = null
+
     /** The side roads at junctions just ahead, moved on like [aheadLine]. */
     fun sideRoads(r: RoadAhead.Result, movedM: Float): List<RoadAround.SideRoad> = r.sideRoads.mapNotNull { s ->
         if (s.points.size < 2) null
@@ -83,7 +96,8 @@ class MapRoadFeed(context: Context, motion: CarMotion) {
         if (thread != null) return true
         if (!com.daand.drivemusic.Prefs(ctx).realRoad) return false
         val pack = com.daand.drivemusic.roads.RoadPackStore.open(ctx) ?: return false
-        tracker = RoadTracker(pack)
+        val prefs = com.daand.drivemusic.Prefs(ctx)
+        tracker = RoadTracker(pack, if (prefs.buildings3d) com.daand.drivemusic.roads.BuildingPackStore.open(ctx) else null)
         thread = HandlerThread("road-map").also { it.start(); worker = Handler(it.looper) }
         feed.addListener(listener)
         feed.start()

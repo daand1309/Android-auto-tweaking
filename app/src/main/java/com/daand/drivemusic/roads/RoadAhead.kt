@@ -44,6 +44,13 @@ object RoadAhead {
         val aheadM: Float,
     )
 
+    /** A building round the car: its outline (car frame, metres, x y pairs, not closed) and its height. */
+    class Footprint(val pts: FloatArray, val heightM: Float)
+
+    /** Buildings this far round the car are looked up (the drawing fades out well before). */
+    const val BUILDINGS_RADIUS_M = 190.0
+    const val MAX_BUILDINGS = 220
+
     class Result(
         /** Centreline, rear to front. */
         val centre: List<Pt>,
@@ -68,6 +75,8 @@ object RoadAhead {
         /** The heading the frame was rotated to, degrees clockwise from north. */
         val headingDeg: Double,
         val sideRoads: List<SideRoad>,
+        /** The buildings round the car, nearest first (empty without a buildings map). */
+        val buildings: List<Footprint> = emptyList(),
     )
 
     /** Lane/width figures for a road: from its tags where known, from [Defaults] where not. */
@@ -131,6 +140,7 @@ object RoadAhead {
         carHeadingDeg: Double? = null,
         aheadM: Double = AHEAD_M,
         backM: Double = BACK_M,
+        buildings: BuildingSource? = null,
     ): Result {
         val frame = LocalFrame(match.lat, match.lon)
         val net = Net(source.waysNear(match.lat, match.lon, LOAD_RADIUS_M), frame)
@@ -178,11 +188,26 @@ object RoadAhead {
             }
         }
 
+        val blocks = ArrayList<Footprint>()
+        if (buildings != null) {
+            for (b in runCatching { buildings.buildingsNear(match.lat, match.lon, BUILDINGS_RADIUS_M) }.getOrDefault(emptyList())) {
+                val c = car(frame.eastE6(b.centreLonE6), frame.northE6(b.centreLatE6))
+                if (c.y > 70f || kotlin.math.abs(c.x) > 150f) continue      // well behind, or far off to the side
+                blocks += Footprint(FloatArray(b.size * 2).also { a ->
+                    for (i in 0 until b.size) {
+                        val p = car(frame.eastE6(b.lonE6[i]), frame.northE6(b.latE6[i]))
+                        a[2 * i] = p.x; a[2 * i + 1] = p.y
+                    }
+                }, b.heightM)
+                if (blocks.size >= MAX_BUILDINGS) break
+            }
+        }
+
         val w = match.way
         return Result(
             centre, carIndex, w.cls, w.link, w.roundabout, w.bridge, w.tunnel, w.isOneway,
             p.lanesTotal, p.lanesPerDirection, p.laneWidthM.toFloat(), p.widthM.toFloat(), p.carOffsetM.toFloat(),
-            w.maxSpeedKmh, heading, sides,
+            w.maxSpeedKmh, heading, sides, blocks,
         )
     }
 

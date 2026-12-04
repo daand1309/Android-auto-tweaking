@@ -20,9 +20,9 @@ class RoadPackStoreTest {
     @Test fun checksForANewerMapAtMostMonthly() {
         val day = 24L * 3600 * 1000
         val now = 1_800_000_000_000L
-        assertTrue(RoadPackStore.due(0, now))
-        assertFalse(RoadPackStore.due(now - 29 * day, now))
-        assertTrue(RoadPackStore.due(now - 30 * day, now))
-        assertTrue(RoadPackStore.due(now + day, now))   // clock went backwards: check again
+        assertTrue(MapPackStore.due(0, now))
+        assertFalse(MapPackStore.due(now - 29 * day, now))
+        assertTrue(MapPackStore.due(now - 30 * day, now))
+        assertTrue(MapPackStore.due(now + day, now))   // clock went backwards: check again
     }
 }

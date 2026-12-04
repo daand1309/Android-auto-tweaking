@@ -16,7 +16,7 @@ import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Where the offline road pack lives and how it gets onto the phone.
+ * Where an offline map pack (the road map, the buildings map) lives and how it gets onto the phone.
  *
  * The pack (`roads-nl.bin`, ~40 MB) is published by the "Road map" workflow as the assets of the `roads`
  * GitHub prerelease, next to a `.sha256`. Downloading it:
@@ -29,13 +29,34 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Everything runs on a background thread; [onChange] is called from it whenever [status] changed.
  * Nothing here involves the phone's position.
  */
-object RoadPackStore {
-    const val PACK_NAME = "roads-nl.bin"
-    const val URL_BASE = "https://github.com/${Updater.REPO}/releases/download/roads/"
-    const val PACK_URL = URL_BASE + PACK_NAME
-    const val SHA_URL = "$PACK_URL.sha256"
-    private const val MAX_BYTES = 300L * 1024 * 1024
-    private const val CHECK_EVERY_MS = 30L * 24 * 3600 * 1000
+abstract class MapPackStore<T : Any>(
+    /** The file name, here and in the `roads` release. */
+    val packName: String,
+    /** For the log: "road map", "buildings map". */
+    private val what: String,
+) {
+    val packUrl get() = URL_BASE + packName
+    val shaUrl get() = "$packUrl.sha256"
+
+    /** Build date and size of a pack file without opening it, or null if it is not one. */
+    protected abstract fun peek(f: File): Pair<Int, Long>?
+    /** Opens a pack file for reading; null if it is not a readable one. */
+    protected abstract fun openPack(f: File): T?
+    /** Does the owner use this map (else [maybeUpdate] leaves it be)? */
+    protected abstract fun wanted(p: Prefs): Boolean
+    protected abstract fun checkedAt(p: Prefs): Long
+    protected abstract fun setCheckedAt(p: Prefs, at: Long)
+    /** After the first download (switch the feature on, unless the owner chose). */
+    protected open fun installedFirstTime(p: Prefs) {}
+
+    companion object {
+        const val URL_BASE = "https://github.com/${Updater.REPO}/releases/download/roads/"
+        private const val MAX_BYTES = 300L * 1024 * 1024
+        private const val CHECK_EVERY_MS = 30L * 24 * 3600 * 1000
+
+        /** Is a monthly check due? (A clock that went backwards counts as due.) */
+        fun due(lastCheckedAt: Long, now: Long): Boolean = lastCheckedAt <= 0 || now < lastCheckedAt || now - lastCheckedAt >= CHECK_EVERY_MS
+    }
 
     enum class Why { NEEDS_WIFI, OFFLINE, NO_SPACE, NOT_PUBLISHED, SERVER, BAD_CHECKSUM, DAMAGED }
 
@@ -53,27 +74,27 @@ object RoadPackStore {
 
     @Volatile private var transient: Status? = null   // Downloading or Failed; null = look at the file
     private val running = AtomicBoolean(false)
-    private var cached: RoadPack? = null
+    private var cached: T? = null
     private var cachedStamp = 0L
 
-    fun file(ctx: Context) = File(ctx.applicationContext.filesDir, PACK_NAME)
-    private fun shaFile(ctx: Context) = File(ctx.applicationContext.filesDir, "$PACK_NAME.sha256")
-    private fun partFile(ctx: Context) = File(ctx.applicationContext.filesDir, "$PACK_NAME.part")
+    fun file(ctx: Context) = File(ctx.applicationContext.filesDir, packName)
+    private fun shaFile(ctx: Context) = File(ctx.applicationContext.filesDir, "$packName.sha256")
+    private fun partFile(ctx: Context) = File(ctx.applicationContext.filesDir, "$packName.part")
 
     fun status(ctx: Context): Status = transient ?: installed(ctx) ?: Status.None
 
     /** The pack on the phone, if it is a readable one. */
     fun installed(ctx: Context): Status.Ready? =
-        RoadPack.peek(file(ctx))?.let { Status.Ready(it.first, it.second) }
+        peek(file(ctx))?.let { Status.Ready(it.first, it.second) }
 
     /** The pack for drawing, opened once and kept; null if there is none. A new download replaces it by itself. */
     @Synchronized
-    fun open(ctx: Context): RoadPack? {
+    fun open(ctx: Context): T? {
         val f = file(ctx)
         if (!f.exists()) { cached = null; return null }
         val stamp = f.lastModified() xor (f.length() shl 20)
         if (cached == null || stamp != cachedStamp) {
-            cached = RoadPack.open(f)
+            cached = openPack(f)
             cachedStamp = stamp
         }
         return cached
@@ -88,7 +109,7 @@ object RoadPackStore {
         if (!running.compareAndSet(false, true)) return false
         Thread({
             try { run(app, allowMetered, onlyIfNewer = false) } finally { running.set(false) }
-        }, "road-pack").start()
+        }, "map-pack").start()
         return true
     }
 
@@ -99,15 +120,12 @@ object RoadPackStore {
     fun maybeUpdate(ctx: Context, now: Long = System.currentTimeMillis()) {
         val app = ctx.applicationContext
         val prefs = Prefs(app)
-        if (!prefs.realRoad || !due(prefs.roadCheckedAt, now) || installed(app) == null) return
+        if (!wanted(prefs) || !due(checkedAt(prefs), now) || installed(app) == null) return
         if (!isUnmetered(app) || !running.compareAndSet(false, true)) return
         Thread({
             try { run(app, allowMetered = false, onlyIfNewer = true) } finally { running.set(false) }
-        }, "road-pack").start()
+        }, "map-pack").start()
     }
-
-    /** Is a monthly check due? (A clock that went backwards counts as due.) */
-    fun due(lastCheckedAt: Long, now: Long): Boolean = lastCheckedAt <= 0 || now < lastCheckedAt || now - lastCheckedAt >= CHECK_EVERY_MS
 
     private fun set(s: Status?) { transient = s; onChange?.invoke() }
 
@@ -120,17 +138,17 @@ object RoadPackStore {
                 return
             }
             set(Status.Downloading(0))
-            val expected = Updater.parseSha256File(getText(SHA_URL) ?: throw Fail(Why.NOT_PUBLISHED))
+            val expected = Updater.parseSha256File(getText(shaUrl) ?: throw Fail(Why.NOT_PUBLISHED))
                 ?: throw Fail(Why.SERVER)
-            prefs.roadCheckedAt = System.currentTimeMillis()
+            setCheckedAt(prefs, System.currentTimeMillis())
             val have = shaFile(ctx).takeIf { it.exists() }?.readText()?.let { Updater.parseSha256File(it) }
             if (have == expected && installed(ctx) != null) {
-                DriveLog.log("ROADS: the road map is up to date")
+                DriveLog.log("ROADS: the $what is up to date")
                 set(null)
                 return
             }
             val digest = MessageDigest.getInstance("SHA-256")
-            val conn = connect(PACK_URL)
+            val conn = connect(packUrl)
             try {
                 val total = conn.contentLengthLong
                 if (total > MAX_BYTES) throw Fail(Why.SERVER)
@@ -157,12 +175,12 @@ object RoadPackStore {
             }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
             if (actual != expected) throw Fail(Why.BAD_CHECKSUM)
-            if (RoadPack.open(part) == null) throw Fail(Why.DAMAGED)   // a pack this app version can read
+            if (openPack(part) == null) throw Fail(Why.DAMAGED)   // a pack this app version can read
             // The old pack stays until here; moving over it is one atomic step.
             Files.move(part.toPath(), file(ctx).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             shaFile(ctx).writeText(expected)
-            if (!prefs.realRoadChosen) prefs.realRoad = true   // first download: switch it on
-            DriveLog.log("ROADS: road map installed (${installed(ctx)?.sizeBytes?.div(1024 * 1024)} MB)")
+            installedFirstTime(prefs)
+            DriveLog.log("ROADS: $what installed (${installed(ctx)?.sizeBytes?.div(1024 * 1024)} MB)")
             set(null)
         } catch (e: Fail) {
             part.delete()
@@ -223,4 +241,26 @@ object RoadPackStore {
             c.disconnect()
         }
     }
+}
+
+/** The road map (`roads-nl.bin`, ~30 MB): the real road around the car. */
+object RoadPackStore : MapPackStore<RoadPack>("roads-nl.bin", "road map") {
+    const val PACK_NAME = "roads-nl.bin"
+    val PACK_URL get() = packUrl
+    val SHA_URL get() = shaUrl
+    override fun peek(f: File) = RoadPack.peek(f)
+    override fun openPack(f: File) = RoadPack.open(f)
+    override fun wanted(p: Prefs) = p.realRoad
+    override fun checkedAt(p: Prefs) = p.roadCheckedAt
+    override fun setCheckedAt(p: Prefs, at: Long) { p.roadCheckedAt = at }
+    override fun installedFirstTime(p: Prefs) { if (!p.realRoadChosen) p.realRoad = true }   // first download: switch it on
+}
+
+/** The buildings map (`buildings-nl.bin`): footprints and heights for the 3D buildings along the real road. */
+object BuildingPackStore : MapPackStore<BuildingPack>("buildings-nl.bin", "buildings map") {
+    override fun peek(f: File) = BuildingPack.peek(f)
+    override fun openPack(f: File) = BuildingPack.open(f)
+    override fun wanted(p: Prefs) = p.realRoad && p.buildings3d
+    override fun checkedAt(p: Prefs) = p.buildingsCheckedAt
+    override fun setCheckedAt(p: Prefs, at: Long) { p.buildingsCheckedAt = at }
 }

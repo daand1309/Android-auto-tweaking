@@ -59,6 +59,24 @@ object DriveCar {
     }
 
     /**
+     * The whole camera of each turntable frame (tools/car3d/camera.py): a 3x4 projection, [u, v, w] =
+     * P [x, y, z, 1] in model units (z up), seen at (u / w, v / w) as 0..1 of the frame; agrees with [Ground]
+     * at z = 0. For things with height round the car (the buildings).
+     */
+    class Camera(private val p: List<FloatArray>) {
+        val frames get() = p.size
+        fun of(frame: Int): FloatArray? = p.getOrNull(frame)
+
+        companion object {
+            fun parse(json: String): Camera? = runCatching {
+                val c = JSONObject(json).getJSONArray("camera")
+                Camera((0 until c.length()).map { f -> c.getJSONArray(f).let { a -> FloatArray(12) { a.getDouble(it).toFloat() } } })
+                    .takeIf { it.frames > 0 }
+            }.getOrNull()
+        }
+    }
+
+    /**
      * The ground under the car in each frame's perspective (tools/car3d/ground.py): a 3x3 mapping per frame,
      * [u, v, w] = H [x, y, 1] for a ground point (model units, ahead = -y, the car's left = +x), seen at
      * (u / w, v / w) as 0..1 of the frame. w is 1 under the car and falls towards the camera: at or below
@@ -414,6 +432,20 @@ object DriveCar {
 
     /** What the indicator shows on the ground: a lane change (fast), a junction turn (slow) or nothing. */
     enum class IndicatorHint { NONE, LANE, TURN }
-    fun indicatorHint(left: Boolean, right: Boolean, speedKmh: Int): IndicatorHint =
-        if (left == right) IndicatorHint.NONE else if (speedKmh >= LANE_HINT_KMH) IndicatorHint.LANE else IndicatorHint.TURN
+    /**
+     * By speed alone: fast = a lane change, slow = a turn. With the road map ([sideRoadThatWay]: is there a road
+     * branching off on the indicated side just ahead?): a side road there below [TURN_MAP_KMH] is a turn; none,
+     * at any speed above walking pace, a lane change or pulling over, so the chevrons.
+     */
+    fun indicatorHint(left: Boolean, right: Boolean, speedKmh: Int, sideRoadThatWay: Boolean? = null): IndicatorHint = when {
+        left == right -> IndicatorHint.NONE
+        sideRoadThatWay == true && speedKmh < TURN_MAP_KMH -> IndicatorHint.TURN
+        sideRoadThatWay == false && speedKmh >= 10 -> IndicatorHint.LANE
+        speedKmh >= LANE_HINT_KMH -> IndicatorHint.LANE
+        else -> IndicatorHint.TURN
+    }
+    /** Below this, indicating towards a mapped side road is taken as turning into it. */
+    const val TURN_MAP_KMH = 70
+    /** A side road counts for the indicator when its junction is this close ahead (metres). */
+    const val TURN_MAP_AHEAD_M = 60f
 }

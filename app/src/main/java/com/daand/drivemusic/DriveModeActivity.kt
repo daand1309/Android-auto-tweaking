@@ -1020,7 +1020,8 @@ class DriveModeActivity : Activity() {
         val centre = com.daand.drivemusic.drive.RoadShape.build(k, trail, ahead)
         return com.daand.drivemusic.drive.RoadAround(centre,
             map?.let { mr.layout(it) } ?: com.daand.drivemusic.drive.RoadLayout.TWO_WAY,
-            map?.let { mr.sideRoads(it, moved) }.orEmpty())
+            map?.let { mr.sideRoads(it, moved) }.orEmpty(),
+            map?.let { mr.buildings(it) }.orEmpty(), moved, fromMap = map != null, speedLimitKmh = map?.maxSpeedKmh ?: 0)
     }
 
     override fun onPause() {

@@ -146,6 +146,20 @@ compare to a known value". Odometer + steering angle are very likely; temps like
 
 ---
 
+## Work after 1.388 (not yet tested in the car)
+
+- **3D buildings** along the real road: `tools/roads/build_buildings.py` → `buildings-nl.bin` (DMRB v1, OSM footprints +
+  height, zlib tiles) in the same `roads` prerelease (`roads.yml`); `roads/BuildingPack`, `MapPackStore` (shared
+  download code; `RoadPackStore`, `BuildingPackStore`), `RoadAhead.Result.buildings` (car frame), `drive/Buildings3D`
+  (ear-clipped roofs, back-face culling via the camera centre, glassy walls fading upwards, one drawVertices), drawn in
+  `DriveCar3DView.drawBuildings` with the per-frame camera (`DriveCar.Camera`, anchors.json "camera", `tools/car3d/camera.py`).
+  Setting "3D buildings along the road" + its download (Drive Mode page, under the road map). Buildings over the car's
+  picture only when behind it; within 7 m of the car never.
+- **Map-mode polish**: road shape eased between updates (`ROAD_EASE`), indicator hint knows mapped side roads
+  (`DriveCar.indicatorHint(..., sideRoadThatWay)`), speed-limit sign top left from the map's maxspeed.
+- **AUTO lights**: Teach steps `lights_auto` / `auto_lamps` (cover the sensor behind the mirror); learned bits read live
+  (`ObdManager.withLearned`, extra body ids), `Body.dipped` = low beam or AUTO lamps → 3D headlights.
+
 ## Current state (as of 1.384)
 
 **In progress after 1.384 (built by agents, integrated, not yet tested in the car):**
