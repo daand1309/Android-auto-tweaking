@@ -19,6 +19,8 @@ class App : Application() {
         // A daily update check that doesn't depend on the app being open or the car being used.
         // Re-armed on every process start, so a reboot only delays it until the app runs again.
         runCatching { DailyUpdateCheck.schedule(this) }
+        // The offline road map: at most once a month, on Wi-Fi, only if "Real road" is on (returns at once otherwise).
+        runCatching { com.daand.drivemusic.roads.RoadPackStore.maybeUpdate(this) }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             // OBD poller is stopped with Thread.interrupt(); sleep() surfaces that as

@@ -1404,6 +1404,7 @@ class MainActivity : Activity() {
         header("How it opens")
         switch("Intro animation", prefs.showSplash) { prefs.showSplash = it; render() }
         switch("Chime when a door opens", prefs.doorChime) { prefs.doorChime = it; if (it) DoorChime.play(this) }
+        roadMapBlock()
 
         if (prefs.showSplash) {
             header("Intro")
@@ -1428,6 +1429,48 @@ class MainActivity : Activity() {
             }
             text("The intro plays every time Drive Mode opens - the button at the top of this page shows it now.")
         }
+    }
+
+    /** "Real road around the car": the switch, the offline road map's status and its download button. */
+    private fun roadMapBlock() {
+        val store = com.daand.drivemusic.roads.RoadPackStore
+        val dutch = prefs.greetingDutch
+        val st = store.status(this)
+        val have = store.installed(this)
+        // A download reports progress from its own thread; redraw this page while it is showing.
+        store.onChange = { runOnUiThread { if (!isDestroyed && page == Page.DRIVE_MODE) render() } }
+        header(if (dutch) "Echte weg" else "Real road")
+        switch(if (dutch) "Echte weg rond de auto" else "Real road around the car", prefs.realRoad) { prefs.realRoad = it }
+        val value = when (st) {
+            is com.daand.drivemusic.roads.RoadPackStore.Status.None -> if (dutch) "Nog niet gedownload" else "Not downloaded yet"
+            is com.daand.drivemusic.roads.RoadPackStore.Status.Downloading -> (if (dutch) "Downloaden " else "Downloading ") + st.percent + "%"
+            is com.daand.drivemusic.roads.RoadPackStore.Status.Ready -> roadMapSummary(st, dutch)
+            is com.daand.drivemusic.roads.RoadPackStore.Status.Failed -> when (st.why) {
+                com.daand.drivemusic.roads.RoadPackStore.Why.NEEDS_WIFI ->
+                    if (dutch) "Wacht op wifi - tik nogmaals om mobiel internet te gebruiken" else "Waiting for Wi-Fi - tap again to use mobile data"
+                com.daand.drivemusic.roads.RoadPackStore.Why.OFFLINE -> if (dutch) "Geen verbinding, probeer het later" else "No connection, try again later"
+                com.daand.drivemusic.roads.RoadPackStore.Why.NO_SPACE -> if (dutch) "Te weinig opslagruimte" else "Not enough free storage"
+                com.daand.drivemusic.roads.RoadPackStore.Why.NOT_PUBLISHED -> if (dutch) "De kaart is nog niet gepubliceerd" else "The map is not published yet"
+                com.daand.drivemusic.roads.RoadPackStore.Why.BAD_CHECKSUM -> if (dutch) "Download beschadigd, probeer opnieuw" else "Download damaged, try again"
+                else -> if (dutch) "Downloaden mislukt" else "Download failed"
+            } + (if (have != null) "\n" + roadMapSummary(have, dutch) else "")
+        }
+        statRow(if (dutch) "Wegenkaart" else "Road map", value)
+        val busy = st is com.daand.drivemusic.roads.RoadPackStore.Status.Downloading
+        val label = when {
+            busy -> if (dutch) "Bezig met downloaden..." else "Downloading..."
+            have == null -> if (dutch) "Download de wegenkaart" else "Download the road map"
+            else -> if (dutch) "Zoek een nieuwere kaart" else "Check for a newer map"
+        }
+        button(label, accent = have == null && !busy, enabled = !busy) {
+            store.download(this, allowMetered = st is com.daand.drivemusic.roads.RoadPackStore.Status.Failed && st.needsUnmetered)
+        }
+    }
+
+    private fun roadMapSummary(r: com.daand.drivemusic.roads.RoadPackStore.Status.Ready, dutch: Boolean): String {
+        val months = java.text.DateFormatSymbols(java.util.Locale(if (dutch) "nl" else "en")).shortMonths
+        val m = (r.buildDate / 100 % 100 - 1).coerceIn(0, 11)
+        return (if (dutch) "Nederland" else "Netherlands") + ", ${Math.round(r.sizeBytes / 1_048_576.0)} MB, ${r.buildDate % 100} ${months[m]}"
     }
 
     /** Themes and animations: how the whole app looks. A new theme shows up here by itself (Style.ALL_THEMES). */
