@@ -1,0 +1,226 @@
+package com.daand.drivemusic.roads
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import com.daand.drivemusic.DriveLog
+import com.daand.drivemusic.Prefs
+import com.daand.drivemusic.Updater
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Where the offline road pack lives and how it gets onto the phone.
+ *
+ * The pack (`roads-nl.bin`, ~40 MB) is published by the "Road map" workflow as the assets of the `roads`
+ * GitHub prerelease, next to a `.sha256`. Downloading it:
+ *  - HTTPS only, and only to GitHub hosts ([Updater.isAllowedHost]; every redirect hop is checked too),
+ *  - only on an unmetered network (Wi-Fi) unless the owner asks for it ([download] with allowMetered),
+ *  - streamed to `roads-nl.bin.part`, SHA-256 checked against the published file, then it must open as a
+ *    pack, and only then is it moved over the old one (atomic rename). A failure leaves the old pack alone.
+ *  - [maybeUpdate] looks for a newer one at most once a month (a few hundred bytes: the .sha256 file).
+ *
+ * Everything runs on a background thread; [onChange] is called from it whenever [status] changed.
+ * Nothing here involves the phone's position.
+ */
+object RoadPackStore {
+    const val PACK_NAME = "roads-nl.bin"
+    const val URL_BASE = "https://github.com/${Updater.REPO}/releases/download/roads/"
+    const val PACK_URL = URL_BASE + PACK_NAME
+    const val SHA_URL = "$PACK_URL.sha256"
+    private const val MAX_BYTES = 300L * 1024 * 1024
+    private const val CHECK_EVERY_MS = 30L * 24 * 3600 * 1000
+
+    enum class Why { NEEDS_WIFI, OFFLINE, NO_SPACE, NOT_PUBLISHED, SERVER, BAD_CHECKSUM, DAMAGED }
+
+    sealed class Status {
+        object None : Status()
+        class Downloading(val percent: Int) : Status()
+        /** [buildDate] is yyyymmdd. */
+        class Ready(val buildDate: Int, val sizeBytes: Long) : Status()
+        /** [needsUnmetered]: waiting for Wi-Fi; tapping download again uses mobile data. */
+        class Failed(val why: Why) : Status() { val needsUnmetered get() = why == Why.NEEDS_WIFI }
+    }
+
+    /** Set to refresh a screen when [status] changes. Called on a background thread; keep it light. */
+    @Volatile var onChange: (() -> Unit)? = null
+
+    @Volatile private var transient: Status? = null   // Downloading or Failed; null = look at the file
+    private val running = AtomicBoolean(false)
+    private var cached: RoadPack? = null
+    private var cachedStamp = 0L
+
+    fun file(ctx: Context) = File(ctx.applicationContext.filesDir, PACK_NAME)
+    private fun shaFile(ctx: Context) = File(ctx.applicationContext.filesDir, "$PACK_NAME.sha256")
+    private fun partFile(ctx: Context) = File(ctx.applicationContext.filesDir, "$PACK_NAME.part")
+
+    fun status(ctx: Context): Status = transient ?: installed(ctx) ?: Status.None
+
+    /** The pack on the phone, if it is a readable one. */
+    fun installed(ctx: Context): Status.Ready? =
+        RoadPack.peek(file(ctx))?.let { Status.Ready(it.first, it.second) }
+
+    /** The pack for drawing, opened once and kept; null if there is none. A new download replaces it by itself. */
+    @Synchronized
+    fun open(ctx: Context): RoadPack? {
+        val f = file(ctx)
+        if (!f.exists()) { cached = null; return null }
+        val stamp = f.lastModified() xor (f.length() shl 20)
+        if (cached == null || stamp != cachedStamp) {
+            cached = RoadPack.open(f)
+            cachedStamp = stamp
+        }
+        return cached
+    }
+
+    /**
+     * Downloads (or updates) the road map on a background thread. Returns false if one is already running.
+     * On a metered connection it stops with [Why.NEEDS_WIFI] unless [allowMetered].
+     */
+    fun download(ctx: Context, allowMetered: Boolean = false): Boolean {
+        val app = ctx.applicationContext
+        if (!running.compareAndSet(false, true)) return false
+        Thread({
+            try { run(app, allowMetered, onlyIfNewer = false) } finally { running.set(false) }
+        }, "road-pack").start()
+        return true
+    }
+
+    /**
+     * Once a month, if the owner uses the real road and the phone is on Wi-Fi: has a newer pack been published?
+     * If so it is downloaded. Cheap to call often (it returns at once when it is not due).
+     */
+    fun maybeUpdate(ctx: Context, now: Long = System.currentTimeMillis()) {
+        val app = ctx.applicationContext
+        val prefs = Prefs(app)
+        if (!prefs.realRoad || !due(prefs.roadCheckedAt, now) || installed(app) == null) return
+        if (!isUnmetered(app) || !running.compareAndSet(false, true)) return
+        Thread({
+            try { run(app, allowMetered = false, onlyIfNewer = true) } finally { running.set(false) }
+        }, "road-pack").start()
+    }
+
+    /** Is a monthly check due? (A clock that went backwards counts as due.) */
+    fun due(lastCheckedAt: Long, now: Long): Boolean = lastCheckedAt <= 0 || now < lastCheckedAt || now - lastCheckedAt >= CHECK_EVERY_MS
+
+    private fun set(s: Status?) { transient = s; onChange?.invoke() }
+
+    private fun run(ctx: Context, allowMetered: Boolean, onlyIfNewer: Boolean) {
+        val prefs = Prefs(ctx)
+        val part = partFile(ctx)
+        try {
+            if (!allowMetered && !isUnmetered(ctx)) {
+                if (!onlyIfNewer) set(Status.Failed(Why.NEEDS_WIFI))
+                return
+            }
+            set(Status.Downloading(0))
+            val expected = Updater.parseSha256File(getText(SHA_URL) ?: throw Fail(Why.NOT_PUBLISHED))
+                ?: throw Fail(Why.SERVER)
+            prefs.roadCheckedAt = System.currentTimeMillis()
+            val have = shaFile(ctx).takeIf { it.exists() }?.readText()?.let { Updater.parseSha256File(it) }
+            if (have == expected && installed(ctx) != null) {
+                DriveLog.log("ROADS: the road map is up to date")
+                set(null)
+                return
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            val conn = connect(PACK_URL)
+            try {
+                val total = conn.contentLengthLong
+                if (total > MAX_BYTES) throw Fail(Why.SERVER)
+                if (total > 0 && ctx.filesDir.usableSpace < total * 2) throw Fail(Why.NO_SPACE)
+                var done = 0L
+                var shown = -1
+                conn.inputStream.use { input ->
+                    part.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            done += n
+                            if (done > MAX_BYTES) throw Fail(Why.SERVER)
+                            digest.update(buf, 0, n)
+                            out.write(buf, 0, n)
+                            val pct = if (total > 0) (done * 100 / total).toInt() else 0
+                            if (pct / 2 != shown) { shown = pct / 2; set(Status.Downloading(pct)) }   // every 2 %
+                        }
+                    }
+                }
+            } finally {
+                conn.disconnect()
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            if (actual != expected) throw Fail(Why.BAD_CHECKSUM)
+            if (RoadPack.open(part) == null) throw Fail(Why.DAMAGED)   // a pack this app version can read
+            // The old pack stays until here; moving over it is one atomic step.
+            Files.move(part.toPath(), file(ctx).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            shaFile(ctx).writeText(expected)
+            if (!prefs.realRoadChosen) prefs.realRoad = true   // first download: switch it on
+            DriveLog.log("ROADS: road map installed (${installed(ctx)?.sizeBytes?.div(1024 * 1024)} MB)")
+            set(null)
+        } catch (e: Fail) {
+            part.delete()
+            DriveLog.log("ROADS: download stopped: ${e.why}")
+            set(Status.Failed(e.why))
+        } catch (e: IOException) {
+            part.delete()
+            DriveLog.log("ROADS: download failed: ${e.javaClass.simpleName}")
+            set(Status.Failed(Why.OFFLINE))
+        } catch (e: Exception) {
+            part.delete()
+            DriveLog.log("ROADS: download failed: ${e.javaClass.simpleName}")
+            set(Status.Failed(Why.SERVER))
+        }
+    }
+
+    private class Fail(val why: Why) : Exception(why.name)
+
+    fun isUnmetered(ctx: Context): Boolean {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    /** GET with manual redirects: each hop must be HTTPS to a GitHub host. */
+    private fun connect(url: String): HttpURLConnection {
+        var u = url
+        repeat(6) {
+            if (!Updater.isAllowedHost(u)) throw Fail(Why.SERVER)
+            val c = (URL(u).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20_000; readTimeout = 30_000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "DriveMusic-RoadMap")
+            }
+            when (c.responseCode) {
+                200 -> return c
+                301, 302, 303, 307, 308 -> {
+                    val next = c.getHeaderField("Location")
+                    c.disconnect()
+                    u = URL(URL(u), next ?: throw Fail(Why.SERVER)).toString()
+                }
+                404 -> { c.disconnect(); throw Fail(Why.NOT_PUBLISHED) }
+                else -> { c.disconnect(); throw Fail(Why.SERVER) }
+            }
+        }
+        throw Fail(Why.SERVER)
+    }
+
+    private fun getText(url: String): String? {
+        val c = try { connect(url) } catch (e: Fail) { if (e.why == Why.NOT_PUBLISHED) return null else throw e }
+        try {
+            return c.inputStream.use { input ->
+                val buf = ByteArray(10_000)   // a checksum file is ~90 bytes; never read more than this
+                String(buf, 0, input.read(buf).coerceAtLeast(0), Charsets.UTF_8)
+            }
+        } finally {
+            c.disconnect()
+        }
+    }
+}
