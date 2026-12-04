@@ -1,0 +1,81 @@
+name: Road map (Netherlands)
+
+# Builds roads-nl.bin from the Geofabrik Netherlands extract and publishes it to the `roads` release.
+# That release is a PRERELEASE on purpose: the in-app updater reads /releases/latest (which never
+# returns a prerelease) for its APK, and the build workflow's release job only creates `v1.*` tags,
+# so the two never see each other. The app downloads
+#   https://github.com/<repo>/releases/download/roads/roads-nl.bin  (+ .sha256)
+# straight from here.
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'tools/roads/**'
+      - '.github/workflows/roads.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 2 * *'   # monthly, the 2nd, 04:23 UTC
+
+permissions:
+  contents: write
+
+concurrency:
+  group: roads
+  cancel-in-progress: false
+
+jobs:
+  roads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pyosmium
+        run: pip install osmium numpy
+
+      - name: Self-test on the synthetic scene
+        run: |
+          python tools/roads/build_roads.py tools/roads/test/roads-test.osm "$RUNNER_TEMP/roads-test.bin" \
+            --date 20261203 --index flex_mem --verify
+
+      - name: Download the Netherlands extract
+        run: |
+          curl -fL --retry 6 --retry-delay 20 --retry-all-errors --connect-timeout 30 \
+            -o "$RUNNER_TEMP/netherlands-latest.osm.pbf" \
+            https://download.geofabrik.de/europe/netherlands-latest.osm.pbf
+          ls -l "$RUNNER_TEMP/netherlands-latest.osm.pbf"
+
+      - name: Build roads-nl.bin
+        # sparse_file_array keeps node positions in an on-disk index (~5 GB in /tmp) instead of RAM.
+        run: |
+          mkdir -p dist
+          python tools/roads/build_roads.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/roads-nl.bin --verify
+          rm -f "$RUNNER_TEMP/netherlands-latest.osm.pbf"
+          (cd dist && sha256sum roads-nl.bin > roads-nl.bin.sha256 && cat roads-nl.bin.sha256 && ls -l roads-nl.bin)
+
+      - name: Upload as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: roads-nl
+          path: dist/
+          retention-days: 30
+
+      - name: Publish to the roads release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DATE=$(date -u +%Y-%m-%d)
+          NOTES="Offline road map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL). Built ${DATE}. Not an app release: the app downloads roads-nl.bin from here by itself."
+          if ! gh release view roads --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create roads dist/roads-nl.bin dist/roads-nl.bin.sha256 \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "Road map (Netherlands)" --notes "$NOTES"
+          else
+            gh release upload roads dist/roads-nl.bin dist/roads-nl.bin.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit roads --repo "$GITHUB_REPOSITORY" --prerelease --notes "$NOTES"
+          fi
