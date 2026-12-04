@@ -12,7 +12,7 @@ import org.junit.Test
  */
 class DrivingScoreTest {
     /** Plays a drive as a list of (seconds, speed km/h, rpm), sampled every [every] seconds. */
-    private class Drive(private val every: Double = 5.0) {
+    private class Drive(private val every: Double = 5.0, private val peek: Boolean = false) {
         val trip = Trip()
         private var t = 0.0
         private var speed = 0.0
@@ -27,6 +27,7 @@ class DrivingScoreTest {
                 speed = from + (to - from) * minOf(1.0, e / seconds)
                 if (coolant < 88) coolant++
                 trip.add(CarSnapshot((t * 1000).toLong(), speedKmh = Math.round(speed).toInt(), rpm = if (speed < 1) 800 else rpm, coolantC = coolant))
+                if (peek) { trip.score(); trip.scoreReasons() }  // like the half-minute draft, mid-drive
             }
             return this
         }
@@ -36,6 +37,19 @@ class DrivingScoreTest {
 
     /** A town stretch: away from the lights, cruise, normal stop (≈2.2 m/s² both ways), wait at the light. */
     private fun Drive.townBlock() = ramp(8, 50.0, 2500).hold(40, 50.0, 1900).ramp(7, 0.0, 1200).hold(35, 0.0, 800)
+
+    @Test fun askingTheScoreMidDriveDoesntChangeIt() {
+        // The half-minute draft asks the score in the middle of a pull-away: that must not count it as two.
+        fun drive(peek: Boolean) = Drive(every = 2.0, peek = peek).also { d ->
+            repeat(4) { d.townBlock() }
+            d.ramp(20, 100.0, 3200).hold(60, 100.0, 2400).ramp(14, 0.0, 1400).hold(20, 0.0, 800)
+        }.trip
+        val quiet = drive(peek = false); val asked = drive(peek = true)
+        org.junit.Assert.assertEquals(quiet.score(), asked.score())
+        org.junit.Assert.assertEquals(quiet.accelEpisodes, asked.accelEpisodes)
+        org.junit.Assert.assertEquals(quiet.brakeEpisodes, asked.brakeEpisodes)
+        org.junit.Assert.assertEquals(quiet.scoreReasons(), asked.scoreReasons())
+    }
 
     @Test fun motorwayCruiseAt130IsSmooth() {
         val d = Drive().ramp(20, 100.0, 3000).hold(30 * 60, 130.0, 3650).ramp(30, 0.0, 1500)

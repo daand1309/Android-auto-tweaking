@@ -405,12 +405,12 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(10) }
             addView(TextView(this@MainActivity).apply {
-                text = "Needs you"; textSize = 13f; setTypeface(typeface, Typeface.BOLD); setTextColor(Style.AMBER)
+                text = "Needs you"; textSize = 13f; typeface = Ui.MEDIUM; setTextColor(Style.AMBER)
             })
         }
         fun line(text: String, action: () -> Unit) = TextView(this).apply {
             this.text = "$text  ›"; textSize = 15f; setTextColor(Style.TEXT)
-            minHeight = dp(48); gravity = android.view.Gravity.CENTER_VERTICAL
+            minHeight = dp(56); gravity = android.view.Gravity.CENTER_VERTICAL
             isClickable = true; setOnClickListener { action() }; Feel.press(this, 0.98f)
         }
         items.forEach { item ->
@@ -421,7 +421,7 @@ class MainActivity : Activity() {
                     })
                     card.addView(LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
-                        addView(quickBtn(if (prefs.greetingDutch) "✓ Eruit gehaald" else "✓ Taken out") {
+                        addView(quickBtn(if (prefs.greetingDutch) "Eruit gehaald" else "Taken out") {
                             com.daand.drivemusic.obd.AdapterReminder.answered(this@MainActivity, true); render()
                         })
                         addView(quickBtn(if (prefs.greetingDutch) "Laat zitten" else "Leave it in") {
@@ -433,7 +433,7 @@ class MainActivity : Activity() {
                     orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
                     addView(line(item.text) { openFullScreenSetting() }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                     addView(TextView(this@MainActivity).apply {
-                        text = "Not now"; textSize = 13f; setTextColor(Style.TEXT2); minHeight = dp(48); minWidth = dp(64)
+                        text = "Not now"; textSize = 13f; setTextColor(Style.TEXT2); minHeight = dp(56); minWidth = dp(64)
                         gravity = android.view.Gravity.CENTER
                         setOnClickListener { prefs.fullScreenNagDismissed = true; render() }
                     })
@@ -464,7 +464,7 @@ class MainActivity : Activity() {
     /** The search box above the grid: typing swaps the grid for the matching pages. */
     private fun searchBox(grid: LinearLayout, results: LinearLayout) {
         root.addView(android.widget.EditText(this).apply {
-            hint = "🔍  Search settings…"; setSingleLine(); textSize = 15f
+            hint = "Search settings…"; setSingleLine(); textSize = 15f
             setTextColor(Style.TEXT); setHintTextColor(Style.TEXT2)
             background = Style.rounded(Style.SURFACE2, dp(24).toFloat())
             setPadding(dp(18), dp(12), dp(18), dp(12)); minHeight = dp(48)
@@ -582,7 +582,7 @@ class MainActivity : Activity() {
         "service" -> serviceStateText()
         "car_screen" -> "Android Auto"
         "themes" -> Style.theme(prefs.theme).name
-        "setup" -> setupItems().count { !it.ok && !it.label.contains("optional") }.let { if (it == 0) "All done ✓" else "$it left" }
+        "setup" -> setupItems().count { !it.ok && !it.label.contains("optional") }.let { if (it == 0) "All done" else "$it left" }
         "updates" -> "Version ${packageManager.getPackageInfo(packageName, 0).versionName ?: "?"}"
         "backup" -> "Save / restore"
         "logs" -> "Your drives"
@@ -621,7 +621,7 @@ class MainActivity : Activity() {
         else
             "OBD adapter is still in the car" + (parked?.let { " ($it)" } ?: "") + ". Unplug it so it doesn't draw power while parked.")
         row(
-            quickBtn(if (prefs.greetingDutch) "✓ Eruit gehaald" else "✓ Taken out") {
+            quickBtn(if (prefs.greetingDutch) "Eruit gehaald" else "Taken out") {
                 com.daand.drivemusic.obd.AdapterReminder.answered(this, true); render()
             },
             quickBtn(if (prefs.greetingDutch) "Laat zitten" else "Leave it in") {
@@ -1409,7 +1409,7 @@ class MainActivity : Activity() {
             val hasImage = IntroImage.exists(this)
             stepperLike("Intro image: ${if (hasImage) "your picture" else "none (shows the text)"}", if (hasImage) "Change" else "Choose") {
                 @Suppress("DEPRECATION")
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                pickDocument(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
                 }, REQ_INTRO_IMAGE)
             }
@@ -1860,7 +1860,7 @@ class MainActivity : Activity() {
         header("Save")
         button("Save settings to a file", accent = true) {
             @Suppress("DEPRECATION")
-            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            pickDocument(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE); type = "application/json"
                 putExtra(Intent.EXTRA_TITLE, "drive-music-settings.json")
             }, REQ_EXPORT)
@@ -1868,7 +1868,7 @@ class MainActivity : Activity() {
         header("Restore")
         button("Restore settings from a file") {
             @Suppress("DEPRECATION")
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            pickDocument(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
             }, REQ_IMPORT)
         }
@@ -2155,7 +2155,7 @@ class MainActivity : Activity() {
                     orientation = LinearLayout.VERTICAL
                     addView(TextView(this@MainActivity).apply {
                         text = song?.title ?: "Nothing playing"; textSize = 14f; setTextColor(Style.TEXT)
-                        setTypeface(typeface, Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                        typeface = Ui.MEDIUM; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                     song?.artist?.takeIf { it.isNotBlank() }?.let { artist ->
                         addView(TextView(this@MainActivity).apply {
@@ -2385,9 +2385,19 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Opens the phone's file picker; a phone without one (it happens on stripped ROMs) gets a message, not a crash. */
+    private fun pickDocument(intent: Intent, req: Int) {
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, req)
+        } catch (e: android.content.ActivityNotFoundException) {
+            toast("No file app found on this phone")
+        }
+    }
+
     private fun pickCarPhoto() {
         @Suppress("DEPRECATION")
-        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        pickDocument(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
         }, REQ_CAR_PHOTO)
     }
@@ -3205,7 +3215,8 @@ class MainActivity : Activity() {
     private fun installUpdate(r: Updater.Release) {
         if (!Updater.canInstall(this)) {
             toast("Allow 'Install unknown apps' for Drive Music, then tap Install again")
-            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            try { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
+            catch (e: android.content.ActivityNotFoundException) { openAppSettings(packageName) }
             return
         }
         updateBusy = true
@@ -3218,7 +3229,11 @@ class MainActivity : Activity() {
                 val apk = Updater.downloadAndVerify(this, r) { pct ->
                     if (pct >= lastShown + 10) {
                         lastShown = pct
-                        runOnUiThread { updateMessage = "Downloading version ${r.versionName}... $pct%"; render() }
+                        runOnUiThread {
+                            updateMessage = "Downloading version ${r.versionName}... $pct%"
+                            // Only the Updates page shows it: don't rebuild whatever other page is open.
+                            if (page == Page.UPDATES && !isFinishing && !isDestroyed) render()
+                        }
                     }
                 }
                 DriveLog.log("UPDATE: download verified (checksum + signature OK)")

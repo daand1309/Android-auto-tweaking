@@ -107,7 +107,7 @@ class DriveModeActivity : Activity() {
             if (onCar) updateCarPage() else { updateDynamic(); car3d?.autoSpin = false }   // no turning on a hidden tab
             updateStrip()
             // On the Radio tab: the stations near you follow you (looked up again when 10 minutes are up).
-            if (::pager.isInitialized && pager.current == TAB_RADIO) RadioNearby.refresh(this@DriveModeActivity) { if (!isFinishing) refreshRadio() }
+            if (::pager.isInitialized && pager.current == TAB_RADIO) RadioNearby.refresh(this@DriveModeActivity) { if (!isDestroyed) refreshRadio() }
             // Live car data (car tab, or the numbers above the tabs): every second. Otherwise every 3 s.
             val live = (onCar || stripShown) && Prefs(this@DriveModeActivity).obdEnabled && com.daand.drivemusic.obd.ObdManager.live() != null
             handler.postDelayed(this, if (live) 1000L else 3000L)
@@ -269,7 +269,7 @@ class DriveModeActivity : Activity() {
     private fun buildCarPage(): View {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Style.BG); setPadding(dp(14), dp(8), dp(14), dp(14)) }
         carWarning = TextView(this).apply {
-            setTextColor(Color.WHITE); textSize = 16f; setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.WHITE); textSize = 16f; typeface = Ui.MEDIUM
             background = Style.rounded(0xFFB71C1C.toInt(), dp(12).toFloat()); setPadding(dp(14), dp(10), dp(14), dp(10))
             visibility = View.GONE
         }
@@ -392,7 +392,7 @@ class DriveModeActivity : Activity() {
         addView(TextView(this@DriveModeActivity).apply { text = label; textSize = 14f; setTextColor(Style.TEXT2); gravity = Gravity.CENTER }
             .also { carLabels[key] = it })
         val value = TextView(this@DriveModeActivity).apply {
-            text = "—"; setTypeface(typeface, Typeface.BOLD); setTextColor(Style.TEXT); gravity = Gravity.CENTER
+            text = "—"; typeface = Ui.MEDIUM; setTextColor(Style.TEXT); gravity = Gravity.CENTER
             fontFeatureSettings = Style.TABULAR
             maxLines = 1
             // Fill the tile as large as the text allows, on any screen and in portrait or landscape.
@@ -627,7 +627,7 @@ class DriveModeActivity : Activity() {
             runOnUiThread {
                 fuelLooking = false
                 fuelResult = result; fuelAt = System.currentTimeMillis()
-                if (!isFinishing) refreshGo()
+                if (!isDestroyed) refreshGo()
             }
         }, "find-fuel").start()
     }
@@ -751,7 +751,7 @@ class DriveModeActivity : Activity() {
         }
 
         // Near you / all stations (and back to music while the radio plays): one tap away.
-        RadioNearby.refresh(this) { if (!isFinishing) refreshRadio() }
+        RadioNearby.refresh(this) { if (!isDestroyed) refreshRadio() }
         val near = RadioNearby.current()?.filter { nb -> mine.none { it.url == nb.station.url } }
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun chip(label: String, onClick: () -> Unit) = Button(this).apply {
@@ -815,7 +815,14 @@ class DriveModeActivity : Activity() {
         DriveCar3DView.toDriveMode = null
         val car = car3d
         if (handoff != null && car != null && Motion.enabled) arrive(car, handoff)
-        else if (Prefs(this).showSplash) playIntro(frame)
+        // Re-created by a rotation: stay on the same tab, and no intro a second time.
+        else if (savedInstanceState == null && Prefs(this).showSplash) playIntro(frame)
+        savedInstanceState?.getInt(STATE_TAB, -1)?.takeIf { it >= 0 }?.let { tab -> pager.post { pager.goTo(tab, animate = false) } }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::pager.isInitialized) outState.putInt(STATE_TAB, pager.current)
     }
 
     /** The hand-off this Drive Mode came from (the home car's spot), to fly the car back to on closing. */
@@ -1175,6 +1182,7 @@ class DriveModeActivity : Activity() {
             }
         }
         // In this order on screen (3 Dec: the car first - it's the tab Drive Mode opens on).
+        private const val STATE_TAB = "drive_mode_tab"
         const val TAB_CAR = 0
         const val TAB_MUSIC = 1
         const val TAB_GO = 2

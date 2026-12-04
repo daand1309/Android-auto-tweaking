@@ -138,12 +138,21 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         shader = RadialGradient(0f, 0f, 1f, intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP)
     }
     private val roadPath = android.graphics.Path()
+    // Reused every frame by drawOver (no new collections while the car is animating).
+    private val shownLabels = HashMap<String, DriveCar.Label>()
+    private val hiddenDoors = ArrayList<String>()
+    private val placed = ArrayList<RectF>()
+    private val pinOrder: List<String> by lazy { listOf(DriveCar.ROOF, DriveCar.BONNET, DriveCar.REAR) + DriveCar.DOORS }
 
     /** The road in [frame]'s perspective: surface, edges and moving centre dashes, fading out away from the car. */
     private fun drawRoad(canvas: Canvas, dst: RectF, rd: DriveCar.Road, frame: Int) {
         fun x(p: android.graphics.PointF) = dst.left + p.x * dst.width()
         fun y(p: android.graphics.PointF) = dst.top + p.y * dst.height()
-        val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (roadShown * 255).toInt())
+        // Only the fade oval's box (the mask below clears everything outside it): far less to fill per frame.
+        val ocx = dst.centerX(); val ocy = dst.bottom - dst.height() * 0.15f
+        val orx = dst.width() * 0.62f; val ory = dst.height() * 0.75f
+        val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
+            minOf(height.toFloat(), ocy + ory), (roadShown * 255).toInt())
         roadPath.reset()
         val right = rd.ys.toList().mapNotNull { rd.at(frame, DriveCar.Road.EDGE_RIGHT, it) }
         val left = rd.ys.toList().mapNotNull { rd.at(frame, DriveCar.Road.EDGE_LEFT, it) }
@@ -166,8 +175,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         }
         // Fade out towards the view's edges: an oval around where the car stands.
         canvas.save()
-        canvas.translate(dst.centerX(), dst.bottom - dst.height() * 0.15f)
-        canvas.scale(dst.width() * 0.62f, dst.height() * 0.75f)
+        canvas.translate(ocx, ocy)
+        canvas.scale(orx, ory)
         canvas.drawRect(-20f, -20f, 20f, 20f, maskPaint)
         canvas.restore()
         canvas.restoreToCount(layer)
@@ -240,8 +249,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // The road moving, the engine trembling, the road fading in or out: draw again next frame.
         if (moving() && ((roadShown > 0f && speedKmh > 0) || (powered && rpm != null) || (roadShown > 0f && roadShown < 1f))) settling = true
         // Open doors: an amber glow on the door; a door out of sight (the other side) is named on the roof instead.
-        val shownLabels = HashMap(labels)
-        val hiddenDoors = ArrayList<String>()
+        shownLabels.clear(); shownLabels.putAll(labels); hiddenDoors.clear(); placed.clear()
         for (k in DriveCar.DOORS) {
             if (k !in labels) continue
             val sp = anchors[k]?.let { DriveCar.spotAt(it, pos) }
@@ -250,9 +258,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         }
         if (hiddenDoors.isNotEmpty()) shownLabels[DriveCar.ROOF] = DriveCar.Label(hiddenDoors.joinToString(" · "), DriveCar.AMBER)
         if (shownLabels.isEmpty() || labelAlpha <= 0f) { if (settling) postInvalidateOnAnimation(); return }
-        val placed = ArrayList<RectF>()
         // Roof first (top middle), then the sides: later labels move down out of the way of earlier ones.
-        for (key in listOf(DriveCar.ROOF, DriveCar.BONNET, DriveCar.REAR) + DriveCar.DOORS) {
+        for (key in pinOrder) {
             val label = shownLabels[key] ?: continue
             val spot = anchors[key]?.let { DriveCar.spotAt(it, pos) } ?: continue
             val target = if (spot.seen) 1f else 0f

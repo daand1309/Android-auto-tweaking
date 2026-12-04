@@ -86,7 +86,9 @@ class SwipePager(context: Context) : FrameLayout(context) {
     }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) down(ev) else tracker?.addMovement(ev)
+        // A DOWN caught mid-settle was already handled in onInterceptTouchEvent: running down() again
+        // would forget where the page was and make it jump back to rest on the first move.
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) { if (!dragging) down(ev) } else tracker?.addMovement(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
                 if (!dragging && isSideways(ev)) startDrag(ev)

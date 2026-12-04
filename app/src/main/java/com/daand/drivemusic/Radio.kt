@@ -410,7 +410,7 @@ object RadioPlayer {
                 DriveLog.log(if (everPlayed) "RADIO: ${st.name} back (reconnected)" else "RADIO: playing ${st.name}")
                 everPlayed = true; retries = 0
                 changed()
-                pollMeta(st)
+                pollMeta(st, ++metaGen)
             }
             mp.setOnErrorListener { p, what, extra -> if (player === p) dropped(app, st, "the stream stopped ($what/$extra)"); true }
             mp.setOnCompletionListener { if (player === it) dropped(app, st, "the stream ended") }
@@ -485,18 +485,21 @@ object RadioPlayer {
     }
 
     /** About once a minute while playing: the song title, if the station sends it. */
-    private fun pollMeta(st: Radio.Station) {
+    /** Bumped on every (re)start, so a reconnect doesn't leave an older title-check chain running too. */
+    private var metaGen = 0
+
+    private fun pollMeta(st: Radio.Station, gen: Int) {
         // Nobody looking: don't spend data on it - look again shortly (the title appears within ~10 s of looking).
         if (!runCatching { titleVisible() }.getOrDefault(true)) {
-            main.postDelayed({ if (station == st && state == State.PLAYING && player != null) pollMeta(st) }, META_IDLE_CHECK_MS)
+            main.postDelayed({ if (gen == metaGen && station == st && state == State.PLAYING && player != null) pollMeta(st, gen) }, META_IDLE_CHECK_MS)
             return
         }
         Thread({
             val t = IcyMeta.read(st.url)
             main.post {
-                if (station != st || state != State.PLAYING) return@post
+                if (gen != metaGen || station != st || state != State.PLAYING) return@post
                 if (t != nowPlaying) { nowPlaying = t; changed() }
-                main.postDelayed({ if (station == st && state == State.PLAYING && player != null) pollMeta(st) }, META_EVERY_MS)
+                main.postDelayed({ if (gen == metaGen && station == st && state == State.PLAYING && player != null) pollMeta(st, gen) }, META_EVERY_MS)
             }
         }, "radio-meta").start()
     }

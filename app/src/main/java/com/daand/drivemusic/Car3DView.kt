@@ -165,11 +165,20 @@ open class Car3DView(context: Context) : CarStage(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        evictLater.removeCallbacksAndMessages(null)
         // The start delay only the first time: the home screen re-adds the same car on every redraw.
         if (attachedAt == 0L) attachedAt = SystemClock.uptimeMillis()
         lastSpinAt = 0L; postDelayed(spinTick, 250L)
     }
-    override fun onDetachedFromWindow() { removeCallbacks(spinTick); fling?.cancel(); cache.evictAll(); loading.clear(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() {
+        removeCallbacks(spinTick); fling?.cancel()
+        // Not straight away: the home screen re-adds the same car on every redraw, and dropping the frames
+        // then would make the next draw decode one on the main thread. Off screen for a while: free them.
+        evictLater.removeCallbacksAndMessages(null)
+        evictLater.postDelayed({ if (!isAttachedToWindow) cache.evictAll() }, 3_000L)
+        super.onDetachedFromWindow()
+    }
+    private val evictLater = android.os.Handler(android.os.Looper.getMainLooper())
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)

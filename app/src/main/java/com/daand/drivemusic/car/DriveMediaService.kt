@@ -230,6 +230,9 @@ class DriveMediaService : MediaBrowserService() {
                 speakOnce(MediaMenu.weatherLine(it, p.greetingDutch, p.butler), p.greetingDutch)
             }
             MediaMenu.NEWS -> if (!MediaMenu.claimVoice()) DriveLog.log("Car media: busy speaking - ignored") else Thread {
+              // Whatever goes wrong, give the voice back - a claim never released would silence the menu's
+              // spoken items until the app restarts.
+              try {
                 val items = News.fetchAll(p.greetingDutch, p.weatherPlace) {} +
                     (if (p.followActive) News.fetchFollow(p.greetingDutch) {} else emptyList())
                 val story = News.pick(items, System.currentTimeMillis(), emptyList())
@@ -241,6 +244,10 @@ class DriveMediaService : MediaBrowserService() {
                     try { Greeter(this).speak(text, p.greetingDutch) { MediaMenu.releaseVoice() } }
                     catch (e: Exception) { MediaMenu.releaseVoice() }
                 }
+              } catch (e: Throwable) {
+                DriveLog.log("Car media: news failed (${e.javaClass.simpleName})")
+                MediaMenu.releaseVoice()
+              }
             }.start()
             MediaMenu.PLAY -> callback.onPlay()
             MediaMenu.CAR -> speakOnce(com.daand.drivemusic.obd.CarStatusText.spoken(com.daand.drivemusic.obd.ObdManager.live(),

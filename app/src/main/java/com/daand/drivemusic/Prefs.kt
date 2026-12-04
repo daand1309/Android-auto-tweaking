@@ -11,6 +11,8 @@ class Prefs(context: Context) {
         const val DETECT_TTL_MS = 60_000L
         /** package + when it was found, shared across Prefs instances (one is made per call site). */
         @Volatile var detected: Pair<String, Long>? = null
+        /** The fallback [detected] holds when the scan found no music app at all (else null). */
+        @Volatile private var noneFound: String? = null
     }
 
     /** Start YouTube Music playback automatically when Android Auto connects. */
@@ -40,10 +42,13 @@ class Prefs(context: Context) {
             // apps changed, hence the short lifetime.
             val now = System.currentTimeMillis()
             detected?.let { (pkg, at) ->
-                if (now - at < DETECT_TTL_MS && MusicApps.isInstalled(ctx.packageManager, pkg)) return pkg
+                // "None installed" is an answer too: without remembering it, the home screen re-scanned
+                // every launcher app every 5 s while no YouTube Music was installed.
+                if (now - at < DETECT_TTL_MS && (pkg == noneFound || MusicApps.isInstalled(ctx.packageManager, pkg))) return pkg
             }
             val found = MusicApps.autoDetect(ctx)
             detected = found to now
+            noneFound = if (MusicApps.isInstalled(ctx.packageManager, found)) null else found
             if (found != stored) sp.edit().putString("music_pkg", found).apply()  // once, not on every read
             return found
         }

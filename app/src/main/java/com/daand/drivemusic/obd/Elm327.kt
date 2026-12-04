@@ -5,6 +5,10 @@ package com.daand.drivemusic.obd
  * "410C1AF8" and a ">" prompt. Pure parsing + decoding (unit tested); no Bluetooth here.
  */
 object Elm327 {
+    // Compiled once: these run on every line of every answer.
+    private val FRAME_START = Regex("""^[0-9A-Fa-f]:""")
+    private val FRAME_NUMBER = Regex("""^\s*([0-9A-Fa-f]):""")
+
     /** Reset and set a compact, predictable output format. */
     val INIT = listOf(
         "ATZ",    // reset
@@ -35,7 +39,7 @@ object Elm327 {
      */
     fun bytes(line: String): List<Int> {
         var l = line.replace(" ", "")
-        if (Regex("""^[0-9A-Fa-f]:""").containsMatchIn(l)) l = l.substring(2)
+        if (FRAME_START.containsMatchIn(l)) l = l.substring(2)
         if (l.isEmpty() || l.length % 2 != 0 || !l.all { it.isDigit() || it.uppercaseChar() in 'A'..'F' }) return emptyList()
         return l.chunked(2).map { it.toInt(16) }
     }
@@ -59,7 +63,7 @@ object Elm327 {
         for (line in lines) {
             val b = bytes(line)
             if (b.isEmpty()) continue   // e.g. the CAN length header "00C"
-            val frame = Regex("""^\s*([0-9A-Fa-f]):""").find(line)?.groupValues?.get(1)
+            val frame = FRAME_NUMBER.find(line)?.groupValues?.get(1)
             if (frame == null || frame == "0" || messages.isEmpty()) messages += b.toMutableList() else messages.last().addAll(b)
         }
         val out = LinkedHashMap<Int, List<Int>>()

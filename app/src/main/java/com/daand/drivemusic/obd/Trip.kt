@@ -115,12 +115,30 @@ class Trip {
      * acceleration and braking, revving hard while speeding up, and waiting with the engine running.
      * Traffic, red lights, the motorway and the warm-up don't. null for very short trips.
      */
-    fun score(): Int? {
-        val total = drivingSeconds + idleSeconds
-        if (total < 120 || km < 0.5) return null
+    fun score(): Int? = asIfEnded { scoreNow() }
+
+    /**
+     * Runs [block] as if a pull-away or stop still going on had ended now, then puts it back. The score is
+     * also asked mid-drive (the half-minute draft): closing the episode for real there split one pull-away
+     * into two (a "calm" half and the rest), which skewed the score.
+     */
+    private fun <T> asIfEnded(block: () -> T): T {
+        if (accelPeak <= 0 && brakePeak <= 0) return block()
+        val saved = doubleArrayOf(accelPeak, brakePeak, accelCost, brakeCost)
+        val counts = intArrayOf(accelEpisodes, hardAccelerations, briskAccelerations, brakeEpisodes, hardBrakes, firmBrakes)
         // A stop or pull-away still going on at the end counts too.
         if (accelPeak > 0) closeAccel()
         if (brakePeak > 0) closeBrake()
+        try { return block() } finally {
+            accelPeak = saved[0]; brakePeak = saved[1]; accelCost = saved[2]; brakeCost = saved[3]
+            accelEpisodes = counts[0]; hardAccelerations = counts[1]; briskAccelerations = counts[2]
+            brakeEpisodes = counts[3]; hardBrakes = counts[4]; firmBrakes = counts[5]
+        }
+    }
+
+    private fun scoreNow(): Int? {
+        val total = drivingSeconds + idleSeconds
+        if (total < 120 || km < 0.5) return null
         // The share of pull-aways / stops that were brisk, firm or hard - so a few in a long drive cost
         // a little and every one of them costs a lot. (+1: one firm stop on a short trip isn't 100%.)
         fun share(n: Int, of: Int) = n.toDouble() / (of + 1)
@@ -135,7 +153,9 @@ class Trip {
     }
 
     /** "brisk starts 3, firm stops 2" - why the score isn't 100 (empty when nothing). */
-    fun scoreReasons(dutch: Boolean = false): String = listOfNotNull(
+    fun scoreReasons(dutch: Boolean = false): String = asIfEnded { scoreReasonsNow(dutch) }
+
+    private fun scoreReasonsNow(dutch: Boolean): String = listOfNotNull(
         briskAccelerations.takeIf { it > 0 }?.let { if (dutch) "vlot weg $it" else "brisk starts $it" },
         hardAccelerations.takeIf { it > 0 }?.let { if (dutch) "hard weg $it" else "hard starts $it" },
         firmBrakes.takeIf { it > 0 }?.let { if (dutch) "stevig geremd $it" else "firm stops $it" },

@@ -282,6 +282,8 @@ object ObdManager {
         if (!running) return
         running = false
         jobs.clear(); diagnosing = false; codesWanted = false
+        // A "Teach the car" that was still queued is dropped above and will never clear its own flag.
+        teaching = false
         runCatching { saveFuelLevel() }
         appCtx?.let { c -> runCatching { Prefs(c).gearLearned = gearCoach.save() } }
         alertSink = null
@@ -366,6 +368,9 @@ object ObdManager {
             } catch (e: InterruptedException) {
                 break
             } catch (e: Exception) {
+                // An adapter that stopped mid-answer throws out of poll(): close that link now, or every
+                // stall-and-reconnect would leave its Bluetooth socket open.
+                runCatching { link?.close() }
                 if (!alive(myGen)) break
                 if (tries <= CONNECT_TRIES) {
                     status = "Can't reach the adapter (${e.message})"
@@ -522,6 +527,8 @@ object ObdManager {
             }
             val codesDue = full && (codesWanted || System.currentTimeMillis() - lastCodes > CODES_EVERY_MS)
             val snap = session.read(latest, full, readCodes = codesDue)
+            // Stopped (and maybe started again) during the read: don't write this round into the next drive.
+            if (!alive(myGen)) break
             if (codesDue) { lastCodes = System.currentTimeMillis(); codesWanted = false }
             while (true) { val job = jobs.poll() ?: break; runCatching { job(session) } }
             if (System.currentTimeMillis() - windowAt >= 5 * 60_000L) {

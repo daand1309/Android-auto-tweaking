@@ -823,6 +823,10 @@ object Weather {
      * decides "rain in X minutes" / "dry in X minutes": real radar beats a 15-minute model forecast.
      */
     fun fetch(lat: Double, lon: Double): GreetingText.WeatherNow {
+        // The rain radar only needs the place: ask it alongside the forecast, not after it. One after the
+        // other, a slow radar could run past the greeting's weather deadline and lose the forecast too.
+        val radarTask = java.util.concurrent.FutureTask<Pair<Int?, Int?>?> { Buienradar.rain(lat, lon) }
+        Thread(radarTask, "rain-radar").apply { isDaemon = true }.start()
         val w = try {
             parse(httpGet(url(lat, lon)))
         } catch (e: Exception) {
@@ -838,11 +842,16 @@ object Weather {
                     .getOrNull()?.also { DriveLog.log("WEATHER: from $name instead") }
             } ?: throw e
         }
-        val radar = try { Buienradar.rain(lat, lon) } catch (e: Exception) {
-            DriveLog.log("WEATHER: rain radar didn't answer (${e.javaClass.simpleName}) - using the forecast"); null
+        val radar = try { radarTask.get(RADAR_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (e: Exception) {
+            radarTask.cancel(true)
+            val why = (if (e is java.util.concurrent.ExecutionException) e.cause ?: e else e).javaClass.simpleName
+            DriveLog.log("WEATHER: rain radar didn't answer ($why) - using the forecast"); null
         }
         return if (radar != null) w.copy(rainInMin = radar.first, dryInMin = radar.second) else w
     }
+
+    /** How long the radar may still take once the forecast is in. */
+    private const val RADAR_WAIT_MS = 2_500L
 
     data class Place(val name: String, val lat: Double, val lon: Double)
 
@@ -1079,8 +1088,7 @@ class Greeter(context: Context) {
         if (done) return
         done = true
         handler.removeCallbacksAndMessages(null)
-        focus?.let { f -> runCatching { context.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(f) } }
-        focus = null
+        dropFocus()
         player?.let { runCatching { it.release() } }
         player = null
         tts?.let { runCatching { it.shutdown() } }
@@ -1088,6 +1096,12 @@ class Greeter(context: Context) {
         Voice.detach(this)
         DriveLog.log("GREETING: $reason")
         onDone()
+    }
+
+    /** Gives the audio focus back (so the music app hears it may carry on). */
+    private fun dropFocus() {
+        focus?.let { f -> runCatching { context.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(f) } }
+        focus = null
     }
 
     /** Plays the premium voice's audio through the car (like a nav prompt), then [onDone]. */
@@ -1102,7 +1116,13 @@ class Greeter(context: Context) {
         // Can't play it -> the phone's voice instead (unless we were cut short; then nothing).
         val fallBack: (String) -> Unit = { why ->
             if (stopped || done) end("cut short (before it started)")
-            else { DriveLog.log("GREETING: premium voice $why - phone voice instead"); fallback?.invoke() }
+            else {
+                // Let go of the premium player and its focus first: the phone voice asks for its own, and a
+                // focus never given back keeps the music app from hearing it may play again.
+                player?.let { runCatching { it.release() } }; player = null
+                dropFocus()
+                DriveLog.log("GREETING: premium voice $why - phone voice instead"); fallback?.invoke()
+            }
         }
         try {
             file.writeBytes(mp3)
@@ -1178,6 +1198,7 @@ class Greeter(context: Context) {
                 })
                 val gain = if (pauseOthers) AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
                     else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                dropFocus()
                 focus = AudioFocusRequest.Builder(gain)
                     .setAudioAttributes(attrs).build().also { audio.requestAudioFocus(it) }
 
