@@ -300,6 +300,27 @@ object DriveCar {
      * Hold still at the front three-quarter view (true) or show off by turning (false). Moving, or not
      * long stopped: hold. No reading at all (adapter off, not connected): turn.
      */
+    /**
+     * Drive Mode's camera, like a Tesla: parked, the car from the front in its bay; driving, the view swings
+     * round behind it and zooms out to follow it. Stays behind at red lights and in queues while the engine runs;
+     * back to the front once the engine is off or it has stood still [PARKED_AFTER_MS]. No reading: parked.
+     * [chasing] is what it shows now.
+     */
+    fun chase(chasing: Boolean, speedKmh: Int?, engineRunning: Boolean, stillForMs: Long): Boolean = when {
+        speedKmh == null -> false
+        speedKmh >= MOVING_KMH -> true
+        !engineRunning -> false
+        else -> chasing && stillForMs < PARKED_AFTER_MS
+    }
+    const val PARKED_AFTER_MS = 90_000L
+    /** Parked: straight from the front. Driving: from behind (the turntable frames, 5 degrees apart). */
+    const val PARKED_FRAME = 0
+    const val CHASE_FRAME = 36
+    /** The car's size behind it while driving, against parked (more road and town round it). */
+    const val CHASE_ZOOM = 0.62f
+    /** How long the camera takes to swing round (ms). */
+    const val SWING_MS = 1_800L
+
     fun holdStill(speedKmh: Int?, stillForMs: Long): Boolean =
         speedKmh != null && (speedKmh >= MOVING_KMH || stillForMs < SPIN_AFTER_STILL_MS)
 

@@ -35,6 +35,8 @@ open class Car3DView(context: Context) : CarStage(context) {
     /** Room kept free below the car, as a share of the view's height (Drive Mode: the road in front of it). */
     var bottomRoom = 0f
         set(v) { field = v; invalidate() }
+    /** How big the car is drawn against fitting the view (Drive Mode zooms out behind the car while driving). */
+    protected var zoom = 1f
     protected val frameCount get() = names.size
     private var touchedAt = 0L
     private var downX = 0f
@@ -120,22 +122,23 @@ open class Car3DView(context: Context) : CarStage(context) {
     override fun performClick(): Boolean = super.performClick()
 
     /** Turn the shortest way to [frame] (e.g. the front three-quarter view when you drive off). */
-    fun glideTo(frame: Int) {
+    fun glideTo(frame: Int, durationMs: Long = 900L) {
         if (names.isEmpty()) return
         val n = names.size
         val d = Car3D.shortestTurn(pos, frame, n)
         if (Math.abs(d) < 0.5f) return
         // Never against your finger: not while dragging or turning, nor in the seconds after a touch.
         if (fling?.isRunning == true || dragging || System.currentTimeMillis() - touchedAt < GLIDE_AFTER_TOUCH_MS) return
-        spinBy(d)
+        spinBy(d, durationMs)
     }
 
-    protected fun spinBy(frames: Float) {
+    protected fun spinBy(frames: Float, durationMs: Long = 900L) {
         fling?.cancel()
         if (!Motion.enabled) { pos += frames; invalidate(); return }
         val from = pos
         fling = ValueAnimator.ofFloat(0f, frames).apply {
-            duration = 900; interpolator = DecelerateInterpolator(1.6f)
+            duration = durationMs
+            interpolator = if (durationMs > 900L) android.view.animation.AccelerateDecelerateInterpolator() else DecelerateInterpolator(1.6f)
             addUpdateListener { pos = from + it.animatedValue as Float; invalidate() }
             start()
         }
@@ -216,7 +219,7 @@ open class Car3DView(context: Context) : CarStage(context) {
     /** Where a [bw] x [bh] frame is drawn in this view (fitted, centred, standing on the bottom less [bottomRoom]). */
     private fun imageRect(bw: Int, bh: Int, out: RectF) {
         val area = RectF(0f, topInset.toFloat(), width.toFloat(), height * (1 - bottomRoom))
-        val scale = minOf(area.width() / bw, area.height() / bh)
+        val scale = minOf(area.width() / bw, area.height() / bh) * zoom
         val w = bw * scale; val h = bh * scale
         out.set(area.centerX() - w / 2, area.bottom - h, area.centerX() + w / 2, area.bottom)
     }

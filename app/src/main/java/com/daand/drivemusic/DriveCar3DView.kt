@@ -52,6 +52,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     var showRoad = false
         set(v) { field = v; bottomRoom = if (v && ground != null) 0.16f else 0f }
     private var roadShown = 0f
+    /** Following the car from behind (driving) rather than the front view in the bay. */
+    private var chasing = false
     /** How far the road has moved under the car (model units), and when the last frame was drawn. */
     private var travelled = 0f
     private var lastDrawAt = 0L
@@ -121,10 +123,11 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         rpm = newRpm
         val moving = (s?.speedKmh ?: 0) >= DriveCar.MOVING_KMH
         if (moving || stillSince == 0L) stillSince = now
-        val hold = DriveCar.holdStill(s?.speedKmh, now - stillSince)
-        // Something open: keep still so it can be seen (a finger can still turn the car round it).
-        autoSpin = !hold && doorTarget.isEmpty()
-        if (hold && doorTarget.isEmpty()) glideTo(Car3D.START_FRAME)
+        // The camera: from the front in the bay when parked, behind and zoomed out while driving. Never spins by
+        // itself here; something open turns the car to show it (a finger can still turn it round).
+        chasing = DriveCar.chase(chasing, s?.speedKmh, newRpm != null, now - stillSince)
+        autoSpin = false
+        if (doorTarget.isEmpty()) glideTo(if (chasing) DriveCar.CHASE_FRAME else DriveCar.PARKED_FRAME, DriveCar.SWING_MS)
         // The bay: there when parked with the engine off, already gone if this screen opens on the move.
         if (bayOffset < 0f) bayOffset = if (speedKmh >= DriveCar.MOVING_KMH) DriveCar.BAY_FADE else 0f
         else if (s != null && newRpm == null && !resting && speedKmh == 0 && bayOffset > 0f) { bayOffset = 0f; invalidate() }
@@ -163,6 +166,12 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
 
     override fun drawUnder(canvas: Canvas, dst: RectF) {
         val now = android.os.SystemClock.uptimeMillis()
+        // Zoom out behind the car while driving, back in when parked (eased; drawn from the next frame on).
+        val zoomWant = if (chasing && showRoad) DriveCar.CHASE_ZOOM else 1f
+        if (zoom != zoomWant) {
+            zoom = if (moving()) (zoom + (zoomWant - zoom) * 0.04f).let { if (Math.abs(it - zoomWant) < 0.003f) zoomWant else it } else zoomWant
+            postInvalidateOnAnimation()
+        }
         val dt = if (lastDrawAt == 0L) 0L else minOf(now - lastDrawAt, 100L)
         lastDrawAt = now
         val gr = ground
@@ -181,8 +190,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             if (roadShown > 0f) {
                 if (moving()) travelled += DriveCar.roadMove(speedKmh, dt)
                 if (roadShown * (1f - bay) > 0.01f) drawRoad(canvas, dst, gr, frame, roadShown * (1f - bay))
-                if (roadShown * (1f - bay) > 0.01f) drawBuildings(canvas, dst, frame, roadShown * (1f - bay))
             }
+            // The town round the car: on the road, and parked in the bay too.
+            val town = maxOf(roadShown * (1f - bay), parkShown)
+            if (town > 0.01f) drawBuildings(canvas, dst, frame, town)
             if (bay > 0.01f) drawBay(canvas, dst, gr, frame, bay)
             drawScene(canvas, dst, gr, frame, roadShown * (1f - bay), parkShown)
         }
@@ -266,7 +277,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val geo = roadGeometry(android.os.SystemClock.uptimeMillis())
         // Only the fade oval's box (the mask below clears everything outside it): far less to fill per frame.
         val ocx = dst.centerX(); val ocy = dst.bottom - dst.height() * 0.15f
-        val orx = dst.width() * 0.62f; val ory = dst.height() * 0.75f
+        val orx = dst.width() * 0.62f / zoom; val ory = dst.height() * 0.75f / zoom
         val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
             minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
         for (side in geo.sides) groundPath(g, frame, dst, side)?.let { canvas.drawPath(it, roadPaint) }
@@ -315,7 +326,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
      */
     private fun drawBuildings(canvas: Canvas, dst: RectF, frame: Int, alpha: Float) {
         val cam = camera?.of(frame) ?: return
-        val r = roadGeo
+        val r = roadGeometry(android.os.SystemClock.uptimeMillis())
         val list = r?.buildings.orEmpty()
         if (list.isNotEmpty()) lastBuildings = list
         val want = if (list.isNotEmpty()) 1f else 0f
@@ -334,7 +345,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         }
         // Their own fade oval: higher and wider than the road's (buildings stand up above the car).
         val ocx = dst.centerX(); val ocy = dst.top + dst.height() * BUILDING_OVAL_Y
-        val orx = dst.width() * BUILDING_OVAL_RX; val ory = dst.height() * BUILDING_OVAL_RY
+        val orx = dst.width() * BUILDING_OVAL_RX / zoom; val ory = dst.height() * BUILDING_OVAL_RY / zoom
         val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
             minOf(height.toFloat(), ocy + ory), (alpha * buildingsShown * 255).toInt())
         canvas.drawVertices(Canvas.VertexMode.TRIANGLES, n * 2, buildingVerts, 0, null, 0, buildingMesh.colors, 0, null, 0, 0, buildingPaint)
@@ -368,7 +379,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
      */
     private fun drawBay(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, alpha: Float) {
         val ocx = dst.centerX(); val ocy = dst.bottom - dst.height() * 0.15f
-        val orx = dst.width() * 0.62f; val ory = dst.height() * 0.75f
+        val orx = dst.width() * 0.62f / zoom; val ory = dst.height() * 0.75f / zoom
         val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
             minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
         val off = bayOffset.coerceAtLeast(0f)
@@ -470,7 +481,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val hint = hintShown * roadK
         if (sceneA < 0.01f || (lowS < 0.01f && high < 0.01f && fogGround < 0.01f && rev < 0.01f && wetK < 0.01f && hint < 0.01f)) return
         val ocx = dst.centerX(); val ocy = dst.bottom - dst.height() * 0.15f
-        val orx = dst.width() * 0.62f; val ory = dst.height() * 0.75f
+        val orx = dst.width() * 0.62f / zoom; val ory = dst.height() * 0.75f / zoom
         val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
             minOf(height.toFloat(), ocy + ory), (sceneA * 255).toInt())
         // Headlights.

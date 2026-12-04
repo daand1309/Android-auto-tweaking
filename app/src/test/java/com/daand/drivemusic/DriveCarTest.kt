@@ -127,4 +127,15 @@ class DriveCarTest {
         val revving = (0 until 1000 step 7).maxOf { Math.abs(DriveCar.shake(4000, it.toLong(), 3f)) }
         assertTrue(idle > 0f); assertTrue("more as it revs", revving > idle); assertTrue("never more than ~4 px", revving < 4f)
     }
+
+    @Test fun theCameraFollowsFromBehindWhileDrivingAndComesBackToTheFrontWhenParked() {
+        assertFalse("no reading: the front view in the bay", DriveCar.chase(false, null, false, 0))
+        assertFalse("parked, engine idling: still the front", DriveCar.chase(false, 0, true, 0))
+        assertTrue("driving off: behind the car", DriveCar.chase(false, 30, true, 0))
+        assertTrue("a red light: stays behind", DriveCar.chase(true, 0, true, 40_000))
+        assertFalse("standing still a long while: back to the front", DriveCar.chase(true, 0, true, DriveCar.PARKED_AFTER_MS))
+        assertFalse("engine off: parked", DriveCar.chase(true, 0, false, 1_000))
+        assertTrue("rolling with the engine off still follows", DriveCar.chase(false, 10, false, 0))
+        assertEquals(36, DriveCar.CHASE_FRAME - DriveCar.PARKED_FRAME)   // half a turn: front to back
+    }
 }

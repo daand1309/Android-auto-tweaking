@@ -155,6 +155,10 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   `DriveCar3DView.drawBuildings` with the per-frame camera (`DriveCar.Camera`, anchors.json "camera", `tools/car3d/camera.py`).
   Setting "3D buildings along the road" + its download (Drive Mode page, under the road map). Buildings over the car's
   picture only when behind it; within 7 m of the car never.
+- **Tesla-style camera** (owner's wish, 4 Dec): parked = straight front view in the bay (`DriveCar.PARKED_FRAME` 0),
+  driving = swings behind (`CHASE_FRAME` 36, 1.8 s) and zooms out (`CHASE_ZOOM`, `Car3DView.zoom`); stays behind at red
+  lights while the engine runs, back to the front when the engine is off or after 90 s still (`DriveCar.chase`). No
+  auto-spin in Drive Mode any more (open proposal 2 settled). Buildings also shown when parked.
 - **Map-mode polish**: road shape eased between updates (`ROAD_EASE`), indicator hint knows mapped side roads
   (`DriveCar.indicatorHint(..., sideRoadThatWay)`), speed-limit sign top left from the map's maxspeed.
 - **AUTO lights**: Teach steps `lights_auto` / `auto_lamps` (cover the sensor behind the mirror); learned bits read live
