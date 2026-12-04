@@ -1,7 +1,7 @@
 # Drive Music — working notes for Claude
 
 A personal Android app for one owner, who drives a **2011 Mitsubishi ASX 1.6 MIVEC** (first-gen,
-titanium grey, manual, halogen headlights) with an **ELM327 "Android-Vlink" OBD adapter**, a
+titanium grey, manual, halogen headlights) with a **Vgate iCar Pro 2S** OBD adapter (ELM327; shows in Bluetooth as "Android-Vlink"), a
 **Samsung A57 on Android 17**. The owner is Dutch; the app speaks English and Dutch.
 
 The app detects driving (car Bluetooth / Android Auto), starts music, greets with a voice, reads the
