@@ -33,6 +33,7 @@ class CarTurntableView(context: Context) : CarStage(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dst = RectF()
+    private val area = RectF()
 
     init {
         contentDescription = "Your car. Swipe to turn it, tap for car data."
@@ -95,7 +96,7 @@ class CarTurntableView(context: Context) : CarStage(context) {
         if (bitmaps.isEmpty()) return
         val d = resources.displayMetrics.density
         val dotsSpace = 18 * d
-        val area = RectF(12 * d, topInset + 8 * d, width - 12 * d, height - dotsSpace)
+        area.set(12 * d, topInset + 8 * d, width - 12 * d, height - dotsSpace)
         fun draw(b: Bitmap, dx: Float, alpha: Float) {
             val scale = minOf(area.width() / b.width, area.height() / b.height)
             val w = b.width * scale; val h = b.height * scale
