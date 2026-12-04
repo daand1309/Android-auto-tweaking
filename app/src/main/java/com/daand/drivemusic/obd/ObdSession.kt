@@ -422,9 +422,9 @@ class ObdSession(
      * only its answers heard (ATCRA), four read questions (21 xx), then back to the normal set-up (ATAR: answers
      * from the engine computer again, broadcast header, no headers shown). Empty when nothing answered.
      */
-    fun readBody(): Map<Int, List<Int>> {
+    fun readBody(extraIds: List<Int> = emptyList()): Map<Int, List<Int>> {
         var out: Map<Int, List<Int>> = emptyMap()
-        readBodyBurst(0L, { false }) { out = it }
+        readBurst(0L, { false }, withBody = true, extras = Extras(bodyIds = extraIds)) { out = it }
         return out
     }
 
@@ -438,7 +438,7 @@ class ObdSession(
         readBurst(until, cancelled, withBody = true, onBody = onRead)
 
     /** What to read live besides the body: the steering angle sensor's block ([Steering]) and the cluster's handbrake blocks. */
-    class Extras(val steeringBlock: Int? = null, val clusterBlocks: List<Int> = emptyList(),
+    class Extras(val steeringBlock: Int? = null, val clusterBlocks: List<Int> = emptyList(), val bodyIds: List<Int> = emptyList(),
                  val onSteering: (List<Int>) -> Unit = {}, val onCluster: (Sample) -> Unit = {})
 
     /**
@@ -469,7 +469,7 @@ class ObdSession(
                 if (withBody) {
                     aim(Teach.BODY)
                     val out = LinkedHashMap<Int, List<Int>>()
-                    for (id in Body.IDS) block(Teach.BODY, id, 400)?.let { out[id] = it }
+                    for (id in Body.IDS + extras?.bodyIds.orEmpty()) block(Teach.BODY, id, 400)?.let { out[id] = it }
                     onBody(out)
                     if (out.isNotEmpty()) answered = true
                 }

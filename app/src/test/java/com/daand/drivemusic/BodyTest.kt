@@ -119,4 +119,25 @@ class BodyTest {
         assertTrue(ReadOnly.allowed("ATCRA504"))
         assertFalse("still never a write", ReadOnly.allowed("3B01"))
     }
+
+    // --- AUTO lights (taught: the switch position and the lamps the sensor turns on) -------------------
+
+    @Test fun autoLampsCountAsDippedBeam() {
+        assertFalse(Body().dipped)
+        assertTrue(Body(lowBeam = true).dipped)
+        assertTrue(Body(autoLights = true, autoLamps = true).dipped)
+        assertFalse(Body(autoLights = true, autoLamps = false).dipped)
+    }
+
+    @Test fun autoStepsAreTaughtOnTheBodyComputer() {
+        val auto = com.daand.drivemusic.obd.Teach.STEPS.first { it.key == "lights_auto" }
+        val lamps = com.daand.drivemusic.obd.Teach.STEPS.first { it.key == "auto_lamps" }
+        assertEquals(com.daand.drivemusic.obd.Teach.BODY, auto.computer)
+        assertEquals(com.daand.drivemusic.obd.Teach.BODY, lamps.computer)
+        // A bit learnt in a body block reads back as on/off.
+        val found = listOf(com.daand.drivemusic.obd.Teach.Change(com.daand.drivemusic.obd.Teach.Bit(0x73, 1, 2), true))
+        val map = mapOf("auto_lamps" to com.daand.drivemusic.obd.Teach.Result(found))
+        assertEquals(true, com.daand.drivemusic.obd.Teach.isOn(map, "auto_lamps", with(0x73, 1, 2, true)))
+        assertEquals(false, com.daand.drivemusic.obd.Teach.isOn(map, "auto_lamps", rest))
+    }
 }

@@ -600,11 +600,11 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // The lamps from the body computer when it answers (taught 4 Dec: side lights, low and high beam,
         // fogs); otherwise lit while the car is powered.
         val known = b?.sideLights != null
-        val lit = b != null && (b.sideLights == true || b.lowBeam == true || b.highBeam == true || b.frontFog == true || b.rearFog == true)
+        val lit = b != null && (b.sideLights == true || b.dipped || b.highBeam == true || b.frontFog == true || b.rearFog == true)
         lights = ease(lights, if (known) (if (lit) 1f else 0f) else power, 0.06f)
         val beamTarget = when {
             !known -> ((lights - 0.35f) / 0.65f).coerceIn(0f, 1f)
-            b?.highBeam == true || b?.lowBeam == true -> 1f
+            b?.highBeam == true || b?.dipped == true -> 1f
             b?.sideLights == true || b?.frontFog == true -> 0.3f   // the small parking lamps in the headlight units
             else -> 0f
         }
@@ -612,7 +612,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         high = ease(high, if (b?.highBeam == true) 1f else 0f, 0.08f)
         wet = ease(wet, if (b?.wipers == true) 1f else 0f, 0.03f)
         rev = ease(rev, if (b?.reverse == true) 1f else 0f, 0.1f)
-        lowGround = ease(lowGround, if (b?.lowBeam == true || b?.highBeam == true) 1f else 0f, 0.06f)
+        lowGround = ease(lowGround, if (b?.dipped == true || b?.highBeam == true) 1f else 0f, 0.06f)
         fogGround = ease(fogGround, if (b?.frontFog == true) 1f else 0f, 0.08f)
         val hintOn = blinkers.left != blinkers.right
         if (hintOn) {

@@ -455,6 +455,16 @@ object ObdManager {
     @Volatile private var steerOk = true
     @Volatile private var learnedLoaded = false
     @Volatile private var handbrakeIds: List<Int> = emptyList()
+    /** Body blocks besides [Body.IDS] that taught bits sit in (the automatic lights). */
+    @Volatile private var learnedBodyIds: List<Int> = emptyList()
+
+    /**
+     * The bits taught on the body computer that [Body.decode] doesn't know by heart (the AUTO light switch and
+     * the lamps it turns on). A reading without their block keeps what the last one said.
+     */
+    private fun withLearned(b: Body, blocks: Map<Int, List<Int>>): Body = b.copy(
+        autoLights = Teach.isOn(handbrakeMap, "lights_auto", blocks) ?: body?.autoLights,
+        autoLamps = Teach.isOn(handbrakeMap, "auto_lamps", blocks) ?: body?.autoLamps)
     @Volatile private var handbrakeMap: Map<String, Teach.Result> = emptyMap()
     @Volatile private var handbrake: Boolean? = null
     @Volatile private var handbrakeAt = 0L
@@ -478,6 +488,7 @@ object ObdManager {
         steeringMapping = SteeringDecode.fromJson(p.steeringMap)
         handbrakeMap = Teach.fromJson(p.teachMap)
         handbrakeIds = Teach.idsOf(handbrakeMap, "handbrake_cluster")
+        learnedBodyIds = (Teach.idsOf(handbrakeMap, "lights_auto") + Teach.idsOf(handbrakeMap, "auto_lamps")).distinct() - Body.IDS.toSet()
         steerOk = true; steerAt = 0L; handbrake = null
         learnedLoaded = true
     }
@@ -654,7 +665,8 @@ object ObdManager {
             if (bodyOk && answered && bodyNow - bodyWantedAt < BODY_WANTED_MS &&
                 bodyNow - lastBodyAt >= if ((snap.speedKmh ?: 0) < BODY_MOVING_KMH) BODY_EVERY_STILL_MS else BODY_EVERY_MOVING_MS) {
                 lastBodyAt = bodyNow
-                val b = Body.decode(runCatching { session.readBody() }.getOrDefault(emptyMap()), System.currentTimeMillis())
+                val blocks = runCatching { session.readBody(learnedBodyIds) }.getOrDefault(emptyMap())
+                val b = Body.decode(blocks, System.currentTimeMillis())?.let { withLearned(it, blocks) }
                 if (gotBody(b)) { bodyMisses = 0 } else if (++bodyMisses >= 3) {
                     bodyOk = false
                     DriveLog.log("BODY: the body computer didn't answer 3 times - not asking again this connection")
@@ -780,11 +792,11 @@ object ObdManager {
                     var steerAny = false
                     val extras = ObdSession.Extras(
                         steeringBlock = steerMap?.field?.block?.takeIf { steerBurst },
-                        clusterBlocks = if (bodyBurst) handbrakeIds else emptyList(),
+                        clusterBlocks = if (bodyBurst) handbrakeIds else emptyList(), bodyIds = learnedBodyIds,
                         onSteering = { steerAny = true; gotSteering(it) }, onCluster = { gotCluster(it) })
                     runCatching {
                         session.readBurst(waitUntil, { !alive(myGen) }, withBody = bodyBurst, extras = extras) { blocks ->
-                            if (gotBody(Body.decode(blocks, System.currentTimeMillis()))) any = true
+                            if (gotBody(Body.decode(blocks, System.currentTimeMillis())?.let { withLearned(it, blocks) })) any = true
                         }
                     }
                     if (steerBurst) {

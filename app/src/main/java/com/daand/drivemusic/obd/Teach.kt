@@ -71,6 +71,14 @@ object Teach {
             "Turn the light switch back to OFF (uit)."),
         Step("dipped", "Headlights, low beam (dimlicht)", "Turn the light switch on the stalk to the headlights: low beam (dimlicht).",
             "Turn the light switch back to OFF (uit)."),
+        // The automatic lights (owner's question, 4 Dec): the switch's AUTO position, then the lamps the light
+        // sensor (behind the rear-view mirror) switches on - two different things to find.
+        Step("lights_auto", "Light switch on AUTO (automatisch licht)", "Turn the light switch on the stalk to AUTO.",
+            "Turn the light switch back to OFF (uit)."),
+        Step("auto_lamps", "Lights switched on by AUTO (licht gaat vanzelf aan)",
+            "Cover the light sensor: hold your hand or a cloth flat against the windscreen behind the rear-view mirror until the headlights come on by themselves (5-10 seconds).",
+            "Take your hand away and wait until the headlights go off by themselves.",
+            prep = "Turn the light switch to AUTO.", after = "Turn the light switch back to OFF (uit)."),
         Step("main_beam", "High beam (grootlicht)", "Push the stalk away from you: high beam (grootlicht).",
             "Pull the stalk back: low beam (dimlicht) again.",
             prep = "Turn the headlights on: low beam (dimlicht).", after = "Turn the light switch back to OFF (uit)."),

@@ -23,10 +23,15 @@ data class Body(
     /** The indicator lamps lit at the moment of reading (blinking: see [Blinkers]). */
     val flasher: Boolean? = null,
     val brake: Boolean? = null, val reverse: Boolean? = null, val locked: Boolean? = null,
+    /** The light switch on AUTO, and the lamps the light sensor switched on (both taught: "lights_auto", "auto_lamps"). */
+    val autoLights: Boolean? = null, val autoLamps: Boolean? = null,
     /** Handbrake up. Not on the body computer: taught from the instrument cluster (Teach step handbrake_cluster), merged in by ObdManager. */
     val handbrake: Boolean? = null,
     val at: Long = 0L,
 ) {
+    /** The dipped headlights burning: low beam on the switch, or switched on by the AUTO light sensor. */
+    val dipped: Boolean get() = lowBeam == true || autoLamps == true
+
     /** The open doors, front to back, as words ("driver's door", "tailgate"...); [lids] false = the four doors only. */
     fun openDoors(dutch: Boolean = false, lids: Boolean = true): List<String> = listOfNotNull(
         (if (dutch) "bestuurdersdeur" else "driver's door").takeIf { driverOpen == true },
