@@ -284,4 +284,132 @@ object DriveCar {
      */
     fun holdStill(speedKmh: Int?, stillForMs: Long): Boolean =
         speedKmh != null && (speedKmh >= MOVING_KMH || stillForMs < SPIN_AFTER_STILL_MS)
+
+    // ---- What the car is doing, on the ground round it (all in model units; ahead = -y, the car's left = +x) ----
+
+    /** Metres to model units. */
+    fun units(metres: Double): Float = (metres / METRES_PER_UNIT).toFloat()
+
+    const val FRONT_Y = -0.545f; const val REAR_Y = 0.545f; const val HALF_W = 0.225f
+    /** How far a headlight sits from the car's middle line. */
+    const val HEADLIGHT_X = 0.16f
+    /** Neighbouring lane centres: the car drives in the right lane (Dutch traffic), lanes about 3.6 m wide. */
+    const val LANE_LEFT_X = 0.92f; const val LANE_RIGHT_X = -0.92f
+    /** Indicator hints: a lane change above this speed, a junction turn below. */
+    const val LANE_HINT_KMH = 30
+    const val BLINK_MS = 350L
+
+    /**
+     * One headlight's beam on the ground as a trapezoid (x, y pairs, near edge first): from the bumper out to
+     * [lengthM], [startHalfM] wide at the lamp and [endHalfM] at the far end (half widths), the far end bent
+     * [endShiftM] towards the car's left (+) or right (-) of the lamp's own line. [lamp] = +1 for the car's left lamp.
+     */
+    fun beamQuad(lamp: Int, lengthM: Double, startHalfM: Double, endHalfM: Double, endShiftM: Double): FloatArray {
+        val x0 = lamp * HEADLIGHT_X; val x1 = x0 + units(endShiftM)
+        val y0 = FRONT_Y - 0.01f; val y1 = y0 - units(lengthM)
+        val s0 = units(startHalfM); val s1 = units(endHalfM)
+        return floatArrayOf(x0 + s0, y0, x0 - s0, y0, x1 - s1, y1, x1 + s1, y1)
+    }
+
+    /** Low beam (about 25 m, dipped to the right for right-hand traffic), then high beam (60 m, wider), per lamp. */
+    fun lowBeamQuad(lamp: Int, scale: Float = 1f) = beamQuad(lamp, 25.0 * scale, 0.45, 1.5 * scale.coerceAtLeast(0.6f), 0.4 * lamp - 0.9)
+    fun highBeamQuad(lamp: Int, scale: Float = 1f) = beamQuad(lamp, 60.0 * scale, 0.5, 2.8 * scale.coerceAtLeast(0.6f), 0.5 * lamp)
+    /** A wide, short pool in front of the car for the front fog lamps. */
+    fun fogQuad(): FloatArray = beamQuad(0, 11.0, 1.1, 4.0, 0.0)
+
+    /** The white pool behind the car when reversing, as a trapezoid. */
+    fun reversePoolQuad(): FloatArray {
+        val y0 = REAR_Y + 0.01f; val y1 = y0 + units(5.0)
+        return floatArrayOf(-units(0.9), y0, units(0.9), y0, units(2.4), y1, -units(2.4), y1)
+    }
+
+    /** Steering wheel turns to road wheel angle: the ASX's ratio, and its wheelbase (m). */
+    const val STEERING_RATIO = 15.4
+    const val WHEELBASE_M = 2.67
+
+    /**
+     * The two guide lines behind the car when reversing: [lengthM] of path from the rear bumper at the car's
+     * width plus a margin, [points] points each, as x, y pairs [left, right] in model units. [steeringDeg] is the
+     * steering wheel angle (left = positive, null or 0 = straight); the lines follow a constant-curvature arc (bicycle
+     * model) and bend the way the car's tail will swing.
+     */
+    fun reverseGuides(steeringDeg: Float?, lengthM: Double = 3.0, points: Int = 13): List<FloatArray> {
+        val n = points.coerceAtLeast(2)
+        val delta = Math.toRadians((steeringDeg ?: 0f).toDouble() / STEERING_RATIO)
+        val kappa = Math.tan(delta) / WHEELBASE_M          // 1/m, left = positive
+        val half = (HALF_W + 0.03f) * METRES_PER_UNIT   // metres
+        val left = FloatArray(2 * n); val right = FloatArray(2 * n)
+        for (i in 0 until n) {
+            val s = lengthM * i / (n - 1)
+            val fwd: Double; val side: Double; val yaw = -kappa * s
+            if (Math.abs(kappa) < 1e-6) { fwd = -s; side = 0.0 }
+            else { fwd = -Math.sin(kappa * s) / kappa; side = (1 - Math.cos(kappa * s)) / kappa }
+            // The car's own left at this pose, in (forward, left) axes.
+            val lf = -Math.sin(yaw); val ll = Math.cos(yaw)
+            for ((arr, o) in listOf(left to half, right to -half)) {
+                val of = fwd + lf * o; val ol = side + ll * o
+                arr[2 * i] = units(ol); arr[2 * i + 1] = REAR_Y - units(of)
+            }
+        }
+        return listOf(left, right)
+    }
+
+    /** Where chevron [i] of [count] lights up as the wave runs ahead: 0..1 for [phase] 0..1 of one blink cycle. */
+    fun chevronAlpha(i: Int, count: Int, phase: Float): Float =
+        (1f - Math.abs(phase * (count + 1) - (i + 0.5f)) / 1.1f).coerceIn(0f, 1f)
+
+    /** Smooth pulse in time with the indicator: 1 at the start of the lit half, 0 at the start of the dark half. */
+    fun blinkPulse(nowMs: Long): Float {
+        val t = (nowMs % (2 * BLINK_MS)).toFloat() / (2 * BLINK_MS)
+        return (0.5 + 0.5 * Math.cos(2 * Math.PI * t)).toFloat()
+    }
+
+    /** Where in the blink cycle (0..1) [nowMs] is. */
+    fun blinkPhase(nowMs: Long): Float = (nowMs % (2 * BLINK_MS)).toFloat() / (2 * BLINK_MS)
+
+    /** Lane the indicator points at: x of its centre (left = +1, right = -1). */
+    fun laneX(side: Int): Float = if (side > 0) LANE_LEFT_X else LANE_RIGHT_X
+
+    /**
+     * One chevron (V pointing ahead) in the lane [side] (+1 left, -1 right), number [i] of [count] counting away
+     * from the car, as a 6-point polygon (x, y pairs): 0.3 units wide, arms 0.065 thick, spaced 0.28 apart from
+     * beside the car's rear half to ahead of its front (where the lane is seen best).
+     */
+    fun chevron(side: Int, i: Int, count: Int = 4): FloatArray {
+        val cx = laneX(side)
+        val tipY = FRONT_Y + 0.9f - i * 0.28f
+        val w = 0.15f; val h = 0.12f; val t = 0.065f
+        return floatArrayOf(cx, tipY, cx + w, tipY + h, cx + w, tipY + h + t, cx, tipY + t, cx - w, tipY + h + t, cx - w, tipY + h)
+    }
+
+    /**
+     * A turn arrow on the ground in front of the car for a junction turn: [side] +1 left, -1 right. The shaft is
+     * a quarter-ish arc (x, y pairs, [points] of them) from just ahead of the bumper, and [head] the triangle on its end.
+     */
+    class TurnArrow(val shaft: FloatArray, val head: FloatArray)
+
+    fun turnArrow(side: Int, points: Int = 10): TurnArrow {
+        val r = units(5.0); val y0 = FRONT_Y + 0.05f
+        val maxA = Math.toRadians(60.0)
+        val n = points.coerceAtLeast(2)
+        val shaft = FloatArray(2 * n)
+        for (i in 0 until n) {
+            val a = maxA * i / (n - 1)
+            // Circle centre sits to the side; the arc starts heading straight ahead and bends towards it.
+            shaft[2 * i] = side * r * (1 - Math.cos(a)).toFloat()
+            shaft[2 * i + 1] = y0 - r * Math.sin(a).toFloat()
+        }
+        val ex = shaft[2 * n - 2]; val ey = shaft[2 * n - 1]
+        // Direction at the end, and the head's three corners.
+        val dx = side * Math.sin(maxA).toFloat(); val dy = -Math.cos(maxA).toFloat()
+        val nx = -dy; val ny = dx
+        val tip = units(1.4); val hw = units(0.9)
+        val head = floatArrayOf(ex + dx * tip, ey + dy * tip, ex + nx * hw, ey + ny * hw, ex - nx * hw, ey - ny * hw)
+        return TurnArrow(shaft, head)
+    }
+
+    /** What the indicator shows on the ground: a lane change (fast), a junction turn (slow) or nothing. */
+    enum class IndicatorHint { NONE, LANE, TURN }
+    fun indicatorHint(left: Boolean, right: Boolean, speedKmh: Int): IndicatorHint =
+        if (left == right) IndicatorHint.NONE else if (speedKmh >= LANE_HINT_KMH) IndicatorHint.LANE else IndicatorHint.TURN
 }
