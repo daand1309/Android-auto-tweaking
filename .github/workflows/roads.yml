@@ -27,7 +27,7 @@ concurrency:
 jobs:
   roads:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
 
@@ -42,6 +42,8 @@ jobs:
         run: |
           python tools/roads/build_roads.py tools/roads/test/roads-test.osm "$RUNNER_TEMP/roads-test.bin" \
             --date 20261203 --index flex_mem --verify
+          python tools/roads/build_buildings.py tools/roads/test/buildings-test.osm "$RUNNER_TEMP/buildings-test.bin" \
+            --date 20261204 --index flex_mem --verify
 
       - name: Download the Netherlands extract
         run: |
@@ -55,8 +57,14 @@ jobs:
         run: |
           mkdir -p dist
           python tools/roads/build_roads.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/roads-nl.bin --verify
-          rm -f "$RUNNER_TEMP/netherlands-latest.osm.pbf"
           (cd dist && sha256sum roads-nl.bin > roads-nl.bin.sha256 && cat roads-nl.bin.sha256 && ls -l roads-nl.bin)
+
+      - name: Build buildings-nl.bin
+        # Footprints + heights for Drive Mode's 3D buildings; the same extract, its own node index.
+        run: |
+          python tools/roads/build_buildings.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/buildings-nl.bin --verify
+          rm -f "$RUNNER_TEMP/netherlands-latest.osm.pbf"
+          (cd dist && sha256sum buildings-nl.bin > buildings-nl.bin.sha256 && cat buildings-nl.bin.sha256 && ls -l buildings-nl.bin)
 
       - name: Upload as an artifact
         uses: actions/upload-artifact@v4
@@ -70,12 +78,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           DATE=$(date -u +%Y-%m-%d)
-          NOTES="Offline road map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL). Built ${DATE}. Not an app release: the app downloads roads-nl.bin from here by itself."
+          NOTES="Offline road and building map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL). Built ${DATE}. Not an app release: the app downloads roads-nl.bin and buildings-nl.bin from here by itself."
           if ! gh release view roads --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create roads dist/roads-nl.bin dist/roads-nl.bin.sha256 \
+            gh release create roads dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
               --title "Road map (Netherlands)" --notes "$NOTES"
           else
-            gh release upload roads dist/roads-nl.bin dist/roads-nl.bin.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload roads dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit roads --repo "$GITHUB_REPOSITORY" --prerelease --notes "$NOTES"
           fi

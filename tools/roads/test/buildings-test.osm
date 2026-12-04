@@ -1,0 +1,26 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- Synthetic buildings for the build_buildings.py self-test (made-up shapes in a field, no real addresses). -->
+<osm version="0.6" generator="hand">
+  <node id="1" lat="52.0000000" lon="5.0000000"/>
+  <node id="2" lat="52.0000000" lon="5.0001500"/>
+  <node id="3" lat="52.0000900" lon="5.0001500"/>
+  <node id="4" lat="52.0000900" lon="5.0000000"/>
+  <node id="5" lat="52.0000450" lon="5.0000750"/>
+  <node id="11" lat="52.0010000" lon="5.0010000"/>
+  <node id="12" lat="52.0010000" lon="5.0010200"/>
+  <node id="13" lat="52.0010150" lon="5.0010200"/>
+  <node id="14" lat="52.0010150" lon="5.0010000"/>
+  <node id="21" lat="52.0099500" lon="5.0149000"/>
+  <node id="22" lat="52.0099500" lon="5.0152000"/>
+  <node id="23" lat="52.0101500" lon="5.0152000"/>
+  <node id="24" lat="52.0101500" lon="5.0149000"/>
+  <node id="31" lat="52.0020000" lon="5.0020000"/>
+  <node id="32" lat="52.0020000" lon="5.0021000"/>
+  <node id="33" lat="52.0021000" lon="5.0021000"/>
+  <node id="34" lat="52.0021000" lon="5.0020000"/>
+  <way id="100"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="1"/><tag k="building" v="house"/></way>
+  <way id="101"><nd ref="11"/><nd ref="12"/><nd ref="13"/><nd ref="14"/><nd ref="11"/><tag k="building" v="shed"/></way>
+  <way id="102"><nd ref="21"/><nd ref="22"/><nd ref="23"/><nd ref="24"/><nd ref="21"/><tag k="building" v="apartments"/><tag k="building:levels" v="6"/></way>
+  <way id="103"><nd ref="31"/><nd ref="32"/><nd ref="33"/><nd ref="34"/><nd ref="31"/><tag k="building" v="roof"/></way>
+  <way id="104"><nd ref="31"/><nd ref="32"/><nd ref="33"/><nd ref="34"/><nd ref="31"/><tag k="building" v="industrial"/><tag k="height" v="12 m"/></way>
+</osm>
