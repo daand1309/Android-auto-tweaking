@@ -17,7 +17,6 @@ import com.daand.drivemusic.obd.CarSnapshot
 class DriveCar3DView(context: Context) : Car3DView(context) {
     private val anchorsJson = runCatching { context.assets.open("car3d/anchors.json").use { it.reader().readText() } }.getOrDefault("")
     private val anchors: Map<String, List<DriveCar.Spot>> = DriveCar.parseAnchors(anchorsJson)
-    private val road: DriveCar.Road? = DriveCar.Road.parse(anchorsJson)
     private val ground: DriveCar.Ground? = DriveCar.Ground.parse(anchorsJson)
     /** The opening doors, bonnet and tailgate (assets/car3d/doors.json and the pictures in doors/), or null without them. */
     private val doors: CarDoors? = runCatching { context.assets.open("car3d/doors.json").use { it.reader().readText() } }
@@ -35,12 +34,19 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private val missing = HashSet<String>()
     private val spritePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val spriteRect = RectF()
+    /**
+     * Where the road goes and what it looks like (Drive Mode sets it: the phone's motion sensors, the steering
+     * angle, the map). Null, or null back: the straight two-lane road. Asked at most every [ROAD_EVERY_MS].
+     */
+    var roadAround: (() -> com.daand.drivemusic.drive.RoadAround?)? = null
+    private var roadGeo: RoadGeo? = null
+    private var roadGeoAt = 0L
     /** The parking bay: how far it has slid back since driving off (model units; [DriveCar.BAY_FADE] = gone). */
     private var bayOffset = -1f
     private var parkShown = 0f
     /** Drive Mode: the car stands on a road that moves with your speed while you drive (room kept below it). */
     var showRoad = false
-        set(v) { field = v; bottomRoom = if (v && road != null) 0.16f else 0f }
+        set(v) { field = v; bottomRoom = if (v && ground != null) 0.16f else 0f }
     private var roadShown = 0f
     /** How far the road has moved under the car (model units), and when the last frame was drawn. */
     private var travelled = 0f
@@ -82,6 +88,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private var fogGround = 0f
     /** Steering wheel angle in degrees (left = +, null = straight): bends the reversing guide lines once wired up. */
     var steeringDeg: Float? = null
+        set(v) { if (v != field) { field = v; if (rev > 0f) invalidate() } }
     private val lampPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD)
     }
@@ -121,7 +128,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val nowPowered = s != null && com.daand.drivemusic.obd.LastReading.worthKeeping(s)
         // While the car answers and this car is on screen, ask for the doors and lamps too.
         val obd = com.daand.drivemusic.obd.ObdManager
-        if (nowPowered && isShown) obd.wantBody()
+        if (nowPowered && isShown) { obd.wantBody(); obd.wantSteering() }
+        steeringDeg = if (nowPowered) obd.steeringDeg() else null
         val b = if (nowPowered) obd.body() else null
         if (b != body) { body = b; invalidate() }
         updateDoors(b)
@@ -153,8 +161,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val now = android.os.SystemClock.uptimeMillis()
         val dt = if (lastDrawAt == 0L) 0L else minOf(now - lastDrawAt, 100L)
         lastDrawAt = now
-        val rd = road
-        if (rd != null && showRoad) {
+        val gr = ground
+        if (gr != null && showRoad) {
             // On the road while the engine runs or the car moves, at every angle. Parked, in a bay instead: it
             // slides away behind as the car drives out, and the road takes over.
             val n = frameCount
@@ -168,10 +176,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             val bay = DriveCar.bayAlpha(bayOffset.coerceAtLeast(0f)) * parkShown
             if (roadShown > 0f) {
                 if (moving()) travelled += DriveCar.roadMove(speedKmh, dt)
-                if (roadShown * (1f - bay) > 0.01f) drawRoad(canvas, dst, rd, frame, roadShown * (1f - bay))
+                if (roadShown * (1f - bay) > 0.01f) drawRoad(canvas, dst, gr, frame, roadShown * (1f - bay))
             }
-            ground?.let { g -> if (bay > 0.01f) drawBay(canvas, dst, g, frame, bay) }
-            ground?.let { g -> drawScene(canvas, dst, g, rd, frame, roadShown * (1f - bay), parkShown) }
+            if (bay > 0.01f) drawBay(canvas, dst, gr, frame, bay)
+            drawScene(canvas, dst, gr, frame, roadShown * (1f - bay), parkShown)
         }
         drawGlow(canvas, dst)
     }
@@ -190,33 +198,75 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private val placed = ArrayList<RectF>()
     private val pinOrder: List<String> by lazy { listOf(DriveCar.ROOF, DriveCar.BONNET, DriveCar.REAR) + DriveCar.DOORS }
 
-    /** The road in [frame]'s perspective: surface, edges and moving centre dashes, fading out away from the car. */
-    private fun drawRoad(canvas: Canvas, dst: RectF, rd: DriveCar.Road, frame: Int, alpha: Float) {
-        fun x(p: android.graphics.PointF) = dst.left + p.x * dst.width()
-        fun y(p: android.graphics.PointF) = dst.top + p.y * dst.height()
+    /** The road around the car in model units (see [roadGeometry]): rebuilt when the road source has news. */
+    private class RoadGeo(val centreM: FloatArray, val layout: com.daand.drivemusic.drive.RoadLayout,
+                          val surface: FloatArray, val edges: List<FloatArray>, val solid: List<FloatArray>, val sides: List<FloatArray>)
+
+    private fun roadGeometry(now: Long): RoadGeo {
+        roadGeo?.let { if (now - roadGeoAt < ROAD_EVERY_MS) return it }
+        val r = runCatching { roadAround?.invoke() }.getOrNull()
+        val centre = r?.centre ?: straightRoad
+        val lay = r?.layout ?: com.daand.drivemusic.drive.RoadLayout.TWO_WAY
+        val rs = com.daand.drivemusic.drive.RoadShape
+        val u = DriveCar.METRES_PER_UNIT.toFloat()
+        fun units(a: FloatArray) = FloatArray(a.size) { a[it] / u }
+        val rib = rs.ribbon(centre, lay.leftEdge, -lay.rightEdge)
+        val left = units(rib.left); val right = units(rib.right)
+        val surface = FloatArray(left.size + right.size)
+        System.arraycopy(left, 0, surface, 0, left.size)
+        for (k in 0 until right.size / 2) { val from = right.size / 2 - 1 - k; surface[left.size + 2 * k] = right[2 * from]; surface[left.size + 2 * k + 1] = right[2 * from + 1] }
+        val solid = lay.lines.filter { !it.dashed }.map { units(rs.ribbon(centre, it.offset, 0f).left) }
+        val sides = r?.sideRoads.orEmpty().map { sr ->
+            val sb = rs.ribbon(sr.centre, sr.halfWidth, sr.halfWidth)
+            val l = units(sb.left); val rr = units(sb.right)
+            FloatArray(l.size + rr.size).also { out ->
+                System.arraycopy(l, 0, out, 0, l.size)
+                for (k in 0 until rr.size / 2) { val from = rr.size / 2 - 1 - k; out[l.size + 2 * k] = rr[2 * from]; out[l.size + 2 * k + 1] = rr[2 * from + 1] }
+            }
+        }
+        return RoadGeo(centre, lay, surface, listOf(left, right), solid, sides).also { roadGeo = it; roadGeoAt = now }
+    }
+    private val straightRoad by lazy { com.daand.drivemusic.drive.RoadShape.build(null) }
+
+    /** A polyline on the ground (model units, x y pairs) in [frame]'s perspective, broken where it passes the camera. */
+    private fun strokeGround(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, pts: FloatArray, paint: Paint) {
+        roadPath.reset()
+        var open = false
+        for (i in 0 until pts.size / 2) {
+            if (!g.project(frame, pts[2 * i], pts[2 * i + 1], gp)) { open = false; continue }
+            val x = dst.left + gp.x * dst.width(); val y = dst.top + gp.y * dst.height()
+            if (open) roadPath.lineTo(x, y) else { roadPath.moveTo(x, y); open = true }
+        }
+        canvas.drawPath(roadPath, paint)
+    }
+
+    /**
+     * The road in [frame]'s perspective: where it goes (straight, or bending with the car and the map), its
+     * surface and side roads, edges, lane lines (dashes moving with the car), darker when wet; fading out away
+     * from the car.
+     */
+    private fun drawRoad(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, alpha: Float) {
+        val geo = roadGeometry(android.os.SystemClock.uptimeMillis())
         // Only the fade oval's box (the mask below clears everything outside it): far less to fill per frame.
         val ocx = dst.centerX(); val ocy = dst.bottom - dst.height() * 0.15f
         val orx = dst.width() * 0.62f; val ory = dst.height() * 0.75f
         val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
             minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
-        roadPath.reset()
-        val right = rd.ys.toList().mapNotNull { rd.at(frame, DriveCar.Road.EDGE_RIGHT, it) }
-        val left = rd.ys.toList().mapNotNull { rd.at(frame, DriveCar.Road.EDGE_LEFT, it) }
-        if (right.size > 1 && left.size > 1) {
-            right.forEachIndexed { i, p -> if (i == 0) roadPath.moveTo(x(p), y(p)) else roadPath.lineTo(x(p), y(p)) }
-            left.asReversed().forEach { p -> roadPath.lineTo(x(p), y(p)) }
-            roadPath.close()
-            canvas.drawPath(roadPath, roadPaint)
-            edgePaint.strokeWidth = 2f * d
-            for (line in listOf(right, left)) for (i in 1 until line.size) canvas.drawLine(x(line[i - 1]), y(line[i - 1]), x(line[i]), y(line[i]), edgePaint)
+        for (side in geo.sides) groundPath(g, frame, dst, side)?.let { canvas.drawPath(it, roadPaint) }
+        groundPath(g, frame, dst, geo.surface)?.let {
+            canvas.drawPath(it, roadPaint)
+            // Rain: the tarmac darker and glossier (the lamps' reflections come with the scene).
+            if (wet > 0.01f) { wetPaint.alpha = (wet * 0.38f * 255).toInt(); canvas.drawPath(it, wetPaint) }
         }
-        dashPaint.strokeWidth = 3f * d
-        for ((a, b) in DriveCar.dashes(travelled, rd.ys.first(), rd.ys.last())) {
-            var prev: android.graphics.PointF? = null
-            for (k in 0..4) {
-                val p = rd.at(frame, DriveCar.Road.CENTRE, a + (b - a) * k / 4f)
-                if (p != null && prev != null) canvas.drawLine(x(prev), y(prev), x(p), y(p), dashPaint)
-                prev = p
+        edgePaint.strokeWidth = 2f * d
+        for (e in geo.edges) strokeGround(canvas, dst, g, frame, e, edgePaint)
+        dashPaint.strokeWidth = 3f * d; dashPaint.style = Paint.Style.STROKE
+        for (sl in geo.solid) strokeGround(canvas, dst, g, frame, sl, dashPaint)
+        val u = DriveCar.METRES_PER_UNIT.toFloat()
+        for (ln in geo.layout.lines) if (ln.dashed) {
+            for (dash in com.daand.drivemusic.drive.RoadShape.dashes(geo.centreM, travelled * u, offsetX = ln.offset)) {
+                for (k in dash.indices) dash[k] /= u
+                strokeGround(canvas, dst, g, frame, dash, dashPaint)
             }
         }
         // Fade out towards the view's edges: an oval around where the car stands.
@@ -227,6 +277,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.restore()
         canvas.restoreToCount(layer)
     }
+    private val wetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF07090C.toInt() }
 
     private val bayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD8DCE2.toInt() }
     private val bayGround = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E2227.toInt() }
@@ -335,7 +386,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private fun cone(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, q: FloatArray, color: Int, strength: Float) =
         fillGround(canvas, dst, g, frame, q, color, strength, sceneAdd)
 
-    private fun drawScene(canvas: Canvas, dst: RectF, g: DriveCar.Ground, rd: DriveCar.Road, frame: Int, roadK: Float, sceneA: Float) {
+    private fun drawScene(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, roadK: Float, sceneA: Float) {
         val lowS = lowGround * (1f - 0.5f * high)
         val wetK = wet * roadK
         val hint = hintShown * roadK
@@ -344,12 +395,6 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val orx = dst.width() * 0.62f; val ory = dst.height() * 0.75f
         val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
             minOf(height.toFloat(), ocy + ory), (sceneA * 255).toInt())
-        // Rain: the tarmac darker and glossy.
-        if (wetK > 0.01f) {
-            stripTmp[0] = -0.46f; stripTmp[1] = rd.ys.first(); stripTmp[2] = 1.38f; stripTmp[3] = rd.ys.first()
-            stripTmp[4] = 1.38f; stripTmp[5] = rd.ys.last(); stripTmp[6] = -0.46f; stripTmp[7] = rd.ys.last()
-            groundPath(g, frame, dst, stripTmp)?.let { sceneNorm.color = 0xFF07090C.toInt(); sceneNorm.alpha = (wetK * 0.38f * 255).toInt(); canvas.drawPath(it, sceneNorm) }
-        }
         // Headlights.
         if (lowS > 0.01f) for (q in lowQ) cone(canvas, dst, g, frame, q, 0xFFFFD9A0.toInt(), lowS)
         if (high > 0.01f) for (q in highQ) cone(canvas, dst, g, frame, q, 0xFFEAF1FF.toInt(), high * 0.9f)
@@ -675,6 +720,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
 
     companion object {
         private const val CHEVRONS = 4
+        /** How often the road's shape is asked for again (it follows the car's turning about 10 times a second). */
+        const val ROAD_EVERY_MS = 100L
         /** Home -> Drive Mode (set by the home screen just before it opens Drive Mode). */
         @Volatile var toDriveMode: Handoff? = null
         /** Drive Mode -> home (set by Drive Mode as it flies the car back). */

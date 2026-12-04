@@ -283,6 +283,7 @@ class DriveModeActivity : Activity() {
         car3d = if (p.showTurntable && Car3DView.frameNames(this).size >= Car3D.MIN_FRAMES) DriveCar3DView(this).apply {
             onTap = { nudge() }
             showRoad = true
+            roadAround = { roadNow() }
         } else null
         // With the car: the calm look of a car's own screen - the speed big over the car on its road, the
         // other numbers as plain text underneath (no boxes). Portrait: speed, car, 2 rows of 3. Landscape: speed
@@ -415,6 +416,8 @@ class DriveModeActivity : Activity() {
         val s = if (p.obdEnabled) obd.live() else null
         val range = if (s != null) obd.rangeKm(s) else null
         val v = CarDash.values(s, obd.trip, p.greetingDutch, range)
+        // The motion sensors want the speed (curvature = turning rate / speed; still = learn the gyro's drift).
+        carMotion.setSpeedKmh(s?.speedKmh, android.os.SystemClock.elapsedRealtime() - (System.currentTimeMillis() - (s?.at ?: 0L)).coerceAtLeast(0L))
         car3d?.update(s, range, obd.engineResting(), p.greetingDutch)
         carLabels["load"]?.let { val l = CarDash.loadLabel(range, p.greetingDutch); if (it.text != l) it.text = l }
         for ((key, sub) in carSubs) {
@@ -986,14 +989,36 @@ class DriveModeActivity : Activity() {
         handler.post(tick)
         // A door or lamp changed: the car shows it now, not at the next once-a-second tick.
         com.daand.drivemusic.obd.ObdManager.onBodyChanged = { handler.post(bodyNow) }
+        com.daand.drivemusic.obd.ObdManager.onSteeringChanged = { handler.removeCallbacks(steerNow); handler.post(steerNow) }
+        carMotion.start(this)
     }
 
     private val bodyNow = Runnable { if (onScreen) updateCarPage() }
+    private val steerNow = Runnable { car3d?.steeringDeg = com.daand.drivemusic.obd.ObdManager.steeringDeg() }
+
+    /** How the car is moving (phone gyroscope + GPS heading): bends the road under the 3D car. */
+    private val carMotion = com.daand.drivemusic.drive.CarMotion()
+
+    /**
+     * The road around the car for the 3D view: bending with the steering wheel (once taught; immediate) or the
+     * phone's turning rate, the car's own path behind it.
+     */
+    private fun roadNow(): com.daand.drivemusic.drive.RoadAround {
+        val steer = com.daand.drivemusic.obd.ObdManager.steeringDeg()
+        val k = if (steer != null && (com.daand.drivemusic.obd.ObdManager.live()?.speedKmh ?: 0) > 0) DriveCar.steeringCurvature(steer)
+            else carMotion.curvature()
+        val trail = carMotion.trailInCarFrame().takeIf { it.size >= 3 }
+        val centre = com.daand.drivemusic.drive.RoadShape.build(k, trail, null)
+        return com.daand.drivemusic.drive.RoadAround(centre, com.daand.drivemusic.drive.RoadLayout.TWO_WAY)
+    }
 
     override fun onPause() {
         super.onPause()
         com.daand.drivemusic.obd.ObdManager.onBodyChanged = null
         handler.removeCallbacks(bodyNow)
+        com.daand.drivemusic.obd.ObdManager.onSteeringChanged = null
+        handler.removeCallbacks(steerNow)
+        carMotion.stop()
         onScreen = false
         handler.removeCallbacks(reHide)
         handler.removeCallbacks(tick)

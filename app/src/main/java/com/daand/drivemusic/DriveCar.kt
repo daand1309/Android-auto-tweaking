@@ -327,6 +327,10 @@ object DriveCar {
     const val STEERING_RATIO = 15.4
     const val WHEELBASE_M = 2.67
 
+    /** The path's curvature (1/m, left = positive) with the steering wheel at [steeringDeg] (bicycle model). */
+    fun steeringCurvature(steeringDeg: Float): Float =
+        (Math.tan(Math.toRadians(steeringDeg / STEERING_RATIO)) / WHEELBASE_M).toFloat()
+
     /**
      * The two guide lines behind the car when reversing: [lengthM] of path from the rear bumper at the car's
      * width plus a margin, [points] points each, as x, y pairs [left, right] in model units. [steeringDeg] is the
