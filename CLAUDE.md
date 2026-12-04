@@ -148,6 +148,21 @@ compare to a known value". Odometer + steering angle are very likely; temps like
 
 ## Current state (as of 1.384)
 
+**In progress after 1.384 (built by agents, integrated, not yet tested in the car):**
+- **Road under the car bends** (`drive/RoadShape`, `drive/RoadAround`, `DriveCar3DView.drawRoad` on the ground
+  homography): steering angle once taught (`DriveCar.steeringCurvature`), else phone gyro (`drive/CarMotion`),
+  trail behind; lane layout `RoadLayout`.
+- **Road map** (`roads/` package, `tools/roads/build_roads.py`, workflow `roads.yml` → prerelease `roads` with
+  `roads-nl.bin`): offline NL OSM roads, map matching on the phone, `drive/MapRoad` turns it into the road shape,
+  lanes and side roads. Setting "Real road around the car" (Drive Mode page, off until a map is downloaded).
+  GPS only while that is on and Drive Mode shows; positions never logged or stored.
+- **Ground effects** (`DriveCar3DView.drawScene`): low/high beam and fog pools, reverse pool + guide lines
+  (bend with steering), lane-change chevrons / turn arrow from the indicators, wet road with wipers.
+- **Teach steering wheel / handbrake** (Diagnostics → Teach the car → What to teach): `obd/SteeringDecode`,
+  generic `Teach.Computer`, block discovery `21 00..FF` (read-only), live `ObdManager.steeringDeg()`.
+- Open question to the owner: a "view from behind while driving" option (the curve and lane hint barely show
+  from the front three-quarter pose).
+
 - **Opening doors** on the 3D car: every door, the bonnet and the tailgate really swing open (Blender renders
   → overlay sprites, `tools/car3d/doors.py` + `sprites.py`, `CarDoors.kt`, `DriveCar3DView.drawOnCar`). On
   opening, the car turns to that part's show angle and plays 6 opening steps; elsewhere the open part fades in.

@@ -991,6 +991,7 @@ class DriveModeActivity : Activity() {
         com.daand.drivemusic.obd.ObdManager.onBodyChanged = { handler.post(bodyNow) }
         com.daand.drivemusic.obd.ObdManager.onSteeringChanged = { handler.removeCallbacks(steerNow); handler.post(steerNow) }
         carMotion.start(this)
+        if (car3d != null) mapRoad.start()
     }
 
     private val bodyNow = Runnable { if (onScreen) updateCarPage() }
@@ -998,6 +999,8 @@ class DriveModeActivity : Activity() {
 
     /** How the car is moving (phone gyroscope + GPS heading): bends the road under the 3D car. */
     private val carMotion = com.daand.drivemusic.drive.CarMotion()
+    /** The road map (when the owner turned "Real road around the car" on and a map is installed). */
+    private val mapRoad by lazy { com.daand.drivemusic.drive.MapRoadFeed(this, carMotion) }
 
     /**
      * The road around the car for the 3D view: bending with the steering wheel (once taught; immediate) or the
@@ -1008,8 +1011,16 @@ class DriveModeActivity : Activity() {
         val k = if (steer != null && (com.daand.drivemusic.obd.ObdManager.live()?.speedKmh ?: 0) > 0) DriveCar.steeringCurvature(steer)
             else carMotion.curvature()
         val trail = carMotion.trailInCarFrame().takeIf { it.size >= 3 }
-        val centre = com.daand.drivemusic.drive.RoadShape.build(k, trail, null)
-        return com.daand.drivemusic.drive.RoadAround(centre, com.daand.drivemusic.drive.RoadLayout.TWO_WAY)
+        // The map's road, moved on by what the car drove since its GPS fix (fixes come once a second).
+        val map = mapRoad.fresh()
+        val mr = com.daand.drivemusic.drive.MapRoad
+        val moved = map?.let { (com.daand.drivemusic.obd.ObdManager.live()?.speedKmh ?: 0) / 3.6f *
+            (android.os.SystemClock.elapsedRealtime() - mapRoad.latestAt).coerceIn(0L, 3_000L) / 1000f } ?: 0f
+        val ahead = map?.let { mr.aheadLine(it, moved) }?.takeIf { it.size >= 2 }
+        val centre = com.daand.drivemusic.drive.RoadShape.build(k, trail, ahead)
+        return com.daand.drivemusic.drive.RoadAround(centre,
+            map?.let { mr.layout(it) } ?: com.daand.drivemusic.drive.RoadLayout.TWO_WAY,
+            map?.let { mr.sideRoads(it, moved) }.orEmpty())
     }
 
     override fun onPause() {
@@ -1019,6 +1030,7 @@ class DriveModeActivity : Activity() {
         com.daand.drivemusic.obd.ObdManager.onSteeringChanged = null
         handler.removeCallbacks(steerNow)
         carMotion.stop()
+        mapRoad.stop()
         onScreen = false
         handler.removeCallbacks(reHide)
         handler.removeCallbacks(tick)
