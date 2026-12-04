@@ -89,12 +89,16 @@ class DiagnosticsActivity : Activity() {
                 "and wait until Car data says Connected.", if (connected) Style.TEXT2 else Style.AMBER, 15f)
         bigButton("Quick check", "About 30 seconds · ignition on or engine running", LineIcon.Kind.BOLT, connected) { runQuick() }
         bigButton("Full test", "About 5 minutes · parked, engine running (best when warm) · you follow 4 steps", LineIcon.Kind.SEARCH, connected) { runFull() }
-        bigButton("Teach the car", "About 5 minutes · parked, ignition on · you open each door, switch each light on and off, and the app learns which signals they are - so the 3D car can show them", LineIcon.Kind.CAP, connected) { runTeach() }
+        bigButton("Teach the car", "About 5 minutes · parked, ignition on · you open each door, switch each light on and off, pull the handbrake, turn the steering wheel - and the app learns which signals they are, so the 3D car can show them", LineIcon.Kind.CAP, connected) { runTeach() }
         bigButton("Explore the car", "About 10-15 minutes · parked, ignition on (engine idling is best) · finds the car's computers and what they share, for a report to study", LineIcon.Kind.COMPASS, connected) { runExplore() }
         text("Read-only: the app only asks the car questions. It never clears codes or changes anything.", Style.TEXT2, 13f)
         Prefs(this).exploreReport.takeIf { it.isNotBlank() }?.let { rep ->
             label("Car explorer")
             row("Last report", rep.lineSequence().drop(1).firstOrNull() ?: "") { showExplore(rep) }
+        }
+        Prefs(this).steeringReport.takeIf { it.isNotBlank() }?.let { rep ->
+            label("Steering wheel")
+            row("What the wheel showed", rep.lineSequence().drop(3).firstOrNull() ?: "") { showReport("Taught the steering wheel", rep) }
         }
         Prefs(this).teachReport.takeIf { it.isNotBlank() }?.let { rep ->
             label("Taught")
@@ -183,42 +187,81 @@ class DiagnosticsActivity : Activity() {
                 "Read. The app reads the body computer each time (read questions only, nothing is changed) and notes which " +
                 "signals changed. Skip anything you can't or don't want to do.\n\n" +
                 "The normal readings pause meanwhile. It stops by itself if the battery drops below 11.5 V.")
-            .setPositiveButton("Next") { _, _ -> pickTeachSteps() }
+            .setPositiveButton("Next") { _, _ -> pickTeachKind() }
             .setNegativeButton("Cancel", null).show()
+    }
+
+    /** What to teach: the body computer's doors and lights, the handbrake (instrument cluster), or the steering wheel. */
+    private fun pickTeachKind() {
+        val t = com.daand.drivemusic.obd.Teach
+        AlertDialog.Builder(this).setTitle("What to teach?")
+            .setItems(arrayOf("Doors, lights and pedals", "Handbrake (handrem)", "Steering wheel (stuur)")) { _, i ->
+                when (i) {
+                    0 -> pickTeachSteps()
+                    1 -> startTeach(t.stepsFor(t.CLUSTER), t.CLUSTER)
+                    else -> startSteering()
+                }
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    /** The data blocks found for [c] last time (so the search for them runs once), as a computer to read. */
+    private fun knownBlocks(c: com.daand.drivemusic.obd.Teach.Computer): com.daand.drivemusic.obd.Teach.Computer {
+        if (c.ids.isNotEmpty()) return c
+        val t = com.daand.drivemusic.obd.Teach
+        return c.copy(ids = t.blocksFromJson(Prefs(this).teachBlocks)[c.request].orEmpty())
+    }
+
+    /** Keep the blocks [c] answered, once teaching has found them. */
+    private fun rememberBlocks(c: com.daand.drivemusic.obd.Teach.Computer) {
+        val t = com.daand.drivemusic.obd.Teach
+        val found = ObdManager.teachBlocks
+        if (found.isEmpty() || c.request == t.BODY.request) return
+        val all = LinkedHashMap(t.blocksFromJson(Prefs(this).teachBlocks)); all[c.request] = found
+        Prefs(this).teachBlocks = t.blocksToJson(all)
     }
 
     /** Which steps to teach this time: the ones not taught yet are ticked (redo any of the others by ticking them). */
     private fun pickTeachSteps() {
         val t = com.daand.drivemusic.obd.Teach
         val before = t.fromJson(Prefs(this).teachMap)
-        val steps = t.STEPS
+        val steps = t.stepsFor(t.BODY)
         val ticked = BooleanArray(steps.size) { before[steps[it].key]?.found.isNullOrEmpty() }
         AlertDialog.Builder(this).setTitle("What to teach this time?")
             .setMultiChoiceItems(steps.map { it.title + if (before[it.key]?.found.isNullOrEmpty()) "" else "  ✓" }.toTypedArray(), ticked) { _, i, on -> ticked[i] = on }
             .setPositiveButton("Start") { _, _ ->
                 val plan = steps.filterIndexed { i, _ -> ticked[i] }
-                if (plan.isEmpty()) alert("Nothing ticked", "Tick at least one thing to teach.") else startTeach(plan)
+                if (plan.isEmpty()) alert("Nothing ticked", "Tick at least one thing to teach.") else startTeach(plan, t.BODY)
             }
             .setNegativeButton("Cancel", null).show()
     }
 
     private var teachPlan: List<com.daand.drivemusic.obd.Teach.Step> = emptyList()
 
-    private fun startTeach(plan: List<com.daand.drivemusic.obd.Teach.Step>) {
+    private var teachComputer = com.daand.drivemusic.obd.Teach.BODY
+
+    private fun startTeach(plan: List<com.daand.drivemusic.obd.Teach.Step>, computer: com.daand.drivemusic.obd.Teach.Computer) {
         taught.clear(); teachNoisy.clear(); teachRest = emptyMap(); teachPlan = plan
-        val ok = ObdManager.teach { why -> handler.post { teachEnded(why) } }
+        teachComputer = computer
+        val ok = ObdManager.teach(knownBlocks(computer)) { why -> handler.post { teachEnded(why) } }
         if (!ok) { alert("Couldn't start", "The adapter isn't connected, or the explorer or teaching is already running."); return }
         running = true; teachRunning = true
-        DriveLog.log("TEACH: started (read questions only, body computer, ${plan.size} step(s))")
-        teachScreen("Before we start", "Close all doors, the tailgate (achterklep) and bonnet (motorkap). All lights off, indicators off, wipers off, " +
-            "handbrake (handrem) up, in neutral (neutraal), feet off the pedals.\n\nThen keep your hands off for a moment: the app reads the car " +
+        DriveLog.log("TEACH: started (read questions only, ${computer.name}, ${plan.size} step(s))")
+        val cluster = computer.request != com.daand.drivemusic.obd.Teach.BODY.request
+        teachScreen("Before we start", (if (cluster) "Handbrake (handrem) down, in neutral (neutraal), feet off the pedals, engine off or idling." else
+            "Close all doors, the tailgate (achterklep) and bonnet (motorkap). All lights off, indicators off, wipers off, " +
+            "handbrake (handrem) up, in neutral (neutraal), feet off the pedals.") +
+            "\n\nThen keep your hands off for a moment: the app reads the car " +
             "three times, to learn which signals change by themselves.", null)
         val samples = ArrayList<com.daand.drivemusic.obd.Sample>()
+        // The first time, the computer's data blocks are searched for (read questions only, up to a minute).
+        val progress = text("", Style.TEXT2, 15f)
+        tick(500) { progress.text = ObdManager.teachProgress; teachRunning && samples.isEmpty() }
         fun next() {
             ObdManager.teachRead { sample -> handler.post {
                 if (!teachRunning) return@post
                 samples += sample
-                if (sample.isEmpty()) { teachFail("The body computer didn't answer. Is the ignition on?"); return@post }
+                if (sample.isEmpty()) { teachFail("The ${teachComputer.name} didn't answer. Is the ignition on?"); return@post }
                 if (samples.size < 3) next()
                 else {
                     teachNoisy += com.daand.drivemusic.obd.Teach.noisy(samples)
@@ -326,7 +369,9 @@ class DiagnosticsActivity : Activity() {
         // Keep what was taught before for steps skipped this time.
         val all = LinkedHashMap(t.fromJson(Prefs(this).teachMap)).apply { putAll(taught) }
         val report = t.report(all, teachNoisy.size, date(System.currentTimeMillis()))
+        rememberBlocks(teachComputer)
         Prefs(this).teachMap = t.toJson(all)
+        ObdManager.reloadLearned()
         Prefs(this).teachReport = report
         DriveLog.log("TEACH: saved ${taught.size} step(s), ${teachNoisy.size} bit(s) left out as changing by themselves")
         showReport("Taught the car", report)
@@ -336,6 +381,89 @@ class DiagnosticsActivity : Activity() {
     private fun teachEnded(why: String?) {
         if (why == null || !teachRunning) return
         if (taught.isNotEmpty()) { teachFinish(); alert("Teaching stopped", why) } else teachFail(why)
+    }
+
+    // --- Teach the steering wheel (obd/SteeringDecode) ------------------------------------------------
+
+    private val steerRec = ArrayList<MutableList<com.daand.drivemusic.obd.Sample>>()
+    @Volatile private var steerRecording = -1
+
+    private fun startSteering() {
+        val phases = com.daand.drivemusic.obd.SteeringDecode.Phase.values()
+        AlertDialog.Builder(this).setTitle("Teach the steering wheel?")
+            .setMessage("Parked, ignition on (the engine may idle). In ${phases.size} steps you hold the wheel straight, turn it fully left, " +
+                "back to straight, fully right, back to straight, while the app records the steering sensor (read questions only, nothing " +
+                "is changed). Turn slowly and smoothly. Each step takes a few seconds; the first time the app first looks for the " +
+                "sensor's data blocks (up to a minute).\n\nThe app then works out which number is the wheel angle. Stops by itself " +
+                "if the battery drops below 11.5 V.")
+            .setPositiveButton("Start") { _, _ -> beginSteering() }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun beginSteering() {
+        val t = com.daand.drivemusic.obd.Teach
+        steerRec.clear(); repeat(com.daand.drivemusic.obd.SteeringDecode.Phase.values().size) { steerRec.add(java.util.Collections.synchronizedList(ArrayList())) }
+        steerRecording = -1; teachComputer = t.STEERING
+        val ok = ObdManager.teach(knownBlocks(t.STEERING)) { why -> handler.post { steerEnded(why) } }
+        if (!ok) { alert("Couldn't start", "The adapter isn't connected, or the explorer or teaching is already running."); return }
+        running = true; teachRunning = true
+        DriveLog.log("TEACH: steering wheel started (read questions only, steering sensor)")
+        teachScreen("Steering wheel", "Looking for the steering sensor…", null)
+        val progress = text("", Style.TEXT2, 15f)
+        var first = true
+        tick(500) { progress.text = ObdManager.teachProgress; teachRunning && first }
+        ObdManager.teachRead { sample -> handler.post {
+            first = false
+            if (!teachRunning) return@post
+            if (sample.isEmpty()) { teachFail("The steering sensor didn't answer. Is the ignition on?"); return@post }
+            rememberBlocks(t.STEERING)
+            steerPhase(0)
+        } }
+    }
+
+    private fun steerHeading(i: Int) = "Step ${i + 1} of ${steerRec.size} · ${com.daand.drivemusic.obd.SteeringDecode.Phase.values()[i].title}"
+
+    private fun steerPhase(i: Int) {
+        val ph = com.daand.drivemusic.obd.SteeringDecode.Phase.values()[i]
+        steerRec[i].clear()
+        teachScreen(steerHeading(i), ph.todo, { steerRecord(i) })
+    }
+
+    private fun steerRecord(i: Int) {
+        val ph = com.daand.drivemusic.obd.SteeringDecode.Phase.values()[i]
+        root.removeAllViews()
+        header("Teach the steering wheel", null)
+        text(steerHeading(i), Style.TEXT2, 15f)
+        text(ph.todo, Style.TEXT, 22f)
+        val count = text("Recording… 0 readings", Style.TEXT, 17f)
+        steerRec[i].clear()
+        steerRecording = i
+        ObdManager.teachRecord { sample -> if (steerRecording == i && sample.isNotEmpty()) steerRec[i] += sample }
+        button("Done - this step is finished") {
+            steerRecording = -1
+            ObdManager.teachRecordStop()
+            if (steerRec[i].size < 3) {
+                alert("Too short", "Only ${steerRec[i].size} reading(s) - keep recording a few seconds. Do this step again.")
+                steerPhase(i)
+            } else if (i + 1 < steerRec.size) steerPhase(i + 1) else steerFinish()
+        }
+        tick(300) { count.text = "Recording… ${steerRec[i].size} readings"; teachRunning && steerRecording == i }
+    }
+
+    private fun steerFinish() {
+        val sd = com.daand.drivemusic.obd.SteeringDecode
+        ObdManager.endTeach(); teachRunning = false; running = false
+        val result = sd.decode(com.daand.drivemusic.obd.SteeringDecode.Recording(steerRec.map { it.toList() }))
+        val report = sd.report(result, date(System.currentTimeMillis()))
+        Prefs(this).steeringReport = report
+        result.mapping?.let { Prefs(this).steeringMap = sd.toJson(it); ObdManager.reloadLearned() }
+        DriveLog.log("TEACH: steering wheel " + (result.mapping?.let { "learned: ${it.field}" } ?: "not found: ${result.why}"))
+        showReport("Taught the steering wheel", report)
+    }
+
+    private fun steerEnded(why: String?) {
+        if (why == null || !teachRunning) return
+        teachFail(why)
     }
 
     private fun runQuick() {
