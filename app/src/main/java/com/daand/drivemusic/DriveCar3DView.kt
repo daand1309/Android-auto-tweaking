@@ -57,7 +57,11 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** How far the road has moved under the car (model units), and when the last frame was drawn. */
     private var travelled = 0f
     private var lastDrawAt = 0L
+    /** 60 Hz frames passed since the last draw (see [drawUnder]); [fk] turns a per-frame ease share into this draw's. */
+    private var frameK = 1f
+    private fun fk(share: Float): Float = 1f - Math.pow((1f - share).toDouble(), frameK.toDouble()).toFloat()
     private var speedKmh = 0
+    private var speedShown = 0f
     private var rpm: Int? = null
     /** Labels shown (0..1): Drive Mode lets them fade in once the car has arrived from the home screen. */
     var labelAlpha = 1f
@@ -166,14 +170,17 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
 
     override fun drawUnder(canvas: Canvas, dst: RectF) {
         val now = android.os.SystemClock.uptimeMillis()
+        val dt = if (lastDrawAt == 0L) 0L else minOf(now - lastDrawAt, 100L)
+        lastDrawAt = now
+        // Eases are tuned per 60 Hz frame: scaled by the real time between draws, so they run at the same pace
+        // on the A57's 120 Hz screen, on 60 Hz, and through a dropped frame.
+        frameK = if (dt <= 0L) 1f else (dt / 16.667f).coerceIn(0.25f, 4f)
         // Zoom out behind the car while driving, back in when parked (eased; drawn from the next frame on).
         val zoomWant = if (chasing && showRoad) DriveCar.CHASE_ZOOM else 1f
         if (zoom != zoomWant) {
-            zoom = if (moving()) (zoom + (zoomWant - zoom) * 0.04f).let { if (Math.abs(it - zoomWant) < 0.003f) zoomWant else it } else zoomWant
+            zoom = if (moving()) (zoom + (zoomWant - zoom) * fk(0.04f)).let { if (Math.abs(it - zoomWant) < 0.003f) zoomWant else it } else zoomWant
             postInvalidateOnAnimation()
         }
-        val dt = if (lastDrawAt == 0L) 0L else minOf(now - lastDrawAt, 100L)
-        lastDrawAt = now
         val gr = ground
         if (gr != null && showRoad) {
             // On the road while the engine runs or the car moves, at every angle. Parked, in a bay instead: it
@@ -181,14 +188,17 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             val n = frameCount
             val frame = Car3D.frameAt(pos, n)
             val want = if (powered && (rpm != null || speedKmh > 0)) 1f else 0f
-            roadShown = if (moving()) (roadShown + (want - roadShown) * 0.08f).let { if (Math.abs(it - want) < 0.01f) want else it } else want
+            roadShown = if (moving()) (roadShown + (want - roadShown) * fk(0.08f)).let { if (Math.abs(it - want) < 0.01f) want else it } else want
             val parkWant = if (powered) 1f else 0f
-            parkShown = if (moving()) (parkShown + (parkWant - parkShown) * 0.08f).let { if (Math.abs(it - parkWant) < 0.01f) parkWant else it } else parkWant
+            parkShown = if (moving()) (parkShown + (parkWant - parkShown) * fk(0.08f)).let { if (Math.abs(it - parkWant) < 0.01f) parkWant else it } else parkWant
             val off = bayOffset.coerceAtLeast(0f)
-            if (speedKmh > 0 && off < DriveCar.BAY_FADE) bayOffset = if (moving()) off + DriveCar.roadMove(speedKmh, dt) else DriveCar.BAY_FADE
+            // The speed comes every second or so: the road speeds up and slows down smoothly in between.
+            speedShown = if (moving()) speedShown + (speedKmh - speedShown) * fk(0.06f) else speedKmh.toFloat()
+            if (speedKmh > 0 && off < DriveCar.BAY_FADE) bayOffset = if (moving()) off + DriveCar.roadMove(speedShown, dt) else DriveCar.BAY_FADE
             val bay = DriveCar.bayAlpha(bayOffset.coerceAtLeast(0f)) * parkShown
             if (roadShown > 0f) {
-                if (moving()) travelled += DriveCar.roadMove(speedKmh, dt)
+                if (moving()) travelled += DriveCar.roadMove(speedShown, dt)
+                if (Math.abs(speedShown - speedKmh) > 0.2f) postInvalidateOnAnimation()
                 if (roadShown * (1f - bay) > 0.01f) drawRoad(canvas, dst, gr, frame, roadShown * (1f - bay))
             }
             // The town round the car: on the road, and parked in the bay too.
@@ -217,18 +227,20 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** The road around the car in model units (see [roadGeometry]): rebuilt when the road source has news. */
     private class RoadGeo(val centreM: FloatArray, val layout: com.daand.drivemusic.drive.RoadLayout,
                           val surface: FloatArray, val edges: List<FloatArray>, val solid: List<FloatArray>, val sides: List<FloatArray>,
-                          val buildings: List<com.daand.drivemusic.drive.Buildings3D.Block> = emptyList(), val buildingsMovedM: Float = 0f,
-                          val buildingsTurnRad: Float = 0f)
+                          val buildings: List<com.daand.drivemusic.drive.Buildings3D.Block> = emptyList(),
+                          val pose: com.daand.drivemusic.drive.MapRoad.Pose = com.daand.drivemusic.drive.MapRoad.Pose.NONE)
 
     private fun roadGeometry(now: Long): RoadGeo {
         roadGeo?.let { if (now - roadGeoAt < ROAD_EVERY_MS) return it }
+        val since = if (roadGeoAt == 0L) ROAD_EVERY_MS else minOf(now - roadGeoAt, 500L)
+        val share = 1f - Math.pow((1f - ROAD_EASE).toDouble(), since / 100.0).toFloat()
         val r = runCatching { roadAround?.invoke() }.getOrNull()
         roadNowCached = r
         // Eased towards the new shape (the map comes once a second, the steering in steps): the road flows, never jumps.
         val target = r?.centre ?: straightRoad
         val eased = easedCentre?.takeIf { it.size == target.size }
         val centre = if (eased == null || !moving()) target.copyOf() else {
-            for (i in eased.indices) eased[i] += (target[i] - eased[i]) * ROAD_EASE
+            for (i in eased.indices) eased[i] += (target[i] - eased[i]) * share
             eased
         }
         easedCentre = centre
@@ -251,7 +263,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             }
         }
         travelledAtGeo = travelled
-        return RoadGeo(centre, lay, surface, listOf(left, right), solid, sides, r?.buildings.orEmpty(), r?.buildingsMovedM ?: 0f, r?.buildingsTurnRad ?: 0f)
+        return RoadGeo(centre, lay, surface, listOf(left, right), solid, sides, r?.buildings.orEmpty(), r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE)
             .also { roadGeo = it; roadGeoAt = now }
     }
     private val straightRoad by lazy { com.daand.drivemusic.drive.RoadShape.build(null) }
@@ -330,11 +342,14 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val list = r?.buildings.orEmpty()
         if (list.isNotEmpty()) lastBuildings = list
         val want = if (list.isNotEmpty()) 1f else 0f
-        buildingsShown = if (moving()) (buildingsShown + (want - buildingsShown) * 0.05f).let { if (Math.abs(it - want) < 0.01f) want else it } else want
+        buildingsShown = if (moving()) (buildingsShown + (want - buildingsShown) * fk(0.05f)).let { if (Math.abs(it - want) < 0.01f) want else it } else want
         if (buildingsShown < 0.01f || lastBuildings.isEmpty()) return
         val u = DriveCar.METRES_PER_UNIT.toFloat()
-        val moved = (r?.buildingsMovedM ?: 0f) + (travelled - travelledAtGeo) * u
-        buildingMesh.build(lastBuildings, moved, cam, u, BUILDING_WALL, BUILDING_ROOF, r?.buildingsTurnRad ?: 0f)
+        // Where the road says the car is (the pose), plus what it drove since that was asked, straight on.
+        val pose = r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE
+        val e = (travelled - travelledAtGeo) * u
+        val ox = pose.ox - e * kotlin.math.sin(pose.turn); val oy = pose.oy - e * kotlin.math.cos(pose.turn)
+        buildingMesh.build(lastBuildings, -oy, cam, u, BUILDING_WALL, BUILDING_ROOF, pose.turn, ox)
         val n = buildingMesh.vertCount
         if (n == 0) return
         if (buildingVerts.size < n * 2) buildingVerts = FloatArray(buildingMesh.verts.size)
@@ -670,7 +685,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val want = roadNowCached?.speedLimitKmh?.takeIf { it in 5..130 && roadShown > 0.5f } ?: 0
         if (want > 0) limitKmh = want
         val target = if (want > 0) 1f else 0f
-        limitShown = if (Motion.enabled) (limitShown + (target - limitShown) * 0.12f).let { if (Math.abs(it - target) < 0.02f) target else it } else target
+        limitShown = if (Motion.enabled) (limitShown + (target - limitShown) * fk(0.12f)).let { if (Math.abs(it - target) < 0.02f) target else it } else target
         if (limitShown != target) invalidate()
         if (limitShown <= 0.01f || limitKmh <= 0) return
         val r = 22f * d
@@ -712,7 +727,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val now = System.currentTimeMillis()
         fun ease(cur: Float, target: Float, step: Float): Float {
             if (!Motion.enabled) return target
-            val v = if (cur < target) minOf(target, cur + step) else maxOf(target, cur - step)
+            val st = step * frameK
+            val v = if (cur < target) minOf(target, cur + st) else maxOf(target, cur - st)
             if (v != target) settling = true
             return v
         }
@@ -792,7 +808,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             val spot = anchors[key]?.let { DriveCar.spotAt(it, pos) } ?: continue
             val target = if (spot.seen) 1f else 0f
             val a0 = shown[key] ?: target
-            val a = if (Motion.enabled) a0 + (target - a0) * 0.35f else target
+            val a = if (Motion.enabled) a0 + (target - a0) * fk(0.35f) else target
             shown[key] = if (Math.abs(a - target) < 0.02f) target else a.also { settling = true }
             if (a < 0.02f) continue
             val px = dst.left + spot.x * dst.width(); val py = dst.top + spot.y * dst.height()
@@ -843,10 +859,11 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     companion object {
         private const val CHEVRONS = 4
         /** How often the road's shape is asked for again (it follows the car's turning about 10 times a second). */
-        const val ROAD_EVERY_MS = 100L
+        /** The road asked for about 30 times a second: the map, the buildings and the bend move smoothly. */
+        const val ROAD_EVERY_MS = 33L
         /** The red of a Dutch speed-limit sign's ring (a road sign, not a status colour). */
         const val SIGN_RED = 0xFFD6252B.toInt()
-        /** Share of the way to the new road shape each [ROAD_EVERY_MS] (about half a second to settle). */
+        /** Share of the way to the new road shape per 100 ms (about half a second to settle), whatever the rate. */
         const val ROAD_EASE = 0.3f
         /** The buildings' colours: cool dark grey walls, lighter roofs (shaded per wall by the light). */
         const val BUILDING_WALL = 0xFF5C6570.toInt()

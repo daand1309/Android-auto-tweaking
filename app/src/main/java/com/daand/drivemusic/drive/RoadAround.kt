@@ -7,10 +7,8 @@ package com.daand.drivemusic.drive
  */
 class RoadAround(
     val centre: FloatArray, val layout: RoadLayout, val sideRoads: List<SideRoad> = emptyList(),
-    /** Buildings round the car (car frame, metres), drawn moved on by [buildingsMovedM] towards the back. */
-    val buildings: List<Buildings3D.Block> = emptyList(), val buildingsMovedM: Float = 0f,
-    /** How far the car turned right (radians) since the buildings were placed. */
-    val buildingsTurnRad: Float = 0f,
+    /** Buildings round the car (car frame, metres, as placed at the last GPS fix), drawn moved on by [pose]. */
+    val buildings: List<Buildings3D.Block> = emptyList(), val pose: MapRoad.Pose = MapRoad.Pose.NONE,
     /** Drawn from the road map (side roads and lanes are real), not guessed. */
     val fromMap: Boolean = false,
     /** The map's speed limit on this road (km/h), 0 = not known. */

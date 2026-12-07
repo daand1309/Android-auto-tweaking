@@ -159,6 +159,12 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   driving = swings behind (`CHASE_FRAME` 36, 1.8 s) and zooms out (`CHASE_ZOOM`, `Car3DView.zoom`); stays behind at red
   lights while the engine runs, back to the front when the engine is off or after 90 s still (`DriveCar.chase`). No
   auto-spin in Drive Mode any more (open proposal 2 settled). Buildings also shown when parked.
+- **QoL / accuracy (7 Dec)**: between GPS fixes the map is driven *along the matched lane* (`MapRoad.Pose`: moved
+  and turned by the road's own bend), GPS speed when no OBD; map picture turned to the gyro-fused heading
+  (`CarMotion.heading`), not the raw GPS bearing; road asked 30x/s (`ROAD_EVERY_MS` 33) with time-based easing;
+  every Drive Mode ease scaled by real frame time (`frameK`/`fk`, 120 Hz safe); road speed eased between readings
+  (`speedShown`); Drive Mode updates the instant a reading arrives (`ObdManager.onLiveChanged`); no per-frame
+  allocation in `Buildings3D.Mesh`.
 - **Map-mode polish**: road shape eased between updates (`ROAD_EASE`), indicator hint knows mapped side roads
   (`DriveCar.indicatorHint(..., sideRoadThatWay)`), speed-limit sign top left from the map's maxspeed.
 - **AUTO lights**: Teach steps `lights_auto` / `auto_lamps` (cover the sensor behind the mirror); learned bits read live

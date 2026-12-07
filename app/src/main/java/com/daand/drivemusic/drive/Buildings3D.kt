@@ -112,8 +112,10 @@ object Buildings3D {
         var lines = FloatArray(2048); private set
         var lineCount = 0; private set
         /** Line colour alpha-weighted per building is not possible in one drawLines: the outline's strength (0..1). */
+        // Reused every frame (no allocation while driving): the blocks kept, their depth, the draw order.
         private val order = ArrayList<Block>()
-        private val depth = HashMap<Block, Float>()
+        private var depth = FloatArray(256)
+        private var idx = IntArray(256)
         private val sx = FloatArray(128); private val sy = FloatArray(128); private val sw = FloatArray(128)
         private val tx = FloatArray(128); private val ty = FloatArray(128)
         private var carL = 0f; private var carT = 0f; private var carR = 0f; private var carB = 0f; private var carW = 0f
@@ -124,12 +126,12 @@ object Buildings3D {
          * through [cam] (12 floats) with [mPerUnit] metres per model unit. Colours: [wall] and [roof] (opaque
          * ARGB) shaded by a light from ahead-left above, faded to transparent towards the camera.
          */
-        fun build(blocks: List<Block>, movedM: Float, cam: FloatArray, mPerUnit: Float, wall: Int, roof: Int, turnRad: Float = 0f) {
-            mv = movedM; cs = kotlin.math.cos(turnRad); sn = kotlin.math.sin(turnRad)
+        fun build(blocks: List<Block>, movedM: Float, cam: FloatArray, mPerUnit: Float, wall: Int, roof: Int, turnRad: Float = 0f, offX: Float = 0f) {
+            mv = movedM; ox = offX; cs = kotlin.math.cos(turnRad); sn = kotlin.math.sin(turnRad)
             vertCount = 0; lineCount = 0
             val c = cameraCentre(cam) ?: return
             val cxM = c[0] * mPerUnit; val cyM = c[1] * mPerUnit; val czM = c[2] * mPerUnit
-            order.clear(); depth.clear()
+            order.clear()
             for (b in blocks) {
                 val x = px(b.cx, b.cy); val y = py(b.cx, b.cy)
                 if (hypot(x, y) > 200f) continue
@@ -139,10 +141,19 @@ object Buildings3D {
                 if (near < CLEAR_M) continue
                 val w = cam[8] * (x / mPerUnit) + cam[9] * (y / mPerUnit) + cam[10] * (b.heightM / 2 / mPerUnit) + cam[11]
                 if (w < MIN_W) continue
-                depth[b] = w
+                if (order.size == depth.size) { depth = depth.copyOf(depth.size * 2); idx = idx.copyOf(idx.size * 2) }
+                depth[order.size] = w
                 order += b
             }
-            order.sortByDescending { depth[it] }                         // far first: nearer ones paint over them
+            // Far first: nearer ones paint over them. Insertion sort: a few hundred, nearly sorted frame to frame.
+            val count = order.size
+            for (i in 0 until count) idx[i] = i
+            for (i in 1 until count) {
+                val v = idx[i]; val dv = depth[v]
+                var j = i - 1
+                while (j >= 0 && depth[idx[j]] < dv) { idx[j + 1] = idx[j]; j-- }
+                idx[j + 1] = v
+            }
             // Where the car is in the picture, and its farthest depth.
             carL = Float.MAX_VALUE; carT = Float.MAX_VALUE; carR = -Float.MAX_VALUE; carB = -Float.MAX_VALUE; carW = 0f
             for (i in 0 until 8) {
@@ -155,13 +166,13 @@ object Buildings3D {
                 val py = (cam[4] * x + cam[5] * y + cam[6] * z + cam[7]) / w
                 carL = minOf(carL, px); carR = maxOf(carR, px); carT = minOf(carT, py); carB = maxOf(carB, py); carW = maxOf(carW, w)
             }
-            for (b in order) add(b, cam, mPerUnit, cxM, cyM, czM, wall, roof)
+            for (i in 0 until count) add(order[idx[i]], cam, mPerUnit, cxM, cyM, czM, wall, roof)
         }
 
         /** A block's point where it is now (moved on and turned), car frame, metres. */
-        private var mv = 0f; private var cs = 1f; private var sn = 0f
-        private fun px(x: Float, y: Float) = x * cs - (y + mv) * sn
-        private fun py(x: Float, y: Float) = x * sn + (y + mv) * cs
+        private var mv = 0f; private var ox = 0f; private var cs = 1f; private var sn = 0f
+        private fun px(x: Float, y: Float) = (x - ox) * cs - (y + mv) * sn
+        private fun py(x: Float, y: Float) = (x - ox) * sn + (y + mv) * cs
         private val gx = FloatArray(128); private val gy = FloatArray(128)
 
         private fun add(b: Block, cam: FloatArray, u: Float, cxM: Float, cyM: Float, czM: Float, wall: Int, roof: Int) {

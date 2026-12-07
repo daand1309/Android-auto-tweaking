@@ -153,7 +153,8 @@ object DriveCar {
     const val DASH_M = 3.0; const val GAP_M = 9.0
 
     /** How far the road moves under the car in [dtMs] at [kmh], in model units. */
-    fun roadMove(kmh: Int, dtMs: Long): Float = (kmh / 3.6 * dtMs / 1000.0 / METRES_PER_UNIT).toFloat()
+    fun roadMove(kmh: Int, dtMs: Long): Float = roadMove(kmh.toFloat(), dtMs)
+    fun roadMove(kmh: Float, dtMs: Long): Float = (kmh / 3.6 * dtMs / 1000.0 / METRES_PER_UNIT).toFloat()
 
     /**
      * The centre-line dashes between [from] and [to] (along the car, model units) when the road has moved

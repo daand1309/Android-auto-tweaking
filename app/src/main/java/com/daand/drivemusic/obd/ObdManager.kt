@@ -441,6 +441,8 @@ object ObdManager {
      * instead of at its next once-a-second refresh.
      */
     @Volatile var onBodyChanged: (() -> Unit)? = null
+    /** A new engine reading just came in (from the OBD thread): Drive Mode shows it at once, not on its next tick. */
+    @Volatile var onLiveChanged: (() -> Unit)? = null
     private const val BODY_EVERY_STILL_MS = 2_000L
     private const val BODY_EVERY_MOVING_MS = 5_000L
     private const val BODY_MOVING_KMH = 5
@@ -652,6 +654,7 @@ object ObdManager {
                 session.recheckCatalyst()?.let { c -> appCtx?.let { ctx -> runCatching { saveCatalyst(ctx, c, " (completed during the drive)") } } }
             }
             latest = snap
+            runCatching { onLiveChanged?.invoke() }
             if (LastReading.worthKeeping(snap)) { lastAnswered = snap; saveLastReading() }
             snap.fuelPct?.takeIf { it in 0..100 }?.let { pct -> appCtx?.let { c -> runCatching { trackFuel(c, pct) } } }
             val answered = snap.coolantC != null || snap.rpm != null || snap.speedKmh != null

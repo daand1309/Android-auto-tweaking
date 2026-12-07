@@ -989,12 +989,18 @@ class DriveModeActivity : Activity() {
         handler.post(tick)
         // A door or lamp changed: the car shows it now, not at the next once-a-second tick.
         com.daand.drivemusic.obd.ObdManager.onBodyChanged = { handler.post(bodyNow) }
+        com.daand.drivemusic.obd.ObdManager.onLiveChanged = { handler.removeCallbacks(liveNow); handler.post(liveNow) }
         com.daand.drivemusic.obd.ObdManager.onSteeringChanged = { handler.removeCallbacks(steerNow); handler.post(steerNow) }
         carMotion.start(this)
         if (car3d != null) mapRoad.start()
     }
 
     private val bodyNow = Runnable { if (onScreen) updateCarPage() }
+    /** A fresh reading: the Car tab (or the strip above the tabs) shows it straight away. */
+    private val liveNow = Runnable {
+        if (!onScreen || !::pager.isInitialized) return@Runnable
+        if (pager.current == TAB_CAR) updateCarPage() else if (stripShown) updateStrip()
+    }
     private val steerNow = Runnable { car3d?.steeringDeg = com.daand.drivemusic.obd.ObdManager.steeringDeg() }
 
     /** How the car is moving (phone gyroscope + GPS heading): bends the road under the 3D car. */
@@ -1014,30 +1020,25 @@ class DriveModeActivity : Activity() {
         // The map's road, moved on by what the car drove since its GPS fix (fixes come once a second).
         val map = mapRoad.fresh()
         val mr = com.daand.drivemusic.drive.MapRoad
-        val moved = map?.let { (com.daand.drivemusic.obd.ObdManager.live()?.speedKmh ?: 0) / 3.6f *
-            (android.os.SystemClock.elapsedRealtime() - mapRoad.latestAt).coerceIn(0L, 3_000L) / 1000f } ?: 0f
-        val ahead = map?.let { mr.aheadLine(it, moved) }?.takeIf { it.size >= 2 }
+        // The car's own speed, else the GPS speed at the fix (no adapter): driven along the road since the fix.
+        val speedMs = com.daand.drivemusic.obd.ObdManager.live()?.speedKmh?.let { it / 3.6f } ?: mapRoad.latestSpeedMs ?: 0f
+        val moved = map?.let { speedMs * (android.os.SystemClock.elapsedRealtime() - mapRoad.latestAt).coerceIn(0L, 3_000L) / 1000f } ?: 0f
+        val pose = map?.let { mr.pose(it, moved) } ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE
+        val ahead = map?.let { mr.aheadLine(it, pose) }?.takeIf { it.size >= 2 }
         val centre = com.daand.drivemusic.drive.RoadShape.build(k, trail, ahead)
         return com.daand.drivemusic.drive.RoadAround(centre,
             map?.let { mr.layout(it) } ?: com.daand.drivemusic.drive.RoadLayout.TWO_WAY,
-            map?.let { mr.sideRoads(it, moved) }.orEmpty(),
-            map?.let { mr.buildings(it) }.orEmpty(), moved,
-            buildingsTurnRad = if (map != null && carMotion.hasHeading()) turnSince(mapRoad.latestHeading, carMotion.heading()) else 0f,
+            map?.let { mr.sideRoads(it, pose) }.orEmpty(),
+            map?.let { mr.buildings(it) }.orEmpty(), pose,
             fromMap = map != null, speedLimitKmh = map?.maxSpeedKmh ?: 0)
-    }
-
-    /** From heading [a] to [b] (radians, clockwise), the short way round: positive = turned right. */
-    private fun turnSince(a: Float, b: Float): Float {
-        var d = b - a
-        while (d > Math.PI) d -= (2 * Math.PI).toFloat()
-        while (d < -Math.PI) d += (2 * Math.PI).toFloat()
-        return d
     }
 
     override fun onPause() {
         super.onPause()
         com.daand.drivemusic.obd.ObdManager.onBodyChanged = null
         handler.removeCallbacks(bodyNow)
+        com.daand.drivemusic.obd.ObdManager.onLiveChanged = null
+        handler.removeCallbacks(liveNow)
         com.daand.drivemusic.obd.ObdManager.onSteeringChanged = null
         handler.removeCallbacks(steerNow)
         carMotion.stop()
