@@ -25,15 +25,112 @@ object MapRoad {
         private val c = kotlin.math.cos(turn); private val s = kotlin.math.sin(turn)
         fun x(px: Float, py: Float) = (px - ox) * c - (py - oy) * s
         fun y(px: Float, py: Float) = (px - ox) * s + (py - oy) * c
+        /** This much of the way from no change (0) to this pose (1): a hand-over shrinking away. */
+        fun scaled(k: Float) = if (k >= 1f) this else Pose(ox * k, oy * k, turn * k)
+        val isNone get() = ox == 0f && oy == 0f && turn == 0f
         companion object { val NONE = Pose(0f, 0f, 0f) }
+    }
+
+    /** [after] applied to what [first] gives, as one pose: R(a + b) (p - (o_b + R(-b) o_a)). */
+    fun then(first: Pose, after: Pose): Pose {
+        if (after.isNone) return first
+        if (first.isNone) return after
+        val c = kotlin.math.cos(-first.turn); val s = kotlin.math.sin(-first.turn)
+        return Pose(first.ox + after.ox * c - after.oy * s, first.oy + after.ox * s + after.oy * c, first.turn + after.turn)
+    }
+
+    /**
+     * The hand-over from the picture on screen ([old] moved on by [oldPose]) to a newly arrived one ([new], not
+     * yet moved on): the pose that puts the new picture exactly where the old one was drawn. Shrunk away over a
+     * moment ([Pose.scaled]), the map glides onto the new GPS fix instead of jumping by its few metres of error.
+     * Null when it can't be worked out or the two disagree too much to glide (a wrong match: just jump).
+     */
+    fun carry(old: RoadAhead.Result, oldPose: Pose, new: RoadAhead.Result): Pose? {
+        if (old.originLat.isNaN() || new.originLat.isNaN()) return null
+        val frame = com.daand.drivemusic.roads.LocalFrame(old.originLat, old.originLon)
+        val de = frame.east(new.originLon); val dn = frame.north(new.originLat)
+        // A point of the new picture: to the world (east, north of the new origin), then into the old picture.
+        fun toOld(px: Float, py: Float, out: FloatArray) {
+            val (e, n) = fromCar(new, px, py)
+            val q = toCar(old, e + de, n + dn)
+            out[0] = oldPose.x(q[0], q[1]); out[1] = oldPose.y(q[0], q[1])
+        }
+        val a = FloatArray(2); val b = FloatArray(2)
+        toOld(0f, 0f, a); toOld(0f, -20f, b)
+        val turn = kotlin.math.atan2(-(b[0] - a[0]), -(b[1] - a[1])).let { -it }   // the angle that takes -y to (b - a)
+        // C(p) = R(turn) (p - o) with C(0, 0) = a: o = -R(-turn) a.
+        val c = kotlin.math.cos(-turn); val s = kotlin.math.sin(-turn)
+        val pose = Pose(-(a[0] * c - a[1] * s), -(a[0] * s + a[1] * c), turn)
+        return pose.takeIf { kotlin.math.hypot(a[0], a[1]) < CARRY_MAX_M && kotlin.math.abs(turn) < CARRY_MAX_RAD }
+    }
+    /**
+     * Glides the map from one GPS fix's picture to the next ([carry], shrunk away by [SHARE_PER_100MS]): ask it
+     * for the pose to draw with every frame. One per screen; main thread.
+     */
+    class Glide {
+        private var last: RoadAhead.Result? = null
+        private var lastAt = 0L
+        private var carry: Pose? = null
+        private var carryAt = 0L
+
+        /**
+         * The pose to draw [map] (its GPS fix taken at [fixAtMs]) with at [nowMs]: driven on at [speedMs] along
+         * its lane since the fix ([pose]), plus what is left of the hand-over from the picture before it.
+         */
+        fun shown(map: RoadAhead.Result?, fixAtMs: Long, speedMs: Float, nowMs: Long): Pose {
+            if (map == null) { last = null; carry = null; return Pose.NONE }
+            val prev = last
+            if (prev != null && prev !== map) {
+                // Where the old picture would be drawn right now (as if no new fix had come): the new one starts there.
+                val oldNow = withCarry(pose(prev, moved(speedMs, nowMs - lastAt)), nowMs)
+                carry = carry(prev, oldNow, map); carryAt = nowMs
+            }
+            last = map; lastAt = fixAtMs
+            return withCarry(pose(map, moved(speedMs, nowMs - fixAtMs)), nowMs)
+        }
+
+        private fun withCarry(own: Pose, nowMs: Long): Pose {
+            val c = carry ?: return own
+            val k = Math.pow(1.0 - SHARE_PER_100MS, (nowMs - carryAt).coerceAtLeast(0L) / 100.0).toFloat()
+            if (k < 0.01f) { carry = null; return own }
+            return then(own, c.scaled(k))
+        }
+
+        companion object {
+            const val SHARE_PER_100MS = 0.3
+            /** Driven since a fix: speed x time, at most [MAX_AGE_MS] (an older picture isn't drawn anyway). */
+            fun moved(speedMs: Float, ageMs: Long) = speedMs * ageMs.coerceIn(0L, MAX_AGE_MS) / 1000f
+            const val MAX_AGE_MS = 3_000L
+        }
+    }
+
+    /** A hand-over bigger than this is a different match, not GPS error: jumped, not glided. */
+    const val CARRY_MAX_M = 25f
+    const val CARRY_MAX_RAD = 0.35f
+
+    private fun heading(r: RoadAhead.Result) = Math.toRadians(r.headingDeg)
+    /** A point of [r]'s picture as metres (east, north) of its origin (the inverse of RoadAhead's car()). */
+    private fun fromCar(r: RoadAhead.Result, px: Float, py: Float): Pair<Double, Double> {
+        val th = heading(r); val sn = kotlin.math.sin(th); val cs = kotlin.math.cos(th)
+        val x = (px - r.carOffsetM).toDouble(); val y = py.toDouble()
+        return (-cs * x - sn * y) to (sn * x - cs * y)
+    }
+    private fun toCar(r: RoadAhead.Result, e: Double, n: Double): FloatArray {
+        val th = heading(r); val sn = kotlin.math.sin(th); val cs = kotlin.math.cos(th)
+        return floatArrayOf(((-e * cs + n * sn) + r.carOffsetM).toFloat(), (-(e * sn + n * cs)).toFloat())
     }
 
     /** The line through the car's lane, rear to front (car frame, metres), as the map picture has it. */
     private fun laneLine(r: RoadAhead.Result): FloatArray {
+        laneMemo?.let { if (it.first === r) return it.second }   // asked 30x a second for the same map result
         val arr = FloatArray(r.centre.size * 2)
         r.centre.forEachIndexed { i, p -> arr[2 * i] = p.x; arr[2 * i + 1] = p.y }
-        return RoadShape.ribbon(arr, 0f, r.carOffsetM).right
+        val lane = RoadShape.ribbon(arr, 0f, r.carOffsetM).right
+        laneMemo = r to lane
+        return lane
     }
+    // One pair, so a reader never matches one result with another's line. The line is only read, never changed.
+    @Volatile private var laneMemo: Pair<RoadAhead.Result, FloatArray>? = null
 
     /** [movedM] driven along the car's lane since the picture was made (see [Pose]); none for nothing driven. */
     fun pose(r: RoadAhead.Result, movedM: Float): Pose {
@@ -101,13 +198,12 @@ object MapRoad {
      * triangles). Made once per map result (the drawing moves them on by itself), so remembered for the last one.
      */
     fun buildings(r: RoadAhead.Result): List<Buildings3D.Block> {
-        lastBlocks?.let { if (lastFor === r) return it }
+        blocksMemo?.let { if (it.first === r) return it.second }
         val out = r.buildings.mapNotNull { Buildings3D.block(it.pts, it.heightM) }
-        lastFor = r; lastBlocks = out
+        blocksMemo = r to out
         return out
     }
-    @Volatile private var lastFor: RoadAhead.Result? = null
-    @Volatile private var lastBlocks: List<Buildings3D.Block>? = null
+    @Volatile private var blocksMemo: Pair<RoadAhead.Result, List<Buildings3D.Block>>? = null
 
     /** The side roads at junctions just ahead, moved on like [aheadLine]. */
     fun sideRoads(r: RoadAhead.Result, pose: Pose): List<RoadAround.SideRoad> = r.sideRoads.mapNotNull { s ->
@@ -128,27 +224,31 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     private val feed = LocationFeed(ctx, motion)
     private var thread: HandlerThread? = null
     private var worker: Handler? = null
-    private var tracker: RoadTracker? = null
+    @Volatile private var tracker: RoadTracker? = null
+    /** Bumped by [stop]: a fix still queued on the worker when it stops is dropped, not published. */
+    @Volatile private var generation = 0
 
-    /** The latest road around the car from the map, and when (elapsed realtime) its fix was taken. */
-    @Volatile var latest: RoadAhead.Result? = null; private set
-    @Volatile var latestAt = 0L; private set
-    /** The car's heading ([CarMotion.heading], radians) when [latest] was made: what it turned since moves the buildings. */
-    @Volatile var latestHeading = 0f; private set
-    /** The GPS speed (m/s) at that fix, null without one: moves the map on when the car's own speed isn't read. */
-    @Volatile var latestSpeedMs: Float? = null; private set
+    /**
+     * The road around the car from one GPS fix: [result], when (elapsed realtime) the fix was taken, and the GPS
+     * speed then (m/s, null without one: moves the map on when the car's own speed isn't read). One object, so a
+     * frame never reads one fix's picture with another's time.
+     */
+    class Fixed(val result: RoadAhead.Result, val atMs: Long, val speedMs: Float?)
+
+    @Volatile private var latest: Fixed? = null
 
     private val listener = LocationFeed.Listener { lat, lon, bearing, speed, accuracy, atMs ->
+        val gen = generation
         worker?.post {
             val t = tracker ?: return@post
+            if (gen != generation) return@post
             val fix = MapMatcher.Fix(lat, lon, bearing?.toDouble(), (speed ?: 0f).toDouble(), (accuracy ?: 25f).toDouble())
             // The picture is turned to the car's heading: the gyro-smoothed one (CarMotion, nudged by every fix)
             // rather than the raw GPS bearing, which wobbles a few degrees from fix to fix (6 m at 120 m ahead).
             val heading = if (motion.hasHeading()) Math.toDegrees(motion.heading().toDouble()) else bearing?.toDouble()
             val r = runCatching { t.onFix(fix, heading) }.getOrNull()
-            latestHeading = motion.heading()
-            latestSpeedMs = speed
-            latest = r; latestAt = if (atMs > 0) atMs else SystemClock.elapsedRealtime()
+            if (gen != generation) return@post   // stopped while matching
+            latest = r?.let { Fixed(it, if (atMs > 0) atMs else SystemClock.elapsedRealtime(), speed) }
         }
     }
 
@@ -166,6 +266,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     }
 
     fun stop() {
+        generation++
+        tracker = null
         feed.stop()
         feed.removeListener(listener)
         thread?.quitSafely()
@@ -174,7 +276,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     }
 
     /** The map's road if it is fresh enough to draw (a fix in the last [FRESH_MS]), else null. */
-    fun fresh(): RoadAhead.Result? = latest?.takeIf { SystemClock.elapsedRealtime() - latestAt < FRESH_MS }
+    fun fresh(): Fixed? = latest?.takeIf { SystemClock.elapsedRealtime() - it.atMs < FRESH_MS }
 
     companion object { const val FRESH_MS = 3_000L }
 }

@@ -167,6 +167,11 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   allocation in `Buildings3D.Mesh`.
 - **Map-mode polish**: road shape eased between updates (`ROAD_EASE`), indicator hint knows mapped side roads
   (`DriveCar.indicatorHint(..., sideRoadThatWay)`), speed-limit sign top left from the map's maxspeed.
+- **Audit + glide (after 1.394)**: a new GPS fix's map picture glides in from where the last one was drawn
+  (`MapRoad.carry` / `MapRoad.Glide`, `RoadAhead.Result.originLat/Lon` memory only) — in a scratch simulation with
+  2 m GPS noise, buildings jumped ~2.8 m (worst ~8 m) per fix before, ~3 cm after (`MapGlideTest`). Map fix published
+  atomically (`MapRoadFeed.Fixed`), late worker posts dropped after stop, lane line/blocks memoised as one pair, fading
+  buildings keep their pose, no per-frame allocation in `cameraCentre` / CarPhotoView / FuelBarView / StatsViews.
 - **AUTO lights**: Teach steps `lights_auto` / `auto_lamps` (cover the sensor behind the mirror); learned bits read live
   (`ObdManager.withLearned`, extra body ids), `Body.dipped` = low beam or AUTO lamps → 3D headlights.
 

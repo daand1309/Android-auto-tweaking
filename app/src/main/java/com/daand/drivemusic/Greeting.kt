@@ -1015,6 +1015,7 @@ object VoicePicker {
  * next/pause, the Welcome button in Drive Mode, or a Stop next to a voice sample.
  */
 object Voice {
+    @android.annotation.SuppressLint("StaticFieldLeak")   // only ever the application context
     @Volatile private var current: Greeter? = null
 
     /** Something is being said (so the screens can offer a Skip instead of a Play). */

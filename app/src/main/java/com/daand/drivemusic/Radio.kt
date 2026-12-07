@@ -315,6 +315,7 @@ object IcyMeta {
 }
 
 /** Plays one station at a time through the car, like any music app. Main thread. */
+@android.annotation.SuppressLint("StaticFieldLeak")   // appCtx is only ever the application context
 object RadioPlayer {
     enum class State { OFF, CONNECTING, PLAYING, ERROR }
 

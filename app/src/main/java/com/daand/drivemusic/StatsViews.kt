@@ -68,6 +68,8 @@ class WeekDotsView(context: Context) : View(context) {
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (78 * d).toInt())
 
+    private val streak = RectF()
+
     override fun onDraw(canvas: Canvas) {
         val col = width / 7f
         val cy = 24 * d; val rad = 15 * d
@@ -77,8 +79,8 @@ class WeekDotsView(context: Context) : View(context) {
         start++
         if (start <= today && days[today]) {
             fill.color = (Style.PRIMARY and 0x00FFFFFF) or 0x2E000000
-            canvas.drawRoundRect(RectF(start * col + col / 2 - rad - 6 * d, cy - rad - 5 * d, today * col + col / 2 + rad + 6 * d, cy + rad + 5 * d),
-                rad + 5 * d, rad + 5 * d, fill)
+            streak.set(start * col + col / 2 - rad - 6 * d, cy - rad - 5 * d, today * col + col / 2 + rad + 6 * d, cy + rad + 5 * d)
+            canvas.drawRoundRect(streak, rad + 5 * d, rad + 5 * d, fill)
         }
         tick.strokeWidth = 2.2f * d
         label.textSize = 12 * resources.displayMetrics.scaledDensity
@@ -129,6 +131,10 @@ class MonthBarsView(context: Context) : View(context) {
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (220 * d).toInt())
 
+    private val barRect = RectF()
+    private val chipRect = RectF()
+    private val monthLocNl = Locale("nl")
+
     override fun onDraw(canvas: Canvas) {
         if (months.isEmpty()) return
         axis.textSize = 12 * sp; month.textSize = 14 * sp; chipText.textSize = 13 * sp
@@ -142,21 +148,21 @@ class MonthBarsView(context: Context) : View(context) {
         }
         val col = (width - left) / months.size
         val bw = minOf(col * 0.36f, 26 * d)
-        val loc = if (dutch) Locale("nl") else Locale.ENGLISH
+        val loc = if (dutch) monthLocNl else Locale.ENGLISH
         val maxKm = months.maxOf { it.second }
         months.forEachIndexed { i, (ym, km) ->
             val cx = left + col * i + col / 2
             val current = i == months.lastIndex
             val h = ((chartBottom - chartTop) * (km / scaleTop)).toFloat().coerceAtLeast(if (km > 0) 4 * d else 0f)
             bar.color = when { current -> 0xFFFFFFFF.toInt(); km == maxKm && km > 0 -> 0xFF8E8F93.toInt(); else -> 0xFF4A4B4F.toInt() }
-            if (h > 0) canvas.drawRoundRect(RectF(cx - bw / 2, chartBottom - h, cx + bw / 2, chartBottom), 4 * d, 4 * d, bar)
+            if (h > 0) { barRect.set(cx - bw / 2, chartBottom - h, cx + bw / 2, chartBottom); canvas.drawRoundRect(barRect, 4 * d, 4 * d, bar) }
             month.color = if (current) Style.TEXT else Style.TEXT2
             canvas.drawText(ym.month.getDisplayName(TextStyle.SHORT, loc).removeSuffix("."), cx, height - 8 * d, month)
             if (current && km > 0) {
                 val t = "%.0f km".format(Locale.ROOT, km)
                 val tw = chipText.measureText(t) + 16 * d
                 val cyTop = (chartBottom - h - 30 * d).coerceAtLeast(0f)
-                val rect = RectF(cx - tw / 2, cyTop, cx + tw / 2, cyTop + 24 * d)
+                val rect = chipRect.apply { set(cx - tw / 2, cyTop, cx + tw / 2, cyTop + 24 * d) }
                 rect.offset(-maxOf(0f, rect.right - width), 0f)
                 canvas.drawRoundRect(rect, 6 * d, 6 * d, chip)
                 canvas.drawText(t, rect.centerX(), rect.centerY() - (chipText.descent() + chipText.ascent()) / 2, chipText)

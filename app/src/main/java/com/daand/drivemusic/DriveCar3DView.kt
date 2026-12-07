@@ -328,6 +328,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** Buildings shown (0..1): they rise out of the ground when the map has them, and sink when it doesn't. */
     private var buildingsShown = 0f
     private var lastBuildings: List<com.daand.drivemusic.drive.Buildings3D.Block> = emptyList()
+    /** The pose that goes with [lastBuildings]: while they sink away they stay where they were, not jump. */
+    private var lastPose = com.daand.drivemusic.drive.MapRoad.Pose.NONE
     /** What the car had travelled (model units) when the road was last asked: buildings move on smoothly from there. */
     private var travelledAtGeo = 0f
 
@@ -340,13 +342,13 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val cam = camera?.of(frame) ?: return
         val r = roadGeometry(android.os.SystemClock.uptimeMillis())
         val list = r?.buildings.orEmpty()
-        if (list.isNotEmpty()) lastBuildings = list
+        if (list.isNotEmpty()) { lastBuildings = list; lastPose = r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE }
         val want = if (list.isNotEmpty()) 1f else 0f
         buildingsShown = if (moving()) (buildingsShown + (want - buildingsShown) * fk(0.05f)).let { if (Math.abs(it - want) < 0.01f) want else it } else want
         if (buildingsShown < 0.01f || lastBuildings.isEmpty()) return
         val u = DriveCar.METRES_PER_UNIT.toFloat()
         // Where the road says the car is (the pose), plus what it drove since that was asked, straight on.
-        val pose = r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE
+        val pose = lastPose
         val e = (travelled - travelledAtGeo) * u
         val ox = pose.ox - e * kotlin.math.sin(pose.turn); val oy = pose.oy - e * kotlin.math.cos(pose.turn)
         buildingMesh.build(lastBuildings, -oy, cam, u, BUILDING_WALL, BUILDING_ROOF, pose.turn, ox)

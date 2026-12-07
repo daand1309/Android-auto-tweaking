@@ -100,6 +100,7 @@ object ObdManager {
     @Volatile var vin: String? = null; private set
     @Volatile var supportedCount = 0; private set
     @Volatile private var engineLitres = 1.6
+    @android.annotation.SuppressLint("StaticFieldLeak")   // only ever the application context
     @Volatile private var appCtx: Context? = null
     /** Last time the half-minute draft was written. */
     private var lastDraftAt = 0L

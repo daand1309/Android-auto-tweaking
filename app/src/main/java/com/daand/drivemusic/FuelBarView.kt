@@ -22,13 +22,16 @@ class FuelBarView(context: Context) : View(context) {
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((40 * d).toInt(), (18 * d).toInt())
 
+    private val tipRect = RectF()
+
     override fun onDraw(canvas: Canvas) {
         val tip = 3 * d
         r.set(0f, 0f, width - tip - 1 * d, height.toFloat())
         body.color = BODY
         canvas.drawRoundRect(r, 4 * d, 4 * d, body)
         // The tip, like a battery's: a small rounded nub on the right.
-        canvas.drawRoundRect(RectF(r.right + 1 * d, height * 0.32f, width.toFloat(), height * 0.68f), 1.2f * d, 1.2f * d, body)
+        tipRect.set(r.right + 1 * d, height * 0.32f, width.toFloat(), height * 0.68f)
+        canvas.drawRoundRect(tipRect, 1.2f * d, 1.2f * d, body)
         val p = pct ?: return
         fill.color = colorFor(p)
         inner.set(r.left + 3 * d, r.top + 3 * d, r.right - 3 * d, r.bottom - 3 * d)

@@ -1012,18 +1012,22 @@ class DriveModeActivity : Activity() {
      * The road around the car for the 3D view: bending with the steering wheel (once taught; immediate) or the
      * phone's turning rate, the car's own path behind it.
      */
+    private val mapGlide = com.daand.drivemusic.drive.MapRoad.Glide()
+
     private fun roadNow(): com.daand.drivemusic.drive.RoadAround {
         val steer = com.daand.drivemusic.obd.ObdManager.steeringDeg()
         val k = if (steer != null && (com.daand.drivemusic.obd.ObdManager.live()?.speedKmh ?: 0) > 0) DriveCar.steeringCurvature(steer)
             else carMotion.curvature()
         val trail = carMotion.trailInCarFrame().takeIf { it.size >= 3 }
         // The map's road, moved on by what the car drove since its GPS fix (fixes come once a second).
-        val map = mapRoad.fresh()
+        val fixed = mapRoad.fresh()
+        val map = fixed?.result
         val mr = com.daand.drivemusic.drive.MapRoad
         // The car's own speed, else the GPS speed at the fix (no adapter): driven along the road since the fix.
-        val speedMs = com.daand.drivemusic.obd.ObdManager.live()?.speedKmh?.let { it / 3.6f } ?: mapRoad.latestSpeedMs ?: 0f
-        val moved = map?.let { speedMs * (android.os.SystemClock.elapsedRealtime() - mapRoad.latestAt).coerceIn(0L, 3_000L) / 1000f } ?: 0f
-        val pose = map?.let { mr.pose(it, moved) } ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE
+        val speedMs = com.daand.drivemusic.obd.ObdManager.live()?.speedKmh?.let { it / 3.6f } ?: fixed?.speedMs ?: 0f
+        // Driven along the road since the fix; a new fix's picture glides in from where the last one was drawn,
+        // rather than jumping by the GPS error.
+        val pose = mapGlide.shown(map, fixed?.atMs ?: 0L, speedMs, android.os.SystemClock.elapsedRealtime())
         val ahead = map?.let { mr.aheadLine(it, pose) }?.takeIf { it.size >= 2 }
         val centre = com.daand.drivemusic.drive.RoadShape.build(k, trail, ahead)
         return com.daand.drivemusic.drive.RoadAround(centre,

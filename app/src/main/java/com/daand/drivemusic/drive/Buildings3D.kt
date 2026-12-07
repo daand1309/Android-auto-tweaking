@@ -89,16 +89,20 @@ object Buildings3D {
         cross(p, a, b, o) >= 0f && cross(p, b, c, o) >= 0f && cross(p, c, a, o) >= 0f
 
     /** The camera's position (model units) from its projection, or null if it is degenerate: P [C, 1] = 0. */
-    fun cameraCentre(m: FloatArray): FloatArray? {
+    fun cameraCentre(m: FloatArray): FloatArray? = FloatArray(3).takeIf { cameraCentre(m, it) }
+
+    /** [cameraCentre] into [out] (x, y, z), without allocating; false if degenerate. */
+    fun cameraCentre(m: FloatArray, out: FloatArray): Boolean {
         // Solve M c = -p4, M = the left 3x3 of P.
         val a = m[0]; val b = m[1]; val c = m[2]; val d = m[4]; val e = m[5]; val f = m[6]; val g = m[8]; val h = m[9]; val i = m[10]
         val det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
-        if (abs(det) < 1e-9f) return null
+        if (abs(det) < 1e-9f) return false
         val r0 = -m[3]; val r1 = -m[7]; val r2 = -m[11]
         val x = (r0 * (e * i - f * h) - b * (r1 * i - f * r2) + c * (r1 * h - e * r2)) / det
         val y = (a * (r1 * i - f * r2) - r0 * (d * i - f * g) + c * (d * r2 - r1 * g)) / det
         val z = (a * (e * r2 - r1 * h) - b * (d * r2 - r1 * g) + r0 * (d * h - e * g)) / det
-        return floatArrayOf(x, y, z)
+        out[0] = x; out[1] = y; out[2] = z
+        return true
     }
 
     /**
@@ -118,6 +122,7 @@ object Buildings3D {
         private var idx = IntArray(256)
         private val sx = FloatArray(128); private val sy = FloatArray(128); private val sw = FloatArray(128)
         private val tx = FloatArray(128); private val ty = FloatArray(128)
+        private val camC = FloatArray(3)
         private var carL = 0f; private var carT = 0f; private var carR = 0f; private var carB = 0f; private var carW = 0f
 
         /**
@@ -129,7 +134,8 @@ object Buildings3D {
         fun build(blocks: List<Block>, movedM: Float, cam: FloatArray, mPerUnit: Float, wall: Int, roof: Int, turnRad: Float = 0f, offX: Float = 0f) {
             mv = movedM; ox = offX; cs = kotlin.math.cos(turnRad); sn = kotlin.math.sin(turnRad)
             vertCount = 0; lineCount = 0
-            val c = cameraCentre(cam) ?: return
+            val c = camC
+            if (!cameraCentre(cam, c)) return
             val cxM = c[0] * mPerUnit; val cyM = c[1] * mPerUnit; val czM = c[2] * mPerUnit
             order.clear()
             for (b in blocks) {

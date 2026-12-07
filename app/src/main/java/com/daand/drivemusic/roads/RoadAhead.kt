@@ -77,6 +77,12 @@ object RoadAhead {
         val sideRoads: List<SideRoad>,
         /** The buildings round the car, nearest first (empty without a buildings map). */
         val buildings: List<Footprint> = emptyList(),
+        /**
+         * Where the picture's frame is anchored (the fix snapped onto the road), degrees: only to hand one picture
+         * over to the next smoothly ([com.daand.drivemusic.drive.MapRoad.carry]). Memory only, never logged or kept.
+         */
+        val originLat: Double = Double.NaN,
+        val originLon: Double = Double.NaN,
     )
 
     /** Lane/width figures for a road: from its tags where known, from [Defaults] where not. */
@@ -207,7 +213,7 @@ object RoadAhead {
         return Result(
             centre, carIndex, w.cls, w.link, w.roundabout, w.bridge, w.tunnel, w.isOneway,
             p.lanesTotal, p.lanesPerDirection, p.laneWidthM.toFloat(), p.widthM.toFloat(), p.carOffsetM.toFloat(),
-            w.maxSpeedKmh, heading, sides, blocks,
+            w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon,
         )
     }
 
