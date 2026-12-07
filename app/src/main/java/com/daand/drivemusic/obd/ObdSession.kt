@@ -43,8 +43,8 @@ class ObdSession(
     @Volatile var lastAnswerAt = 0L; private set
     private val droppedLogged = mutableSetOf<Int>()
 
-    /** Returns null when the car answers, or a readable reason why not. */
-    fun start(): String? {
+    /** Returns null when the car answers, or a readable reason why not. The essentials only: see [startExtras]. */
+    fun startCore(): String? {
         for (cmd in Elm327.INIT) link.send(cmd, if (cmd == "ATZ") 3_000 else 1_500)
         // First real question: the adapter now searches for the car's protocol (can take seconds).
         val first = Elm327.lines(link.send("0100", 10_000))
@@ -63,13 +63,30 @@ class ObdSession(
         batching = supported.isNotEmpty() && (protocol.contains("15765") || protocol.contains("CAN"))
         log("OBD: connected - adapter '$adapter', protocol '$protocol', car supports ${supported.size} values" +
             if (batching) ", combined questions on" else "")
+        return null
+    }
+
+    /** [startCore] and [startExtras] in one go (the diagnostics' connection test; tests). */
+    fun start(): String? = startCore() ?: run { startExtras(); null }
+
+    /**
+     * The once-a-connection questions nobody waits for: unknown values (for the log), the fuel type and the
+     * catalyst's self-test - a second or two on a slow adapter. Asked after the first reading, so the numbers
+     * show that much sooner.
+     */
+    fun startExtras() {
         discover()
         if (0x51 in supported) fuel = runCatching { Elm327.fuelType(Elm327.lines(link.send("0151", 1_500))) }.getOrNull()
         val catAnswer = runCatching { Elm327.lines(link.send("0621", 3_000)) }.getOrNull().orEmpty()
         catalyst = runCatching { OnBoardTests.catalyst(OnBoardTests.parse(catAnswer)) }.getOrNull()
         if (catalyst == null) log("OBD: catalytic converter self-test - not completed yet, or not shared (raw: ${catAnswer.joinToString(" ").take(80)})")
-        return null
     }
+
+    /**
+     * Speed and rpm only, in one combined question (two when the car can't combine): Drive Mode's big numbers
+     * between full readings. The values that answered, by PID.
+     */
+    fun readQuick(): Map<Int, List<Int>> = fetch(QUICK_PIDS)
 
     /**
      * Ask for the catalyst's self-test again. The ASX resets it at every start (answers 0 / 0 until
@@ -514,3 +531,5 @@ private const val BODY_READ_MS = 450L
 /** Steering readings taken in a row after each body reading (one header switch for all of them). */
 private const val STEER_READS_PER_ROUND = 3
 private const val STEER_READ_MS = 120L
+/** What [ObdSession.readQuick] asks: rpm and speed. */
+private val QUICK_PIDS = listOf(Elm327.PID_RPM, Elm327.PID_SPEED)

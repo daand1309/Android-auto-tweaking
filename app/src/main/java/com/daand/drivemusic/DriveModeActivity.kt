@@ -176,16 +176,30 @@ class DriveModeActivity : Activity() {
             tv.typeface = Ui.MEDIUM
             // Both are solid buttons; the selected one is raised with a red bar along its bottom.
             val r = dp(Style.R_CARD).toFloat()
+            val fresh = on && highlighted != i && highlighted >= 0
             tv.background = if (on) android.graphics.drawable.LayerDrawable(arrayOf(
                 Style.rounded(Style.SURFACE2, r),
                 android.graphics.drawable.GradientDrawable().apply { setColor(Style.PRIMARY); cornerRadius = dp(2).toFloat() },
             )).apply {
                 setLayerGravity(1, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL); setLayerHeight(1, dp(4))
                 setLayerInsetLeft(1, dp(18)); setLayerInsetRight(1, dp(18)); setLayerInsetBottom(1, dp(2))
+                // A newly chosen tab: its bar grows out from the middle, and the tab gives a small nudge.
+                if (fresh && tv.width > dp(40)) {
+                    val half = tv.width / 2 - dp(2)
+                    val bar = this
+                    Motion.play(240, update = { f ->
+                        val inset = (half + (dp(18) - half) * f).toInt()
+                        bar.setLayerInsetLeft(1, inset); bar.setLayerInsetRight(1, inset); bar.invalidateSelf()
+                    })
+                }
             }
             else Style.rounded(Style.SURFACE, r)
+            if (fresh) Motion.nudge(tv)
         }
+        highlighted = i
     }
+    /** The tab highlighted last (-1: none yet, so the first one isn't animated). */
+    private var highlighted = -1
 
     /** Test hook: which tab is showing / switch tab. */
     @androidx.annotation.VisibleForTesting internal fun currentTab() = pager.current
@@ -431,13 +445,15 @@ class DriveModeActivity : Activity() {
             val (text, color) = v[key] ?: ("—" to null)
             // First value after "—": count up like a dashboard waking up; after that just update.
             if (Motion.target(tv) != text) {
-                if (tv.text == "—" && text != "—") Motion.countUp(tv, text) else { Motion.stop(tv); tv.text = text }
+                // Then numbers roll to each new reading (several a second while driving) rather than jump.
+                if (tv.text == "—" && text != "—") Motion.countUp(tv, text) else Motion.rollTo(tv, text)
             }
             val c = color ?: Style.TEXT
             if (tv.currentTextColor != c) tv.setTextColor(c)
         }
         val warning = CarDash.warning(s, p.greetingDutch)
-        carWarning.visibility = if (warning == null) View.GONE else View.VISIBLE
+        // The warning slides in and fades out, rather than popping (it moves the car below it).
+        Motion.showIf(carWarning, warning != null)
         if (warning != null && carWarning.text != warning) carWarning.text = warning
         // Red only for "stop / be careful"; amber with dark text for "get it checked".
         val severe = CarDash.warningIsSevere(s)

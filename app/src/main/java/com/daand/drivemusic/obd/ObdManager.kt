@@ -332,7 +332,7 @@ object ObdManager {
                 if (!alive(myGen)) { runCatching { l.close() }; break }  // stopped while connecting
                 val session = ObdSession(l, engineLitres, log = { DriveLog.log(it) })
                 adapterReachedThisDrive = true
-                var problem = session.start()
+                var problem = session.startCore()
                 if (problem != null) {
                     // The adapter is there, the car's computer isn't answering yet: the key on ACC (the Senzo
                     // and Android Auto are already on), or the engine being started. 26 Nov 12:26 this used the
@@ -344,7 +344,7 @@ object ObdManager {
                     while (problem != null && alive(myGen)) {
                         sleep(ECU_WAIT_MS)
                         if (!alive(myGen)) break
-                        problem = session.start()
+                        problem = session.startCore()
                     }
                     if (problem == null) DriveLog.log("OBD: the car answered after ${(System.currentTimeMillis() - waitFrom) / 1000} s")
                 }
@@ -362,9 +362,9 @@ object ObdManager {
                 // Only tell the monitor on the first link of this drive, not on every reconnect after a stall.
                 if (!linkedTold) { linkedTold = true; runCatching { onLinked?.invoke() } }
                 vin = session.vin ?: vin
-                runCatching { afterConnect(ctx, session) }
                 supportedCount = session.supported.size
                 lastEcuAnswerAt = System.currentTimeMillis()  // it just answered "0100"
+                pollingSince = System.currentTimeMillis()
                 poll(session, myGen, onAlert)
                 session.close()
             } catch (e: InterruptedException) {
@@ -378,10 +378,21 @@ object ObdManager {
                     status = "Can't reach the adapter (${e.message})"
                     DriveLog.log("OBD: connection failed (${e.javaClass.simpleName}: ${e.message})")
                 } else status = "Adapter not reachable - trying again every minute"
-                sleep(if (tries < CONNECT_TRIES) RETRY_MS else SLOW_RETRY_MS)
+                // A link that was working and dropped mid-drive (a stall, a Bluetooth hiccup): the adapter is right
+                // there, so the first try again is after a few seconds rather than the usual 20.
+                val wasWorking = pollingSince > 0 && System.currentTimeMillis() - pollingSince > QUICK_RETRY_AFTER_MS
+                pollingSince = 0L
+                sleep(if (wasWorking) QUICK_RETRY_MS else if (tries < CONNECT_TRIES) RETRY_MS else SLOW_RETRY_MS)
             }
         }
     }
+
+    /** When the current link started reading (0: not reading): a drop after a working spell retries quickly. */
+    @Volatile private var pollingSince = 0L
+    /** The first try again after a working link dropped. */
+    const val QUICK_RETRY_MS = 3_000L
+    /** ...if it had worked this long (a link that drops straight away keeps the normal pace). */
+    const val QUICK_RETRY_AFTER_MS = 30_000L
 
     /** Poll faster while counting down to "ready to drive", so it's said on time. */
     const val FAST_POLL_MS = 2_000L
@@ -622,6 +633,7 @@ object ObdManager {
         var steerMisses = 0
         var bodyOk = true; var bodyMisses = 0; var lastBodyAt = 0L; var bodyCheck = false; var answeredBeforeBody = false
         body = null; steerOk = true; steerAt = 0L
+        quickCount = 0; quickMs = 0L
         while (alive(myGen)) {
             val roundStart = System.currentTimeMillis()
             val full = n == 0 || roundStart - lastFullAt >= FULL_EVERY_MS || diagnosing || codesWanted
@@ -656,6 +668,13 @@ object ObdManager {
             }
             latest = snap
             runCatching { onLiveChanged?.invoke() }
+            // The once-a-connection extras (fuel type, catalyst test, unknown values) after the first numbers
+            // are on screen, not before them.
+            if (n == 0) {
+                try { session.startExtras() } catch (e: InterruptedException) { Thread.currentThread().interrupt(); break } catch (e: Exception) {}
+                appCtx?.let { c -> runCatching { afterConnect(c, session) } }
+                if (!alive(myGen)) break
+            }
             if (LastReading.worthKeeping(snap)) { lastAnswered = snap; saveLastReading() }
             snap.fuelPct?.takeIf { it in 0..100 }?.let { pct -> appCtx?.let { c -> runCatching { trackFuel(c, pct) } } }
             val answered = snap.coolantC != null || snap.rpm != null || snap.speedKmh != null
@@ -818,8 +837,48 @@ object ObdManager {
                         bodyCheck = true; answeredBeforeBody = true
                     }
                 }
-                sleep((waitUntil - System.currentTimeMillis()).coerceAtLeast(if (burst) 50L else 200L))
+                // Driving with Drive Mode's car on screen: spend the wait on speed and rpm alone, several times a
+                // second, so the big numbers follow the car instead of stepping every 1.5 s.
+                val quick = !burst && liveView && answered && snap.engineRunning && System.currentTimeMillis() >= slowUntil &&
+                    waitUntil - System.currentTimeMillis() > QUICK_MIN_MS
+                if (quick) quickLane(session, waitUntil, myGen)
+                sleep((waitUntil - System.currentTimeMillis()).coerceAtLeast(if (burst || quick) 50L else 200L))
             }
+        }
+    }
+
+    @Volatile private var quickCount = 0
+    @Volatile private var quickMs = 0L
+
+    /** Room left in a round for at least one quick question. */
+    private const val QUICK_MIN_MS = 250L
+    /** Quick questions at most this often (the adapter also has the full rounds to answer). */
+    const val QUICK_EVERY_MS = 150L
+
+    /**
+     * Speed and rpm until [until] ([ObdSession.readQuick]), each answer straight into [latest] and the screen.
+     * Only the live numbers: the trip, alerts and fuel use stay with the full rounds. Gives up for the round
+     * after two unanswered questions in a row (the full round decides what that means).
+     */
+    private fun quickLane(session: ObdSession, until: Long, myGen: Int) {
+        var misses = 0
+        while (alive(myGen) && until - System.currentTimeMillis() > QUICK_MIN_MS / 2) {
+            val asked = System.currentTimeMillis()
+            val got = session.readQuick()
+            val base = latest ?: return
+            val rpm = got[Elm327.PID_RPM]?.let { Elm327.rpm(it) }?.takeIf { it in 0..9000 }
+            val speed = got[Elm327.PID_SPEED]?.let { Elm327.speedKmh(it) }?.takeIf { it in 0..250 }
+            if (rpm == null && speed == null) { if (++misses >= 2) return; continue }
+            misses = 0
+            // Once a connection, for the log: how quick a quick question is on this adapter.
+            quickCount++; quickMs += System.currentTimeMillis() - asked
+            if (quickCount == 20) DriveLog.log("OBD: live speed/rpm while Drive Mode shows the car - %d ms per question".format(java.util.Locale.ROOT, quickMs / 20))
+            val extra = base.extra.toMutableMap()
+            rpm?.let { extra[Elm327.PID_RPM] = it.toDouble() }; speed?.let { extra[Elm327.PID_SPEED] = it.toDouble() }
+            latest = base.copy(at = System.currentTimeMillis(), rpm = rpm ?: base.rpm, speedKmh = speed ?: base.speedKmh, extra = extra)
+            runCatching { onLiveChanged?.invoke() }
+            val rest = QUICK_EVERY_MS - (System.currentTimeMillis() - asked)
+            if (rest > 0) sleep(rest)
         }
     }
 

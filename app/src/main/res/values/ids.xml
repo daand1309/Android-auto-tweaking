@@ -6,5 +6,7 @@
     <!-- Motion: one running animation per view and kind. -->
     <item name="motion_enter" type="id" />
     <item name="motion_scale" type="id" />
+    <item name="motion_fade" type="id" />
+    <item name="motion_show" type="id" />
     <item name="motion_loop" type="id" />
 </resources>

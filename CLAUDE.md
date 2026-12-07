@@ -172,6 +172,13 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   2 m GPS noise, buildings jumped ~2.8 m (worst ~8 m) per fix before, ~3 cm after (`MapGlideTest`). Map fix published
   atomically (`MapRoadFeed.Fixed`), late worker posts dropped after stop, lane line/blocks memoised as one pair, fading
   buildings keep their pose, no per-frame allocation in `cameraCentre` / CarPhotoView / FuelBarView / StatsViews.
+- **OBD responsiveness + motion (after 1.395)**: Drive Mode's Car tab while driving fills each round's wait with
+  quick rpm+speed questions (`ObdSession.readQuick`, `ObdManager.quickLane`, ≥150 ms apart, off when the adapter is
+  slowed or misses twice; only `latest` + screen, not trip/alerts; logs ms/question once). Connect does the essentials
+  first (`startCore`), fuel type / catalyst / unknown-PID log after the first reading (`startExtras`; `start()` = both).
+  A working link that drops retries after 3 s (`QUICK_RETRY_MS`). Numbers roll to new values (`Motion.rollTo`), the
+  warning banner slides/fades (`Motion.showIf`), the chosen tab's bar grows out + `Motion.nudge`, `swapText` carries on
+  from the current alpha.
 - **AUTO lights**: Teach steps `lights_auto` / `auto_lamps` (cover the sensor behind the mirror); learned bits read live
   (`ObdManager.withLearned`, extra body ids), `Body.dipped` = low beam or AUTO lamps → 3D headlights.
 

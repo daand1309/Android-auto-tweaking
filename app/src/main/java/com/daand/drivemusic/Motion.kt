@@ -108,10 +108,42 @@ object Motion {
         if (tv.text == text) return
         if (tv.text.isNullOrEmpty() || !tv.isAttachedToWindow || !enabled) { tv.text = text; return }
         val d = tv.resources.displayMetrics.density
-        slot(tv, R.id.motion_enter, play(120, update = { f -> tv.alpha = 1 - f; tv.translationY = -8 * d * f }, end = {
+        val a0 = tv.alpha   // a swap cut short mid-way carries on from where it was, no flash back to full
+        slot(tv, R.id.motion_enter, play(120, update = { f -> tv.alpha = a0 * (1 - f); tv.translationY = -8 * d * f }, end = {
             tv.text = text
             slot(tv, R.id.motion_enter, play(220, update = { f -> tv.alpha = f; tv.translationY = 10 * d * (1 - f) }))
         }))
+    }
+
+    /** A small, quiet nudge: a chosen tab settling in (scale 0.94 -> 1). */
+    fun nudge(v: View) {
+        slot(v, R.id.motion_scale, play(240, update = { f -> val s = 0.94f + 0.06f * f; v.scaleX = s; v.scaleY = s }))
+    }
+
+    /**
+     * Shows or hides [v] gently: in, it slides down a little while fading in; out, it fades then goes. Nothing
+     * happens if it already is (or is already heading) that way, so it can be called on every update.
+     */
+    fun showIf(v: View, show: Boolean) {
+        val heading = v.getTag(R.id.motion_show) as? Boolean ?: (v.visibility == View.VISIBLE)
+        if (heading == show) return
+        v.setTag(R.id.motion_show, show)
+        if (!enabled || !v.isAttachedToWindow) {
+            slot(v, R.id.motion_fade, null)
+            v.visibility = if (show) View.VISIBLE else View.GONE; v.alpha = 1f; v.translationY = 0f
+            return
+        }
+        val d = v.resources.displayMetrics.density
+        val from = if (v.visibility == View.VISIBLE) v.alpha else 0f
+        if (show) {
+            v.visibility = View.VISIBLE
+            slot(v, R.id.motion_fade, play(240, update = { f ->
+                v.alpha = from + (1 - from) * f; v.translationY = -8 * d * (1 - f)
+            }))
+        } else {
+            slot(v, R.id.motion_fade, play(180, update = { f -> v.alpha = from * (1 - f) },
+                end = { v.visibility = View.GONE; v.alpha = 1f; v.translationY = 0f }))
+        }
     }
 
     /** A quick pop - the play/pause icon flipping. */
@@ -143,6 +175,30 @@ object Motion {
         tv.setTag(R.id.count_anim, play(durationMs, update = { f ->
             val v = target * f
             tv.text = before + (if (decimals > 0) "%.${decimals}f".format(java.util.Locale.ROOT, v) else Math.round(v).toString()) + after
+        }, end = { tv.setTag(R.id.count_anim, null); tv.setTag(R.id.count_target, null); tv.text = text }))
+    }
+
+    /**
+     * A number that changed rolls to its new value (speed 48 -> 52 passes 49, 50, 51) instead of jumping, like
+     * a car's own display; from wherever it is now if it was still rolling. Anything that isn't the same
+     * number in the same words (units, decimals) is just set.
+     */
+    fun rollTo(tv: TextView, text: String, durationMs: Long = 320) {
+        val shown = tv.text.toString()
+        val a = NUMBER.find(shown); val b = NUMBER.find(text)
+        val from = a?.value?.toDoubleOrNull(); val to = b?.value?.toDoubleOrNull()
+        val decimals = b?.value?.substringAfter('.', "")?.length ?: 0
+        if (a == null || b == null || from == null || to == null || from == to ||
+            shown.substring(0, a.range.first) != text.substring(0, b.range.first) ||
+            shown.substring(a.range.last + 1) != text.substring(b.range.last + 1) ||
+            (a.value.substringAfter('.', "").length) != decimals) { stop(tv); tv.text = text; return }
+        val before = text.substring(0, b.range.first); val after = text.substring(b.range.last + 1)
+        stop(tv)
+        tv.setTag(R.id.count_target, text)
+        tv.setTag(R.id.count_anim, play(durationMs, update = { f ->
+            val v = from + (to - from) * f
+            val t = before + (if (decimals > 0) "%.${decimals}f".format(java.util.Locale.ROOT, v) else Math.round(v).toString()) + after
+            if (tv.text.toString() != t) tv.text = t
         }, end = { tv.setTag(R.id.count_anim, null); tv.setTag(R.id.count_target, null); tv.text = text }))
     }
 
