@@ -1,0 +1,173 @@
+# Bijrijder — foundations plan
+
+*Written 8 Dec 2026, at version 1.415 (about 29,000 lines of Kotlin and 101 test files).*
+
+## The idea in one paragraph
+
+The app works and is well tested where it counts. But each feature has been built on top of the last, mostly in a
+few very big files, with hand-made threads. Rewriting it in another language wouldn't make it faster: the car, the
+adapter and Android's own services set the pace (see the Rust answer). Instead this plan **rebuilds the foundation
+in place**. It goes step by step, one version at a time, and changes nothing you see unless a step says so. The
+goals: the app should stay smooth and reliable as it grows, every new feature should be cheaper and safer to add,
+and it should use less battery in the car.
+
+## What it looks like today (measured)
+
+| Where | Size | Why it matters |
+|---|---|---|
+| `MainActivity.kt` | 3,679 lines, 169 functions, 16 pages in one class | Every settings change risks the rest; slow to work in |
+| `DriveMonitorService.kt` | 1,929 lines | The "brain" (drive detection → greeting → music → alerts) is tangled with Android plumbing, so its decisions are hard to test |
+| `DriveModeActivity.kt` | 1,537 lines, 4 tabs in one class | Same problem as the main screen |
+| `Greeting.kt` | 1,434 lines | The pure text and the audio playback live together |
+| `ObdManager.kt` | 1,195 lines | The connect loop, polling lanes, logging, trip and fuel logic all in one place |
+| `DriveCar3DView.kt` | 1,173 lines | Road, buildings, lamps, chips, doors and easter eggs all in one `onDraw` |
+| Threads | 33 `Thread(`, 19 `Handler(`, 128 `@Volatile`, no coroutines | Most past bugs were in this area (socket leak on stall, late worker posts after stop, audio-focus leak) |
+| Settings | `Prefs.kt` 771 lines, built in 103 places | No grouping, easy to read the wrong key or to read it too often |
+| Errors | 171 `runCatching` | Most swallow the failure silently: when something breaks, the log doesn't say so |
+| Singletons | 98 `object`s | Fine for pure maths; risky for shared live state |
+
+**Already good, and kept as it is:**
+- **Clear packages** for the car data, road map, traffic and the Android Auto side (`obd/`, `roads/`, `traffic/`, `car/`).
+- **Pure, unit-tested logic:** the driving score, gear advice, road events, route memory and map glide.
+- **The design kit:** `Ui`, `Style`, `Motion`, `LineIcon`.
+- **The read-only gate** (`ObdLink.ReadOnly`) and its tests.
+
+## Ground rules for the whole plan
+
+- **Nothing about the car changes.** The read-only gate stays the single door to the car and its tests stay. No new
+  OBD services, no service 27, no sessions. The privacy rules are unchanged.
+- **Your settings and data survive every step.** The settings-file id `drive-music`, the stored keys, the trip and
+  route-memory files and the package name all stay. A settings migration gets a test before it ships.
+- **One phase = one or a few versions, each green on CI** (build, unit tests, emulator tour, release) before the next
+  starts. The emulator screenshot tour is compared before and after: a pure refactor must give the same screens.
+- **Behaviour first, then moving code.** Before a big file is split, its important behaviour gets pinned by tests,
+  so the split can't silently change it.
+- **A test drive after the risky phases** (2 and 3), with a drive log, before going on.
+
+---
+
+## Phase 0 — Safety net and a baseline (small, invisible)
+
+1. **A performance baseline on CI.** A Drive Mode trace on the emulator (frame times on the Car tab, parked and with
+   a simulated drive), redraws per second when nothing changes, memory of the 3D car's frame cache (36 frames ×
+   ~0.7 MB ≈ 25 MB) and wake-ups per minute. It's stored as a CI artifact, so every later phase can show "before →
+   after".
+2. **Drive replay tests.** A test feeds a recorded drive (OBD readings, Bluetooth and media events, *no positions or
+   personal data*) through the brain and checks what it decides: greeting started, music started, alerts. This pins
+   the behaviour of `DriveMonitorService` and `ObdManager` before they're touched. It's built from the shape of your
+   real drive logs, with the values made up.
+3. **A rule for errors:** replace the silent `runCatching { }` with a small helper (`quietly("what")`) that logs a
+   failure to the drive log once, then carries on. Nothing gets more fragile, and the next "it didn't work" comes
+   with a reason in the log, as the map's `MAP: off - …` lines did.
+
+## Phase 1 — Split the screens (invisible)
+
+1. **Main screen: one file per page.** `MainActivity` becomes a thin host (navigation, back, the 5-second refresh) and
+   each `Page` becomes its own class in `ui/pages/` (`HomePage`, `ObdPage`, `DriveModePage`, `VoicePage`, …). They
+   share a small `PageContext` (settings, the `Ui` kit, "go to page", "refresh").
+2. **Drive Mode: one class per tab.** `CarTab`, `MusicTab`, `GoTab` and `RadioTab` move into `drive/tabs/`; the activity
+   keeps the pager, the opening animation and the tick. The coach row becomes its own small view (`CoachRow`).
+3. **The 3D scene in layers.** `DriveCar3DView` hands drawing to small layer classes (`RoadLayer`,
+   `BuildingsLayer`, `SignalsLayer`, `LampsLayer`, `ChipsLayer`, `DoorsLayer`, `EggsLayer`), each owning its paints
+   and eases. A layer that has nothing to show is skipped, and each can say whether it needs another frame. That's the
+   key to Phase 5's battery win.
+
+After this phase no file should be over about 800 lines, and adding a settings page or a scene effect touches one file.
+
+## Phase 2 — The brain as a state machine (invisible; test drive after)
+
+`DriveMonitorService` decides a lot with flags spread over 1,900 lines (car connected, greeting done, music started,
+paused by us, grace periods). This phase pulls that logic out into a pure **`DriveBrain`**:
+
+- **States:** idle → car seen → greeting → music starting → playing ⇄ paused → drive ending → idle.
+- **Events in:** Bluetooth or Android Auto connected or disconnected, media state changed, speech done, OBD alert,
+  timers.
+- **Commands out:** speak, start music, resume, show alert, log.
+
+The service becomes the adapter: it turns Android callbacks into events and commands into real calls. The brain is
+then tested completely by the Phase 0 replay tests, including the awkward cases (YouTube Music pausing itself after
+the greeting, a call mid-greeting, Bluetooth flapping at a red light).
+
+`Greeting.kt` splits the same way: `GreetingText` (pure, already partly there) and `Greeter` (audio, focus, premium
+voice → phone voice fallback).
+
+## Phase 3 — One way to do work in the background (invisible; test drive after)
+
+Replace the hand-made threads, handlers and volatile flags with **Kotlin coroutines** and **flows**:
+
+- **One scope per job** (OBD connection, map feed, traffic feed, updater). Stopping a scope cancels everything inside
+  it, which removes the whole class of "a late worker posted after stop" and "socket left open on stall" bugs.
+- **Live car data as a `StateFlow`.** `ObdManager` publishes snapshots (`live`, `body`, `trip`). Drive Mode, the home
+  screen, Android Auto and the gear advice collect what they need. This replaces the `onLiveChanged` /
+  `onBodyChanged` callbacks and most of the `@Volatile` fields.
+- `ObdManager` is split along the way into `ObdConnection` (connect, reconnect, back-off), `ObdPoller` (rounds, quick
+  lane, body bursts, the `nap`/`wake` logic) and `CarState` (what was read, the trip, fuel per mode), keeping
+  `ObdSession` and the read-only gate as they are.
+
+The timing that was tuned on your drives stays exactly the same: the quick lane at ≥150 ms, body reads every 3 s
+while moving, retry after 3 s, once a minute after that. The replay tests and a drive log check it.
+
+## Phase 4 — Settings and data (invisible)
+
+- **`Prefs` grouped by subject:** `DriveModeSettings`, `VoiceSettings`, `MusicSettings`, `MapSettings`, `ObdSettings`,
+  with the same keys underneath. A settings change is published as a flow, so screens update themselves instead of
+  re-reading on every tick.
+- **One owner per stored file** (trips, route memory, mode fuel, catalyst log, radio list). Each is written atomically
+  (write to a temporary file, then rename), so a crash or a flat battery can never leave half a file.
+- **A backup and restore test** that round-trips every restorable setting, so a new setting can't be forgotten in
+  backups.
+
+## Phase 5 — Performance and battery, by measurement
+
+Using the Phase 0 baseline:
+
+- **Draw only when something changes.** Parked with nothing moving, Drive Mode should draw at 0 fps (today the
+  easter-egg snow and some eases keep it busy). While driving, the 3D scene runs at the display rate, and the numbers
+  update when a reading arrives.
+- **Smaller 3D frame memory:** decode frames at the size actually shown (often less than 600 px wide in portrait),
+  and cache fewer frames when parked.
+- **Map and buildings:** time spent per frame in matching and `Buildings3D.Mesh`, from the trace. Only what the trace
+  shows is worth doing.
+- **Wake-ups:** GPS only while Drive Mode shows the road; feeds stop when the screen is off.
+
+Each change ships with its before and after numbers in the commit.
+
+## Phase 6 — Build hygiene (invisible)
+
+- **A `:core` module** for everything pure: OBD decoding, the score, gear advice, roads, traffic, route memory, the
+  drive brain. Its tests run as plain JVM tests without Robolectric, much faster, and the module *can't* use Android
+  by accident, which keeps the logic honest.
+- **Lint with a baseline** and a few static checks (unused code, long functions) on CI, so the files stay small.
+- **Removing what's dead:** `Prefs.showSplash` and other settings kept only for old settings files get a documented
+  "read once, then ignore" path. Unused strings and old assets go.
+
+---
+
+## Order, size and what you'd notice
+
+| Phase | Risk | Size | You'd notice |
+|---|---|---|---|
+| 0 Safety net | low | small | nothing (better logs when something fails) |
+| 1 Split screens | low | medium | nothing |
+| 2 Drive brain | **medium** | medium | nothing, if all goes well; **test drive** |
+| 3 Coroutines + flows | **medium** | large | snappier reconnects; **test drive** |
+| 4 Settings and data | low | small | nothing |
+| 5 Performance | low | medium | less battery and heat in the car, smoother parked |
+| 6 Build hygiene | low | small | nothing |
+
+New features can carry on between phases, ideally in the newly split files, so the old big ones don't grow again.
+
+## What this plan deliberately does *not* do
+
+- **No language change** (Rust, Flutter, …) and **no Jetpack Compose rewrite** of the UI. The look comes from the code-built
+  design kit and it's what you like; Compose would mean redoing every screen for no visible gain.
+- **No new permissions and no new data leaving the phone.**
+- **No change to the car rules.**
+
+## Decisions for the owner
+
+1. **Go ahead with Phase 0 + 1 now?** Low risk, nothing visible.
+2. **Phases 2 and 3 each need one ordinary drive with a drive log afterwards.** OK to schedule them around your
+   drives?
+3. **Snow in Drive Mode keeps the screen drawing while parked in December.** Keep it as it is until Phase 5's
+   "draw only when needed" lands, or limit it now to the first minute after parking?
