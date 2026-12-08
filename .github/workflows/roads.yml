@@ -44,6 +44,9 @@ jobs:
             --date 20261203 --index flex_mem --verify
           python tools/roads/build_buildings.py tools/roads/test/buildings-test.osm "$RUNNER_TEMP/buildings-test.bin" \
             --date 20261204 --index flex_mem --verify
+          python tools/roads/build_signals.py tools/roads/test/signals-test.osm "$RUNNER_TEMP/signals-test.bin" \
+            --date 20261208 --verify
+          cmp "$RUNNER_TEMP/signals-test.bin" app/src/test/resources/signals-test.bin
 
       - name: Download the Netherlands extract
         run: |
@@ -58,6 +61,12 @@ jobs:
           mkdir -p dist
           python tools/roads/build_roads.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/roads-nl.bin --verify
           (cd dist && sha256sum roads-nl.bin > roads-nl.bin.sha256 && cat roads-nl.bin.sha256 && ls -l roads-nl.bin)
+
+      - name: Build signals-nl.bin
+        # Where the traffic lights on car roads stand (not their live state: that isn't public).
+        run: |
+          python tools/roads/build_signals.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/signals-nl.bin --verify
+          (cd dist && sha256sum signals-nl.bin > signals-nl.bin.sha256 && cat signals-nl.bin.sha256 && ls -l signals-nl.bin)
 
       - name: Build buildings-nl.bin
         # Footprints + heights for Drive Mode's 3D buildings; the same extract, its own node index.
@@ -78,12 +87,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           DATE=$(date -u +%Y-%m-%d)
-          NOTES="Offline road and building map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL). Built ${DATE}. Not an app release: the app downloads roads-nl.bin and buildings-nl.bin from here by itself."
+          NOTES="Offline road, traffic-light and building map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, signals-nl.bin and buildings-nl.bin from here by itself."
           if ! gh release view roads --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create roads dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 \
+            gh release create roads dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/signals-nl.bin dist/signals-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
               --title "Road map (Netherlands)" --notes "$NOTES"
           else
-            gh release upload roads dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload roads dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/signals-nl.bin dist/signals-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit roads --repo "$GITHUB_REPOSITORY" --prerelease --notes "$NOTES"
           fi

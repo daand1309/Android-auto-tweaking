@@ -47,6 +47,23 @@ object RoadAhead {
     /** A building round the car: its outline (car frame, metres, x y pairs, not closed) and its height. */
     class Footprint(val pts: FloatArray, val heightM: Float)
 
+    /**
+     * A traffic light on the road ahead: the point on the road's centreline level with it ([x], [y], car frame),
+     * the road's direction there ([dx], [dy], a unit vector in the car frame), how far along the road it is
+     * ([aheadM], a little negative just after passing it) and its [kind] ([TrafficSignal.JUNCTION] / CROSSING).
+     */
+    class Signal(val x: Float, val y: Float, val dx: Float, val dy: Float, val aheadM: Float, val kind: Int)
+
+    /** Lights at most this far ahead along the road (the road ahead is [AHEAD_M]: the picture ends there). */
+    const val SIGNALS_AHEAD_M = 150.0
+    /** Lights within this much of one another along the road are one junction: only the first is kept. */
+    const val SIGNAL_GROUP_M = 25.0
+    /** A light this far beyond the road's edge is on something else (a side road's approach, a cycle path). */
+    private const val SIGNAL_OFF_ROAD_M = 3.0
+    /** A light that faces more than this away from the car's way is for the other direction. */
+    private const val SIGNAL_FACING_DEG = 60.0
+    private const val MAX_SIGNALS = 4
+
     /** Buildings this far round the car are looked up (the drawing fades out well before). */
     const val BUILDINGS_RADIUS_M = 190.0
     const val MAX_BUILDINGS = 220
@@ -83,6 +100,8 @@ object RoadAhead {
          */
         val originLat: Double = Double.NaN,
         val originLon: Double = Double.NaN,
+        /** The traffic lights on the road ahead, nearest first (empty without a traffic-lights map). */
+        val signals: List<Signal> = emptyList(),
     )
 
     /** Lane/width figures for a road: from its tags where known, from [Defaults] where not. */
@@ -147,6 +166,7 @@ object RoadAhead {
         aheadM: Double = AHEAD_M,
         backM: Double = BACK_M,
         buildings: BuildingSource? = null,
+        signals: SignalSource? = null,
     ): Result {
         val frame = LocalFrame(match.lat, match.lon)
         val net = Net(source.waysNear(match.lat, match.lon, LOAD_RADIUS_M), frame)
@@ -209,12 +229,66 @@ object RoadAhead {
             }
         }
 
+        val lights = if (signals == null) emptyList() else signalsAhead(
+            runCatching { signals.signalsNear(match.lat, match.lon, min(aheadM, SIGNALS_AHEAD_M) + 30.0) }.getOrDefault(emptyList()),
+            frame, ahead.xs, ahead.ys, p.widthM / 2 + SIGNAL_OFF_ROAD_M, min(aheadM, SIGNALS_AHEAD_M), ::car, sn, cs)
+
         val w = match.way
         return Result(
             centre, carIndex, w.cls, w.link, w.roundabout, w.bridge, w.tunnel, w.isOneway,
             p.lanesTotal, p.lanesPerDirection, p.laneWidthM.toFloat(), p.widthM.toFloat(), p.carOffsetM.toFloat(),
-            w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon,
+            w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon, lights,
         )
+    }
+
+    /**
+     * Of [all], the lights standing on the road ahead ([xs], [ys]: the path in metres east / north of the match,
+     * from the car outwards): within [maxOffM] of it, at most [maxAheadM] along, and for the car's direction
+     * when the map says which way they face. One per junction, nearest first. [car] turns east / north into the
+     * car frame; [sn] / [cs] the frame's rotation (for directions).
+     */
+    private fun signalsAhead(all: List<TrafficSignal>, frame: LocalFrame, xs: List<Double>, ys: List<Double>, maxOffM: Double,
+                             maxAheadM: Double, car: (Double, Double) -> Pt, sn: Double, cs: Double): List<Signal> {
+        if (all.isEmpty() || xs.size < 2) return emptyList()
+        class Hit(val along: Double, val e: Double, val n: Double, val ux: Double, val uy: Double, val kind: Int)
+        val hits = ArrayList<Hit>()
+        for (sg in all) {
+            val e = frame.eastE6(sg.lonE6); val n = frame.northE6(sg.latE6)
+            var best = Double.MAX_VALUE; var bestAlong = 0.0; var be = 0.0; var bn = 0.0; var bux = 0.0; var buy = 1.0
+            var s = 0.0
+            for (i in 1 until xs.size) {
+                val ax = xs[i - 1]; val ay = ys[i - 1]
+                val vx = xs[i] - ax; val vy = ys[i] - ay
+                val len = hypot(vx, vy)
+                if (len < 1e-6) continue
+                val ux = vx / len; val uy = vy / len
+                // The first stretch reaches a little behind the car: a light just passed still shows under it.
+                // Further behind than that is not on the road ahead at all.
+                val raw = (e - ax) * ux + (n - ay) * uy
+                if (i == 1 && raw < -5.0) { s += len; continue }
+                val t = raw.coerceIn(if (i == 1) -5.0 else 0.0, len)
+                val px = ax + ux * t; val py = ay + uy * t
+                val off = hypot(e - px, n - py)
+                if (off < best) { best = off; bestAlong = s + t; be = px; bn = py; bux = ux; buy = uy }
+                s += len
+            }
+            if (best > maxOffM || bestAlong > maxAheadM || bestAlong < -5.0) continue
+            if (!sg.facingDeg.isNaN() && MapMatcher.angleDiff(sg.facingDeg.toDouble(), MapMatcher.bearing(bux, buy)) > SIGNAL_FACING_DEG) continue
+            hits += Hit(bestAlong, be, bn, bux, buy, sg.kind)
+        }
+        hits.sortBy { it.along }
+        val out = ArrayList<Signal>()
+        var lastAlong = Double.NEGATIVE_INFINITY
+        for (h in hits) {
+            if (h.along - lastAlong < SIGNAL_GROUP_M) continue
+            lastAlong = h.along
+            val c = car(h.e, h.n)
+            // A direction (east, north) into the car frame: the rotation of car() without its shift.
+            val dx = -h.ux * cs + h.uy * sn; val dy = -(h.ux * sn + h.uy * cs)
+            out += Signal(c.x, c.y, dx.toFloat(), dy.toFloat(), h.along.toFloat(), h.kind)
+            if (out.size >= MAX_SIGNALS) break
+        }
+        return out
     }
 
     private fun edge(way: Int, lowerVertex: Int): Long = (way.toLong() shl 32) or lowerVertex.toLong()

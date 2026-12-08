@@ -13,7 +13,12 @@ class RoadAround(
     val fromMap: Boolean = false,
     /** The map's speed limit on this road (km/h), 0 = not known. */
     val speedLimitKmh: Int = 0,
+    /** Traffic lights on the road ahead, nearest first (from the traffic-lights map; empty without it). */
+    val signals: List<Signal> = emptyList(),
 ) {
+    /** The nearest traffic light still ahead (or just passed), or null. */
+    val nextSignal: Signal? get() = signals.firstOrNull()
+
     /**
      * With the map: is there a road branching off to the [left] (else right) with its junction within [aheadM]
      * ahead? Null without the map (nothing known).
@@ -26,6 +31,14 @@ class RoadAround(
                 (s.centre[2 * (n - 1)] - s.centre[0]).let { dx -> if (left) dx > 2f else dx < -2f }
         }
     }
+
+    /**
+     * A traffic light on the road ahead (car frame, metres): its stop line across the car's half of the road
+     * ([stopLine], 4 corners as x y pairs), where its pole stands ([poleX], [poleY]), how far along the road it is
+     * ([aheadM]) and its kind ([com.daand.drivemusic.roads.TrafficSignal.JUNCTION] / CROSSING). Only where it is:
+     * whether it is red or green is not known (that data is not public).
+     */
+    class Signal(val stopLine: FloatArray, val poleX: Float, val poleY: Float, val aheadM: Float, val kind: Int)
 
     /** A road branching off: its centre line (car frame, metres, from the junction outwards) and half its width. */
     class SideRoad(val centre: FloatArray, val halfWidth: Float)

@@ -201,6 +201,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                 if (Math.abs(speedShown - speedKmh) > 0.2f) postInvalidateOnAnimation()
                 if (roadShown * (1f - bay) > 0.01f) drawRoad(canvas, dst, gr, frame, roadShown * (1f - bay))
             }
+            if (roadShown * (1f - bay) > 0.01f) drawSignals(canvas, dst, frame, roadShown * (1f - bay))
             // The town round the car: on the road, and parked in the bay too.
             val town = maxOf(roadShown * (1f - bay), parkShown)
             if (town > 0.01f) drawBuildings(canvas, dst, frame, town)
@@ -309,6 +310,16 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                 strokeGround(canvas, dst, g, frame, dash, dashPaint)
             }
         }
+        // Traffic lights ahead (the traffic-lights map): the painted stop line across the car's half of the road.
+        roadNowCached?.signals?.let { list ->
+            for (s in list) {
+                val a = signalFade(s.aheadM)
+                if (a <= 0.01f) continue
+                for (k in 0 until 8) stopTmp[k] = s.stopLine[k] / u
+                stopPaint.alpha = (a * 235).toInt()
+                groundPath(g, frame, dst, stopTmp)?.let { canvas.drawPath(it, stopPaint) }
+            }
+        }
         // Fade out towards the view's edges: an oval around where the car stands.
         canvas.save()
         canvas.translate(ocx, ocy)
@@ -317,6 +328,69 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.restore()
         canvas.restoreToCount(layer)
     }
+    private val stopPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFEDEDED.toInt() }
+    private val stopTmp = FloatArray(8)
+
+    /** A traffic light shows from [SIGNAL_SHOW_M] ahead, fading in over the 40 m before, and fades out just after it is passed. */
+    private fun signalFade(aheadM: Float): Float =
+        ((SIGNAL_SHOW_M - aheadM) / 40f).coerceIn(0f, 1f) * ((aheadM + com.daand.drivemusic.drive.MapRoad.SIGNAL_PASSED_M) / 4f).coerceIn(0f, 1f)
+
+    // ---- Traffic lights standing by the road (where they are; red or green isn't known, so the lamps stay dark) ----
+    private val polePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8C939C.toInt(); strokeCap = Paint.Cap.ROUND }
+    private val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF15171A.toInt() }
+    private val headEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFF5A616B.toInt() }
+    private val signalLampPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val headRect = RectF()
+    private val sp0 = android.graphics.PointF()
+    private val sp1 = android.graphics.PointF()
+
+    /** A point (model units, z up) through camera [cam] into [out] (0..1 of the frame); false when it is too near or behind it. */
+    private fun project3(cam: FloatArray, x: Float, y: Float, z: Float, out: android.graphics.PointF): Boolean {
+        val w = cam[8] * x + cam[9] * y + cam[10] * z + cam[11]
+        if (w < com.daand.drivemusic.drive.Buildings3D.MIN_W) return false
+        out.set((cam[0] * x + cam[1] * y + cam[2] * z + cam[3]) / w, (cam[4] * x + cam[5] * y + cam[6] * z + cam[7]) / w)
+        return true
+    }
+
+    /**
+     * Each traffic light on the road ahead in [frame]'s perspective: a grey pole at the road's right edge with a
+     * dark signal head on top, its three lamps faintly tinted (unlit: the live state is not public). Far ones
+     * first; fading in from [SIGNAL_SHOW_M] like the stop line.
+     */
+    private fun drawSignals(canvas: Canvas, dst: RectF, frame: Int, alpha: Float) {
+        val list = roadNowCached?.signals
+        if (list.isNullOrEmpty()) return
+        val cam = camera?.of(frame) ?: return
+        val u = DriveCar.METRES_PER_UNIT.toFloat()
+        for (i in list.indices.reversed()) {
+            val s = list[i]
+            val a = signalFade(s.aheadM) * alpha
+            if (a <= 0.01f) continue
+            val x = s.poleX / u; val y = s.poleY / u
+            if (!project3(cam, x, y, 0f, sp0) || !project3(cam, x, y, POLE_M / u, sp1)) continue
+            val bx = dst.left + sp0.x * dst.width(); val by = dst.top + sp0.y * dst.height()
+            val tx = dst.left + sp1.x * dst.width(); val ty = dst.top + sp1.y * dst.height()
+            val hPx = by - ty
+            if (hPx < 3f * d) continue                       // a speck on the horizon: nothing to see yet
+            polePaint.alpha = (a * 255).toInt(); polePaint.strokeWidth = (hPx * 0.035f).coerceIn(1f * d, 6f * d)
+            canvas.drawLine(bx, by, tx, ty, polePaint)
+            // The head: the top 1.1 m of the pole, about a third as wide as it is tall.
+            val headH = hPx * HEAD_M / POLE_M; val headW = headH * 0.36f
+            headRect.set(tx - headW / 2, ty, tx + headW / 2, ty + headH)
+            val rr = headW * 0.25f
+            headPaint.alpha = (a * 255).toInt()
+            canvas.drawRoundRect(headRect, rr, rr, headPaint)
+            headEdge.alpha = (a * 200).toInt(); headEdge.strokeWidth = (headW * 0.06f).coerceAtLeast(0.6f * d)
+            canvas.drawRoundRect(headRect, rr, rr, headEdge)
+            val lr = headW * 0.3f
+            for (k in 0 until 3) {
+                signalLampPaint.color = SIGNAL_LAMPS[k]
+                signalLampPaint.alpha = (a * 60).toInt()   // faint: unlit lenses, not a state
+                canvas.drawCircle(tx, ty + headH * (k + 0.5f) / 3f, lr, signalLampPaint)
+            }
+        }
+    }
+
     private val wetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF07090C.toInt() }
 
     // ---- 3D buildings along the real road (the buildings map) ----
@@ -704,6 +778,47 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.drawText(limitKmh.toString(), cx, cy - (signText.ascent() + signText.descent()) / 2, signText)
     }
 
+    // ---- The next traffic light: a small chip under the speed limit, "120 m" ----
+    private var chipShown = 0f
+    private var chipM = 0
+    private var chipLabel = ""
+    private val chipBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE61A1D21.toInt() }
+    private val chipIcon = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFFE6E8EB.toInt() }
+    private val chipText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFE6E8EB.toInt(); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+    private val chipRect = RectF()
+
+    /**
+     * How far the next traffic light on the road is, top left under the speed limit sign: a line-drawn traffic
+     * light and the distance (rounded to 10 m, to 50 m further out). Fades in and out with the map.
+     */
+    private fun drawSignalChip(canvas: Canvas) {
+        val next = roadNowCached?.nextSignal?.takeIf { roadShown > 0.5f && it.aheadM in 0f..SIGNAL_SHOW_M }
+        if (next != null) DriveCar.signalDistance(next.aheadM).let { if (it != chipM) { chipM = it; chipLabel = "$it m" } }
+        val target = if (next != null) 1f else 0f
+        chipShown = if (Motion.enabled) (chipShown + (target - chipShown) * fk(0.12f)).let { if (Math.abs(it - target) < 0.02f) target else it } else target
+        if (chipShown != target) invalidate()
+        if (chipShown <= 0.01f) return
+        val a = (chipShown * 255).toInt()
+        val top = 16f * d + (if (limitShown > 0.01f) 44f * d + 8f * d else 0f)
+        val label = chipLabel
+        chipText.textSize = 15f * resources.displayMetrics.scaledDensity
+        val h = 32f * d
+        val w = 12f * d + 10f * d + 8f * d + chipText.measureText(label) + 12f * d
+        chipRect.set(16f * d, top, 16f * d + w, top + h)
+        chipBg.alpha = (chipShown * 0xE6).toInt()
+        canvas.drawRoundRect(chipRect, h / 2, h / 2, chipBg)
+        // The icon: a rounded box with three lamps, line-drawn like the app's other icons.
+        val ix = chipRect.left + 12f * d; val iy = top + 7f * d
+        chipIcon.alpha = a; chipIcon.strokeWidth = 1.5f * d
+        chipRect.set(ix, iy, ix + 10f * d, iy + 18f * d)
+        canvas.drawRoundRect(chipRect, 3f * d, 3f * d, chipIcon)
+        for (k in 0 until 3) canvas.drawCircle(ix + 5f * d, iy + (3.5f + 5.5f * k) * d, 1.6f * d, chipIcon)
+        chipText.alpha = a
+        canvas.drawText(label, ix + 10f * d + 8f * d, top + h / 2 - (chipText.ascent() + chipText.descent()) / 2, chipText)
+    }
+
     private fun drawGlow(canvas: Canvas, dst: RectF) {
         if (glowColor == 0) return
         // Under the wheels (the frames keep a margin of shadow below the car), not cut off by the view's edge.
@@ -722,7 +837,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     }
 
     override fun drawOver(canvas: Canvas, dst: RectF, pos: Float) {
-        if (showRoad) drawSpeedLimit(canvas)
+        if (showRoad) { drawSpeedLimit(canvas); drawSignalChip(canvas) }
         if (anchors.isEmpty()) return
         var settling = false
         // Lamps first (under the labels). Power on: taillights, then the headlights sweep up after them.
@@ -865,6 +980,13 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         const val ROAD_EVERY_MS = 33L
         /** The red of a Dutch speed-limit sign's ring (a road sign, not a status colour). */
         const val SIGN_RED = 0xFFD6252B.toInt()
+        /** Traffic lights are shown from this far ahead along the road (and the chip counts down from here). */
+        const val SIGNAL_SHOW_M = 150f
+        /** The pole, and the signal head at its top, in metres. */
+        const val POLE_M = 3.4f
+        const val HEAD_M = 1.1f
+        /** The three lamps, top to bottom; drawn faint (unlit). */
+        val SIGNAL_LAMPS = intArrayOf(0xFFE5483F.toInt(), 0xFFE8A93A.toInt(), 0xFF3FCB6A.toInt())
         /** Share of the way to the new road shape per 100 ms (about half a second to settle), whatever the rate. */
         const val ROAD_EASE = 0.3f
         /** The buildings' colours: cool dark grey walls, lighter roofs (shaded per wall by the light). */

@@ -1050,7 +1050,8 @@ class DriveModeActivity : Activity() {
             map?.let { mr.layout(it) } ?: com.daand.drivemusic.drive.RoadLayout.TWO_WAY,
             map?.let { mr.sideRoads(it, pose) }.orEmpty(),
             map?.let { mr.buildings(it) }.orEmpty(), pose,
-            fromMap = map != null, speedLimitKmh = map?.maxSpeedKmh ?: 0)
+            fromMap = map != null, speedLimitKmh = map?.maxSpeedKmh ?: 0,
+            signals = map?.let { mr.signals(it, pose, com.daand.drivemusic.drive.MapRoad.Glide.moved(speedMs, android.os.SystemClock.elapsedRealtime() - (fixed?.atMs ?: 0L))) }.orEmpty())
     }
 
     override fun onPause() {

@@ -1441,6 +1441,15 @@ class MainActivity : Activity() {
         mapPackRows(com.daand.drivemusic.roads.RoadPackStore, if (dutch) "Wegenkaart" else "Road map",
             if (dutch) "Download de wegenkaart" else "Download the road map", dutch)
         if (com.daand.drivemusic.roads.RoadPackStore.installed(this) == null) return
+        switch(if (dutch) "Verkeerslichten op de weg vooruit" else "Traffic lights on the road ahead", prefs.trafficLights) { prefs.trafficLights = it; render() }
+        if (prefs.trafficLights) {
+            mapPackRows(com.daand.drivemusic.roads.SignalPackStore, if (dutch) "Verkeerslichtenkaart" else "Traffic-lights map",
+                if (dutch) "Download de verkeerslichtenkaart" else "Download the traffic-lights map", dutch)
+            text(if (dutch) "Waar de verkeerslichten staan, uit OpenStreetMap: een stopstreep op de weg, de paal ernaast en hoe ver het volgende licht is. " +
+                    "Of het rood of groen is, is niet openbaar - die gegevens krijgen alleen erkende dienstverleners."
+                 else "Where the traffic lights stand, from OpenStreetMap: a stop line on the road, the pole beside it and how far the next one is. " +
+                    "Whether it is red or green is not public - only certified service providers get that data.")
+        }
         switch(if (dutch) "3D-gebouwen langs de weg" else "3D buildings along the road", prefs.buildings3d) { prefs.buildings3d = it }
         mapPackRows(com.daand.drivemusic.roads.BuildingPackStore, if (dutch) "Gebouwenkaart" else "Buildings map",
             if (dutch) "Download de gebouwenkaart" else "Download the buildings map", dutch)
@@ -1483,7 +1492,8 @@ class MainActivity : Activity() {
     private fun roadMapSummary(r: com.daand.drivemusic.roads.MapPackStore.Status.Ready, dutch: Boolean): String {
         val months = java.text.DateFormatSymbols(java.util.Locale(if (dutch) "nl" else "en")).shortMonths
         val m = (r.buildDate / 100 % 100 - 1).coerceIn(0, 11)
-        return (if (dutch) "Nederland" else "Netherlands") + ", ${Math.round(r.sizeBytes / 1_048_576.0)} MB, ${r.buildDate % 100} ${months[m]}"
+        val size = if (r.sizeBytes < 1_048_576L) "${maxOf(1L, Math.round(r.sizeBytes / 1024.0))} KB" else "${Math.round(r.sizeBytes / 1_048_576.0)} MB"
+        return (if (dutch) "Nederland" else "Netherlands") + ", $size, ${r.buildDate % 100} ${months[m]}"
     }
 
     /** Themes and animations: how the whole app looks. A new theme shows up here by itself (Style.ALL_THEMES). */

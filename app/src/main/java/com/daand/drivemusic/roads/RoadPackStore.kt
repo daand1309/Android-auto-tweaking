@@ -46,6 +46,11 @@ abstract class MapPackStore<T : Any>(
     protected abstract fun wanted(p: Prefs): Boolean
     protected abstract fun checkedAt(p: Prefs): Long
     protected abstract fun setCheckedAt(p: Prefs, at: Long)
+    /**
+     * A small pack fetched by itself (on Wi-Fi) once the owner uses it, rather than waiting for the download
+     * button: [maybeUpdate] then also does the first download.
+     */
+    protected open val autoInstall: Boolean = false
     /** After the first download (switch the feature on, unless the owner chose). */
     protected open fun installedFirstTime(p: Prefs) {}
 
@@ -115,12 +120,15 @@ abstract class MapPackStore<T : Any>(
 
     /**
      * Once a month, if the owner uses the real road and the phone is on Wi-Fi: has a newer pack been published?
-     * If so it is downloaded. Cheap to call often (it returns at once when it is not due).
+     * If so it is downloaded. Cheap to call often (it returns at once when it is not due). With [autoInstall] it
+     * also fetches the pack the first time (once per app start if that fails).
      */
     fun maybeUpdate(ctx: Context, now: Long = System.currentTimeMillis()) {
         val app = ctx.applicationContext
         val prefs = Prefs(app)
-        if (!wanted(prefs) || !due(checkedAt(prefs), now) || installed(app) == null) return
+        if (!wanted(prefs)) return
+        if (installed(app) == null) { if (!autoInstall || transient is Status.Failed) return }
+        else if (!due(checkedAt(prefs), now)) return
         if (!isUnmetered(app) || !running.compareAndSet(false, true)) return
         Thread({
             try { run(app, allowMetered = false, onlyIfNewer = true) } finally { running.set(false) }
@@ -180,7 +188,7 @@ abstract class MapPackStore<T : Any>(
             Files.move(part.toPath(), file(ctx).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             shaFile(ctx).writeText(expected)
             installedFirstTime(prefs)
-            DriveLog.log("ROADS: $what installed (${installed(ctx)?.sizeBytes?.div(1024 * 1024)} MB)")
+            DriveLog.log("ROADS: $what installed (${installed(ctx)?.sizeBytes?.div(1024)} KB)")
             set(null)
         } catch (e: Fail) {
             part.delete()
@@ -263,4 +271,14 @@ object BuildingPackStore : MapPackStore<BuildingPack>("buildings-nl.bin", "build
     override fun wanted(p: Prefs) = p.realRoad && p.buildings3d
     override fun checkedAt(p: Prefs) = p.buildingsCheckedAt
     override fun setCheckedAt(p: Prefs, at: Long) { p.buildingsCheckedAt = at }
+}
+
+/** The traffic-lights map (`signals-nl.bin`, a few hundred KB): where the lights on the road ahead stand. */
+object SignalPackStore : MapPackStore<SignalPack>("signals-nl.bin", "traffic-lights map") {
+    override fun peek(f: File) = SignalPack.peek(f)
+    override fun openPack(f: File) = SignalPack.open(f)
+    override fun wanted(p: Prefs) = p.realRoad && p.trafficLights
+    override fun checkedAt(p: Prefs) = p.signalsCheckedAt
+    override fun setCheckedAt(p: Prefs, at: Long) { p.signalsCheckedAt = at }
+    override val autoInstall = true
 }

@@ -22,6 +22,7 @@ class App : Application() {
         // The offline road map: at most once a month, on Wi-Fi, only if "Real road" is on (returns at once otherwise).
         runCatching { com.daand.drivemusic.roads.RoadPackStore.maybeUpdate(this) }
         runCatching { com.daand.drivemusic.roads.BuildingPackStore.maybeUpdate(this) }
+        runCatching { com.daand.drivemusic.roads.SignalPackStore.maybeUpdate(this) }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             // OBD poller is stopped with Thread.interrupt(); sleep() surfaces that as

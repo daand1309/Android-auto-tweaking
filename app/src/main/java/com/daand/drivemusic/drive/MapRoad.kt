@@ -205,6 +205,44 @@ object MapRoad {
     }
     @Volatile private var blocksMemo: Pair<RoadAhead.Result, List<Buildings3D.Block>>? = null
 
+    /**
+     * The traffic lights on the road ahead ([RoadAhead.Result.signals]), moved on like [aheadLine] with [drivenM]
+     * driven since the fix: each a stop line across the car's own half of the road and the pole at its right
+     * edge (Dutch lights stand on the right). Lights passed more than a few metres ago are left out.
+     */
+    fun signals(r: RoadAhead.Result, pose: Pose, drivenM: Float): List<RoadAround.Signal> {
+        if (r.signals.isEmpty()) return emptyList()
+        val lay = layout(r)
+        val lane = (lay.leftEdge - lay.rightEdge) / (r.lanesPerDirection.coerceAtLeast(1) + (if (r.oneway) 0 else (r.lanesTotal - r.lanesPerDirection).coerceAtLeast(1)))
+        val rightM = lay.rightEdge
+        val leftM = if (r.oneway) lay.leftEdge else lay.rightEdge + lane * r.lanesPerDirection.coerceAtLeast(1)
+        val out = ArrayList<RoadAround.Signal>(r.signals.size)
+        for (s in r.signals) {
+            val ahead = s.aheadM - drivenM
+            if (ahead < -SIGNAL_PASSED_M) continue
+            // Left of the road's direction (car frame: x = left): (-dy, dx). The car's lane is carOffsetM right of the centre.
+            val lx = -s.dy; val ly = s.dx
+            val bx = s.x - lx * r.carOffsetM; val by = s.y - ly * r.carOffsetM
+            val h = STOP_LINE_M / 2
+            fun put(a: FloatArray, i: Int, across: Float, along: Float) {
+                val px = bx + lx * across + s.dx * along; val py = by + ly * across + s.dy * along
+                a[2 * i] = pose.x(px, py); a[2 * i + 1] = pose.y(px, py)
+            }
+            val line = FloatArray(8)
+            put(line, 0, rightM, h); put(line, 1, leftM, h); put(line, 2, leftM, -h); put(line, 3, rightM, -h)
+            val pole = FloatArray(2)
+            put(pole, 0, rightM - POLE_OUT_M, 0f)
+            out += RoadAround.Signal(line, pole[0], pole[1], ahead, s.kind)
+        }
+        return out
+    }
+    /** A light passed this long ago is no longer drawn. */
+    const val SIGNAL_PASSED_M = 4f
+    /** The painted stop line's width along the road (CROW: 0.3 m; a touch wider reads better at a distance). */
+    const val STOP_LINE_M = 0.45f
+    /** The pole stands this far beyond the road's right edge. */
+    const val POLE_OUT_M = 1.2f
+
     /** The side roads at junctions just ahead, moved on like [aheadLine]. */
     fun sideRoads(r: RoadAhead.Result, pose: Pose): List<RoadAround.SideRoad> = r.sideRoads.mapNotNull { s ->
         if (s.points.size < 2) null
@@ -258,7 +296,10 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         if (!com.daand.drivemusic.Prefs(ctx).realRoad) return false
         val pack = com.daand.drivemusic.roads.RoadPackStore.open(ctx) ?: return false
         val prefs = com.daand.drivemusic.Prefs(ctx)
-        tracker = RoadTracker(pack, if (prefs.buildings3d) com.daand.drivemusic.roads.BuildingPackStore.open(ctx) else null)
+        val signals = com.daand.drivemusic.roads.SignalPackStore
+        if (prefs.trafficLights) runCatching { signals.maybeUpdate(ctx) }   // the first time: fetched by itself on Wi-Fi
+        tracker = RoadTracker(pack, if (prefs.buildings3d) com.daand.drivemusic.roads.BuildingPackStore.open(ctx) else null,
+            if (prefs.trafficLights) signals.open(ctx) else null)
         thread = HandlerThread("road-map").also { it.start(); worker = Handler(it.looper) }
         feed.addListener(listener)
         feed.start()

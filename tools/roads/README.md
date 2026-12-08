@@ -100,3 +100,25 @@ python3 tools/roads/build_roads.py tools/roads/test/roads-test.osm app/src/test/
 If you change the format or the filter, regenerate it and the Kotlin tests (`roads/*Test.kt`) will tell you what moved.
 
 Map data (c) OpenStreetMap contributors, ODbL.
+
+## Traffic lights ("DMTL" v1)
+
+`build_signals.py` writes `signals-nl.bin` (a few hundred KB) from the same extract: **where** the traffic lights
+on car roads stand, for Drive Mode's stop line, pole and "next light in 120 m" chip. Their live state (red / green,
+countdowns) is not in it and cannot be: in the Netherlands that data goes from the smart traffic lights (iVRI)
+through UDAP only to certified, contracted service providers.
+
+Kept: nodes with `highway=traffic_signals`, or `crossing=traffic_signals` (kind 1, a pedestrian crossing), that
+lie on a car road (the road pack's classes). Lights on cycle paths and footways, and nodes on no way, are dropped.
+`traffic_signals:direction=forward|backward` (or `direction=`) becomes the bearing of travel the light is for,
+from the way's direction at that node; otherwise 255 (every direction).
+
+```
+python3 tools/roads/build_signals.py netherlands-latest.osm.pbf signals-nl.bin --verify
+```
+
+Little-endian: `"DMTL"`, u32 version 1, u32 build date (yyyymmdd), u32 count, u32 reserved; then `count` x
+10 bytes sorted by latitude: i32 lat, i32 lon (1e-6 deg), u8 kind (0 junction, 1 pedestrian crossing),
+u8 facing (1.5 degree steps clockwise from north, 0..239; 255 = any). The Kotlin reader is `SignalPack.kt`.
+Test scene: `test/make_signals_test_osm.py` -> `test/signals-test.osm` -> `app/src/test/resources/signals-test.bin`
+(CI checks the committed one matches).

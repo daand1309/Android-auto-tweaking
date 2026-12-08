@@ -5,7 +5,11 @@ package com.daand.drivemusic.roads
  * Keep one per drive (it remembers the last match for hysteresis); call from one thread. Holds the position
  * only in memory, for the length of the drive.
  */
-class RoadTracker(private val source: RoadSource, private val buildings: BuildingSource? = null) {
+class RoadTracker(
+    private val source: RoadSource,
+    private val buildings: BuildingSource? = null,
+    private val signals: SignalSource? = null,
+) {
     private val matcher = MapMatcher(source)
 
     /** The latest match, or null if the car is not on a known road. */
@@ -18,7 +22,7 @@ class RoadTracker(private val source: RoadSource, private val buildings: Buildin
      */
     fun onFix(fix: MapMatcher.Fix, carHeadingDeg: Double? = fix.bearingDeg): RoadAhead.Result? {
         val m = matcher.update(fix) ?: return null
-        return RoadAhead.compute(source, m, carHeadingDeg, buildings = buildings)
+        return RoadAhead.compute(source, m, carHeadingDeg, buildings = buildings, signals = signals)
     }
 
     fun reset() = matcher.reset()

@@ -455,6 +455,16 @@ object DriveCar {
     /** What the indicator shows on the ground: a lane change (fast), a junction turn (slow) or nothing. */
     enum class IndicatorHint { NONE, LANE, TURN }
     /**
+     * The distance to the next traffic light as the chip shows it: to 5 m under 20 m (never 0), to 10 m under
+     * 100 m, to 50 m beyond; a number that steps calmly rather than flickering every metre.
+     */
+    fun signalDistance(aheadM: Float): Int = when {
+        aheadM < 20f -> (Math.round(aheadM / 5f) * 5).coerceAtLeast(5)
+        aheadM < 100f -> Math.round(aheadM / 10f) * 10
+        else -> Math.round(aheadM / 50f) * 50
+    }
+
+    /**
      * By speed alone: fast = a lane change, slow = a turn. With the road map ([sideRoadThatWay]: is there a road
      * branching off on the indicated side just ahead?): a side road there below [TURN_MAP_KMH] is a turn; none,
      * at any speed above walking pace, a lane change or pulling over, so the chevrons.

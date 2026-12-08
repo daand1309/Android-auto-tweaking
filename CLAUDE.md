@@ -187,6 +187,16 @@ compare to a known value". Odometer + steering angle are very likely; temps like
 - **AUTO lights**: Teach steps `lights_auto` / `auto_lamps` (cover the sensor behind the mirror); learned bits read live
   (`ObdManager.withLearned`, extra body ids), `Body.dipped` = low beam or AUTO lamps → 3D headlights.
 
+- **Traffic lights (after 1.397)**: owner asked for "intersection stop lights like Flitsmeister". Live SPaT (red/green,
+  countdown) from iVRIs via UDAP is **not public** in NL (certified service providers only) — told the owner; only
+  *where* lights stand is used, from OSM. `tools/roads/build_signals.py` → `signals-nl.bin` ("DMTL" v1, in the `roads`
+  prerelease, auto-fetched on Wi-Fi: `MapPackStore.autoInstall`), `roads/SignalPack` + `SignalPackStore`,
+  `RoadAhead.compute(..., signals)` → `Result.signals` (on the road ahead ≤150 m, within road half-width + 3 m, facing
+  filter ±60°, one per 25 m), `MapRoad.signals` (stop line across the car's half, pole 1.2 m right of the edge),
+  `DriveCar3DView.drawSignals` (pole + dark head, lamps faint/unlit) + stop line in `drawRoad` + chip under the speed
+  sign (`DriveCar.signalDistance`). Setting "Traffic lights on the road ahead" (`Prefs.trafficLights`, default on).
+  Never draw a light as red/green — the state isn't known.
+
 ## Current state (as of 1.384)
 
 **In progress after 1.384 (built by agents, integrated, not yet tested in the car):**
