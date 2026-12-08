@@ -312,10 +312,11 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         }
         // Traffic lights ahead (the traffic-lights map): the painted stop line across the car's half of the road.
         roadNowCached?.signals?.let { list ->
+            val on = signalMoved()
             for (s in list) {
-                val a = signalFade(s.aheadM)
+                val a = signalFade(s.aheadM - on * u)
                 if (a <= 0.01f) continue
-                for (k in 0 until 8) stopTmp[k] = s.stopLine[k] / u
+                for (k in 0 until 8) stopTmp[k] = s.stopLine[k] / u + if (k % 2 == 1) on else 0f
                 stopPaint.alpha = (a * 235).toInt()
                 groundPath(g, frame, dst, stopTmp)?.let { canvas.drawPath(it, stopPaint) }
             }
@@ -330,6 +331,12 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     }
     private val stopPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFEDEDED.toInt() }
     private val stopTmp = FloatArray(8)
+
+    /**
+     * Driven (model units) since the road was last asked (30x a second): traffic lights move on by it straight
+     * ahead every frame, like the buildings, rather than stepping a metre at a time at speed.
+     */
+    private fun signalMoved() = (travelled - travelledAtGeo).coerceIn(0f, 4f / DriveCar.METRES_PER_UNIT.toFloat())
 
     /** A traffic light shows from [SIGNAL_SHOW_M] ahead, fading in over the 40 m before, and fades out just after it is passed. */
     private fun signalFade(aheadM: Float): Float =
@@ -362,11 +369,12 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (list.isNullOrEmpty()) return
         val cam = camera?.of(frame) ?: return
         val u = DriveCar.METRES_PER_UNIT.toFloat()
+        val on = signalMoved()
         for (i in list.indices.reversed()) {
             val s = list[i]
-            val a = signalFade(s.aheadM) * alpha
+            val a = signalFade(s.aheadM - on * u) * alpha
             if (a <= 0.01f) continue
-            val x = s.poleX / u; val y = s.poleY / u
+            val x = s.poleX / u; val y = s.poleY / u + on
             if (!project3(cam, x, y, 0f, sp0) || !project3(cam, x, y, POLE_M / u, sp1)) continue
             val bx = dst.left + sp0.x * dst.width(); val by = dst.top + sp0.y * dst.height()
             val tx = dst.left + sp1.x * dst.width(); val ty = dst.top + sp1.y * dst.height()
@@ -801,7 +809,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (chipShown != target) invalidate()
         if (chipShown <= 0.01f) return
         val a = (chipShown * 255).toInt()
-        val top = 16f * d + (if (limitShown > 0.01f) 44f * d + 8f * d else 0f)
+        // Under the speed sign, sliding up into its place as the sign fades out (not jumping).
+        val top = 16f * d + 52f * d * limitShown
         val label = chipLabel
         chipText.textSize = 15f * resources.displayMetrics.scaledDensity
         val h = 32f * d

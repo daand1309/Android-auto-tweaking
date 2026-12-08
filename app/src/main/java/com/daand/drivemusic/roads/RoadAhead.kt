@@ -456,7 +456,7 @@ object RoadAhead {
             val cur = ways[wi]
             val k = key(cur.latE6[v], cur.lonE6[v])
             val ring = plan.ring
-            if (cur.roundabout && ring != null && ring.key == k && travelled > 1.0) {
+            if (cur.roundabout && ring != null && ring.key == k) {
                 plan.ring = null
                 return ring.exit
             }
