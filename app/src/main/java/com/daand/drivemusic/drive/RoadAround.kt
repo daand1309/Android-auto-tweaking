@@ -27,7 +27,7 @@ class RoadAround(
         if (!fromMap) return null
         return sideRoads.any { s ->
             val n = s.centre.size / 2
-            n >= 2 && s.centre[1] <= 2f && s.centre[1] >= -aheadM &&
+            !s.ring && n >= 2 && s.centre[1] <= 2f && s.centre[1] >= -aheadM &&
                 (s.centre[2 * (n - 1)] - s.centre[0]).let { dx -> if (left) dx > 2f else dx < -2f }
         }
     }
@@ -41,7 +41,7 @@ class RoadAround(
     class Signal(val stopLine: FloatArray, val poleX: Float, val poleY: Float, val aheadM: Float, val kind: Int)
 
     /** A road branching off: its centre line (car frame, metres, from the junction outwards) and half its width. */
-    class SideRoad(val centre: FloatArray, val halfWidth: Float)
+    class SideRoad(val centre: FloatArray, val halfWidth: Float, val ring: Boolean = false)
 }
 
 /**

@@ -243,13 +243,16 @@ object MapRoad {
     /** The pole stands this far beyond the road's right edge. */
     const val POLE_OUT_M = 1.2f
 
-    /** The side roads at junctions just ahead, moved on like [aheadLine]. */
-    fun sideRoads(r: RoadAhead.Result, pose: Pose): List<RoadAround.SideRoad> = r.sideRoads.mapNotNull { s ->
-        if (s.points.size < 2) null
-        else RoadAround.SideRoad(FloatArray(s.points.size * 2) { i ->
-            val p = s.points[i / 2]
+    /** The side roads at junctions just ahead, and the roundabouts on the road ahead whole, moved on like [aheadLine]. */
+    fun sideRoads(r: RoadAhead.Result, pose: Pose): List<RoadAround.SideRoad> {
+        fun moved(points: List<RoadAhead.Pt>) = FloatArray(points.size * 2) { i ->
+            val p = points[i / 2]
             if (i % 2 == 0) pose.x(p.x, p.y) else pose.y(p.x, p.y)
-        }, (s.widthM / 2).coerceIn(2f, 8f))
+        }
+        val out = ArrayList<RoadAround.SideRoad>(r.sideRoads.size + r.rings.size)
+        for (s in r.sideRoads) if (s.points.size >= 2) out += RoadAround.SideRoad(moved(s.points), (s.widthM / 2).coerceIn(2f, 8f))
+        for (g in r.rings) if (g.points.size >= 2) out += RoadAround.SideRoad(moved(g.points), (g.widthM / 2).coerceIn(2.5f, 6f), ring = true)
+        return out
     }
 }
 
@@ -284,7 +287,11 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             // The picture is turned to the car's heading: the gyro-smoothed one (CarMotion, nudged by every fix)
             // rather than the raw GPS bearing, which wobbles a few degrees from fix to fix (6 m at 120 m ahead).
             val heading = if (motion.hasHeading()) Math.toDegrees(motion.heading().toDouble()) else bearing?.toDouble()
-            val r = runCatching { t.onFix(fix, heading) }.getOrNull()
+            // The indicator stalk (steady bits, not the blinking lamps; hazards = both or neither): the route ahead turns that way.
+            val body = com.daand.drivemusic.obd.ObdManager.body()
+            val hint = when { body?.indicatorLeft == true && body.indicatorRight != true -> -1
+                body?.indicatorRight == true && body.indicatorLeft != true -> 1; else -> 0 }
+            val r = runCatching { t.onFix(fix, heading, hint) }.getOrNull()
             if (gen != generation) return@post   // stopped while matching
             latest = r?.let { Fixed(it, if (atMs > 0) atMs else SystemClock.elapsedRealtime(), speed) }
         }

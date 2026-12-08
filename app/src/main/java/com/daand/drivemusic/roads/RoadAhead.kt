@@ -30,6 +30,22 @@ object RoadAhead {
     private const val MAX_TURN_DEG = 100.0
     private const val MAX_SIDE_ROADS = 8
     private const val MAX_HOPS = 40
+    // Route prediction at junctions (see Net.decide): scores are degrees of turn plus these.
+    /** Staying on the same way is a little more likely than leaving it at the same angle. */
+    private const val STAY_BONUS = 8.0
+    /** Per class step down (primary -> secondary -> ...): drivers keep to the bigger road. */
+    private const val CLASS_STEP_PENALTY = 6.0
+    /** Into a service road (car parks, estates) or onto a slip road only when nothing else goes on (or indicated). */
+    private const val SERVICE_PENALTY = 30.0
+    private const val LINK_PENALTY = 25.0
+    /** The indicator wins at the first junction with a road off to that side, 3..70 m ahead. */
+    private const val HINT_BONUS = 400.0
+    private const val HINT_FROM_M = 3.0
+    private const val HINT_WITHIN_M = 70.0
+    /** A roundabout's exits are looked for up to one lap of this length. */
+    private const val RING_MAX_M = 400.0
+    /** Roundabouts on the road ahead are drawn whole (ways within this of the car). */
+    private const val RING_DRAW_M = 200.0
 
     /** A point in the car frame (metres). */
     class Pt(val x: Float, val y: Float)
@@ -102,7 +118,12 @@ object RoadAhead {
         val originLon: Double = Double.NaN,
         /** The traffic lights on the road ahead, nearest first (empty without a traffic-lights map). */
         val signals: List<Signal> = emptyList(),
+        /** The roundabouts on the road ahead, whole (the road itself only runs round to the predicted exit). */
+        val rings: List<Ring> = emptyList(),
     )
+
+    /** A roundabout (one way of it: rings are often split), its centreline in the car frame and its width. */
+    class Ring(val points: List<Pt>, val widthM: Float)
 
     /** Lane/width figures for a road: from its tags where known, from [Defaults] where not. */
     class Profile(val lanesTotal: Int, val lanesPerDirection: Int, val laneWidthM: Double, val widthM: Double, val carOffsetM: Double)
@@ -167,6 +188,10 @@ object RoadAhead {
         backM: Double = BACK_M,
         buildings: BuildingSource? = null,
         signals: SignalSource? = null,
+        /** The indicator for the route prediction: -1 left, 1 right, 0 none (or both: hazards). */
+        hint: Int = 0,
+        /** On a roundabout: the car's heading before it drove onto it (so the exit straight on is predicted). */
+        entryHeadingDeg: Double? = null,
     ): Result {
         val frame = LocalFrame(match.lat, match.lon)
         val net = Net(source.waysNear(match.lat, match.lon, LOAD_RADIUS_M), frame)
@@ -179,7 +204,8 @@ object RoadAhead {
 
         val used = HashSet<Long>()   // edges (way, lower vertex) the centreline runs along
         used += edge(start, match.segment)
-        val ahead = net.walk(start, match.segment, match.forward, aheadM, against = false, used = used, recordJunctions = true)
+        val plan = Plan(hint.coerceIn(-1, 1), entryHeadingDeg)
+        val ahead = net.walk(start, match.segment, match.forward, aheadM, against = false, used = used, recordJunctions = true, plan = plan)
         val behind = net.walk(start, match.segment, !match.forward, backM, against = true, used = used, recordJunctions = false)
 
         val p = profile(match.way)
@@ -233,11 +259,19 @@ object RoadAhead {
             runCatching { signals.signalsNear(match.lat, match.lon, min(aheadM, SIGNALS_AHEAD_M) + 30.0) }.getOrDefault(emptyList()),
             frame, ahead.xs, ahead.ys, p.widthM / 2 + SIGNAL_OFF_ROAD_M, min(aheadM, SIGNALS_AHEAD_M), ::car, sn, cs)
 
+        // Roundabouts the road ahead runs onto: drawn whole, every way of them.
+        val rings = net.ringWays(plan.visited).mapNotNull { wi ->
+            val rw = net.ways[wi]
+            val pts = (0 until rw.size).map { car(net.xs[wi][it], net.ys[wi][it]) }
+            if (pts.size < 2 || pts.none { hypot(it.x, it.y) < RING_DRAW_M }) null
+            else Ring(pts, profile(rw).widthM.toFloat())
+        }
+
         val w = match.way
         return Result(
             centre, carIndex, w.cls, w.link, w.roundabout, w.bridge, w.tunnel, w.isOneway,
             p.lanesTotal, p.lanesPerDirection, p.laneWidthM.toFloat(), p.widthM.toFloat(), p.carOffsetM.toFloat(),
-            w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon, lights,
+            w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon, lights, rings,
         )
     }
 
@@ -295,6 +329,22 @@ object RoadAhead {
     private fun key(latE6: Int, lonE6: Int): Long = (latE6.toLong() shl 32) xor (lonE6.toLong() and 0xFFFFFFFFL)
 
     private class Ref(val way: Int, val vertex: Int)
+
+    /**
+     * What the route prediction knows for one walk ahead: the indicator ([hint]: -1 left, 1 right, 0 none) and the
+     * car's heading before it drove onto the roundabout it is on, if it is on one ([entryHeadingDeg]).
+     */
+    private class Plan(val hint: Int, val entryHeadingDeg: Double?) {
+        var hintUsed = false
+        var ring: Net.RingPlan? = null
+        /** The ways the road ahead runs along (for drawing the roundabouts on it whole). */
+        val visited = HashSet<Int>()
+        /** The way out of a roundabout to aim for: straight on from [inDeg], or a quarter turn to the indicated side. */
+        fun ringTarget(inDeg: Double) = inDeg + if (hintUsed) 0.0 else when (hint) { -1 -> -90.0; else -> 0.0 }
+    }
+
+    /** -180..180: positive = to the right. */
+    private fun signed(deg: Double): Double { var a = deg % 360.0; if (a > 180.0) a -= 360.0; if (a <= -180.0) a += 360.0; return a }
     private class Junction(val key: Long, val dist: Double)
 
     private class Path(val xs: ArrayList<Double>, val ys: ArrayList<Double>, val junctions: List<Junction>) {
@@ -327,10 +377,11 @@ object RoadAhead {
         /**
          * Walks [limit] metres from the origin (the matched point on stretch [seg] of way [wi]). [forward] says whether
          * the walk goes along the drawing direction. With [against] the car is NOT driving this way (the road
-         * behind it), so one-way permissions are judged in the opposite direction.
+         * behind it), so one-way permissions are judged in the opposite direction. With a [plan] (the road ahead)
+         * it predicts the car's route at every junction ([decide]); without one it only carries on at way ends.
          */
         fun walk(wi: Int, seg: Int, forward: Boolean, limit: Double, against: Boolean, used: MutableSet<Long>,
-                 recordJunctions: Boolean): Path {
+                 recordJunctions: Boolean, plan: Plan? = null): Path {
             val px = arrayListOf(0.0); val py = arrayListOf(0.0)
             val junctions = ArrayList<Junction>()
             var way = wi
@@ -340,16 +391,25 @@ object RoadAhead {
             var cx = 0.0; var cy = 0.0
             var travelled = 0.0
             var hops = 0
+            plan?.visited?.add(way)
+            // Already on a roundabout: which exit it will take, decided now (from the heading it came in with; without
+            // that, the exit that leaves most along the way it is going now: usually the next).
+            val back = next - step
+            if (plan != null && ways[way].roundabout && next in 0 until ways[way].size && back in 0 until ways[way].size) {
+                val now = MapMatcher.bearing(xs[way][next] - xs[way][back], ys[way][next] - ys[way][back])
+                plan.ring = planRing(way, back, step, plan.ringTarget(plan.entryHeadingDeg ?: now), plan.hint > 0)
+            }
             while (remaining > 1e-6) {
                 val w = ways[way]
                 if (next < 0 || next >= w.size) {
-                    // End of this way: continue on the straightest connected way, if there is one.
+                    // End of this way: continue on the likeliest connected way (the straightest, without a plan).
                     val endV = next - step
                     val k = key(w.latE6[endV], w.lonE6[endV])
                     if (++hops > MAX_HOPS) break
                     val heading = recentHeading(px, py) ?: break
-                    val c = choose(k, way, endV, heading, against) ?: break
+                    val c = (if (plan != null) decide(way, endV, step, heading, travelled, plan, atEnd = true) else choose(k, way, endV, heading, against)) ?: break
                     way = c.way; step = c.dir; next = c.vertex + c.dir
+                    plan?.visited?.add(way)
                     used += edge(way, min(c.vertex, next))
                     continue
                 }
@@ -367,10 +427,141 @@ object RoadAhead {
                 cx = tx; cy = ty
                 if (recordJunctions) junctions += Junction(key(ways[way].latE6[next], ways[way].lonE6[next]), travelled)
                 val after = next + step
+                // A junction on the way: which way will the car go? (Only with a plan, and only where roads meet.)
+                if (plan != null && after in 0 until w.size && refsAt(key(w.latE6[next], w.lonE6[next])).size > 1) {
+                    val heading = recentHeading(px, py)
+                    val c = if (heading == null) null else decide(way, next, step, heading, travelled, plan, atEnd = false)
+                    if (c != null && ++hops <= MAX_HOPS) {
+                        way = c.way; step = c.dir; next = c.vertex + c.dir
+                        plan.visited.add(way)
+                        used += edge(way, min(c.vertex, next))
+                        continue
+                    }
+                }
                 if (after in 0 until w.size) used += edge(way, min(next, after))
                 next = after
             }
             return Path(px, py, junctions)
+        }
+
+        /**
+         * At vertex [v] of way [wi], arrived along [step] heading [heading]: the way the car will likely go on, or null
+         * to stay on this way ([atEnd]: this way ends here, so null means nothing goes on). In order:
+         *  - on a roundabout: round the ring to the planned exit ([planRing]), then out;
+         *  - the indicator ([Plan.hint]): the first road off to that side within [HINT_WITHIN_M];
+         *  - otherwise the most natural way on: the straightest, staying on the bigger road, this way preferred,
+         *    service roads and slip roads only when nothing else goes on.
+         */
+        fun decide(wi: Int, v: Int, step: Int, heading: Double, travelled: Double, plan: Plan, atEnd: Boolean): Choice? {
+            val cur = ways[wi]
+            val k = key(cur.latE6[v], cur.lonE6[v])
+            val ring = plan.ring
+            if (cur.roundabout && ring != null && ring.key == k && travelled > 1.0) {
+                plan.ring = null
+                return ring.exit
+            }
+            var best: Choice? = null
+            var bestScore = Double.MAX_VALUE
+            val hintNow = plan.hint != 0 && !plan.hintUsed && travelled in HINT_FROM_M..HINT_WITHIN_M
+            for (r in refsAt(k)) {
+                val w = ways[r.way]
+                for (d in intArrayOf(1, -1)) {
+                    val nv = r.vertex + d
+                    if (nv < 0 || nv >= w.size) continue
+                    if (r.way == wi && r.vertex == v && d == -step) continue          // back where it came from
+                    if (if (d > 0) !w.allowsForward else !w.allowsBackward) continue
+                    val same = r.way == wi && r.vertex == v
+                    val pts = piece(r.way, r.vertex, d, 12.0)
+                    if (pts.size < 2) continue
+                    val brg = MapMatcher.bearing(pts.last().first - pts[0].first, pts.last().second - pts[0].second)
+                    val turn = signed(brg - heading)   // positive = right
+                    if (Math.abs(turn) > MAX_TURN_DEG && !same) continue
+                    var score: Double
+                    if (cur.roundabout) {
+                        // On the ring with no exit planned here: round the ring.
+                        score = if (w.roundabout) Math.abs(turn) else 1e6 + Math.abs(turn)
+                    } else {
+                        score = Math.abs(turn)
+                        if (same) score -= STAY_BONUS
+                        score += (w.cls - cur.cls).coerceAtLeast(0) * CLASS_STEP_PENALTY
+                        if (w.cls == RoadWay.CLASS_SERVICE && cur.cls != RoadWay.CLASS_SERVICE) score += SERVICE_PENALTY
+                        if (w.link && !cur.link) score += LINK_PENALTY
+                        // Indicating: the road off to that side (the one nearest a quarter turn, at the first junction that has one).
+                        if (hintNow && !w.roundabout && turn * plan.hint > 0 && Math.abs(turn) in 20.0..160.0)
+                            score = -HINT_BONUS + Math.abs(Math.abs(turn) - 90.0) * 0.3
+                    }
+                    if (score < bestScore) { bestScore = score; best = Choice(r.way, r.vertex, d) }
+                }
+            }
+            val b = best ?: return null
+            if (!atEnd && b.way == wi && b.vertex == v && b.dir == step) return null    // straight on along this way
+            if (bestScore < -HINT_BONUS / 2) plan.hintUsed = true
+            // Onto a roundabout: plan its exit now (straight on from the way the car came in, or as indicated).
+            if (ways[b.way].roundabout && !cur.roundabout) {
+                plan.ring = planRing(b.way, b.vertex, b.dir, plan.ringTarget(heading), plan.hint > 0 && !plan.hintUsed)
+            }
+            return b
+        }
+
+        /**
+         * Round a roundabout from vertex [v] of ring way [wi] (direction [d]): the exits on the way (up to one lap)
+         * and the one to take: the first one with [firstExit] (indicating right), else the one leaving closest to
+         * [target] (the direction the car came in: straight on). Null when the ring has no exit.
+         */
+        fun planRing(wi: Int, v: Int, d: Int, target: Double, firstExit: Boolean): RingPlan? {
+            var way = wi; var at = v; var dir = d
+            val startKey = key(ways[wi].latE6[v], ways[wi].lonE6[v])
+            var dist = 0.0
+            var best: RingPlan? = null; var bestDiff = Double.MAX_VALUE
+            var guard = 0
+            while (dist < RING_MAX_M && guard++ < 400) {
+                val w = ways[way]
+                var nv = at + dir
+                if (nv < 0 || nv >= w.size) {
+                    // The ring goes on in another way (rings are often split): its roundabout continuation.
+                    val k = key(w.latE6[at], w.lonE6[at])
+                    val c = refsAt(k).firstNotNullOfOrNull { r ->
+                        val rw = ways[r.way]
+                        if (!rw.roundabout || (r.way == way && r.vertex == at)) null
+                        else intArrayOf(1, -1).firstOrNull { dd -> (r.vertex + dd) in 0 until rw.size && (if (dd > 0) rw.allowsForward else rw.allowsBackward) }
+                            ?.let { Choice(r.way, r.vertex, it) }
+                    } ?: return best
+                    way = c.way; at = c.vertex; dir = c.dir
+                    continue
+                }
+                dist += hypot(xs[way][nv] - xs[way][at], ys[way][nv] - ys[way][at])
+                at = nv
+                val k = key(w.latE6[at], w.lonE6[at])
+                if (k == startKey) break                                   // once round
+                for (r in refsAt(k)) {
+                    val rw = ways[r.way]
+                    if (rw.roundabout) continue
+                    for (dd in intArrayOf(1, -1)) {
+                        if ((r.vertex + dd) !in 0 until rw.size) continue
+                        if (if (dd > 0) !rw.allowsForward else !rw.allowsBackward) continue
+                        val pts = piece(r.way, r.vertex, dd, 15.0)
+                        if (pts.size < 2) continue
+                        val brg = MapMatcher.bearing(pts.last().first - pts[0].first, pts.last().second - pts[0].second)
+                        val plan = RingPlan(k, Choice(r.way, r.vertex, dd))
+                        if (firstExit) return plan
+                        val diff = MapMatcher.angleDiff(brg, target)
+                        if (diff < bestDiff) { bestDiff = diff; best = plan }
+                    }
+                }
+            }
+            return best
+        }
+
+        /** Every roundabout way connected to the ones in [seed] (a ring is often several ways). */
+        fun ringWays(seed: Set<Int>): Set<Int> {
+            val out = HashSet<Int>(); val todo = ArrayDeque(seed.filter { ways[it].roundabout })
+            while (todo.isNotEmpty()) {
+                val wi = todo.removeFirst()
+                if (!out.add(wi)) continue
+                val w = ways[wi]
+                for (v in intArrayOf(0, w.size - 1)) for (r in refsAt(key(w.latE6[v], w.lonE6[v]))) if (ways[r.way].roundabout && r.way !in out) todo += r.way
+            }
+            return out
         }
 
         /** Direction of the last ~15 m of the path so far (degrees), or null if there is none. */
@@ -385,7 +576,9 @@ object RoadAhead {
             return MapMatcher.bearing(dx, dy)
         }
 
-        private class Choice(val way: Int, val vertex: Int, val dir: Int)
+        class Choice(val way: Int, val vertex: Int, val dir: Int)
+        /** A roundabout's exit: at the ring vertex [key], onto [exit]. */
+        class RingPlan(val key: Long, val exit: Choice)
 
         /** Of the ways that continue from vertex [k], the one whose start points closest to [heading]. */
         private fun choose(k: Long, curWay: Int, curVertex: Int, heading: Double, against: Boolean): Choice? {

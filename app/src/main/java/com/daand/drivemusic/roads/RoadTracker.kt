@@ -18,12 +18,19 @@ class RoadTracker(
     /**
      * @param fix  the new GPS fix (bearing null when the fix has none)
      * @param carHeadingDeg  the heading the screen should be oriented to; null = the road's direction
+     * @param hint  the indicator (-1 left, 1 right, 0 none): the route ahead takes the next road off that way
      * @return the road around the car, or null when no road is close enough (draw the generic road then)
      */
-    fun onFix(fix: MapMatcher.Fix, carHeadingDeg: Double? = fix.bearingDeg): RoadAhead.Result? {
+    fun onFix(fix: MapMatcher.Fix, carHeadingDeg: Double? = fix.bearingDeg, hint: Int = 0): RoadAhead.Result? {
         val m = matcher.update(fix) ?: return null
-        return RoadAhead.compute(source, m, carHeadingDeg, buildings = buildings, signals = signals)
+        // Remember the heading the car drives onto a roundabout with: its exit straight on is the likeliest.
+        if (!m.way.roundabout) beforeRing = m.bearingDeg
+        return RoadAhead.compute(source, m, carHeadingDeg, buildings = buildings, signals = signals, hint = hint,
+            entryHeadingDeg = if (m.way.roundabout) beforeRing else null)
     }
 
-    fun reset() = matcher.reset()
+    /** The car's heading on the road before the roundabout it is on (memory only: a direction, not a place). */
+    private var beforeRing: Double? = null
+
+    fun reset() { matcher.reset(); beforeRing = null }
 }

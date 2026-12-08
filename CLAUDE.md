@@ -197,6 +197,15 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   sign (`DriveCar.signalDistance`). Setting "Traffic lights on the road ahead" (`Prefs.trafficLights`, default on).
   Never draw a light as red/green — the state isn't known.
 
+- **Route prediction + roundabouts (after 1.398)**: the road ahead decides at every junction (`RoadAhead.Net.decide`,
+  only for the ahead walk; behind keeps `choose`): indicator stalk (`Body.indicatorLeft/Right`, via `MapRoadFeed` →
+  `RoadTracker.onFix(hint)`) takes the first road off that side 3–70 m ahead; else straightest + stay on the bigger
+  road (class step +6°, service +30, slip +25, same way −8). Roundabouts: exit planned on entry (`planRing`) = the one
+  leaving closest to the entry heading (straight on), right indicator = next exit; on the ring the pre-ring heading is
+  remembered in `RoadTracker` (memory only). Whole rings drawn (`Result.rings` → side roads with `ring = true`, ignored
+  by `sideRoadThatWay`). No route history is stored (privacy) — learning usual routes would need the owner's decision.
+  Tests `RoutePredictTest`.
+
 ## Current state (as of 1.384)
 
 **In progress after 1.384 (built by agents, integrated, not yet tested in the car):**
