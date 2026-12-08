@@ -29,8 +29,14 @@ object RoadShape {
     const val DECAY_M = 80f
     /** The predicted road never turns more than this far (rad) from the car's heading. */
     const val MAX_TURN = 1.5
-    const val BLEND_FROM = 25f
-    const val BLEND_TO = 45f
+    /**
+     * Where the map's road takes over from the guess (m ahead). It used to start at 25 m: up close the road then ran
+     * on the gyro's guess, straight through a roundabout's island or across a junction while the map went round it
+     * (owner's drive, 8 Dec 2026: "roundabouts don't show, roads glitch"). The map's line starts in the car's own lane,
+     * so it can take over almost at once.
+     */
+    const val BLEND_FROM = 2f
+    const val BLEND_TO = 10f
 
     /**
      * @param curvature 1/m, positive = left; null = unknown (straight)

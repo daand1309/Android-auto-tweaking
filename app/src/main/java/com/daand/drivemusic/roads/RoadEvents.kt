@@ -42,6 +42,9 @@ object RoadEvents {
     private const val TURN_DEG = 60.0
     /** Bends this close together count as one (the slowest point). */
     private const val GROUP_M = 40f
+    /** Curves this close before / after where the road runs onto a roundabout belong to it (m). */
+    private const val RING_BEFORE_M = 25.0
+    private const val RING_AFTER_M = 70.0
     /** The speed to be at by a roundabout or a junction light (km/h). */
     const val ROUNDABOUT_KMH = 30
     const val LIGHTS_KMH = 30
@@ -68,7 +71,9 @@ object RoadEvents {
             return if (l > 0) l else 130
         }
         bends(xs, ys) { at, kmh, turn ->
-            if (kmh <= limitAt(at) - BEND_BELOW_LIMIT) out += Slow(at.toFloat(), kmh, if (turn) TURN else BEND)
+            // The roundabout's own curves (in, round, out) are the roundabout, not a turn before it.
+            val ofRing = roundaboutAtM != null && at in roundaboutAtM - RING_BEFORE_M..roundaboutAtM + RING_AFTER_M
+            if (!ofRing && kmh <= limitAt(at) - BEND_BELOW_LIMIT) out += Slow(at.toFloat(), kmh, if (turn) TURN else BEND)
         }
         roundaboutAtM?.let { out += Slow(it.toFloat(), ROUNDABOUT_KMH, ROUNDABOUT) }
         lightsAtM.forEach { out += Slow(it.toFloat(), LIGHTS_KMH, LIGHTS) }

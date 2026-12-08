@@ -287,6 +287,14 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   not fitted" + a dry spoken line + warp streaks 15 s; greetings for 04-01 (V12 "upgrade") and 12-24. Not picked:
   a secret sounds page.
 
+- **Second drive (8 Dec, 1.418, map on) → roundabouts + glitches**: MAP summary "1917 fixes, 100% on the map,
+  roundabouts ahead 27x" yet none seen. Cause (reproduced on TestScene's roundabout, top-down render): `RoadShape.build`
+  only blended to the map from 25-45 m - up close the road ran on the gyro guess, straight through the ring's island
+  while the map went round it; rings drawn without edges in road grey. Now the map takes over at 2-10 m
+  (`BLEND_FROM/TO`), rings get edge lines (`RoadGeo.ringEdges`), and curves 25 m before .. 70 m after a roundabout
+  are the roundabout in `RoadEvents` (gear advice said "turn in 100 m", never "roundabout"). Gear advice on that drive:
+  sensible (lift-offs for bends/limits, few Downs).
+
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

@@ -232,6 +232,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private class RoadGeo(val centreM: FloatArray, val layout: com.daand.drivemusic.drive.RoadLayout,
                           val surface: FloatArray, val edges: List<FloatArray>, val solid: List<FloatArray>, val sides: List<FloatArray>,
                           val buildings: List<com.daand.drivemusic.drive.Buildings3D.Block> = emptyList(),
+                          /** Roundabouts' edges (both sides of each ring), so a ring reads as a roundabout. */
+                          val ringEdges: List<FloatArray> = emptyList(),
                           val pose: com.daand.drivemusic.drive.MapRoad.Pose = com.daand.drivemusic.drive.MapRoad.Pose.NONE)
 
     private fun roadGeometry(now: Long): RoadGeo {
@@ -258,16 +260,19 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         System.arraycopy(left, 0, surface, 0, left.size)
         for (k in 0 until right.size / 2) { val from = right.size / 2 - 1 - k; surface[left.size + 2 * k] = right[2 * from]; surface[left.size + 2 * k + 1] = right[2 * from + 1] }
         val solid = lay.lines.filter { !it.dashed }.map { units(rs.ribbon(centre, it.offset, 0f).left) }
+        val ringEdges = ArrayList<FloatArray>()
         val sides = r?.sideRoads.orEmpty().map { sr ->
             val sb = rs.ribbon(sr.centre, sr.halfWidth, sr.halfWidth)
             val l = units(sb.left); val rr = units(sb.right)
+            if (sr.ring) { ringEdges += l; ringEdges += rr }
             FloatArray(l.size + rr.size).also { out ->
                 System.arraycopy(l, 0, out, 0, l.size)
                 for (k in 0 until rr.size / 2) { val from = rr.size / 2 - 1 - k; out[l.size + 2 * k] = rr[2 * from]; out[l.size + 2 * k + 1] = rr[2 * from + 1] }
             }
         }
         travelledAtGeo = travelled
-        return RoadGeo(centre, lay, surface, listOf(left, right), solid, sides, r?.buildings.orEmpty(), r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE)
+        return RoadGeo(centre, lay, surface, listOf(left, right), solid, sides, r?.buildings.orEmpty(), ringEdges,
+            r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE)
             .also { roadGeo = it; roadGeoAt = now }
     }
     private val straightRoad by lazy { com.daand.drivemusic.drive.RoadShape.build(null) }
@@ -316,6 +321,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         edgePaint.color = rb ?: EDGE_COLOR; dashPaint.color = rb ?: DASH_COLOR
         edgePaint.strokeWidth = 2f * d
         for (e in geo.edges) strokeGround(canvas, dst, g, frame, e, edgePaint)
+        for (e in geo.ringEdges) strokeGround(canvas, dst, g, frame, e, edgePaint)
         dashPaint.strokeWidth = 3f * d; dashPaint.style = Paint.Style.STROKE
         for (sl in geo.solid) strokeGround(canvas, dst, g, frame, sl, dashPaint)
         val u = DriveCar.METRES_PER_UNIT.toFloat()

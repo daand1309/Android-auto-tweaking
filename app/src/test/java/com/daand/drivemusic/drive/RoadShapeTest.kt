@@ -113,10 +113,10 @@ class RoadShapeTest {
 
     @Test fun mapBlendContinuousAndTakesOver() {
         val c = RoadShape.build(0f, null, mapLine(0.05f))
-        // Near field ignores the map.
-        for (i in 0..car + 6) assertEquals(0f, x(c, i), 0.05f)
-        // Far field follows the map.
-        for (i in car + 25 until n) assertEquals(0.05f * (i - car) * 2f, x(c, i), 0.05f)
+        // At the car the road runs through the car; the map takes over within ~10 m (it used to wait until 25-45 m,
+        // so up close the road ignored roundabouts and junctions the map knew about).
+        assertEquals(0f, x(c, car), 0.05f)
+        for (i in car + 6 until n) assertEquals(0.05f * (i - car) * 2f, x(c, i), 0.08f)
         // No jump anywhere.
         for (i in 1 until n) {
             val step = hypot(x(c, i) - x(c, i - 1), y(c, i) - y(c, i - 1))

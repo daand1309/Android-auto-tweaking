@@ -48,4 +48,12 @@ class RoadEventsTest {
         assertEquals(80f, later.slow[0].aheadM)
         assertNull(later.faster)
     }
+
+    @Test fun theRoundaboutsOwnCurvesAreTheRoundaboutNotATurn() {
+        // North 100 m onto a roundabout, then round to the right (east): only "roundabout", no "turn" just before it.
+        val c = RoadEvents.find(listOf(0.0, 0.0, 120.0), listOf(0.0, 100.0, 100.0), listOf(0.0 to 50), 100.0)
+        assertEquals(listOf(RoadEvents.ROUNDABOUT), c.slow.map { it.kind })
+        // The same corner without a roundabout is still a turn.
+        assertEquals(listOf(RoadEvents.TURN), RoadEvents.find(listOf(0.0, 0.0, 120.0), listOf(0.0, 100.0, 100.0), listOf(0.0 to 50), null).slow.map { it.kind })
+    }
 }
