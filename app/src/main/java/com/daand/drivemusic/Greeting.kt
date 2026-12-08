@@ -159,6 +159,10 @@ object GreetingText {
         }
         return when (md) {
             "01-01" -> if (dutch) "Gelukkig nieuwjaar! Laten we er een topjaar van maken." else "Happy New Year! Let's make this one count."
+            // Easter egg (owner, 8 Dec 2026): one day a year the car gets an upgrade.
+            "04-01" -> if (dutch) "Goed nieuws: vannacht is je ASX geüpgraded naar een V12 met zeshonderd pk. Grapje. Eén april. Het is nog steeds de trouwe één punt zes, en zo hoort het."
+                else "Good news: overnight your ASX was upgraded to a V12 with six hundred horsepower. Just kidding. April fools. It's still the trusty one point six, and that's how I like it."
+            "12-24" -> if (dutch) "Kerstavond! Kijk vanavond even naar je autoscherm als je stilstaat." else "It's Christmas Eve! Have a look at the car screen when you're parked."
             "12-25", "12-26" -> if (dutch) "Vrolijk kerstfeest! Rij voorzichtig door de drukte." else "Merry Christmas! Drive gently through the holiday rush."
             "12-31" -> if (dutch) "Oudjaarsdag! Rij veilig, en geniet vanavond." else "It's New Year's Eve! Drive safe, and enjoy tonight."
             "10-31" -> if (dutch) "Happy Halloween! Pas op voor spoken op de weg." else "Happy Halloween! Watch out for ghosts on the road."

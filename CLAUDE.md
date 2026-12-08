@@ -277,6 +277,16 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   Open for the owner: the driving score is the same strict score in every mode (Performance driving scores lower);
   Eco's lift-off for traffic lights can't know green from red.
 
+- **3D car shadow + easter eggs (after 1.415)**: owner saw "lines and squares" on the 3D car: the rendered shadow ran
+  into every frame's edges (up to alpha 127 at the bottom of the views from behind), so over the road/bay/buildings the
+  cut showed as a hard line + the picture's rectangle. `Car3D.featherShadow` fades pure-black pixels over the last 24 px
+  at decode (car untouched, speckle < alpha 6 dropped; `Car3DShadowTest`). Landscape: the drive-mode row moved under
+  the car (it squeezed the numbers). **Easter eggs** (owner's pick, `EasterEggs.kt`, drawn in `DriveCar3DView`, only
+  standing still with animations on): December snow over Drive Mode's car, New Year's Eve 18:00-03:00 fireworks behind
+  it, 7 quick taps on the car = rainbow road 20 s (+ `DoorChime.RAINBOW`), long-press the drive-mode button = "Turbo:
+  not fitted" + a dry spoken line + warp streaks 15 s; greetings for 04-01 (V12 "upgrade") and 12-24. Not picked:
+  a secret sounds page.
+
 ## Current state (as of 1.384)
 
 **In progress after 1.384 (built by agents, integrated, not yet tested in the car):**

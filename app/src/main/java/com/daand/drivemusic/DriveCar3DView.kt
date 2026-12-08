@@ -177,6 +177,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // Eases are tuned per 60 Hz frame: scaled by the real time between draws, so they run at the same pace
         // on the A57's 120 Hz screen, on 60 Hz, and through a dropped frame.
         frameK = if (dt <= 0L) 1f else (dt / 16.667f).coerceIn(0.25f, 4f)
+        drawEggsBehind(canvas, dst, now)
         // Zoom out behind the car while driving, back in when parked (eased; drawn from the next frame on).
         val zoomWant = if (chasing && showRoad) DriveCar.CHASE_ZOOM else 1f
         if (zoom != zoomWant) {
@@ -214,8 +215,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     }
 
     private val roadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF24282E.toInt() }
-    private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = 0xFF7A808A.toInt() }
-    private val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.BUTT; color = 0xFFE6E6E6.toInt() }
+    private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = EDGE_COLOR }
+    private val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.BUTT; color = DASH_COLOR }
     private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
         shader = RadialGradient(0f, 0f, 1f, intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP)
@@ -311,6 +312,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             jamPaint.alpha = 85
             groundPath(g, frame, dst, band)?.let { canvas.drawPath(it, jamPaint) }
         }
+        val rb = rainbowNow()
+        edgePaint.color = rb ?: EDGE_COLOR; dashPaint.color = rb ?: DASH_COLOR
         edgePaint.strokeWidth = 2f * d
         for (e in geo.edges) strokeGround(canvas, dst, g, frame, e, edgePaint)
         dashPaint.strokeWidth = 3f * d; dashPaint.style = Paint.Style.STROKE
@@ -480,7 +483,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.restoreToCount(layer)
     }
 
-    private val bayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD8DCE2.toInt() }
+    private val bayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BAY_LINE_COLOR }
     private val bayGround = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E2227.toInt() }
     private val gp = android.graphics.PointF()
     private val bayQuad = FloatArray(8)
@@ -498,6 +501,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // The tarmac round the bays (it moves with them, so the ground itself is seen to slide away).
         groundPath(g, frame, dst, floatArrayOf(-1.9f, DriveCar.BAY_FRONT - 0.5f + off, 1.9f, DriveCar.BAY_FRONT - 0.5f + off,
             1.9f, DriveCar.BAY_BACK + 0.6f + off, -1.9f, DriveCar.BAY_BACK + 0.6f + off))?.let { canvas.drawPath(it, bayGround) }
+        bayPaint.color = rainbowNow() ?: BAY_LINE_COLOR
         val hw = DriveCar.BAY_LINE / 2
         for (l in DriveCar.bayLines(off)) {
             // Each line as a strip on the ground, so it narrows into the distance like a painted line does.
@@ -883,7 +887,85 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.drawText(jamLabel, ix + 10f * d + 8f * d, top + h / 2 - (chipText.ascent() + chipText.descent()) / 2, chipText)
     }
 
+    // ---- The easter eggs ([EasterEggs]): snow / fireworks by the date, rainbow road, Turbo's warp. Standing still only ----
+    private var scene = EasterEggs.Scene.NONE
+    private var sceneAt = 0L
+    private var rainbowUntil = 0L
+    private var warpUntil = 0L
+    private val eggPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val eggTmp = FloatArray(4)
+    private fun standing() = speedKmh == 0 && moving()
+
+    /** Rainbow road: the ground under the car cycles through the colours for a while. False (nothing) when moving. */
+    fun rainbow(): Boolean {
+        if (!standing()) return false
+        rainbowUntil = android.os.SystemClock.uptimeMillis() + EasterEggs.RAINBOW_MS; invalidate()
+        return true
+    }
+    /** Turbo: stars streak past behind the car for a while (parked). */
+    fun warp() { warpUntil = android.os.SystemClock.uptimeMillis() + EasterEggs.TURBO_MS; invalidate() }
+
+    /** The rainbow colour now, or null when the rainbow road isn't on. */
+    private fun rainbowNow(): Int? {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now >= rainbowUntil || !standing()) return null
+        return EasterEggs.rainbow((now % 4_000L) / 4_000f)
+    }
+
+    private fun drawEggsBehind(canvas: Canvas, dst: RectF, now: Long) {
+        if (now - sceneAt > 60_000L || sceneAt == 0L) { scene = EasterEggs.scene(java.util.Calendar.getInstance()); sceneAt = now }
+        if (!standing()) return
+        var busy = now < rainbowUntil
+        if (scene == EasterEggs.Scene.FIREWORKS) {
+            busy = true
+            val w = width.toFloat(); val h = height.toFloat()
+            for (b in 0 until EasterEggs.BURSTS) {
+                eggPaint.color = EasterEggs.burstColor(b, now)
+                for (k in 0 until EasterEggs.SPARKS) {
+                    EasterEggs.spark(b, k, now, eggTmp)
+                    if (eggTmp[2] <= 0.02f) continue
+                    eggPaint.alpha = (eggTmp[2].coerceAtMost(1f) * 230).toInt()
+                    canvas.drawCircle(eggTmp[0] * w, eggTmp[1] * h, 1.8f * d, eggPaint)
+                }
+            }
+        }
+        if (now < warpUntil) {
+            busy = true
+            // Stars streaking out from far behind the car, faster the further out (as if it were leaving them behind).
+            val cx = dst.centerX(); val cy = dst.top + dst.height() * 0.42f
+            val reach = maxOf(width, height) * 0.75f
+            val fade = ((warpUntil - now) / 1_500f).coerceIn(0f, 1f) * ((now - (warpUntil - EasterEggs.TURBO_MS)) / 600f).coerceIn(0f, 1f)
+            eggPaint.strokeWidth = 2f * d
+            for (i in 0 until 60) {
+                val a = EasterEggs.rnd(i, 21) * 6.2832f
+                val life = 700f + 500f * EasterEggs.rnd(i, 22)
+                val t = ((now / life) + EasterEggs.rnd(i, 23)) % 1f
+                val r0 = reach * t * t; val r1 = reach * minOf(1f, t + 0.12f).let { it * it }
+                val ca = kotlin.math.cos(a); val sa = kotlin.math.sin(a)
+                eggPaint.color = if (i % 5 == 0) 0xFF7FB4FF.toInt() else 0xFFFFFFFF.toInt()
+                eggPaint.alpha = (fade * t * 220).toInt()
+                canvas.drawLine(cx + ca * r0, cy + sa * r0 * 0.6f, cx + ca * r1, cy + sa * r1 * 0.6f, eggPaint)
+            }
+        }
+        if (busy) postInvalidateDelayed(16L)
+    }
+
+    /** December: snow drifting down over the whole view (over the car too). */
+    private fun drawSnow(canvas: Canvas) {
+        if (scene != EasterEggs.Scene.SNOW || !standing()) return
+        val now = android.os.SystemClock.uptimeMillis()
+        val w = width.toFloat(); val h = height.toFloat()
+        eggPaint.color = 0xFFFFFFFF.toInt()
+        for (i in 0 until EasterEggs.FLAKES) {
+            EasterEggs.flake(i, now, eggTmp)
+            eggPaint.alpha = (eggTmp[3] * 255).toInt()
+            canvas.drawCircle(eggTmp[0] * w, eggTmp[1] * h, eggTmp[2] * d, eggPaint)
+        }
+        postInvalidateDelayed(16L)
+    }
+
     private fun drawGlow(canvas: Canvas, dst: RectF) {
+        val glowColor = rainbowNow() ?: glowColor
         if (glowColor == 0) return
         // Under the wheels (the frames keep a margin of shadow below the car), not cut off by the view's edge.
         val cx = dst.centerX(); val cy = dst.bottom - dst.height() * 0.2f
@@ -901,6 +983,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     }
 
     override fun drawOver(canvas: Canvas, dst: RectF, pos: Float) {
+        drawSnow(canvas)
         if (showRoad) { drawSpeedLimit(canvas); drawSignalChip(canvas); drawJamChip(canvas) }
         if (anchors.isEmpty()) return
         var settling = false
@@ -1039,6 +1122,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
 
     companion object {
         private const val CHEVRONS = 4
+        /** The painted lines' colours (the rainbow road borrows them for a while). */
+        private const val BAY_LINE_COLOR = 0xFFD8DCE2.toInt()
+        private const val EDGE_COLOR = 0xFF7A808A.toInt()
+        private const val DASH_COLOR = 0xFFE6E6E6.toInt()
         /** How often the road's shape is asked for again (it follows the car's turning about 10 times a second). */
         /** The road asked for about 30 times a second: the map, the buildings and the bend move smoothly. */
         const val ROAD_EVERY_MS = 33L

@@ -16,18 +16,20 @@ import kotlin.math.sin
 object DoorChime {
     private const val RATE = 22_050
     /** Two notes a sixth apart (E6 then G5), each a bell: a sine with a soft second partial, fading out. */
-    private val NOTES = listOf(1318.5 to 0.0, 784.0 to 0.16)
-    private const val LENGTH_S = 0.62
+    val DOOR = listOf(1318.5 to 0.0, 784.0 to 0.16)
+    /** The rainbow road's (an easter egg): a rising C major arpeggio, C6 E6 G6 C7. */
+    val RAINBOW = listOf(1046.5 to 0.0, 1318.5 to 0.08, 1568.0 to 0.16, 2093.0 to 0.24)
+    private const val TAIL_S = 0.46
     private const val VOLUME = 0.32
 
     /** The samples (pure, tested): 16-bit mono at [RATE] Hz, starting and ending in silence. */
-    fun samples(): ShortArray {
-        val n = (RATE * LENGTH_S).toInt()
+    fun samples(notes: List<Pair<Double, Double>> = DOOR): ShortArray {
+        val n = (RATE * length(notes)).toInt()
         val out = ShortArray(n)
         for (i in 0 until n) {
             val t = i.toDouble() / RATE
             var v = 0.0
-            for ((f, start) in NOTES) {
+            for ((f, start) in notes) {
                 val u = t - start
                 if (u < 0) continue
                 val attack = minOf(1.0, u / 0.008)                   // no click at the start
@@ -40,17 +42,18 @@ object DoorChime {
         return out
     }
 
-    private val pcm by lazy { samples() }
+    private fun length(notes: List<Pair<Double, Double>>) = notes.maxOf { it.second } + TAIL_S
+    private val pcm = HashMap<List<Pair<Double, Double>>, ShortArray>()
     @Volatile private var lastAt = 0L
 
     /** Plays the chime (at most once a second, so two doors opening together give one chime). */
-    fun play(context: Context) {
+    fun play(context: Context, notes: List<Pair<Double, Double>> = DOOR) {
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastAt < 1_000L) return
         lastAt = now
         Thread({
             runCatching {
-                val data = pcm
+                val data = synchronized(pcm) { pcm.getOrPut(notes) { samples(notes) } }
                 val track = AudioTrack.Builder()
                     .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
@@ -59,7 +62,7 @@ object DoorChime {
                     .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(data.size * 2).build()
                 track.write(data, 0, data.size)
                 track.play()
-                Thread.sleep((LENGTH_S * 1000).toLong() + 150)
+                Thread.sleep((length(notes) * 1000).toLong() + 150)
                 track.release()
             }
         }, "door-chime").apply { isDaemon = true }.start()

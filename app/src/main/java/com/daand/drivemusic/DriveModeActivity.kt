@@ -295,7 +295,14 @@ class DriveModeActivity : Activity() {
         // The 3D car with live values (DriveCar3DView), unless it's switched off ("Hide the turning car").
         val p = Prefs(this)
         car3d = if (p.showTurntable && Car3DView.frameNames(this).size >= Car3D.MIN_FRAMES) DriveCar3DView(this).apply {
-            onTap = { nudge() }
+            onTap = {
+                nudge()
+                // Easter egg: 7 quick taps (standing still) - the rainbow road.
+                if (eggTaps.tap(android.os.SystemClock.uptimeMillis()) && rainbow()) {
+                    DriveLog.log("Drive Mode: rainbow road")
+                    DoorChime.play(this@DriveModeActivity, DoorChime.RAINBOW)
+                }
+            }
             showRoad = true
             roadAround = { roadNow() }
         } else null
@@ -398,6 +405,8 @@ class DriveModeActivity : Activity() {
                 DriveLog.log("Drive Mode: drive mode ${p.driveStyle.key}")
                 showMode(); updateCoach()
             }
+            // Easter egg: hold the button for the mode this car doesn't have.
+            setOnLongClickListener { turbo(); true }
             Feel.press(this)
         }
         addView(modeButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(56)))   // Drive Mode: ≥ 56 dp
@@ -419,6 +428,27 @@ class DriveModeActivity : Activity() {
         adviceMain?.setTextColor(Style.TEXT2)
     }
 
+    private val eggTaps = EasterEggs.Taps()
+    private var turboUntil = 0L
+
+    /** "Turbo": a mode the 1.6 MIVEC doesn't have - says so, dryly, while stars streak past behind the car. */
+    private fun turbo() {
+        if (android.os.SystemClock.uptimeMillis() < turboUntil) return
+        turboUntil = android.os.SystemClock.uptimeMillis() + EasterEggs.TURBO_MS
+        val dutch = Prefs(this).greetingDutch
+        DriveLog.log("Drive Mode: turbo")
+        modeButton?.text = "Turbo"
+        adviceMain?.let { it.setTextColor(Style.PRIMARY); Motion.swapText(it, if (dutch) "Turbo: niet aanwezig" else "Turbo: not fitted") }
+        adviceSub?.let { it.text = if (dutch) "De 1.6 MIVEC doet al zijn best" else "The 1.6 MIVEC is already doing its best"; it.visibility = View.VISIBLE }
+        car3d?.warp()
+        Greeter(this).speak(if (dutch) "Turbomodus inschakelen. Even kijken. Geen turbo gevonden. De één punt zes zegt dat hij al zijn best doet."
+            else "Engaging turbo mode. Checking. No turbo found. The one point six says it's already doing its best.", dutch) {}
+        modeButton?.postDelayed({
+            if (isFinishing) return@postDelayed
+            showMode(); adviceKind = null; updateCoach()
+        }, EasterEggs.TURBO_MS)
+    }
+
     private fun showMode() {
         val p = Prefs(this)
         val st = p.driveStyle
@@ -436,6 +466,7 @@ class DriveModeActivity : Activity() {
         val want = if (p.gearAdvice && p.obdEnabled) View.VISIBLE else View.GONE
         if (row.visibility != want) row.visibility = want
         if (want != View.VISIBLE) return
+        if (android.os.SystemClock.uptimeMillis() < turboUntil) return   // the Turbo joke has the row for now
         val obd = com.daand.drivemusic.obd.ObdManager
         val s = obd.live()
         val dutch = p.greetingDutch
