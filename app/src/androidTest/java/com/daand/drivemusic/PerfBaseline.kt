@@ -94,6 +94,9 @@ class PerfBaseline {
         val prefs = Prefs(ctx)
         val animationsBefore = prefs.animations
         try {
+            // Earlier tests may have left the emulator's screen asleep: then nothing draws (the first runs measured 0 frames).
+            shell("input keyevent KEYCODE_WAKEUP"); shell("wm dismiss-keyguard"); shell("svc power stayon true")
+            shell("settings put secure immersive_mode_confirmations confirmed")
             prefs.animations = true
             prefs.showSplash = false
             ObdManager.setLiveForTest(null)
@@ -114,6 +117,8 @@ class PerfBaseline {
                 CarSnapshot(System.currentTimeMillis(), coolantC = 89, rpm = kmh * 1000 / 28, speedKmh = kmh, fuelPct = 41, volts = 14.2,
                     extra = mapOf(0x04 to 35.0))
             }
+            // Proof of what was measured: the screen at the end of the driving part.
+            shell("mkdir -p /data/local/tmp/screens"); shell("screencap -p /data/local/tmp/screens/p_perf_driving.png")
             lines.appendLine(summary(parked, s)); lines.appendLine(summary(idle, s)); lines.appendLine(summary(driving, s))
             instr.runOnMainSync { runCatching { dm.window.decorView.viewTreeObserver.removeOnDrawListener(onDraw) }; dm.finish() }
             SystemClock.sleep(800)
@@ -121,6 +126,7 @@ class PerfBaseline {
             lines.appendLine("could not measure: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
             prefs.animations = animationsBefore
+            shell("svc power stayon false")
             ObdManager.setLiveForTest(null)
             write(lines.toString())
         }
