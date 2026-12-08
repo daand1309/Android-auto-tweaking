@@ -625,11 +625,12 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("auto_open_drive_mode", true)
         set(v) = sp.edit().putBoolean("auto_open_drive_mode", v).apply()
 
-    /** Shown in the Drive Mode intro animation. */
+    /** The car's name, the heading of the car page. */
     var carName: String
         get() = sp.getString("car_name", "ASX") ?: "ASX"
         set(v) = sp.edit().putString("car_name", v).apply()
 
+    /** Unused since Drive Mode's intro screen went (8 Dec 2026, it fades in now); kept so old settings files still load. */
     var showSplash: Boolean
         get() = sp.getBoolean("show_splash", true)
         set(v) = sp.edit().putBoolean("show_splash", v).apply()

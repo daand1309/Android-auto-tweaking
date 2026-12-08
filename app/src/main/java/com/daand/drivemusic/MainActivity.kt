@@ -73,13 +73,21 @@ class MainActivity : Activity() {
         setContentView(scroll)
         animateNext = ENTER
         Motion.enabled = prefs.animations
-        // Android 12+: the animated launch icon grows and fades into the home screen.
-        if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { sv ->
-            val icon = sv.iconView
-            Motion.play(320, update = { f ->
-                sv.alpha = 1 - f
-                icon?.let { it.scaleX = 1 + 0.6f * f; it.scaleY = it.scaleX }
-            }, end = { sv.remove() })
+        // Android 12+: Android plays the launch animation (splash_icon.xml) - let it finish, then the logo grows a
+        // little and fades while the home screen rises in under it.
+        if (Build.VERSION.SDK_INT >= 31) {
+            if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN && prefs.animations &&
+                android.animation.ValueAnimator.areAnimatorsEnabled()) holdForLaunchAnimation()
+            splashScreen.setOnExitAnimationListener { sv ->
+                val icon = sv.iconView
+                val rise = dp(28).toFloat()
+                scroll.alpha = 0f; scroll.translationY = rise
+                Motion.play(520, interp = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f), update = { f ->
+                    sv.alpha = (1 - f * 1.6f).coerceAtLeast(0f)
+                    icon?.let { it.scaleX = 1 + 0.12f * f; it.scaleY = it.scaleX }
+                    scroll.alpha = ((f - 0.15f) / 0.85f).coerceIn(0f, 1f); scroll.translationY = rise * (1 - f)
+                }, end = { sv.remove(); scroll.alpha = 1f; scroll.translationY = 0f })
+            }
         }
         // With the phone's animations off Android shows no launch animation at all: play our own.
         if (savedInstanceState == null && prefs.animations && !android.animation.ValueAnimator.areAnimatorsEnabled()) playLaunchIntro()
@@ -1403,34 +1411,9 @@ class MainActivity : Activity() {
             }
         }
 
-        header("How it opens")
-        switch("Intro animation", prefs.showSplash) { prefs.showSplash = it; render() }
+        header("Sounds")
         switch("Chime when a door opens", prefs.doorChime) { prefs.doorChime = it; if (it) DoorChime.play(this) }
         roadMapBlock()
-
-        if (prefs.showSplash) {
-            header("Intro")
-            val hasImage = IntroImage.exists(this)
-            stepperLike("Intro image: ${if (hasImage) "your picture" else "none (shows the text)"}", if (hasImage) "Change" else "Choose") {
-                @Suppress("DEPRECATION")
-                pickDocument(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
-                }, REQ_INTRO_IMAGE)
-            }
-            if (hasImage) {
-                button("Remove intro image", danger = true) {
-                    AlertDialog.Builder(this).setTitle("Remove the intro image?")
-                        .setMessage("The picture stays in your gallery; Bijrijder deletes its own copy.")
-                        .setPositiveButton("Remove") { _, _ -> IntroImage.clear(this); render() }
-                        .setNegativeButton("Keep", null).show()
-                }
-            } else {
-                stepperLike("Intro text: ${prefs.carName.ifBlank { "none" }}", "Change") {
-                    askText("Text shown in the intro", "e.g. ASX", prefs.carName) { prefs.carName = it.take(12); render() }
-                }
-            }
-            text("The intro plays every time Drive Mode opens - the button at the top of this page shows it now.")
-        }
     }
 
     /** "Real road around the car": the switch, the offline road map's status and its download button; then the 3D buildings. */
@@ -1997,7 +1980,6 @@ class MainActivity : Activity() {
                             requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), REQ_CALL)
                     }
                 }
-                REQ_INTRO_IMAGE -> saveImageInBackground(uri, null, "Intro image set")
                 REQ_IMPORT -> {
                     // A settings backup is a few KB; refuse anything big (picked the wrong file?).
                     val bytes = contentResolver.openInputStream(uri)!!.use { it.readNBytesCompat(256 * 1024 + 1) }
@@ -2010,7 +1992,7 @@ class MainActivity : Activity() {
                 }
             }
         } catch (e: Exception) {
-            toast("Couldn't ${when (requestCode) { REQ_EXPORT -> "save"; REQ_INTRO_IMAGE, REQ_CAR_PHOTO -> "use that image"; else -> "restore" }}: ${e.message}")
+            toast("Couldn't ${when (requestCode) { REQ_EXPORT -> "save"; REQ_CAR_PHOTO -> "use that image"; else -> "restore" }}: ${e.message}")
         }
     }
 
@@ -3166,16 +3148,44 @@ class MainActivity : Activity() {
             "3. Open it → Keys and Endpoint → copy Key 1 → Paste above.")
     }
 
+    /**
+     * Android takes the launch screen away as soon as the home screen can draw, which on a fast phone cuts the logo's
+     * animation short: hold the first draw until it has played (counted from when the app started, at most
+     * [LogoArt.SPLASH_MS] + a frame or two).
+     */
+    private fun holdForLaunchAnimation() {
+        val now = android.os.SystemClock.uptimeMillis()
+        val started = android.os.Process.getStartUptimeMillis()
+        // A cold start: the launch screen came up with the app. Otherwise (app already running) about now.
+        val from = if (now - started in 0..4_000) started else now - 100
+        val until = from + LogoArt.SPLASH_MS + 40
+        if (until <= now) return
+        val vto = window.decorView.viewTreeObserver
+        vto.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (android.os.SystemClock.uptimeMillis() < until) return false
+                window.decorView.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
+    }
+
     /** The launch animation, drawn by the app (see LaunchIntroView), over the home screen; tap skips. */
     private fun playLaunchIntro() {
         val content = window.decorView as android.view.ViewGroup
         val intro = LaunchIntroView(this).apply { setBackgroundColor(Style.BG); isClickable = true }
         content.addView(intro, android.view.ViewGroup.LayoutParams(-1, -1))
-        fun out() = Motion.play(320, update = { f -> intro.alpha = 1 - f; intro.scaleX = 1 + 0.15f * f; intro.scaleY = intro.scaleX },
-            end = { content.removeView(intro) })
+        val rise = dp(28).toFloat()
+        fun out() {
+            scroll.alpha = 0f; scroll.translationY = rise
+            Motion.play(520, interp = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f), update = { f ->
+                intro.alpha = (1 - f * 1.6f).coerceAtLeast(0f); intro.scaleX = 1 + 0.12f * f; intro.scaleY = intro.scaleX
+                scroll.alpha = ((f - 0.15f) / 0.85f).coerceIn(0f, 1f); scroll.translationY = rise * (1 - f)
+            }, end = { content.removeView(intro); scroll.alpha = 1f; scroll.translationY = 0f })
+        }
         var gone = false
         intro.setOnClickListener { if (!gone) { gone = true; out() } }
-        intro.play { handler.postDelayed({ if (!gone) { gone = true; out() } }, 250) }
+        intro.play { handler.postDelayed({ if (!gone) { gone = true; out() } }, 120) }
     }
 
     private fun sampleButlerLine() = "Good afternoon, sir. The car is warm, the music is ready, and the weather is behaving itself. Shall we?"
@@ -3594,7 +3604,6 @@ class MainActivity : Activity() {
         private const val REQ_BT_OBD = 15
         private const val REQ_EXPORT = 10
         private const val REQ_IMPORT = 11
-        private const val REQ_INTRO_IMAGE = 12
         private const val REQ_CAR_PHOTO = 13
         private const val REQ_CONTACT = 31
         private const val REQ_CALL = 32

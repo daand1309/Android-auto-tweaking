@@ -5,7 +5,12 @@ Unchanged on purpose: package `com.daand.drivemusic` (a new one would not update
 artifact names `DriveMusic.apk` / `DriveMusic-apk`, `Theme.DriveMusic`, the settings-file id `drive-music`, User-Agents.
 New icon: the owner's own design (car from the front with driver + co-driver, blue arc over it, road beneath),
 redrawn as vectors by `tools/icon/bijrijder_icon.py` (adaptive foreground, monochrome with real cut-outs, near-black
-background with a soft glow, animated splash, status-bar icon `ic_stat_note`). Edit the shapes there and re-run.
+background with a soft glow, animated splash, status-bar icon `ic_stat_note`, and `LogoArt.kt`). Edit the shapes there and re-run.
+**Launch animation** (1 s, `TIMELINE` in the script): road rolls in, car comes up the road, driver then co-driver appear,
+arc sweeps, headlights flash blue once. `MainActivity.holdForLaunchAnimation` holds the first draw until it has played
+(launcher starts only), then the logo fades as home rises in; animations off → `LaunchIntroView` draws the same from
+`LogoArt`. **Drive Mode has no intro screen any more** (owner, 8 Dec 2026): it rises in (`DriveModeActivity.fadeIn`);
+`Prefs.showSplash` and the intro image/text settings are gone from the UI (pref kept for old settings files).
 
 A personal Android app for one owner, who drives a **2011 Mitsubishi ASX 1.6 MIVEC** (first-gen,
 titanium grey, manual, halogen headlights) with a **Vgate iCar Pro 2S** OBD adapter (ELM327; shows in Bluetooth as "Android-Vlink"), a

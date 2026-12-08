@@ -97,14 +97,11 @@ class ScreenshotTour {
             sc.onActivity { it.openPageForTest("HOME") }
             frame("d_home_enter_1", 90, t1); frame("d_home_enter_2", 260, t1); frame("d_home_enter_3_end", 900, t1)
         }
-        // 3. Drive Mode's power-up: the rev-counter sweep.
-        Prefs(ctx).showSplash = true
+        // 3. Drive Mode opening: it rises in out of the dark (no intro screen).
         val t2 = SystemClock.uptimeMillis()
         ctx.startActivity(Intent(ctx, DriveModeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        frame("d_drive_intro_1", 700, t2); frame("d_drive_intro_2", 1_150, t2); frame("d_drive_intro_3", 1_700, t2)
-        frame("d_drive_intro_4_after", 3_300, t2)
+        frame("d_drive_open_1", 350, t2); frame("d_drive_open_2", 600, t2); frame("d_drive_open_3_end", 1_500, t2)
         driveMode()?.let { dm -> instr.runOnMainSync { dm.finish() } }
-        Prefs(ctx).showSplash = false
         Prefs(ctx).animations = false   // the rest of the tour photographs still screens
         SystemClock.sleep(800)
     }

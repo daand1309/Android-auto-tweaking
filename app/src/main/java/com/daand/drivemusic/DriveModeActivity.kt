@@ -834,8 +834,8 @@ class DriveModeActivity : Activity() {
         DriveCar3DView.toDriveMode = null
         val car = car3d
         if (handoff != null && car != null && Motion.enabled) arrive(car, handoff)
-        // Re-created by a rotation: stay on the same tab, and no intro a second time.
-        else if (savedInstanceState == null && Prefs(this).showSplash) playIntro(frame)
+        // Otherwise a calm arrival, no intro screen in between (not again after a rotation).
+        else if (savedInstanceState == null && Motion.enabled) fadeIn(frame)
         savedInstanceState?.getInt(STATE_TAB, -1)?.takeIf { it >= 0 }?.let { tab -> pager.post { pager.goTo(tab, animate = false) } }
     }
 
@@ -925,65 +925,25 @@ class DriveModeActivity : Activity() {
         return true
     }
 
-    /** Original animated intro: the car name scales in with an accent sweep, then fades away.
-     *  Deliberately not a manufacturer emblem - just a clean custom motion piece. */
-    private fun playIntro(frame: android.widget.FrameLayout) {
-        val name = Prefs(this).carName.ifBlank { "Drive" }
-        val overlay = android.widget.FrameLayout(this).apply {
-            setBackgroundColor(Style.BG)
-            isClickable = true
-        }
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        val sub = TextView(this).apply {
-            text = "DRIVE MODE"; setTextColor(Style.TEXT2); textSize = 14f
-            letterSpacing = 0.4f; alpha = 0f; setPadding(0, dp(14), 0, 0); gravity = Gravity.CENTER
-        }
-        val side = (minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) * 0.72).toInt()
-        // Your own intro image (e.g. the car badge) replaces the gauge when one is set.
-        val logo = IntroImage.load(this)
-        val hero: View
-        var gauge: GaugeSweepView? = null
-        if (logo != null) {
-            hero = android.widget.ImageView(this).apply {
-                setImageBitmap(logo); adjustViewBounds = true
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                alpha = 0f; scaleX = 0.8f; scaleY = 0.8f; maxHeight = side
-            }
-            column.addView(hero, LinearLayout.LayoutParams(side, LinearLayout.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER })
-        } else {
-            // The power-up: a rev counter self-test around your car's name.
-            val dial = android.widget.FrameLayout(this)
-            gauge = GaugeSweepView(this, Style.PRIMARY, Style.SURFACE2)
-            dial.addView(gauge, android.widget.FrameLayout.LayoutParams(-1, -1))
-            hero = TextView(this).apply {
-                text = name.uppercase(); setTextColor(Color.WHITE); typeface = Ui.MEDIUM
-                letterSpacing = 0.15f; gravity = Gravity.CENTER; maxLines = 1
-                setAutoSizeTextTypeUniformWithConfiguration(18, 56, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                alpha = 0f; scaleX = 0.85f; scaleY = 0.85f
-            }
-            dial.addView(hero, android.widget.FrameLayout.LayoutParams((side * 0.62).toInt(), (side * 0.3).toInt(), Gravity.CENTER))
-            column.addView(dial, LinearLayout.LayoutParams(side, side).apply { gravity = Gravity.CENTER })
-        }
-        column.addView(sub, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-        overlay.addView(column, android.widget.FrameLayout.LayoutParams(-1, -1))
-        frame.addView(overlay, android.widget.FrameLayout.LayoutParams(-1, -1))
-
-        val remove = Runnable {
-            Motion.play(350, update = { f -> overlay.alpha = 1 - f; overlay.scaleX = 1 + 0.06f * f; overlay.scaleY = overlay.scaleX },
-                end = { (overlay.parent as? android.widget.FrameLayout)?.removeView(overlay) })
-        }
-        // Skip on tap - only cancel the intro's own timer, not the screen's refresh.
-        overlay.setOnClickListener { handler.removeCallbacks(remove); remove.run() }
-
-        val heroFrom = hero.scaleX
-        Motion.play(if (logo != null) 650 else 500, interp = android.view.animation.OvershootInterpolator(1.4f), update = { f ->
-            hero.alpha = f.coerceIn(0f, 1f); hero.scaleX = heroFrom + (1 - heroFrom) * f; hero.scaleY = hero.scaleX
-        })
-        Motion.play(400, delayMs = 350, update = { sub.alpha = it })
-        gauge?.play()
-        handler.postDelayed(remove, if (logo != null) 2300 else 1900)
+    /**
+     * Opening (not from the home screen's car): the screen rises in out of the dark - the page fades up from a little
+     * lower and smaller, the car settling into its place a moment later, like it pulling up.
+     */
+    private fun fadeIn(frame: android.widget.FrameLayout) {
+        val content = frame.getChildAt(0) ?: return
+        val car = car3d
+        val rise = dp(24).toFloat()
+        content.alpha = 0f; content.translationY = rise; content.scaleX = 0.97f; content.scaleY = 0.97f
+        car?.let { it.alpha = 0f; it.scaleX = 0.9f; it.scaleY = 0.9f }
+        val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+        Motion.play(560, interp = ease, update = { f ->
+            content.alpha = f; content.translationY = rise * (1 - f)
+            content.scaleX = 0.97f + 0.03f * f; content.scaleY = content.scaleX
+        }, end = { content.alpha = 1f; content.translationY = 0f; content.scaleX = 1f; content.scaleY = 1f })
+        if (car != null) Motion.play(760, delayMs = 120, interp = ease, update = { f ->
+            car.alpha = f; car.scaleX = 0.9f + 0.1f * f; car.scaleY = car.scaleX
+        }, end = { car.alpha = 1f; car.scaleX = 1f; car.scaleY = 1f })
     }
-
 
     /** Closing: shrink a little and fade back into the home screen (res/anim/drive_mode_exit). */
     override fun finish() {

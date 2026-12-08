@@ -7,7 +7,8 @@ co-driver (bijrijder) in it, a blue arc over it and the road beneath. Redrawn as
     app/src/main/res/drawable/ic_launcher_foreground.xml   adaptive icon foreground (108 x 108)
     app/src/main/res/drawable/ic_launcher_mono.xml         themed icons: one colour, the cut-outs are holes
     app/src/main/res/drawable/ic_launcher_background.xml   near-black with a soft glow behind the car
-    app/src/main/res/drawable/splash_icon.xml              launch animation: the arc sweeps over, the car fades up
+    app/src/main/res/drawable/splash_icon.xml              launch animation (see TIMELINE)
+    app/src/main/java/com/daand/drivemusic/LogoArt.kt      the same shapes + timeline for the app's own drawing
     app/src/main/res/drawable/ic_stat_note.xml             status-bar icon (24 x 24, one colour)
 
     python3 tools/icon/bijrijder_icon.py [--svg preview.svg]
@@ -122,24 +123,75 @@ def background():
 '''
 
 
+# The launch animation (ms): the road rolls in, the car comes up the road towards you, the driver and then the co-driver
+# get in, the arc sweeps over and the headlights flash once. Played by Android's launch screen (splash_icon.xml)
+# and, when the phone's animations are off, by the app itself (LaunchIntroView, from LogoArt.kt).
+SPLASH_MS = 1000
+CAR_PIVOT = (765, 480)
+TIMELINE = [  # target, property, start, duration, from, to, interpolator
+    ("road", "fillAlpha", 0, 320, 0, 1, "linear_out_slow_in"),
+    ("roadg", "translateY", 0, 520, -40, 0, "fast_out_slow_in"),
+    ("carg", "translateY", 80, 600, -60, 0, "fast_out_slow_in"),
+    ("carg", "scaleX", 80, 600, 0.8, 1, "fast_out_slow_in"),
+    ("carg", "scaleY", 80, 600, 0.8, 1, "fast_out_slow_in"),
+    ("body", "fillAlpha", 80, 300, 0, 1, "linear_out_slow_in"),
+    ("mirrors", "fillAlpha", 80, 300, 0, 1, "linear_out_slow_in"),
+    ("driver", "fillAlpha", 420, 240, 0, 1, "linear_out_slow_in"),
+    ("codriver", "fillAlpha", 560, 240, 0, 1, "linear_out_slow_in"),
+    ("wheelgap", "strokeAlpha", 480, 240, 0, 1, "linear_out_slow_in"),
+    ("wheel", "strokeAlpha", 480, 240, 0, 1, "linear_out_slow_in"),
+    ("arc", "trimPathEnd", 300, 600, 0, 1, "fast_out_slow_in"),
+    ("lamps", "fillAlpha", 660, 110, 0, 1, "linear_out_slow_in"),
+    ("lamps", "fillAlpha", 800, 200, 1, 0, "fast_out_slow_in"),
+]
+LAMP = "#5C9DFF"
+
+
 def splash():
     s, tx, ty = group(240, 160, 0.98)
-    body = "\n            ".join(paths("#FFFFFF", names=True, hidden=True))
-    anims = [("arc", "trimPathEnd", 0, 560, "fast_out_slow_in")]
-    for n in ("body", "mirror0", "mirror1", "people", "road"):
-        anims.append((n, "fillAlpha", 120, 380, "linear_out_slow_in"))
-    for n in ("wheelgap", "wheel"):
-        anims.append((n, "strokeAlpha", 220, 300, "linear_out_slow_in"))
+    a, w = ARC, WHEEL
+    wheel = arc_d(w["cx"], w["cy"], w["r"], w["a0"], w["a1"])
+    first = {}
+    for t, prop, *_rest in TIMELINE:
+        first.setdefault((t, prop), _rest[2])
+    fa = lambda n: f' android:fillAlpha="{first[(n, "fillAlpha")]:g}"'
+    sa = lambda n: f' android:strokeAlpha="{first[(n, "strokeAlpha")]:g}"'
+    car_attrs = (f'android:pivotX="{CAR_PIVOT[0]}" android:pivotY="{CAR_PIVOT[1]}" android:scaleX="{first[("carg", "scaleX")]:g}" '
+                 f'android:scaleY="{first[("carg", "scaleY")]:g}" android:translateY="{first[("carg", "translateY")]:g}"')
+    driver = " ".join([circle_d(*HEADS[0]), SHOULDERS[0]])
+    codriver = " ".join([circle_d(*HEADS[1]), SHOULDERS[1]])
+    body = f"""<group android:name="roadg" android:translateY="{first[("roadg", "translateY")]:g}">
+                <path android:name="road" android:fillColor="#FFFFFF"{fa("road")} android:pathData="{" ".join(ROAD)}"/>
+            </group>
+            <path android:name="arc" android:strokeColor="{BLUE}" android:strokeWidth="{a["w"]}" android:strokeLineCap="round" android:trimPathEnd="0"
+                android:pathData="{arc_d(a["cx"], a["cy"], a["ry"], a["a0"], a["a1"], a["rx"])}"/>
+            <group android:name="carg" {car_attrs}>
+                <path android:name="body" android:fillColor="#FFFFFF" android:fillType="evenOdd"{fa("body")} android:pathData="{" ".join([BODY] + HOLES)}"/>
+                <path android:name="mirrors" android:fillColor="#FFFFFF"{fa("mirrors")} android:pathData="{" ".join(MIRRORS)}"/>
+                <path android:name="lamps" android:fillColor="{LAMP}"{fa("lamps")} android:pathData="{HOLES[1]} {HOLES[2]}"/>
+                <path android:name="driver" android:fillColor="#FFFFFF"{fa("driver")} android:pathData="{driver}"/>
+                <path android:name="codriver" android:fillColor="#FFFFFF"{fa("codriver")} android:pathData="{codriver}"/>
+                <path android:name="wheelgap" android:strokeColor="{BG}" android:strokeWidth="22"{sa("wheelgap")} android:pathData="{wheel}"/>
+                <path android:name="wheel" android:strokeColor="#FFFFFF" android:strokeWidth="8" android:strokeLineCap="round"{sa("wheel")} android:pathData="{wheel}"/>
+            </group>"""
+    by = {}
+    for t, prop, st, d, v0, v1, i in TIMELINE:
+        by.setdefault(t, []).append(
+            f'<objectAnimator android:propertyName="{prop}" android:startOffset="{st}" android:duration="{d}" '
+            f'android:valueFrom="{v0:g}" android:valueTo="{v1:g}" android:valueType="floatType" '
+            f'android:interpolator="@android:interpolator/{i}"/>')
     targets = "\n".join(f'''    <target android:name="{n}">
         <aapt:attr name="android:animation">
-            <objectAnimator android:propertyName="{p}" android:startOffset="{o}" android:duration="{d}"
-                android:valueFrom="0" android:valueTo="1" android:interpolator="@android:interpolator/{i}"/>
+            <set android:ordering="together">
+                {"\n                ".join(anims)}
+            </set>
         </aapt:attr>
-    </target>''' for n, p, o, d, i in anims)
+    </target>''' for n, anims in by.items())
     return f'''<?xml version="1.0" encoding="utf-8"?>
 <!--
-  Generated by tools/icon/bijrijder_icon.py. Launch animation: the blue arc sweeps over, the car (driver and
-  co-driver) and the road fade up. 240dp canvas, the splash icon's 160dp circle.
+  Generated by tools/icon/bijrijder_icon.py. Launch animation ({SPLASH_MS} ms): the road rolls in, the car comes
+  up the road towards you, the driver and then the co-driver get in, the blue arc sweeps over, the headlights flash once.
+  240dp canvas, the splash icon's 160dp circle. The same timeline plays in LaunchIntroView (LogoArt.kt).
 -->
 <animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt">
@@ -153,6 +205,52 @@ def splash():
     </aapt:attr>
 {targets}
 </animated-vector>
+'''
+
+
+def kotlin():
+    """LogoArt.kt: the same shapes and timeline for the app's own drawing of the launch animation."""
+    a, w = ARC, WHEEL
+    q = lambda x: '"' + x + '"'
+    steps = ",\n        ".join(
+        f'Step({q(t)}, {q(p)}, {st}, {d}, {v0:g}f, {v1:g}f, {"true" if i == "fast_out_slow_in" else "false"})'
+        for t, p, st, d, v0, v1, i in TIMELINE)
+    return f'''package com.daand.drivemusic
+
+// Generated by tools/icon/bijrijder_icon.py - edit the shapes and timeline there and re-run.
+
+/** The Bijrijder logo (the owner's design) in its source picture's pixels, and the launch animation's timeline. */
+object LogoArt {{
+    const val CX = {CENTRE[0]:g}f
+    const val CY = {CENTRE[1]:g}f
+    /** The logo's width, arc and road included, in its own pixels. */
+    const val SPAN = 860f
+    /** On the launch screen the logo is this wide (dp), as in splash_icon.xml. */
+    const val SPLASH_DP = {0.98 * 160:g}f
+    const val SPLASH_MS = {SPLASH_MS}L
+    const val CAR_PIVOT_X = {CAR_PIVOT[0]}f
+    const val CAR_PIVOT_Y = {CAR_PIVOT[1]}f
+    const val BG = 0xFF{BG[1:]}.toInt()
+    const val BLUE = 0xFF{BLUE[1:]}.toInt()
+    const val LAMP = 0xFF{LAMP[1:]}.toInt()
+    const val ARC_WIDTH = {a["w"]}f
+    const val ARC = {q(arc_d(a["cx"], a["cy"], a["ry"], a["a0"], a["a1"], a["rx"]))}
+    /** Body with the windscreen, lamps and the line under them cut out (even-odd). */
+    const val BODY = {q(" ".join([BODY] + HOLES))}
+    const val MIRRORS = {q(" ".join(MIRRORS))}
+    const val LAMPS = {q(HOLES[1] + " " + HOLES[2])}
+    const val DRIVER = {q(circle_d(*HEADS[0]) + " " + SHOULDERS[0])}
+    const val CODRIVER = {q(circle_d(*HEADS[1]) + " " + SHOULDERS[1])}
+    const val WHEEL = {q(arc_d(w["cx"], w["cy"], w["r"], w["a0"], w["a1"]))}
+    const val ROAD = {q(" ".join(ROAD))}
+
+    /** One animated property: [from] to [to] between [start] and start + [dur] ms; [smooth] = fast-out-slow-in. */
+    class Step(val target: String, val prop: String, val start: Int, val dur: Int, val from: Float, val to: Float, val smooth: Boolean)
+
+    val STEPS = listOf(
+        {steps},
+    )
+}}
 '''
 
 
@@ -187,6 +285,8 @@ def main():
     for name, text in files.items():
         with open(os.path.join(RES, name), "w") as f:
             f.write(text)
+    with open(os.path.join(RES, "..", "..", "java", "com", "daand", "drivemusic", "LogoArt.kt"), "w") as f:
+        f.write(kotlin())
     if a.svg:
         with open(a.svg, "w") as f:
             f.write(svg())
