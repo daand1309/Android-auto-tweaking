@@ -203,13 +203,22 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   road (class step +6°, service +30, slip +25, same way −8). Roundabouts: exit planned on entry (`planRing`) = the one
   leaving closest to the entry heading (straight on), right indicator = next exit; on the ring the pre-ring heading is
   remembered in `RoadTracker` (memory only). Whole rings drawn (`Result.rings` → side roads with `ring = true`, ignored
-  by `sideRoadThatWay`). No route history is stored (privacy) — learning usual routes would need the owner's decision.
+  by `sideRoadThatWay`). Learning usual routes: owner decided yes (8 Dec 2026) — see the next item.
   Tests `RoutePredictTest`.
 - **Fine-tune (after 1.400)**: a light mapped on the junction point gets its stop line pulled back before the junction
   (widest road's half-width + 2 m, 4–12 m; `RoadAhead.signalsAhead` `stops`), pole 2 m past the line
   (`MapRoad.POLE_PAST_M`); `traffic_signals=emergency|blinker` dropped by the builder; the predicted route never
   re-uses an edge (`decide(..., used)`); body read every 3 s while driving (`BODY_EVERY_MOVING_MS`, was 5) so the
   indicator reaches the prediction sooner.
+- **Learned routes + live turn cue (after 1.401)** — owner's decision 8 Dec 2026: "I'm not concerned with privacy, this
+  app is made by you and not by a third party". `roads/RouteMemory` (file `route-memory.txt` in filesDir, app has
+  allowBackup=false; never logged/sent): per junction point (lat/lon e6) + arrival heading (30° steps, neighbour step
+  merged) → fading counts (×0.8 per pass) of the way out (10° steps; compass, so it survives monthly map rebuilds);
+  says nothing under ~2 passes. `RoadTracker.learn` watches `Result.nextJunction`, and 9–60 m past it picks the
+  branch the car is on (`RoadAhead.branchesAt`). `decide` scores: indicator −800 > gyro turn already starting within
+  20 m (`turning`, curvature tighter than 35 m, `MapRoadFeed.TURNING_K`) −600 > learned −300×share > geometry;
+  `planRing` takes the learned exit. Setting "Learn my usual routes" (`Prefs.learnRoutes`, default on) + "Forget learned
+  routes". Saved every 60 s and when Drive Mode closes. Tests `RouteMemoryTest`.
 
 ## Current state (as of 1.384)
 

@@ -1,14 +1,19 @@
 package com.daand.drivemusic.roads
 
+import kotlin.math.hypot
+
 /**
  * Glue for Drive Mode: feed it GPS fixes, get the road around the car in the car frame ([RoadAhead]).
- * Keep one per drive (it remembers the last match for hysteresis); call from one thread. Holds the position
- * only in memory, for the length of the drive.
+ * Keep one per drive (it remembers the last match for hysteresis); call from one thread.
+ *
+ * With a [memory] it also learns the owner's usual way at each junction: it watches the next junction on the
+ * road ahead, and once the car is a little past it, sees which of the ways out the car is on ([learn]).
  */
 class RoadTracker(
     private val source: RoadSource,
     private val buildings: BuildingSource? = null,
     private val signals: SignalSource? = null,
+    private val memory: RouteMemory? = null,
 ) {
     private val matcher = MapMatcher(source)
 
@@ -19,18 +24,86 @@ class RoadTracker(
      * @param fix  the new GPS fix (bearing null when the fix has none)
      * @param carHeadingDeg  the heading the screen should be oriented to; null = the road's direction
      * @param hint  the indicator (-1 left, 1 right, 0 none): the route ahead takes the next road off that way
+     * @param turning  the car is turning already (gyroscope; -1 left, 1 right, 0 not): a junction right ahead is taken that way
      * @return the road around the car, or null when no road is close enough (draw the generic road then)
      */
-    fun onFix(fix: MapMatcher.Fix, carHeadingDeg: Double? = fix.bearingDeg, hint: Int = 0): RoadAhead.Result? {
+    fun onFix(fix: MapMatcher.Fix, carHeadingDeg: Double? = fix.bearingDeg, hint: Int = 0, turning: Int = 0): RoadAhead.Result? {
         val m = matcher.update(fix) ?: return null
+        if (memory != null) learn(m)
         // Remember the heading the car drives onto a roundabout with: its exit straight on is the likeliest.
         if (!m.way.roundabout) beforeRing = m.bearingDeg
-        return RoadAhead.compute(source, m, carHeadingDeg, buildings = buildings, signals = signals, hint = hint,
-            entryHeadingDeg = if (m.way.roundabout) beforeRing else null)
+        val r = RoadAhead.compute(source, m, carHeadingDeg, buildings = buildings, signals = signals, hint = hint,
+            entryHeadingDeg = if (m.way.roundabout) beforeRing else null, turning = turning, memory = memory)
+        if (memory != null) {
+            // The junction watched until now is no longer the next one: the car is at it or past it.
+            val w = watching
+            val n = r.nextJunction
+            if (w != null && (n == null || n.latE6 != w.latE6 || n.lonE6 != w.lonE6) && waiting.none { it.j.latE6 == w.latE6 && it.j.lonE6 == w.lonE6 }) {
+                waiting += Waiting(w)
+                if (waiting.size > 4) waiting.removeAt(0)
+            }
+            watching = n
+        }
+        return r
     }
 
     /** The car's heading on the road before the roundabout it is on (memory only: a direction, not a place). */
     private var beforeRing: Double? = null
+    private var watching: RoadAhead.NextJunction? = null
+    private class Waiting(val j: RoadAhead.NextJunction) { var fixes = 0 }
+    private val waiting = ArrayList<Waiting>()
 
-    fun reset() { matcher.reset(); beforeRing = null }
+    /**
+     * For each junction the car has reached: once it is [LEARN_FROM_M]..[LEARN_UNTIL_M] from it, the way out it is
+     * nearest to (within [ON_BRANCH_M]) is the way it took. Still nearest the road it came in on: not past yet.
+     */
+    private fun learn(m: MapMatcher.Match) {
+        val it = waiting.iterator()
+        while (it.hasNext()) {
+            val w = it.next()
+            val j = w.j
+            val f = LocalFrame(j.latE6 / 1e6, j.lonE6 / 1e6)
+            val cx = f.east(m.lon); val cy = f.north(m.lat)
+            val d = hypot(cx, cy)
+            if (d > LEARN_UNTIL_M || ++w.fixes > MAX_FIXES) { it.remove(); continue }
+            if (d < LEARN_FROM_M) continue
+            val branches = runCatching { RoadAhead.branchesAt(source, j.latE6, j.lonE6) }.getOrDefault(emptyList())
+            var best: RoadAhead.Branch? = null; var bestOff = Double.MAX_VALUE
+            for (b in branches) {
+                val off = offset(b.pts, cx, cy)
+                if (off < bestOff) { bestOff = off; best = b }
+            }
+            if (best == null) { it.remove(); continue }                                     // no roads there
+            val b: RoadAhead.Branch = best
+            if (bestOff > ON_BRANCH_M) continue                                              // between roads: wait
+            val back = MapMatcher.angleDiff(b.bearingDeg, j.inDeg + 180.0) < 30.0
+            if (back) continue                                                              // still on the way in
+            memory?.record(j.latE6, j.lonE6, j.inDeg, b.bearingDeg)
+            it.remove()
+        }
+    }
+
+    /** Distance from (x, y) to the polyline [pts]. */
+    private fun offset(pts: List<Pair<Double, Double>>, x: Double, y: Double): Double {
+        var best = Double.MAX_VALUE
+        for (i in 1 until pts.size) {
+            val (ax, ay) = pts[i - 1]; val (bx, by) = pts[i]
+            val vx = bx - ax; val vy = by - ay
+            val l2 = vx * vx + vy * vy
+            val t = if (l2 < 1e-9) 0.0 else (((x - ax) * vx + (y - ay) * vy) / l2).coerceIn(0.0, 1.0)
+            best = minOf(best, hypot(x - ax - vx * t, y - ay - vy * t))
+        }
+        return best
+    }
+
+    fun reset() { matcher.reset(); beforeRing = null; watching = null; waiting.clear() }
+
+    companion object {
+        /** Past a junction by this much, the way the car took is clear (GPS is good to a few metres). */
+        const val LEARN_FROM_M = 9.0
+        const val LEARN_UNTIL_M = 60.0
+        const val ON_BRANCH_M = 6.0
+        /** A junction not settled within this many fixes (stopped, wandering) is let go. */
+        const val MAX_FIXES = 30
+    }
 }

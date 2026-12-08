@@ -78,4 +78,19 @@ class RoutePredictTest {
         val p = end(-300.0, 0.0, 90.0, hint = -1)
         assertFalse(Math.abs(p.first + 200.0) < 3.0 && p.second > 20.0)
     }
+
+    @Test fun aTurnAlreadyStartingIsTakenAtTheJunctionJustAhead() {
+        fun turning(x: Double, t: Int): Pair<Double, Double> {
+            val m = MapMatcher(TestScene.pack).update(fix(x, 0.0, 90.0))!!
+            val r = RoadAhead.compute(TestScene.pack, m, 90.0, turning = t)
+            val p = r.centre.last()
+            return (x - p.y) to (p.x - r.carOffsetM).toDouble()
+        }
+        // 15 m before the side road, the car already turning left: up it.
+        assertTrue(turning(-215.0, -1).second > 60.0)
+        // 60 m before: a bend in the road, not this junction.
+        assertTrue(Math.abs(turning(-260.0, -1).second) < 2.0)
+        // Turning right: nothing goes off right there.
+        assertTrue(Math.abs(turning(-215.0, 1).second) < 2.0)
+    }
 }

@@ -1450,6 +1450,23 @@ class MainActivity : Activity() {
                  else "Where the traffic lights stand, from OpenStreetMap: a stop line on the road, the pole beside it and how far the next one is. " +
                     "Whether it is red or green is not public - only certified service providers get that data.")
         }
+        switch(if (dutch) "Leer mijn vaste routes" else "Learn my usual routes", prefs.learnRoutes) { prefs.learnRoutes = it; render() }
+        if (prefs.learnRoutes) {
+            val learned = com.daand.drivemusic.roads.RouteMemory.get(this).size
+            text(if (dutch) "Drive Mode onthoudt welke kant je op gaat bij kruisingen en rotondes, en tekent de weg vooruit daarna zo. " +
+                    "Je richtingaanwijzer gaat altijd voor. Alleen op deze telefoon."
+                 else "Drive Mode remembers which way you go at junctions and roundabouts, and draws the road ahead that way next time. " +
+                    "Your indicator always comes first. Kept on this phone only.")
+            if (learned > 0) {
+                statRow(if (dutch) "Geleerd" else "Learned", if (dutch) "$learned kruisingen" else "$learned junctions")
+                button(if (dutch) "Vergeet geleerde routes" else "Forget learned routes", danger = true) {
+                    AlertDialog.Builder(this).setTitle(if (dutch) "Alles vergeten?" else "Forget everything?")
+                        .setMessage(if (dutch) "Drive Mode begint opnieuw met leren." else "Drive Mode starts learning again from scratch.")
+                        .setPositiveButton(if (dutch) "Vergeten" else "Forget") { _, _ -> com.daand.drivemusic.roads.RouteMemory.get(this).clear(); render() }
+                        .setNegativeButton(if (dutch) "Bewaren" else "Keep", null).show()
+                }
+            }
+        }
         switch(if (dutch) "3D-gebouwen langs de weg" else "3D buildings along the road", prefs.buildings3d) { prefs.buildings3d = it }
         mapPackRows(com.daand.drivemusic.roads.BuildingPackStore, if (dutch) "Gebouwenkaart" else "Buildings map",
             if (dutch) "Download de gebouwenkaart" else "Download the buildings map", dutch)

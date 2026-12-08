@@ -268,6 +268,9 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     private var thread: HandlerThread? = null
     private var worker: Handler? = null
     @Volatile private var tracker: RoadTracker? = null
+    /** The owner's usual ways at junctions ("Learn my usual routes"), or null when that is off. */
+    @Volatile private var memory: com.daand.drivemusic.roads.RouteMemory? = null
+    private var savedAt = 0L
     /** Bumped by [stop]: a fix still queued on the worker when it stops is dropped, not published. */
     @Volatile private var generation = 0
 
@@ -293,7 +296,13 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             val body = com.daand.drivemusic.obd.ObdManager.body()
             val hint = when { body?.indicatorLeft == true && body.indicatorRight != true -> -1
                 body?.indicatorRight == true && body.indicatorLeft != true -> 1; else -> 0 }
-            val r = runCatching { t.onFix(fix, heading, hint) }.getOrNull()
+            // Already turning (the gyroscope: tighter than a 35 m circle): a junction right ahead is taken that way.
+            val k = motion.curvature()
+            val turning = when { k == null -> 0; k > TURNING_K -> -1; k < -TURNING_K -> 1; else -> 0 }
+            val r = runCatching { t.onFix(fix, heading, hint, turning) }.getOrNull()
+            // The learned junctions are written now and then (and when Drive Mode closes), not on every pass.
+            val now = SystemClock.elapsedRealtime()
+            if (now - savedAt > SAVE_EVERY_MS) { savedAt = now; memory?.save() }
             if (gen != generation) return@post   // stopped while matching
             latest = r?.let { Fixed(it, if (atMs > 0) atMs else SystemClock.elapsedRealtime(), speed) }
         }
@@ -307,8 +316,9 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         val prefs = com.daand.drivemusic.Prefs(ctx)
         val signals = com.daand.drivemusic.roads.SignalPackStore
         if (prefs.trafficLights) runCatching { signals.maybeUpdate(ctx) }   // the first time: fetched by itself on Wi-Fi
+        memory = if (prefs.learnRoutes) com.daand.drivemusic.roads.RouteMemory.get(ctx) else null
         tracker = RoadTracker(pack, if (prefs.buildings3d) com.daand.drivemusic.roads.BuildingPackStore.open(ctx) else null,
-            if (prefs.trafficLights) signals.open(ctx) else null)
+            if (prefs.trafficLights) signals.open(ctx) else null, memory)
         thread = HandlerThread("road-map").also { it.start(); worker = Handler(it.looper) }
         feed.addListener(listener)
         feed.start()
@@ -318,6 +328,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     fun stop() {
         generation++
         tracker = null
+        // What was learned this drive: written on the worker before it ends.
+        memory?.let { m -> worker?.post { m.save() } }
         feed.stop()
         feed.removeListener(listener)
         thread?.quitSafely()
@@ -328,5 +340,10 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     /** The map's road if it is fresh enough to draw (a fix in the last [FRESH_MS]), else null. */
     fun fresh(): Fixed? = latest?.takeIf { SystemClock.elapsedRealtime() - it.atMs < FRESH_MS }
 
-    companion object { const val FRESH_MS = 3_000L }
+    companion object {
+        const val FRESH_MS = 3_000L
+        /** Curvature (1/m) above which the car counts as turning: a circle of 35 m, tighter than any road bend at speed. */
+        const val TURNING_K = 1f / 35f
+        const val SAVE_EVERY_MS = 60_000L
+    }
 }
