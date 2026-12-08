@@ -244,7 +244,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         roadNowCached = r
         // Eased towards the new shape (the map comes once a second, the steering in steps): the road flows, never jumps.
         val target = r?.centre ?: straightRoad
+        // First carried along by what moved under the car since last time (the map's dead reckoning), so the easing
+        // only smooths real changes (a new route ahead, the map coming or going) and never trails the car in a bend.
         val eased = easedCentre?.takeIf { it.size == target.size }
+            ?.let { prev -> r?.step?.let { com.daand.drivemusic.drive.RoadShape.follow(prev, it) } ?: prev }
         val centre = if (eased == null || !moving()) target.copyOf() else {
             for (i in eased.indices) eased[i] += (target[i] - eased[i]) * share
             eased

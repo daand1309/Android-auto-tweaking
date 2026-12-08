@@ -295,6 +295,16 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   are the roundabout in `RoadEvents` (gear advice said "turn in 100 m", never "roundabout"). Gear advice on that drive:
   sensible (lift-offs for bends/limits, few Downs).
 
+- **Road glitch audit (after 1.424)**: owner: "when bends happen or side roads appear the road will glitch". Found by
+  simulating whole drives through the pipeline (`RoadDriveSimTest`: curve, left turn at a T, roundabout; GPS noise):
+  (1) between fixes the picture moved along the map's lane, so a turn the route didn't predict jumped ~90 deg at the
+  next fix - now dead reckoning with the gyro heading (`Glide.shown(..., headingDeg)`, picture turned by heading now -
+  `Result.headingDeg`); (2) the drawing eased point by point and trailed the map ~5 m in bends (side roads/lights/
+  buildings came loose) - now last frame's road is carried by `Glide.step` first (`RoadShape.follow`); (3) the road
+  started where the line first crossed y = 0 (could be the road behind, 45 m off, or nothing at a 90 deg exit) - now
+  the point nearest the car; (4) inside edges folded at tight corners - `RoadShape.unloop` (not for closed rings);
+  (5) a fix on the junction point swung the route straight on / round the ring and back (99 m) - `RoadTracker` keeps
+  the picture up to 2 fixes when `RoadAhead.divergesNearCar` (indicator change = not held; `MapRoadFeed` keeps its fix time).
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

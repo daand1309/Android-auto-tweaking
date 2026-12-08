@@ -31,6 +31,16 @@ object MapRoad {
         companion object { val NONE = Pose(0f, 0f, 0f) }
     }
 
+    /**
+     * The step from [a] to [b] (two poses of one picture): the pose D with D(a(p)) = b(p). What moved under the car
+     * between two frames: the drawing moves the road it already shows by it before easing ([RoadShape.follow]).
+     */
+    fun delta(a: Pose, b: Pose): Pose {
+        val c = kotlin.math.cos(a.turn); val s = kotlin.math.sin(a.turn)
+        val dx = b.ox - a.ox; val dy = b.oy - a.oy
+        return Pose(dx * c - dy * s, dx * s + dy * c, b.turn - a.turn)
+    }
+
     /** [after] applied to what [first] gives, as one pose: R(a + b) (p - (o_b + R(-b) o_a)). */
     fun then(first: Pose, after: Pose): Pose {
         if (after.isNone) return first
@@ -72,21 +82,70 @@ object MapRoad {
         private var lastAt = 0L
         private var carry: Pose? = null
         private var carryAt = 0L
+        // Dead reckoning in [last]'s picture: where the car is now (dx, dy) and how far it turned (rad, right +).
+        private var drX = 0f; private var drY = 0f; private var drTurn = 0f; private var drAt = 0L
+        /** The pose drawn last frame (for [step]). */
+        private var before: Pose? = null
 
         /**
-         * The pose to draw [map] (its GPS fix taken at [fixAtMs]) with at [nowMs]: driven on at [speedMs] along
-         * its lane since the fix ([pose]), plus what is left of the hand-over from the picture before it.
+         * What moved under the car since the last frame ([delta] of the two poses drawn; at a new fix, of the old
+         * picture's): the drawing carries the road it already shows along by it, so its easing only smooths real
+         * changes (a new route ahead), never lags behind the car in a bend.
          */
-        fun shown(map: RoadAhead.Result?, fixAtMs: Long, speedMs: Float, nowMs: Long): Pose {
-            if (map == null) { last = null; carry = null; return Pose.NONE }
+        var step: Pose = Pose.NONE
+            private set
+
+        /**
+         * The pose to draw [map] (its GPS fix taken at [fixAtMs]) with at [nowMs]: moved on by what the car did since
+         * the fix, plus what is left of the hand-over from the picture before it. With [headingDeg] (the gyro's
+         * heading now, the one [RoadAhead.Result.headingDeg] was the fix's) by dead reckoning: turned by what the car
+         * really turned, so a turn the map didn't see coming (a junction the route went straight past) turns the
+         * picture with the car instead of a 90-degree jump at the next fix. Without it, along the map's lane.
+         */
+        fun shown(map: RoadAhead.Result?, fixAtMs: Long, speedMs: Float, nowMs: Long, headingDeg: Double? = null): Pose {
+            if (map == null) { last = null; carry = null; before = null; step = Pose.NONE; return Pose.NONE }
             val prev = last
+            var oldNow: Pose? = null
             if (prev != null && prev !== map) {
                 // Where the old picture would be drawn right now (as if no new fix had come): the new one starts there.
-                val oldNow = withCarry(pose(prev, moved(speedMs, nowMs - lastAt)), nowMs)
-                carry = carry(prev, oldNow, map); carryAt = nowMs
+                val o = withCarry(own(prev, lastAt, speedMs, nowMs, headingDeg), nowMs)
+                oldNow = o
+                carry = carry(prev, o, map); carryAt = nowMs
             }
+            if (prev !== map) startDr(map, fixAtMs, speedMs, nowMs, headingDeg)
             last = map; lastAt = fixAtMs
-            return withCarry(pose(map, moved(speedMs, nowMs - fixAtMs)), nowMs)
+            val now = withCarry(own(map, fixAtMs, speedMs, nowMs, headingDeg), nowMs)
+            val b = before
+            step = if (b == null) Pose.NONE else delta(b, oldNow ?: now)
+            before = now
+            return now
+        }
+
+        private fun turnOf(r: RoadAhead.Result, headingDeg: Double) =
+            Math.toRadians(((headingDeg - r.headingDeg) % 360.0 + 540.0) % 360.0 - 180.0).toFloat()
+
+        /** Dead reckoning restarts at a new picture: from its fix to now, turning evenly. */
+        private fun startDr(r: RoadAhead.Result, fixAtMs: Long, speedMs: Float, nowMs: Long, headingDeg: Double?) {
+            drX = 0f; drY = 0f; drTurn = 0f
+            val until = minOf(nowMs, fixAtMs + MAX_AGE_MS)
+            drAt = fixAtMs
+            if (headingDeg != null) advance(turnOf(r, headingDeg), speedMs, until)
+            drAt = maxOf(fixAtMs, until)
+        }
+
+        private fun advance(turn: Float, speedMs: Float, until: Long) {
+            val d = speedMs * (until - drAt).coerceAtLeast(0L) / 1000f
+            val mid = (drTurn + turn) / 2
+            // Forward, turned right by mid, in the picture (x = left, y = behind): (-sin, -cos).
+            drX -= kotlin.math.sin(mid) * d; drY -= kotlin.math.cos(mid) * d
+            drTurn = turn
+            drAt = maxOf(drAt, until)
+        }
+
+        private fun own(r: RoadAhead.Result, fixAtMs: Long, speedMs: Float, nowMs: Long, headingDeg: Double?): Pose {
+            if (headingDeg == null) return pose(r, moved(speedMs, nowMs - fixAtMs))
+            advance(turnOf(r, headingDeg), speedMs, minOf(nowMs, fixAtMs + MAX_AGE_MS))
+            return Pose(drX, drY, drTurn)
         }
 
         private fun withCarry(own: Pose, nowMs: Long): Pose {
@@ -132,6 +191,25 @@ object MapRoad {
     // One pair, so a reader never matches one result with another's line. The line is only read, never changed.
     @Volatile private var laneMemo: Pair<RoadAhead.Result, FloatArray>? = null
 
+    /**
+     * Where [lane] (x y pairs, rear to front) passes the car: the piece (i - 1 .. i) and the share along it of the
+     * point nearest the car. Not where it crosses the car's level (y = 0): after a turn the road behind can cross
+     * that level tens of metres to the side, and where the road turns 90 degrees at the car (a roundabout's exit,
+     * a side road) the way out runs sideways and crosses it far off or not at all - the road was then drawn from
+     * the wrong place or vanished (simulated: 45 m and 115 m off). Null for a line of one point.
+     */
+    private fun crossing(lane: FloatArray): Pair<Int, Float>? {
+        var best = -1; var bestT = 0f; var bestD = Float.MAX_VALUE
+        for (i in 1 until lane.size / 2) {
+            val ax = lane[2 * i - 2]; val ay = lane[2 * i - 1]; val vx = lane[2 * i] - ax; val vy = lane[2 * i + 1] - ay
+            val l2 = vx * vx + vy * vy
+            val t = if (l2 < 1e-9f) 0f else ((-ax * vx - ay * vy) / l2).coerceIn(0f, 1f)
+            val d = kotlin.math.hypot(ax + vx * t, ay + vy * t)
+            if (d < bestD) { bestD = d; best = i; bestT = t }
+        }
+        return if (best < 0) null else best to bestT
+    }
+
     /** [movedM] driven along the car's lane since the picture was made (see [Pose]); none for nothing driven. */
     fun pose(r: RoadAhead.Result, movedM: Float): Pose {
         if (r.centre.size < 2 || movedM <= 0f) return Pose.NONE
@@ -140,11 +218,7 @@ object MapRoad {
         // Arc length along the lane, zero where it passes the car (y = 0).
         val s = FloatArray(n)
         for (i in 1 until n) s[i] = s[i - 1] + kotlin.math.hypot(lane[2 * i] - lane[2 * i - 2], lane[2 * i + 1] - lane[2 * i - 1])
-        var s0 = 0f
-        for (i in 1 until n) {
-            val ya = lane[2 * i - 1]; val yb = lane[2 * i + 1]
-            if (ya > 0f && yb <= 0f) { s0 = s[i - 1] + (s[i] - s[i - 1]) * (ya / (ya - yb)); break }
-        }
+        val s0 = crossing(lane)?.let { (i, t) -> s[i - 1] + (s[i] - s[i - 1]) * t } ?: 0f
         fun at(d: Float, out: FloatArray) {
             val t = d.coerceIn(0f, s[n - 1])
             var i = 1
@@ -172,17 +246,12 @@ object MapRoad {
         val lane = FloatArray(raw.size)
         for (i in 0 until raw.size / 2) { lane[2 * i] = pose.x(raw[2 * i], raw[2 * i + 1]); lane[2 * i + 1] = pose.y(raw[2 * i], raw[2 * i + 1]) }
         val out = ArrayList<PointF>()
-        // Rear to front (y falling): start where the line passes the car (y = 0).
-        for (i in 0 until lane.size / 2) {
-            val x = lane[2 * i]; val y = lane[2 * i + 1]
-            if (y > 0f) continue
-            if (out.isEmpty() && i > 0 && lane[2 * i - 1] > 0f) {
-                val px = lane[2 * i - 2]; val py = lane[2 * i - 1]
-                val t = py / (py - y)
-                out += PointF(px + (x - px) * t, 0f)
-            }
-            out += PointF(x, y)
-        }
+        val n = lane.size / 2
+        // Rear to front: from the point nearest the car, then everything after it - also a part that bends back
+        // behind the car's level (a hairpin, round a roundabout), which used to be dropped and joined across.
+        val (from, t) = crossing(lane) ?: return out
+        out += PointF(lane[2 * from - 2] + (lane[2 * from] - lane[2 * from - 2]) * t, lane[2 * from - 1] + (lane[2 * from + 1] - lane[2 * from - 1]) * t)
+        for (i in from until n) out += PointF(lane[2 * i], lane[2 * i + 1])
         return out
     }
 
@@ -328,7 +397,11 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             val jam = if (r == null || !jams) null else com.daand.drivemusic.quietly("finding jams ahead") {
                 com.daand.drivemusic.traffic.TrafficJams.ahead(com.daand.drivemusic.traffic.TrafficFeed.current(), r)
             }
-            latest = r?.let { Fixed(it, if (atMs > 0) atMs else SystemClock.elapsedRealtime(), speed, jam) }
+            // The same picture kept over a fix at a junction (RoadTracker): it stays dated from its own fix, so it is
+            // moved on from there and still counts as old after a few seconds.
+            val was = latest
+            latest = r?.let { if (was != null && was.result === it) Fixed(it, was.atMs, was.speedMs, jam)
+                else Fixed(it, if (atMs > 0) atMs else SystemClock.elapsedRealtime(), speed, jam) }
             fixes++
             if (r != null) onMap++
             if (fixes == 1) com.daand.drivemusic.DriveLog.log("MAP: first GPS fix after ${(SystemClock.elapsedRealtime() - startedAt) / 1000} s - " +

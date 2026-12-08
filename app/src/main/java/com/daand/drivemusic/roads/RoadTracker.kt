@@ -30,7 +30,7 @@ class RoadTracker(
      */
     fun onFix(fix: MapMatcher.Fix, carHeadingDeg: Double? = fix.bearingDeg, hint: Int = 0, turning: Int = 0,
               slowing: Boolean = false): RoadAhead.Result? {
-        val m = matcher.update(fix) ?: return null
+        val m = matcher.update(fix) ?: run { shown = null; held = 0; return null }
         if (memory != null) learn(m)
         // Remember the heading the car drives onto a roundabout with: its exit straight on is the likeliest.
         if (!m.way.roundabout) beforeRing = m.bearingDeg
@@ -47,8 +47,22 @@ class RoadTracker(
             }
             watching = n
         }
+        // A fix landing on the junction itself makes the route snap the other way for a second (see
+        // [RoadAhead.divergesNearCar]): keep the picture on screen (the drawing moves it on with the car) for up to
+        // [MAX_HOLD] fixes, until a fix clearly past the junction settles it. The indicator changing is news: not held.
+        val prev = shown
+        if (prev != null && hint == shownHint && held < MAX_HOLD && RoadAhead.divergesNearCar(prev, r)) {
+            held++
+            return prev
+        }
+        shown = r; shownHint = hint; held = 0
         return r
     }
+
+    /** The picture last returned, and how many fixes in a row it was kept over a disagreeing one. */
+    private var shown: RoadAhead.Result? = null
+    private var shownHint = 0
+    private var held = 0
 
     /** The car's heading on the road before the roundabout it is on (memory only: a direction, not a place). */
     private var beforeRing: Double? = null
@@ -99,7 +113,7 @@ class RoadTracker(
         return best
     }
 
-    fun reset() { matcher.reset(); beforeRing = null; watching = null; waiting.clear() }
+    fun reset() { matcher.reset(); beforeRing = null; watching = null; waiting.clear(); shown = null; held = 0 }
 
     companion object {
         /** Past a junction by this much, the way the car took is clear (GPS is good to a few metres). */
@@ -108,5 +122,7 @@ class RoadTracker(
         const val ON_BRANCH_M = 6.0
         /** A junction not settled within this many fixes (stopped, wandering) is let go. */
         const val MAX_FIXES = 30
+        /** Fixes a picture is kept over one whose route parts right at the car (about 2 s). */
+        const val MAX_HOLD = 2
     }
 }

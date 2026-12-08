@@ -211,4 +211,48 @@ class RoadShapeTest {
         assertEquals(1.8f, best, 0.3f)
         assertTrue(first[0] > x(c, car + 5)) // to the left
     }
+
+    /** A map line ahead with a right-angle left turn 20 m ahead (car frame: x = left). */
+    private fun cornerAhead(): List<PointF> =
+        (0..10).map { PointF(0f, -2f * it) } + (1..40).map { PointF(2f * it, -20f) }
+
+    @Test fun aTightCornerNeverFoldsTheInsideEdge() {
+        val c = RoadShape.build(0f, null, cornerAhead())
+        // The left edge of a two-way road sits 5.25 m inside this left turn: it used to fold back over itself.
+        val rib = RoadShape.ribbon(c, 5.25f, 1.75f)
+        fun crossings(a: FloatArray): Int {
+            var n = 0
+            for (i in 0 until a.size / 2 - 1) for (j in i + 2 until a.size / 2 - 1) {
+                fun o(px: Float, py: Float, qx: Float, qy: Float, rx: Float, ry: Float) = (qx - px) * (ry - py) - (qy - py) * (rx - px)
+                val ax = a[2 * i]; val ay = a[2 * i + 1]; val bx = a[2 * i + 2]; val by = a[2 * i + 3]
+                val cx = a[2 * j]; val cy = a[2 * j + 1]; val dx = a[2 * j + 2]; val dy = a[2 * j + 3]
+                if (o(ax, ay, bx, by, cx, cy) * o(ax, ay, bx, by, dx, dy) < 0 && o(cx, cy, dx, dy, ax, ay) * o(cx, cy, dx, dy, bx, by) < 0) n++
+            }
+            return n
+        }
+        assertEquals(0, crossings(rib.left))
+        assertEquals(0, crossings(rib.right))
+        // Away from the corner the edges keep their distance.
+        assertEquals(5.25f, rib.left[2 * (RoadShape.CAR_INDEX + 2)], 0.01f)
+        // A closed ring keeps its whole edge (its ends meeting isn't a fold).
+        val ring = FloatArray(2 * 13) { k -> val a = (k / 2) * Math.PI / 6; if (k % 2 == 0) (12 * cos(a)).toFloat() else (12 * sin(a)).toFloat() }
+        val rr = RoadShape.ribbon(ring, 4f, 4f)
+        assertTrue((1 until 12).all { hypot(rr.left[2 * it], rr.left[2 * it + 1]) in 7.9f..8.1f })
+    }
+
+    @Test fun followingTheCarInABendLeavesNothingToEase() {
+        // A steady 100 m left circle through the car; the car drives 0.5 m on and turns with it: last frame's road
+        // carried along IS this frame's road - nothing left for the easing to lag behind.
+        val rad = 100f
+        val shape = FloatArray(RoadShape.POINTS * 2) { k ->
+            val th = (k / 2 - RoadShape.CAR_INDEX) * RoadShape.STEP / rad
+            if (k % 2 == 0) rad * (1 - cos(th)) else -rad * sin(th)
+        }
+        val d = 0.5f; val turn = -d / rad   // left = negative (the pose's right is positive)
+        val step = MapRoad.Pose(-sin(turn / 2) * d, -cos(turn / 2) * d, turn)
+        val moved = RoadShape.follow(shape, step)
+        for (i in 0 until RoadShape.POINTS - 1)
+            assertEquals("point $i", 0f, hypot(moved[2 * i] - shape[2 * i], moved[2 * i + 1] - shape[2 * i + 1]), 0.02f)
+        assertTrue("no step, no change", shape === RoadShape.follow(shape, MapRoad.Pose.NONE))
+    }
 }

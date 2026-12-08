@@ -224,6 +224,55 @@ object RoadAhead {
         return Profile(lanesTotal, perDir, lane, width, offset)
     }
 
+    /**
+     * Does [new]'s route part from [old]'s (both pictures of this drive) right where the car is - within
+     * [SPLIT_NEAR_M] of it - while the car is still on [old]'s road? That is a fix landing on the junction itself
+     * (a roundabout's exit, a side road being turned into): GPS a few metres past the junction point puts the
+     * junction behind the walk, and the route snaps to straight on / round the ring, then back a second later
+     * (simulated: a 99 m swing at a roundabout exit). [RoadTracker] keeps the old picture then.
+     */
+    fun divergesNearCar(old: Result, new: Result): Boolean {
+        if (old.originLat.isNaN() || new.originLat.isNaN()) return false
+        val f = LocalFrame(old.originLat, old.originLon)
+        val de = f.east(new.originLon); val dn = f.north(new.originLat)
+        fun world(r: Result, p: Pt, out: DoubleArray, i: Int) {
+            val th = Math.toRadians(r.headingDeg); val sn = sin(th); val cs = cos(th)
+            val x = (p.x - r.carOffsetM).toDouble(); val y = p.y.toDouble()
+            out[2 * i] = -cs * x - sn * y; out[2 * i + 1] = sn * x - cs * y
+        }
+        val from = (old.carIndex - 1).coerceAtLeast(0)
+        val o = DoubleArray((old.centre.size - from) * 2)
+        for (i in from until old.centre.size) world(old, old.centre[i], o, i - from)
+        val n = DoubleArray((new.centre.size - new.carIndex).coerceAtLeast(0) * 2)
+        for (i in new.carIndex until new.centre.size) {
+            world(new, new.centre[i], n, i - new.carIndex)
+            n[2 * (i - new.carIndex)] += de; n[2 * (i - new.carIndex) + 1] += dn
+        }
+        if (o.size < 4 || n.size < 4) return false
+        fun off(x: Double, y: Double): Double {
+            var best = Double.MAX_VALUE
+            for (i in 1 until o.size / 2) {
+                val ax = o[2 * i - 2]; val ay = o[2 * i - 1]; val vx = o[2 * i] - ax; val vy = o[2 * i + 1] - ay
+                val l2 = vx * vx + vy * vy
+                val t = if (l2 < 1e-9) 0.0 else (((x - ax) * vx + (y - ay) * vy) / l2).coerceIn(0.0, 1.0)
+                best = min(best, hypot(x - ax - vx * t, y - ay - vy * t))
+            }
+            return best
+        }
+        if (off(n[0], n[1]) > ON_OLD_ROUTE_M) return false                 // the car is somewhere else: a new match
+        var along = 0.0
+        for (i in 1 until n.size / 2) {
+            along += hypot(n[2 * i] - n[2 * i - 2], n[2 * i + 1] - n[2 * i - 1])
+            if (off(n[2 * i], n[2 * i + 1]) > SPLIT_OFF_M) return along <= SPLIT_NEAR_M + SPLIT_OFF_M * 2
+            if (along > SPLIT_NEAR_M + SPLIT_OFF_M * 2) return false
+        }
+        return false
+    }
+    /** See [divergesNearCar]: a route parting within this of the car, by more than [SPLIT_OFF_M]. */
+    const val SPLIT_NEAR_M = 15.0
+    const val SPLIT_OFF_M = 4.0
+    const val ON_OLD_ROUTE_M = 6.0
+
     fun compute(
         source: RoadSource,
         match: MapMatcher.Match,

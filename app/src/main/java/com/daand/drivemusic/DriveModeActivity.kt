@@ -1174,7 +1174,10 @@ class DriveModeActivity : Activity() {
         val speedMs = com.daand.drivemusic.obd.ObdManager.live()?.speedKmh?.let { it / 3.6f } ?: fixed?.speedMs ?: 0f
         // Driven along the road since the fix; a new fix's picture glides in from where the last one was drawn,
         // rather than jumping by the GPS error.
-        val pose = mapGlide.shown(map, fixed?.atMs ?: 0L, speedMs, android.os.SystemClock.elapsedRealtime())
+        // Moved on by the gyro's heading (dead reckoning) once it has one: turns the picture with the car, also
+        // where the map's predicted road went another way.
+        val heading = if (carMotion.hasHeading()) Math.toDegrees(carMotion.heading().toDouble()) else null
+        val pose = mapGlide.shown(map, fixed?.atMs ?: 0L, speedMs, android.os.SystemClock.elapsedRealtime(), heading)
         val ahead = map?.let { mr.aheadLine(it, pose) }?.takeIf { it.size >= 2 }
         val centre = com.daand.drivemusic.drive.RoadShape.build(k, trail, ahead)
         return com.daand.drivemusic.drive.RoadAround(centre,
@@ -1188,7 +1191,7 @@ class DriveModeActivity : Activity() {
                 val on = com.daand.drivemusic.drive.MapRoad.Glide.moved(speedMs, android.os.SystemClock.elapsedRealtime() - fixed.atMs)
                 com.daand.drivemusic.traffic.JamAhead(if (j.inJam) 0f else (j.aheadM - on).coerceAtLeast(0f),
                     if (j.inJam) (j.lengthM - on).toInt().coerceAtLeast(1) else j.lengthM, j.delayS, j.kind, j.fromM - on, j.toM - on)
-            })
+            }, step = mapGlide.step)
     }
 
     override fun onPause() {

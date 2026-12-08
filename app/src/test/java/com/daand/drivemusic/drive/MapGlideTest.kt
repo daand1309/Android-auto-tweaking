@@ -77,4 +77,41 @@ class MapGlideTest {
         assertEquals(own.ox, later.ox, 0.01f); assertEquals(own.oy, later.oy, 0.01f)
         assertNotNull(later)
     }
+
+    @Test fun theStepBetweenTwoPosesTakesOneToTheOther() {
+        val a = MapRoad.Pose(1f, -3f, 0.2f); val b = MapRoad.Pose(-2f, -9f, -0.4f)
+        val d = MapRoad.delta(a, b)
+        for ((x, y) in listOf(0f to 0f, 3f to -20f, -7f to 11f)) {
+            assertEquals(b.x(x, y), d.x(a.x(x, y), a.y(x, y)), 1e-4f)
+            assertEquals(b.y(x, y), d.y(a.x(x, y), a.y(x, y)), 1e-4f)
+        }
+    }
+
+    @Test fun withTheGyroThePictureTurnsWithTheCar() {
+        // The car turns right 90 degrees in a second at 8 m/s where the map's picture runs straight on (a turn
+        // the route didn't predict): the picture turns with it, so the next fix needn't jump.
+        val g = MapRoad.Glide()
+        val r = at(-300.0)   // picture heading 90 (east)
+        g.shown(r, 0L, 8f, 0L, 90.0)
+        var p = MapRoad.Pose.NONE
+        for (t in 33L..990L step 33L) p = g.shown(r, 0L, 8f, t, 90.0 + 90.0 * t / 990.0)
+        assertEquals(Math.PI.toFloat() / 2, p.turn, 0.01f)
+        // A quarter circle of 7.9 m driven, turning right: the car ended up ahead and to the right (x = left).
+        assertTrue("right: ${p.ox}", p.ox < -4f); assertTrue("ahead: ${p.oy}", p.oy < -4f)
+        assertEquals(hypot(p.ox, p.oy), 7.9f * Math.sqrt(2.0).toFloat() / (Math.PI.toFloat() / 2), 0.3f)
+        // The step is the last frame's own small move.
+        assertTrue(hypot(g.step.ox, g.step.oy) in 0.2f..0.35f)
+    }
+
+    @Test fun theRoadStartsAtTheCarNotWhereTheRoadBehindCrossesLevel() {
+        // Rear to front: the road behind runs sideways at the car's level 45 m away, then the car's own road.
+        val base = at(-300.0)
+        val pts = listOf(RoadAhead.Pt(-45f, 6f), RoadAhead.Pt(-45f, -1f), RoadAhead.Pt(-44f, 5f), RoadAhead.Pt(0f, 5f),
+            RoadAhead.Pt(0f, -10f), RoadAhead.Pt(0f, -60f))
+        val r = RoadAhead.Result(pts, 4, 3, false, false, false, false, true, 1, 1, 3f, 3f, 0f, 50, 90.0, emptyList())
+        val ahead = MapRoad.aheadLine(r, MapRoad.Pose.NONE)
+        assertEquals(0f, ahead.first().x, 0.01f); assertEquals(0f, ahead.first().y, 0.01f)
+        assertTrue(ahead.all { kotlin.math.abs(it.x) < 0.01f })
+        assertNotNull(base)
+    }
 }

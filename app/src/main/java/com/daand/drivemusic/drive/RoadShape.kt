@@ -143,7 +143,59 @@ object RoadShape {
             r[i * 2] = centre[i * 2] - nv[0] * halfWidthRight
             r[i * 2 + 1] = centre[i * 2 + 1] - nv[1] * halfWidthRight
         }
+        // Not a closed line (a roundabout's ring): its two ends meet, which isn't a fold.
+        val closed = n > 2 && hypot(centre[0] - centre[2 * n - 2], centre[1] - centre[2 * n - 1]) < 1f
+        if (!closed) { unloop(l); unloop(r) }
         return Ribbon(l, r)
+    }
+
+    /** How far along (points) a fold is looked for: tight corners fold within a few metres. */
+    private const val LOOP_SPAN = 12
+
+    /**
+     * An edge offset to the inside of a corner tighter than its offset (a left turn at a junction: the road's left
+     * edge 5 m inside a corner of a few metres) folds back over itself - drawn as a bow-tie and a flipped triangle
+     * of road. Cut the fold: the points between the two crossing pieces collapse onto the crossing.
+     */
+    internal fun unloop(p: FloatArray) {
+        val n = p.size / 2
+        var i = 0
+        while (i < n - 3) {
+            var cut = -1; var cx = 0f; var cy = 0f
+            for (j in minOf(i + LOOP_SPAN, n - 2) downTo i + 2) {
+                val ax = p[2 * i]; val ay = p[2 * i + 1]; val bx = p[2 * i + 2]; val by = p[2 * i + 3]
+                val qx = p[2 * j]; val qy = p[2 * j + 1]; val rx = p[2 * j + 2]; val ry = p[2 * j + 3]
+                val d = (bx - ax) * (ry - qy) - (by - ay) * (rx - qx)
+                if (abs(d) < 1e-9f) continue
+                val t = ((qx - ax) * (ry - qy) - (qy - ay) * (rx - qx)) / d
+                val u = ((qx - ax) * (by - ay) - (qy - ay) * (bx - ax)) / d
+                if (t > 0f && t < 1f && u > 0f && u < 1f) { cut = j; cx = ax + (bx - ax) * t; cy = ay + (by - ay) * t; break }
+            }
+            if (cut < 0) { i++; continue }
+            for (k in i + 1..cut) { p[2 * k] = cx; p[2 * k + 1] = cy }
+            i = cut
+        }
+    }
+
+    /**
+     * [shape] (as [build] makes it) carried along by what moved under the car since it was made ([step], see
+     * [MapRoad.Glide.step]) and laid out again from the car: point [CAR_INDEX] the one nearest the car, the others
+     * [STEP] apart along it. The drawing eases from this rather than from where the road was last frame, so in a
+     * bend it doesn't trail behind the map (and the side roads, lights and buildings drawn from it) by metres.
+     */
+    fun follow(shape: FloatArray, step: MapRoad.Pose): FloatArray {
+        if (step.isNone) return shape
+        val n = shape.size / 2
+        val xs = ArrayList<Float>(n); val ys = ArrayList<Float>(n)
+        for (i in 0 until n) { xs += step.x(shape[2 * i], shape[2 * i + 1]); ys += step.y(shape[2 * i], shape[2 * i + 1]) }
+        val poly = Poly(xs, ys)
+        val s0 = poly.nearest(0f, 0f)
+        val out = FloatArray(shape.size)
+        for (i in 0 until n) {
+            val q = poly.at(s0 + (i - CAR_INDEX) * STEP)
+            out[2 * i] = q[0]; out[2 * i + 1] = q[1]
+        }
+        return out
     }
 
     /**
@@ -239,6 +291,19 @@ object RoadShape {
                 if (px.isEmpty()) cum.add(0f) else cum.add(cum.last() + hypot(xs[i] - px.last(), ys[i] - py.last()))
                 px.add(xs[i]); py.add(ys[i])
             }
+        }
+
+        /** Arc length of the point on the line nearest (x, y). */
+        fun nearest(x: Float, y: Float): Float {
+            var best = 0f; var bestD = Float.MAX_VALUE
+            for (i in 1 until px.size) {
+                val ax = px[i - 1]; val ay = py[i - 1]; val dx = px[i] - ax; val dy = py[i] - ay
+                val l2 = dx * dx + dy * dy
+                val t = if (l2 < 1e-9f) 0f else (((x - ax) * dx + (y - ay) * dy) / l2).coerceIn(0f, 1f)
+                val d = hypot(ax + dx * t - x, ay + dy * t - y)
+                if (d < bestD) { bestD = d; best = cum[i - 1] + (cum[i] - cum[i - 1]) * t }
+            }
+            return best
         }
 
         fun at(d: Float): FloatArray {
