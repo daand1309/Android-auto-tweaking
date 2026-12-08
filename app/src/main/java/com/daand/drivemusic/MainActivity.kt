@@ -76,7 +76,7 @@ class MainActivity : Activity() {
         // Android 12+: Android plays the launch animation (splash_icon.xml) - let it finish, then the logo grows a
         // little and fades while the home screen rises in under it.
         if (Build.VERSION.SDK_INT >= 31) {
-            if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN && prefs.animations &&
+            if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN && intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true && prefs.animations &&
                 android.animation.ValueAnimator.areAnimatorsEnabled()) holdForLaunchAnimation()
             splashScreen.setOnExitAnimationListener { sv ->
                 val icon = sv.iconView

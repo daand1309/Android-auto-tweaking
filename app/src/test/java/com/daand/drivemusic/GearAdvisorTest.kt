@@ -92,4 +92,28 @@ class GearAdvisorTest {
         assertEquals(Kind.LIFT_OFF, held(4, 60, DriveStyle.ECO, load = 40.0, coming = coming).kind)
         assertEquals(Kind.NONE, held(4, 60, DriveStyle.NORMAL, load = 40.0, coming = coming).kind)
     }
+
+    @Test fun theLiftOffHintShowsWhileTheDistanceCountsDown() {
+        // Driving at 80 towards a 50 zone, one reading every 250 ms: the distance in the text changes all the time.
+        val a = GearAdvisor()
+        var out: GearAdvisor.Advice? = null
+        for (t in 0..12) {
+            val m = 300f - t * 5.5f
+            val coming = RoadEvents.Coming(listOf(RoadEvents.Slow(m, 50, RoadEvents.LIMIT)), null)
+            out = a.advise(GearAdvisor.Reading(t * 250L, 80, rpm(5, 80), 40.0, coming = coming), DriveStyle.ECO, false)
+        }
+        assertEquals(Kind.LIFT_OFF, out!!.kind)
+        assertEquals("50 zone in 230 m · stay in gear", out.sub)     // the latest distance, not the first
+    }
+
+    @Test fun shiftingAsAdvisedClearsTheAdviceAtOnce() {
+        val a = GearAdvisor()
+        var t = 0L
+        fun feed(gear: Int, kmh: Int) = a.advise(GearAdvisor.Reading(t, kmh, rpm(gear, kmh), 30.0), DriveStyle.NORMAL, false).also { t += 250 }
+        repeat(8) { feed(3, 70) }
+        assertEquals(Kind.UP, feed(3, 70).kind)
+        // Shifted into 4th: no "Up to 4" any more, straight away.
+        val after = feed(4, 70)
+        assertEquals(Kind.NONE, after.kind); assertEquals(4, after.gear)
+    }
 }

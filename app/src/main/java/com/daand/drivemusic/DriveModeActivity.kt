@@ -381,9 +381,9 @@ class DriveModeActivity : Activity() {
      */
     private fun coachRow(): View = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(56)
+        minimumHeight = dp(60)
         background = Style.rounded(Style.SURFACE, dp(Style.R_SMALL).toFloat())
-        setPadding(dp(6), dp(4), dp(12), dp(4))
+        setPadding(dp(2), dp(2), dp(12), dp(2))
         adviceRow = this
         val dutch = Prefs(this@DriveModeActivity).greetingDutch
         modeButton = TextView(this@DriveModeActivity).apply {
@@ -399,7 +399,7 @@ class DriveModeActivity : Activity() {
             }
             Feel.press(this)
         }
-        addView(modeButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
+        addView(modeButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(56)))   // Drive Mode: ≥ 56 dp
         addView(LinearLayout(this@DriveModeActivity).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
             adviceMain = TextView(this@DriveModeActivity).apply {

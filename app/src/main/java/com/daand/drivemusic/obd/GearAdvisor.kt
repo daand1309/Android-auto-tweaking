@@ -96,17 +96,27 @@ class GearAdvisor {
         speeds.addLast(r.atMs to r.kmh)
         while (speeds.size > 2 && r.atMs - speeds.first().first > 1_500) speeds.removeFirst()
         val now = raw(r, style, dutch)
-        // Settle: a new advice must hold a moment (a change of gear passes through "no gear" and odd revs).
-        if (now != candidate) { candidate = now; candidateSince = r.atMs }
-        val settled = r.atMs - candidateSince >= SETTLE_MS || now.kind == Kind.SHIFT_NOW
+        // Settle: a new advice must hold a moment (a change of gear passes through "no gear" and odd revs). The same
+        // advice with fresh numbers ("in 210 m" after "in 220 m") is the same advice: shown at once, nothing restarts.
+        if (!same(now, candidate)) { candidate = now; candidateSince = r.atMs } else candidate = now
         val cur = shown
-        if (settled && now != cur && (cur == null || cur.kind == Kind.NONE || r.atMs - shownSince >= SHOW_MIN_MS || now.kind == Kind.SHIFT_NOW)) {
-            shown = now; shownSince = r.atMs
+        when {
+            cur != null && same(now, cur) -> shown = now
+            // Now in another gear (shifted as advised): the old advice is done with, now. ("No gear" for a reading -
+            // the clutch, or a reading with only the revs or the speed fresh - settles like any other change.)
+            cur != null && cur.kind != Kind.NONE && now.gear != null && now.gear != cur.gear -> { shown = now; shownSince = r.atMs }
+            r.atMs - candidateSince >= SETTLE_MS || now.kind == Kind.SHIFT_NOW ->
+                if (cur == null || cur.kind == Kind.NONE || r.atMs - shownSince >= SHOW_MIN_MS || now.kind == Kind.SHIFT_NOW) {
+                    shown = now; shownSince = r.atMs
+                }
         }
         return shown ?: none(null)
     }
 
     private fun none(gear: Int?) = Advice(Kind.NONE, gear, null, "")
+
+    /** The same advice, whatever its numbers say now. */
+    private fun same(a: Advice?, b: Advice?) = a != null && b != null && a.kind == b.kind && a.gear == b.gear && a.to == b.to
 
     /** The advice for this reading alone, before settling. */
     internal fun raw(r: Reading, style: DriveStyle, dutch: Boolean): Advice {
