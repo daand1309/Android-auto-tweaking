@@ -205,6 +205,11 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   remembered in `RoadTracker` (memory only). Whole rings drawn (`Result.rings` → side roads with `ring = true`, ignored
   by `sideRoadThatWay`). No route history is stored (privacy) — learning usual routes would need the owner's decision.
   Tests `RoutePredictTest`.
+- **Fine-tune (after 1.400)**: a light mapped on the junction point gets its stop line pulled back before the junction
+  (widest road's half-width + 2 m, 4–12 m; `RoadAhead.signalsAhead` `stops`), pole 2 m past the line
+  (`MapRoad.POLE_PAST_M`); `traffic_signals=emergency|blinker` dropped by the builder; the predicted route never
+  re-uses an edge (`decide(..., used)`); body read every 3 s while driving (`BODY_EVERY_MOVING_MS`, was 5) so the
+  indicator reaches the prediction sooner.
 
 ## Current state (as of 1.384)
 

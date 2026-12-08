@@ -11,6 +11,7 @@ Same ORIGIN and flat conversion as make_test_osm.py (x east, y north, metres).
   SIDE   residential road from (0,0) north to (0,200).
   PATH   footway from (50,100) to (150,100) with lights at (100,100)  -> dropped (not a car road)
   LONE   a highway=traffic_signals node on no way at (500,500)        -> dropped
+  FIRE   (-250,0) on MAIN, traffic_signals=emergency (fire station)   -> dropped (dark in normal traffic)
 
 Run:  python3 make_signals_test_osm.py > signals-test.osm
 Then: python3 ../build_signals.py signals-test.osm ../../../app/src/test/resources/signals-test.bin --date 20261208 --verify
@@ -33,11 +34,11 @@ def node(x, y, tags=None):
     return len(nodes)
 
 
-main = [node(-300, 0), node(-200, 0), node(-100, 0, {"highway": "traffic_signals", "traffic_signals:direction": "forward"}),
+main = [node(-300, 0), node(-250, 0, {"highway": "traffic_signals", "traffic_signals": "emergency"}), node(-200, 0), node(-100, 0, {"highway": "traffic_signals", "traffic_signals:direction": "forward"}),
         node(0, 0, {"highway": "traffic_signals"}),
         node(100, 0, {"highway": "traffic_signals", "traffic_signals:direction": "backward"}),
         node(200, 0, {"highway": "crossing", "crossing": "traffic_signals"}), node(300, 0)]
-side = [main[3], node(0, 100), node(0, 200)]
+side = [main[4], node(0, 100), node(0, 200)]
 path = [node(50, 100), node(100, 100, {"highway": "traffic_signals"}), node(150, 100)]
 node(500, 500, {"highway": "traffic_signals"})
 ways = [(main, {"highway": "secondary", "name": "Main"}), (side, {"highway": "residential"}),

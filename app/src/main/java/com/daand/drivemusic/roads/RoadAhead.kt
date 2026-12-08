@@ -79,6 +79,12 @@ object RoadAhead {
     /** A light that faces more than this away from the car's way is for the other direction. */
     private const val SIGNAL_FACING_DEG = 60.0
     private const val MAX_SIGNALS = 4
+    /** A light this near a junction point (along the road) is mapped on the junction itself. */
+    private const val ON_JUNCTION_M = 3.0
+    /** Its stop line: this far before the edge of the widest road at the junction, 4..12 m before its middle. */
+    private const val STOP_BEFORE_M = 2.0
+    private const val STOP_BACK_MIN_M = 4.0
+    private const val STOP_BACK_MAX_M = 12.0
 
     /** Buildings this far round the car are looked up (the drawing fades out well before). */
     const val BUILDINGS_RADIUS_M = 190.0
@@ -255,9 +261,17 @@ object RoadAhead {
             }
         }
 
+        // Junctions on the road ahead (three or more ways out of one point) and how far before each a stop line
+        // stands: clear of the widest road there. Lights mapped on the junction point itself are drawn there.
+        val stops = if (signals == null) emptyList() else ahead.junctions.mapNotNull { j ->
+            val refs = net.refsAt(j.key)
+            val branches = refs.sumOf { r -> (if (r.vertex > 0) 1 else 0) + (if (r.vertex < net.ways[r.way].size - 1) 1 else 0) }
+            if (branches < 3) null
+            else j.dist to (refs.maxOf { profile(net.ways[it.way]).widthM / 2 } + STOP_BEFORE_M).coerceIn(STOP_BACK_MIN_M, STOP_BACK_MAX_M)
+        }
         val lights = if (signals == null) emptyList() else signalsAhead(
             runCatching { signals.signalsNear(match.lat, match.lon, min(aheadM, SIGNALS_AHEAD_M) + 30.0) }.getOrDefault(emptyList()),
-            frame, ahead.xs, ahead.ys, p.widthM / 2 + SIGNAL_OFF_ROAD_M, min(aheadM, SIGNALS_AHEAD_M), ::car, sn, cs)
+            frame, ahead.xs, ahead.ys, p.widthM / 2 + SIGNAL_OFF_ROAD_M, min(aheadM, SIGNALS_AHEAD_M), stops, ::car, sn, cs)
 
         // Roundabouts the road ahead runs onto: drawn whole, every way of them.
         val rings = net.ringWays(plan.visited).mapNotNull { wi ->
@@ -282,7 +296,8 @@ object RoadAhead {
      * car frame; [sn] / [cs] the frame's rotation (for directions).
      */
     private fun signalsAhead(all: List<TrafficSignal>, frame: LocalFrame, xs: List<Double>, ys: List<Double>, maxOffM: Double,
-                             maxAheadM: Double, car: (Double, Double) -> Pt, sn: Double, cs: Double): List<Signal> {
+                             maxAheadM: Double, stops: List<Pair<Double, Double>>, car: (Double, Double) -> Pt,
+                             sn: Double, cs: Double): List<Signal> {
         if (all.isEmpty() || xs.size < 2) return emptyList()
         class Hit(val along: Double, val e: Double, val n: Double, val ux: Double, val uy: Double, val kind: Int)
         val hits = ArrayList<Hit>()
@@ -308,7 +323,13 @@ object RoadAhead {
             }
             if (best > maxOffM || bestAlong > maxAheadM || bestAlong < -5.0) continue
             if (!sg.facingDeg.isNaN() && MapMatcher.angleDiff(sg.facingDeg.toDouble(), MapMatcher.bearing(bux, buy)) > SIGNAL_FACING_DEG) continue
-            hits += Hit(bestAlong, be, bn, bux, buy, sg.kind)
+            // Mapped on the junction point itself (common): the stop line stands before the junction, not in it.
+            val back = stops.firstOrNull { Math.abs(it.first - bestAlong) <= ON_JUNCTION_M }?.second ?: 0.0
+            if (back > 0.0) {
+                val at = (bestAlong - back).coerceAtLeast(-5.0)
+                val q = pointAt(xs, ys, at)
+                hits += Hit(at, q[0], q[1], q[2], q[3], sg.kind)
+            } else hits += Hit(bestAlong, be, bn, bux, buy, sg.kind)
         }
         hits.sortBy { it.along }
         val out = ArrayList<Signal>()
@@ -323,6 +344,21 @@ object RoadAhead {
             if (out.size >= MAX_SIGNALS) break
         }
         return out
+    }
+
+    /** The point [s] metres along the path ([xs], [ys]) and the path's direction there: east, north, ux, uy. */
+    private fun pointAt(xs: List<Double>, ys: List<Double>, s: Double): DoubleArray {
+        var left = s
+        for (i in 1 until xs.size) {
+            val vx = xs[i] - xs[i - 1]; val vy = ys[i] - ys[i - 1]
+            val len = hypot(vx, vy)
+            if (len < 1e-6) continue
+            val ux = vx / len; val uy = vy / len
+            // Before the start (just passed): straight back along the first stretch.
+            if (left <= len || i == xs.size - 1) { val t = left.coerceAtMost(len); return doubleArrayOf(xs[i - 1] + ux * t, ys[i - 1] + uy * t, ux, uy) }
+            left -= len
+        }
+        return doubleArrayOf(xs[0], ys[0], 0.0, 1.0)
     }
 
     private fun edge(way: Int, lowerVertex: Int): Long = (way.toLong() shl 32) or lowerVertex.toLong()
@@ -407,7 +443,7 @@ object RoadAhead {
                     val k = key(w.latE6[endV], w.lonE6[endV])
                     if (++hops > MAX_HOPS) break
                     val heading = recentHeading(px, py) ?: break
-                    val c = (if (plan != null) decide(way, endV, step, heading, travelled, plan, atEnd = true) else choose(k, way, endV, heading, against)) ?: break
+                    val c = (if (plan != null) decide(way, endV, step, heading, travelled, plan, atEnd = true, used = used) else choose(k, way, endV, heading, against)) ?: break
                     way = c.way; step = c.dir; next = c.vertex + c.dir
                     plan?.visited?.add(way)
                     used += edge(way, min(c.vertex, next))
@@ -430,7 +466,7 @@ object RoadAhead {
                 // A junction on the way: which way will the car go? (Only with a plan, and only where roads meet.)
                 if (plan != null && after in 0 until w.size && refsAt(key(w.latE6[next], w.lonE6[next])).size > 1) {
                     val heading = recentHeading(px, py)
-                    val c = if (heading == null) null else decide(way, next, step, heading, travelled, plan, atEnd = false)
+                    val c = if (heading == null) null else decide(way, next, step, heading, travelled, plan, atEnd = false, used = used)
                     if (c != null && ++hops <= MAX_HOPS) {
                         way = c.way; step = c.dir; next = c.vertex + c.dir
                         plan.visited.add(way)
@@ -452,7 +488,8 @@ object RoadAhead {
          *  - otherwise the most natural way on: the straightest, staying on the bigger road, this way preferred,
          *    service roads and slip roads only when nothing else goes on.
          */
-        fun decide(wi: Int, v: Int, step: Int, heading: Double, travelled: Double, plan: Plan, atEnd: Boolean): Choice? {
+        fun decide(wi: Int, v: Int, step: Int, heading: Double, travelled: Double, plan: Plan, atEnd: Boolean,
+                   used: Set<Long> = emptySet()): Choice? {
             val cur = ways[wi]
             val k = key(cur.latE6[v], cur.lonE6[v])
             val ring = plan.ring
@@ -469,6 +506,7 @@ object RoadAhead {
                     val nv = r.vertex + d
                     if (nv < 0 || nv >= w.size) continue
                     if (r.way == wi && r.vertex == v && d == -step) continue          // back where it came from
+                    if (edge(r.way, min(r.vertex, nv)) in used) continue               // round a block onto itself
                     if (if (d > 0) !w.allowsForward else !w.allowsBackward) continue
                     val same = r.way == wi && r.vertex == v
                     val pts = piece(r.way, r.vertex, d, 12.0)

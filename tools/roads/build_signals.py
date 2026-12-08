@@ -42,6 +42,9 @@ CAR_ROADS = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassif
              "living_street", "service", "motorway_link", "trunk_link", "primary_link", "secondary_link",
              "tertiary_link", "road"}
 
+# Lights that are dark or only flash amber in normal traffic (fire-station lights, warning blinkers): no stop line.
+NOT_A_STOP = {"emergency", "blinker"}
+
 
 def q(v7):
     """1e-7 deg -> 1e-6 deg, rounded half away from zero."""
@@ -76,6 +79,8 @@ def read(path):
     for n in osmium.FileProcessor(path, osmium.osm.NODE).with_filter(osmium.filter.KeyFilter("highway", "crossing")):
         t = {x.k: x.v for x in n.tags}
         hw = t.get("highway")
+        if t.get("traffic_signals") in NOT_A_STOP:
+            continue
         if (hw == "traffic_signals" or t.get("crossing") == "traffic_signals") and n.location.valid():
             signals[n.id] = [q(n.location.y), q(n.location.x), kind_of(t), direction_of(t)]
     print(f"{len(signals)} traffic-light nodes", file=sys.stderr)

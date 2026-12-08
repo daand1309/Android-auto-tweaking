@@ -107,6 +107,16 @@ class SignalPackTest {
         assertEquals(listOf(50, 120), ahead(-300.0, 0.0, 90.0, cluster).signals.map { Math.round(it.aheadM) })
     }
 
+    @Test fun aLightMappedOnTheJunctionPointStopsBeforeTheJunction() {
+        // The side road joins at x = -200. Widest road there: the 6 m curve road, so 3 m + 2 m clear: 5 m before it.
+        fun ll(x: Double) = TrafficSignal(Math.round(TestScene.lat(0.0) * 1e6).toInt(), Math.round(TestScene.lon(x) * 1e6).toInt(), 0, Float.NaN)
+        val onJunction = ahead(-300.0, 0.0, 90.0, SignalSource { _, _, _ -> listOf(ll(-200.0)) }).signals.single()
+        assertEquals(95f, onJunction.aheadM, 0.5f)
+        assertEquals(-95f, onJunction.y, 0.5f)
+        // Mapped on the approach already (not on a junction): left where it is.
+        assertEquals(80f, ahead(-300.0, 0.0, 90.0, SignalSource { _, _, _ -> listOf(ll(-220.0)) }).signals.single().aheadM, 0.5f)
+    }
+
     @Test fun noMapNoLights() {
         val m = MapMatcher(TestScene.pack).update(fix(-120.0, 0.0, 90.0))!!
         assertTrue(RoadAhead.compute(TestScene.pack, m, 90.0).signals.isEmpty())
@@ -124,7 +134,7 @@ class SignalPackTest {
         assertEquals(-20f, ys.average().toFloat(), 0.5f)
         assertEquals(MapRoad.STOP_LINE_M, ys.maxOrNull()!! - ys.minOrNull()!!, 0.05f)
         assertEquals(-1.5f - MapRoad.POLE_OUT_M, s[0].poleX, 0.15f)
-        assertEquals(-20f, s[0].poleY, 0.5f)
+        assertEquals(-20f - MapRoad.POLE_PAST_M, s[0].poleY, 0.5f)
         // Driven 10 m since the fix: 10 m nearer; the one just passed long ago drops out.
         assertEquals(10f, MapRoad.signals(r, MapRoad.Pose.NONE, 10f)[0].aheadM, 0.5f)
         assertEquals(1, MapRoad.signals(r, MapRoad.Pose.NONE, 30f).size)

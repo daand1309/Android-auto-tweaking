@@ -462,7 +462,8 @@ object ObdManager {
     /** A new engine reading just came in (from the OBD thread): Drive Mode shows it at once, not on its next tick. */
     @Volatile var onLiveChanged: (() -> Unit)? = null
     private const val BODY_EVERY_STILL_MS = 2_000L
-    private const val BODY_EVERY_MOVING_MS = 5_000L
+    /** Driving: every 3 s, so an indicator reaches the predicted road (and the 3D car's lamps) soon enough. */
+    private const val BODY_EVERY_MOVING_MS = 3_000L
     private const val BODY_MOVING_KMH = 5
 
     // --- Steering angle (obd/SteeringDecode) and handbrake (cluster, taught with Teach), read live ---------------------

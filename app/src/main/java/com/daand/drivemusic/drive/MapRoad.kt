@@ -231,7 +231,7 @@ object MapRoad {
             val line = FloatArray(8)
             put(line, 0, rightM, h); put(line, 1, leftM, h); put(line, 2, leftM, -h); put(line, 3, rightM, -h)
             val pole = FloatArray(2)
-            put(pole, 0, rightM - POLE_OUT_M, 0f)
+            put(pole, 0, rightM - POLE_OUT_M, POLE_PAST_M)
             out += RoadAround.Signal(line, pole[0], pole[1], ahead, s.kind)
         }
         return out
@@ -242,6 +242,8 @@ object MapRoad {
     const val STOP_LINE_M = 0.45f
     /** The pole stands this far beyond the road's right edge. */
     const val POLE_OUT_M = 1.2f
+    /** ... and this far past its stop line (Dutch lights stand just beyond the line, where the driver sees them). */
+    const val POLE_PAST_M = 2f
 
     /** The side roads at junctions just ahead, and the roundabouts on the road ahead whole, moved on like [aheadLine]. */
     fun sideRoads(r: RoadAhead.Result, pose: Pose): List<RoadAround.SideRoad> {

@@ -1,31 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <osm version="0.6" generator="make_signals_test_osm.py">
   <node id="1" version="1" lat="52.0050000" lon="5.0027173"/>
-  <node id="2" version="1" lat="52.0050000" lon="5.0041782"/>
-  <node id="3" version="1" lat="52.0050000" lon="5.0056391">
+  <node id="2" version="1" lat="52.0050000" lon="5.0034477">
+    <tag k="highway" v="traffic_signals"/>
+    <tag k="traffic_signals" v="emergency"/>
+  </node>
+  <node id="3" version="1" lat="52.0050000" lon="5.0041782"/>
+  <node id="4" version="1" lat="52.0050000" lon="5.0056391">
     <tag k="highway" v="traffic_signals"/>
     <tag k="traffic_signals:direction" v="forward"/>
   </node>
-  <node id="4" version="1" lat="52.0050000" lon="5.0071000">
+  <node id="5" version="1" lat="52.0050000" lon="5.0071000">
     <tag k="highway" v="traffic_signals"/>
   </node>
-  <node id="5" version="1" lat="52.0050000" lon="5.0085609">
+  <node id="6" version="1" lat="52.0050000" lon="5.0085609">
     <tag k="highway" v="traffic_signals"/>
     <tag k="traffic_signals:direction" v="backward"/>
   </node>
-  <node id="6" version="1" lat="52.0050000" lon="5.0100218">
+  <node id="7" version="1" lat="52.0050000" lon="5.0100218">
     <tag k="highway" v="crossing"/>
     <tag k="crossing" v="traffic_signals"/>
   </node>
-  <node id="7" version="1" lat="52.0050000" lon="5.0114827"/>
-  <node id="8" version="1" lat="52.0058993" lon="5.0071000"/>
-  <node id="9" version="1" lat="52.0067986" lon="5.0071000"/>
-  <node id="10" version="1" lat="52.0058993" lon="5.0078305"/>
-  <node id="11" version="1" lat="52.0058993" lon="5.0085609">
+  <node id="8" version="1" lat="52.0050000" lon="5.0114827"/>
+  <node id="9" version="1" lat="52.0058993" lon="5.0071000"/>
+  <node id="10" version="1" lat="52.0067986" lon="5.0071000"/>
+  <node id="11" version="1" lat="52.0058993" lon="5.0078305"/>
+  <node id="12" version="1" lat="52.0058993" lon="5.0085609">
     <tag k="highway" v="traffic_signals"/>
   </node>
-  <node id="12" version="1" lat="52.0058993" lon="5.0092914"/>
-  <node id="13" version="1" lat="52.0094966" lon="5.0144045">
+  <node id="13" version="1" lat="52.0058993" lon="5.0092914"/>
+  <node id="14" version="1" lat="52.0094966" lon="5.0144045">
     <tag k="highway" v="traffic_signals"/>
   </node>
   <way id="1" version="1">
@@ -36,19 +40,20 @@
     <nd ref="5"/>
     <nd ref="6"/>
     <nd ref="7"/>
+    <nd ref="8"/>
     <tag k="highway" v="secondary"/>
     <tag k="name" v="Main"/>
   </way>
   <way id="2" version="1">
-    <nd ref="4"/>
-    <nd ref="8"/>
+    <nd ref="5"/>
     <nd ref="9"/>
+    <nd ref="10"/>
     <tag k="highway" v="residential"/>
   </way>
   <way id="3" version="1">
-    <nd ref="10"/>
     <nd ref="11"/>
     <nd ref="12"/>
+    <nd ref="13"/>
     <tag k="highway" v="footway"/>
   </way>
 </osm>
