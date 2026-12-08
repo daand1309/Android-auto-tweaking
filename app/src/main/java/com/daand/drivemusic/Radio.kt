@@ -143,6 +143,21 @@ object Radio {
         }
     } catch (e: Exception) { null }
 
+    /**
+     * The MP3 address next to an AAC one, guessed from the address itself ("radio-aacp" -> "radio-mp3",
+     * "/stream.aac" -> "/stream.mp3"); null when the address doesn't look like that. Used when
+     * radio-browser is down (it often is - "no available server", 8 Dec), so a station whose AAC+
+     * Android can't open still plays.
+     */
+    fun mp3Guess(url: String): String? {
+        val m = Regex("(?i)(aacp|aacplus|aac\\+|aac)(?=$|[/?._-])").findAll(url).lastOrNull() ?: return null
+        return url.replaceRange(m.range, "mp3").takeIf { it != url && validUrl(it) }
+    }
+
+    /** Off the main thread: the guessed MP3 address next to the AAC one, if it's really a playable stream. */
+    fun guessMp3(st: Station): Station? =
+        mp3Guess(st.url)?.takeIf { probe(it) == Probe.PLAYS }?.let { Station(baseName(st.name), it) }
+
     /** Off the main thread: [mp3Alternative] looked up on radio-browser by the station's name. */
     fun findMp3(st: Station): Station? = try {
         val conn = URL("https://all.api.radio-browser.info/json/stations/search?name=" + URLEncoder.encode(baseName(st.name), "UTF-8") +
@@ -451,7 +466,7 @@ object RadioPlayer {
             triedAlternativeFor = st.url
             state = State.CONNECTING; problem = "trying another stream"; changed()
             Thread({
-                val alt = Radio.findMp3(st)
+                val alt = Radio.guessMp3(st) ?: Radio.findMp3(st)
                 main.post {
                     if (station != st || state != State.CONNECTING) return@post   // you picked something else meanwhile
                     if (alt == null) { triedAlternativeFor = null; finallyGiveUp(st, why); return@post }

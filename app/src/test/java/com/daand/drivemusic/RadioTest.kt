@@ -168,6 +168,15 @@ class RadioTest {
         assertEquals("Radio Rijnmond", near.single().station.name)
     }
 
+    @Test fun theMp3AddressIsGuessedFromTheAacOne() {
+        assertEquals("https://d2e9xgjjdd9cr5.cloudfront.net/icecast/rijnmond/radio-mp3",
+            Radio.mp3Guess("https://d2e9xgjjdd9cr5.cloudfront.net/icecast/rijnmond/radio-aacp"))
+        assertEquals("https://example.org/live/stream.mp3", Radio.mp3Guess("https://example.org/live/stream.aac"))
+        assertEquals("https://example.org/aac/live-mp3", Radio.mp3Guess("https://example.org/aac/live-aac"))
+        assertEquals(null, Radio.mp3Guess("https://icecast.omroep.nl/radio2-bb-mp3"))
+        assertEquals("not inside a word", null, Radio.mp3Guess("https://example.org/maacstricht"))
+    }
+
     @Test fun aFailingAacStreamFindsItsMp3Twin() {
         // radio-browser's answer for "Radio Rijnmond" (19 Nov).
         val json = """[
