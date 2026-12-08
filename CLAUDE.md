@@ -60,10 +60,12 @@ seems to want otherwise.
 - **Stop hook** requires everything committed and pushed before the turn ends. `.claude/` (agent
   worktrees) is excluded via `.git/info/exclude`.
 - **GitHub** via `gh api` REST only (no `gh pr`/`gh issue` porcelain, no `mcp__github__*`).
-- **APK delivery:** the owner prefers the APK sent straight to them ("saves me time"). After CI goes
-  green, download the `DriveMusic-apk` artifact, verify the signer SHA-256 is
-  `a65272c1ae927bf91b21fcdb277121bafac5de9e7ac97874f246a2314351ef87`, check the version with aapt2
-  and the sha256 against `DriveMusic.apk.sha256`, then send with SendUserFile. Version = `1.<run_number>`.
+- **APK delivery (owner, 8 Dec 2026):** don't send the APK any more - the owner updates through the app's auto-updater.
+  After CI goes green (the release job publishes it), send a short **PushNotification** ("Bijrijder 1.<run> is out -
+  open the app to update"); it reaches the owner's watch. Pushes are skipped while they're in the Claude app, so it
+  matters most when they've stepped away. Version = `1.<run_number>`. (Only if asked to send the file: download the
+  `DriveMusic-apk` artifact, verify signer SHA-256 `a65272c1ae927bf91b21fcdb277121bafac5de9e7ac97874f246a2314351ef87`,
+  the version with aapt2 and the sha256 against `DriveMusic.apk.sha256`, then SendUserFile.)
 
 ## Build, test, CI
 
@@ -329,6 +331,6 @@ Latest good CI run was **382 → version 1.382**, sent to the owner. Recent work
 
 ### Style/preferences of the owner
 
-- Prefers the APK sent directly rather than a link.
+- Updates through the in-app auto-updater; wants a watch ping (PushNotification) when a version is out.
 - Wants it to "feel high quality" / "really get that Tesla experience" — smoothness and polish matter.
 - Agents: only spawn when asked. When asked, has preferred **Haiku** for brainstorming.
