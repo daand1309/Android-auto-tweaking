@@ -222,6 +222,13 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   Plus: slowing (brake pedal or speed −8 km/h over ~2 s, above 12 km/h) gives turns 45–135° at the first junction
   ≤50 m a −35 nudge (tips close calls only); on a ring, turning right = next exit (`planRing` firstExit).
 
+- **Speed limits from Rijkswaterstaat (after 1.403)**: owner asked for more accurate map data, then "add speed limit
+  to the map". `tools/roads/wkd_speeds.py` + `build_roads.py --speeds`: OSM roads with no maxspeed take the WKD's
+  (Wegkenmerkendatabase GeoPackage "Maximum snelheden", monthly, CC-0; only 100%-sure, all-day, carriageway rows;
+  8 m samples, 7 m / 25 deg, half covered + 3/4 agreeing). OSM's own wins; build log prints the agreement rate.
+  `roads.yml` downloads the newest zip (continue-on-error: OSM-only if it fails). No app format change: the speed sign
+  already shows any pack maxspeed. Next candidates: WKD lanes/widths, 3D BAG heights, BGT.
+
 ## Current state (as of 1.384)
 
 **In progress after 1.384 (built by agents, integrated, not yet tested in the car):**

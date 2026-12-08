@@ -1441,6 +1441,8 @@ class MainActivity : Activity() {
         mapPackRows(com.daand.drivemusic.roads.RoadPackStore, if (dutch) "Wegenkaart" else "Road map",
             if (dutch) "Download de wegenkaart" else "Download the road map", dutch)
         if (com.daand.drivemusic.roads.RoadPackStore.installed(this) == null) return
+        text(if (dutch) "Het snelheidsbord linksboven: de maximumsnelheid uit OpenStreetMap, en waar die ontbreekt die van Rijkswaterstaat. De kaart wordt elke maand ververst."
+             else "The speed sign top left: the limit from OpenStreetMap, and where that has none, Rijkswaterstaat's. The map is refreshed monthly.")
         switch(if (dutch) "Verkeerslichten op de weg vooruit" else "Traffic lights on the road ahead", prefs.trafficLights) { prefs.trafficLights = it; render() }
         if (prefs.trafficLights) {
             mapPackRows(com.daand.drivemusic.roads.SignalPackStore, if (dutch) "Verkeerslichtenkaart" else "Traffic-lights map",

@@ -36,7 +36,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install pyosmium
-        run: pip install osmium numpy
+        run: pip install osmium numpy scipy
 
       - name: Self-test on the synthetic scene
         run: |
@@ -47,6 +47,7 @@ jobs:
           python tools/roads/build_signals.py tools/roads/test/signals-test.osm "$RUNNER_TEMP/signals-test.bin" \
             --date 20261208 --verify
           cmp "$RUNNER_TEMP/signals-test.bin" app/src/test/resources/signals-test.bin
+          python tools/roads/test/test_speeds.py
 
       - name: Download the Netherlands extract
         run: |
@@ -55,11 +56,29 @@ jobs:
             https://download.geofabrik.de/europe/netherlands-latest.osm.pbf
           ls -l "$RUNNER_TEMP/netherlands-latest.osm.pbf"
 
+      - name: Download the speed limits (Rijkswaterstaat WKD)
+        # Monthly; the newest dd-mm-yyyy.zip in the folder. If it can't be had, the map is built with OSM's alone.
+        continue-on-error: true
+        run: |
+          BASE="https://downloads.rijkswaterstaatdata.nl/wkd/geogegevens/GeoPackage/Maximum%20snelheden/"
+          LATEST=$(curl -fsS --retry 6 --retry-delay 20 --retry-all-errors "$BASE" \
+            | grep -oE '[0-9]{2}-[0-9]{2}-[0-9]{4}\.zip' | sort -u \
+            | awk -F'[-.]' '{print $3$2$1, $0}' | sort | tail -1 | cut -d' ' -f2)
+          echo "newest: $LATEST"
+          test -n "$LATEST"
+          curl -fL --retry 6 --retry-delay 20 --retry-all-errors --connect-timeout 30 -o "$RUNNER_TEMP/wkd.zip" "$BASE$LATEST"
+          unzip -j -o "$RUNNER_TEMP/wkd.zip" '*/Snelheden.gpkg' -d "$RUNNER_TEMP/wkd"
+          rm -f "$RUNNER_TEMP/wkd.zip"
+          ls -l "$RUNNER_TEMP/wkd"
+
       - name: Build roads-nl.bin
         # sparse_file_array keeps node positions in an on-disk index (~5 GB in /tmp) instead of RAM.
         run: |
           mkdir -p dist
-          python tools/roads/build_roads.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/roads-nl.bin --verify
+          SPEEDS=()
+          if [ -s "$RUNNER_TEMP/wkd/Snelheden.gpkg" ]; then SPEEDS=(--speeds "$RUNNER_TEMP/wkd/Snelheden.gpkg"); fi
+          python tools/roads/build_roads.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/roads-nl.bin --verify "${SPEEDS[@]}"
+          rm -rf "$RUNNER_TEMP/wkd"
           (cd dist && sha256sum roads-nl.bin > roads-nl.bin.sha256 && cat roads-nl.bin.sha256 && ls -l roads-nl.bin)
 
       - name: Build signals-nl.bin
@@ -87,7 +106,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           DATE=$(date -u +%Y-%m-%d)
-          NOTES="Offline road, traffic-light and building map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, signals-nl.bin and buildings-nl.bin from here by itself."
+          NOTES="Offline road, traffic-light and building map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL; speed limits where OSM has none from Rijkswaterstaat's Wegkenmerkendatabase, CC-0). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, signals-nl.bin and buildings-nl.bin from here by itself."
           if ! gh release view roads --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create roads dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/signals-nl.bin dist/signals-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \

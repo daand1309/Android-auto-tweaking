@@ -26,6 +26,19 @@ Dropped: `area=yes`, `access=no|private` (unless `motor_vehicle=yes|designated|p
 Per way: class, link, oneway (`yes`, `-1`; motorways and roundabouts are implied one-way), lanes, width (dm),
 maxspeed (km/h; `NL:urban` = 50, `NL:rural` = 80, `NL:motorway` = 100), roundabout, bridge, tunnel, layer.
 
+### Speed limits from Rijkswaterstaat (`--speeds`)
+
+Where OSM has no `maxspeed`, `build_roads.py --speeds Snelheden.gpkg` fills it in from Rijkswaterstaat's road
+features database (Wegkenmerkendatabase, WKD, CC-0; the newest
+`https://downloads.rijkswaterstaatdata.nl/wkd/geogegevens/GeoPackage/Maximum%20snelheden/<dd-mm-yyyy>.zip`,
+monthly; the workflow downloads it, and builds with OSM's limits alone if it can't). OSM's own value always wins.
+`wkd_speeds.py` does the matching: only rows the WKD is sure of (`BETRWBHEID` 100%), that hold all day (no
+`BEGINTIJD`), on carriageways (`BST_CODE`); both sides sampled every 8 m; an OSM road takes a limit when at least
+half its samples (ends left out: junctions) lie within 7 m of a WKD line running the same way (25 degrees; one-way
+limits only for that direction) and three quarters of those agree. The build log reports how often the WKD agrees
+with OSM where both have a limit. `pip install scipy` (k-d tree) for this; RD to WGS84 by the usual polynomial (~1 m).
+Self-test: `python3 tools/roads/test/test_speeds.py` (an invented GeoPackage over the test scene).
+
 Geometry is quantised to 1e-6 degree (~0.11 m) and simplified with Douglas-Peucker at 1 m in a local metric
 projection. A node that is shared with another way (a junction) is **never removed**, so connected roads keep
 the identical end point and the app finds junctions by comparing coordinates exactly.
@@ -99,7 +112,7 @@ python3 tools/roads/build_roads.py tools/roads/test/roads-test.osm app/src/test/
 
 If you change the format or the filter, regenerate it and the Kotlin tests (`roads/*Test.kt`) will tell you what moved.
 
-Map data (c) OpenStreetMap contributors, ODbL.
+Map data (c) OpenStreetMap contributors, ODbL. Speed limits where OSM has none: Rijkswaterstaat WKD, CC-0.
 
 ## Traffic lights ("DMTL" v1)
 

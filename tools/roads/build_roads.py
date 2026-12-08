@@ -281,6 +281,39 @@ def read_roads(path, index):
     return col
 
 
+# ------------------------------------------------------------------ speed limits from the WKD
+
+def fill_speeds(col, gpkg):
+    """Roads OSM gives no maxspeed take Rijkswaterstaat's (wkd_speeds.py); OSM's own always wins."""
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from wkd_speeds import WkdSpeeds
+    wkd = WkdSpeeds.read(gpkg)
+    lat7 = np.frombuffer(col.lat7, dtype=np.int32)
+    lon7 = np.frombuffer(col.lon7, dtype=np.int32)
+    # Every road is matched: the ones OSM already has a maxspeed for keep it, and show how well the two agree.
+    ways = [(lat7[col.starts[wi]:col.starts[wi + 1]] / 1e7, lon7[col.starts[wi]:col.starts[wi + 1]] / 1e7,
+             col.attrs[wi][1]["oneway"]) for wi in range(len(col.attrs))]
+    got = wkd.speeds_for(ways).tolist()
+    del wkd, ways
+    had = filled = both = same = 0
+    for wi, kmh in enumerate(got):
+        f = col.attrs[wi][1]
+        if f["speed"]:
+            had += 1
+            if kmh:
+                both += 1
+                same += kmh == f["speed"]
+        elif kmh:
+            f["speed"] = kmh
+            filled += 1
+    print(f"maxspeed: {had} roads from OSM, {filled} filled in from the WKD, {len(got) - had - filled} unknown "
+          f"(of {len(got)})")
+    if both:
+        print(f"maxspeed check: where both have one, the WKD agrees with OSM on {same} of {both} roads "
+              f"({100.0 * same / both:.1f}%)")
+
+
 # ------------------------------------------------------------------ encode
 
 def q(v7):
@@ -544,6 +577,7 @@ def main():
     ap.add_argument("--verify", action="store_true", help="re-read the output and check a sample of ways")
     ap.add_argument("--date", help="build date yyyymmdd (default: today, UTC)")
     ap.add_argument("--tolerance", type=float, default=1.0, help="Douglas-Peucker tolerance in metres")
+    ap.add_argument("--speeds", help="Rijkswaterstaat WKD speed limits (Snelheden.gpkg): fills in roads without a maxspeed")
     ap.add_argument("--index", default="sparse_file_array",
                     help="osmium node location index (sparse_file_array is on-disk; flex_mem is fine for tiny files)")
     args = ap.parse_args()
@@ -552,6 +586,8 @@ def main():
     col = read_roads(args.input, args.index)
     if not col.attrs:
         raise SystemExit("no roads found")
+    if args.speeds:
+        fill_speeds(col, args.speeds)
     ways = simplify_all(col, args.tolerance, keep_raw=args.verify)
     n_src_points = len(col.refs)
     del col
