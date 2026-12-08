@@ -450,6 +450,7 @@ class DriveModeActivity : Activity() {
                     s.extra[0x04], warm = (s.coolantC ?: 70) >= 60, brake = obd.body()?.brake == true,
                     coming = fixed?.result?.coming?.movedOn(on) ?: com.daand.drivemusic.roads.RoadEvents.Coming.NONE,
                     limitKmh = fixed?.result?.maxSpeedKmh ?: 0), style, dutch)
+                logAdvice(lastAdvice, s, style, fixed != null)
             }
             lastAdvice
         } else null
@@ -480,6 +481,23 @@ class DriveModeActivity : Activity() {
         }
     }
     private var lastAdvice: com.daand.drivemusic.obd.GearAdvisor.Advice? = null
+    private var loggedAdvice: com.daand.drivemusic.obd.GearAdvisor.Advice? = null
+
+    /**
+     * One log line each time the advice shown changes (not its countdown), to check its timing after a drive: what it
+     * said, and the speed, revs and load then. No position - "50 zone in 300 m" is a distance along the road only.
+     */
+    private fun logAdvice(a: com.daand.drivemusic.obd.GearAdvisor.Advice?, s: com.daand.drivemusic.obd.CarSnapshot,
+                          style: com.daand.drivemusic.obd.DriveStyle, map: Boolean) {
+        val was = loggedAdvice
+        if (a == null || (was != null && was.kind == a.kind && was.gear == a.gear && was.to == a.to)) return
+        loggedAdvice = a
+        if (a.kind == com.daand.drivemusic.obd.GearAdvisor.Kind.NONE && (was == null || was.kind == com.daand.drivemusic.obd.GearAdvisor.Kind.NONE)) return
+        DriveLog.log("GEAR: ${style.key} " + (if (a.kind == com.daand.drivemusic.obd.GearAdvisor.Kind.NONE) "advice gone" else "${a.text}" +
+            (if (a.sub.isNotEmpty()) " (${a.sub})" else "")) +
+            " - ${s.speedKmh} km/h, ${s.rpm} rpm, gear ${a.gear ?: "?"}, load ${s.extra[0x04]?.let { Math.round(it).toString() + "%" } ?: "?"}" +
+            if (map) "" else ", no map")
+    }
 
     /** The speed, big and light, "km/h" small under it: the first thing the eye finds. */
     private fun speedHero() = LinearLayout(this).apply {
