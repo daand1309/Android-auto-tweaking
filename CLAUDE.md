@@ -287,6 +287,11 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   not fitted" + a dry spoken line + warp streaks 15 s; greetings for 04-01 (V12 "upgrade") and 12-24. Not picked:
   a secret sounds page.
 
+- **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
+  0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
+  measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that
+  file (Phase 1 has a function-by-function move map; Phase 0.1-0.3 go first). Easter eggs shipped in 1.418.
+
 ## Current state (as of 1.384)
 
 **In progress after 1.384 (built by agents, integrated, not yet tested in the car):**

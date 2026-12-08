@@ -171,3 +171,206 @@ New features can carry on between phases, ideally in the newly split files, so t
    drives?
 3. **Snow in Drive Mode keeps the screen drawing while parked in December.** Keep it as it is until Phase 5's
    "draw only when needed" lands, or limit it now to the first minute after parking?
+
+---
+
+# Runbook — how each phase is done
+
+*Status: **waiting for the owner's "go".** Nothing below has started. Owner, 8 Dec 2026: "not yet, just document
+everything so when I say go phase 1 you are ready". Start a phase only on the owner's explicit "go phase N".
+Phase 0 is the safety net for Phase 1: on "go phase 1", do the small Phase 0 items 0.1–0.3 first, in the same
+version (or ask the owner if they want them separately).*
+
+## Before every phase (checklist)
+
+1. `git pull` on `claude/android-auto-driving-music-0woij0`; the last CI run green; note its run number (= "before").
+2. Download that run's `screenshots` artifact into the scratchpad (`gh api .../actions/artifacts/<id>/zip`): the
+   **before** set of the ScreenshotTour (~75 PNGs, 320 px). After the phase, compare with a pixel diff
+   (`PIL.ImageChops.difference`, ignore the clock/time text area). For a refactor phase only expected differences are
+   allowed: none, or animation timing.
+3. Run the full local check:
+   `./gradlew -q --offline -Dorg.gradle.jvmargs=-Xmx2g compileDebugKotlin compileDebugAndroidTestKotlin testDebugUnitTest lintDebug`
+4. **Things the emulator tests reach into — keep their names and behaviour.** Grep before moving anything:
+   `grep -rn "ForTest\|TAB_\|contentDescription" app/src/androidTest`. Today they use:
+   `MainActivity.openPageForTest / pageNamesForTest / scrollForTest / cutOffTextsForTest / smallTargetsForTest`,
+   `DriveModeActivity.TAB_CAR/MUSIC/GO/RADIO`, `pagerForTest`, `closeSheetForTest`, `showMoreForTest`,
+   `DriveMonitorService.simulateCarStateForTest` (21 uses) / `simulateIgnitionOffForTest` /
+   `simulateMonitorRestartForTest` / `pretendPlayingForTest`, `ObdManager.setLiveForTest` — plus exact log strings
+   and visible texts (tests: `DriveFlowTest`, `LargeTextTest`, `NewUserJourney`, `RadioPlaybackTest`, `ScreenshotTour`).
+   These hooks stay on the class the test calls (delegating inward if the code moved).
+5. Commit in small steps (one page / one tab / one layer per commit), each compiling and passing the unit tests, so a
+   problem bisects to one move. Push at the end of a working session at the latest (stop hook).
+6. After CI is green: PushNotification "Bijrijder 1.<run> is out", as usual. Update this file's status line and
+   CLAUDE.md ("Foundations: phase N done in 1.<run>").
+
+## Phase 0 — safety net (the items Phase 1 relies on)
+
+- **0.1 `quietly`**: `Quietly.kt` — `inline fun <T> quietly(what: String, block: () -> T): T?` = runCatching that logs
+  `DriveLog.log("QUIET: $what failed - ${e.javaClass.simpleName}")` **once per `what` per process** (a `HashSet`), no
+  stack traces, no values (privacy: an exception message can hold a path or a name - log the class name only).
+  Replace the 171 `runCatching` gradually: in Phase 0 only in `DriveMonitorService`, `ObdManager`, `MapRoad`
+  (the places where "it silently didn't work" hurt); leave pure parsers' `runCatching { }.getOrNull()` alone (a bad
+  input there is normal, not a failure). Test: `QuietlyTest` (logs once, returns null, rethrows nothing).
+- **0.2 Performance baseline**: a `PerfTrace` instrumented test (new, in `androidTest`) that opens Drive Mode on the
+  Car tab with `setLiveForTest` (parked 20 s, then a fake drive 20 s, 60 km/h, rpm 2000), and records with
+  `FrameMetricsAggregator`/`Window.addOnFrameMetricsAvailableListener`: frames drawn, janky frames (>16.6 ms), p50/p95
+  draw time; `Debug.getNativeHeapAllocatedSize` + Java heap before/after. Writes `perf.txt` into the screenshots
+  artifact folder. Emulator animations are off - so the test switches `Motion.enabled` on for its own run and
+  `ValueAnimator` duration scale can't be changed: note it in the file; numbers are for comparison between runs, not
+  absolute.
+- **0.3 Drive replay test** (unit, Robolectric not needed once Phase 2 lands; until then pins the visible outcomes
+  through `simulateCarStateForTest` in a new androidTest `DriveReplayTest`): a made-up drive script (car Bluetooth
+  on → greeting → music → YouTube Music pauses by itself → resumes → OBD alert → car off) and the expected
+  `DriveLog` lines in order. Values made up; **no positions, names, VIN, plate, addresses**.
+
+## Phase 1 — split the screens (in detail)
+
+### 1A. MainActivity (3,679 lines → host ≤ ~600 + `ui/pages/`)
+
+New package `com.daand.drivemusic.ui.pages`. One shared context object instead of 34 activity fields being reached
+from everywhere:
+
+```kotlin
+/** What every settings page may use; implemented by MainActivity. */
+interface PageHost {
+    val activity: Activity
+    val prefs: Prefs
+    fun go(page: Page)                     // navigate (moves the Page enum out of MainActivity, same names/titles)
+    fun refresh()                          // render() again
+    fun toast(text: String)
+    fun pickDocument(req: Int, mime: String) // the activity-result plumbing stays in the activity
+    fun askText(...); fun askNumber(...)   // dialogs
+}
+abstract class SettingsPage(val host: PageHost) {
+    abstract fun render(root: LinearLayout)
+    open fun onResult(req: Int, data: Intent?) = false
+    open fun onPermission(req: Int, granted: Boolean) = false
+    open fun onPause() {}
+    open fun onDestroy() {}
+}
+```
+
+The building helpers used by every page (`title`, `header`, `openGroup`, `addRow`, `addCard`, `text`, `button`,
+`row`, `stepper`, `check`, `switch`, `pageHeader`, `navRow`, `quickBtn`, `stepperLike`, `warnCard`, `stepRow`,
+`statRow`, `dp`, lines ~2534–2745 and ~3448–3678) move into **`ui/pages/PageKit.kt`** (a class holding the current
+`group`, taking the `PageHost`). Move it first: every page needs it.
+
+Where each part goes (functions as of 1.418, line numbers approximate):
+
+| New file | Takes from MainActivity |
+|---|---|
+| `HomePage.kt` | `renderHome`, `carScreen`, `faultBox`, `needsState`, `needsCard`, `searchBox`, `showSearch`, `featureGrid`, `addFeatureRow`, `openFeature`, `featureState`, `serviceStateText`, `carOffLine`, `adapterPromptCard`, `carCard` (2146–2408, the big one), `homeCar`, `updateHomeCar`, `openMusicApp`, `lastDriveDetails`, `whereIsMyCar`, `enableParking`, `homeSignature`; fields `homeQuery`, `searchField`, `searchToTop`, `homeStage` |
+| `SetupPage.kt` | `renderSetup`, `setupItems`, `microG` (+ its 2 fields), `fullScreenAllowed`/`Missing`/`openFullScreenSetting`, `hasNotificationAccess`, `openAppSettings` |
+| `MusicPage.kt` | `renderMusic`, `pickMusicApp`, `openEqualizer` |
+| `GreetingPage.kt` | `renderGreeting`, `askFollowTopic`, `tryUpdateQuestion`, `testDriveUpdate`, `askName`, `askBirthday`, `askCity`, `saveWeatherLocation`, `useMyLocation`, `askPronunciation`; field `newsCheckRunning` |
+| `VoicePage.kt` | `renderVoice`, `openTtsSettings`, `ensureVoiceEngine`, `releaseVoiceEngine`, `stopVoiceSample`, `playSample`, `sampleSoon`, `shortSample`, `setStyle`, `styleCard`, `accentChips`, `voiceRow`, `premiumVoiceSection`, `sampleButlerLine`, `previewVoice`, `refreshIfOn`, `pickEngine`; fields `voiceTts*`, `voiceList`, `voiceEngines`, `accentFilter`, `samplePlaying`, `sampleRunnable` (released in `onPause`/`onDestroy` as now) |
+| `DriveModePage.kt` | `renderDriveMode`, `driveModesBlock`, `roadGpsAllowed`, `askRoadGps`, `roadMapBlock`, `mapPackRows`, `roadMapSummary` (REQ_ROAD_GPS result) |
+| `ObdPage.kt` | `renderObd`, `requestBtForObd`, `chooseObdDevice`, `testObd`, `batterySection`; field `obdTestRunning` |
+| `StatsPage.kt` | `renderStats`, `tripStatsHeader`, `statRow` (if not in PageKit) |
+| `TripsPage.kt` | `renderTrips`, `liveReport`, `fuelPriceSection`, `ageText`, `refreshFuelPrice`; field `fuelPriceFetching` |
+| `CarPage.kt` | `renderCar`, `addRadioStation`, `addCheckedStation`, `findFmFrequency`, `linkCompanion`, `askPlace`, `openAndroidAutoSettings`, `pickCarPhoto`, `saveImageInBackground`, `readNBytesCompat` |
+| `ServicePage.kt` | `renderService`, `rdwSection`, `serviceSection`, `syncServiceWithCar`, `pickServiceDate` |
+| `IssuesPage.kt` | `renderIssues`, `watchIssues`, `latestCatalyst` |
+| `UpdatesPage.kt` | `renderUpdates`, `checkForUpdate`, `installUpdate`; fields `availableUpdate`, `updateBusy`, `updateMessage` (the home screen's update card reads them through a small `UpdateState` object) |
+| `HelpPage.kt`, `BackupPage.kt`, `ThemesPage.kt` | `renderHelp`; `renderBackup`; `renderThemes`, `pickTheme`, `themeSwatch` |
+
+MainActivity keeps: `onCreate/onResume/onPause/onDestroy`, `go`, `handleBack`, `onBackPressed`, `render` (now a
+`when` that creates/keeps the page object), the 5 s `homeTick` + `touching`/`scrolledAt`/signatures (they gate the
+whole screen), `dispatchTouchEvent`, `onActivityResult`/`onRequestPermissionsResult` (forward to the current page),
+the launch animation (`holdForLaunchAnimation`, `playLaunchIntro`), `openDriveMode` + its 2 flags, and the
+`*ForTest` hooks (unchanged signatures; `openPageForTest` takes the same names).
+
+Order of work: PageKit → the small pages (Help, Themes, Backup, Issues, Service, Updates, Stats) → Music, Setup,
+DriveMode, Obd, Trips, Car, Greeting → Voice (has the TTS lifecycle) → Home last (most state, the live tick).
+Check after each: unit tests + the page in the ScreenshotTour diff.
+
+### 1B. DriveModeActivity (1,537 lines → host ≤ ~600 + `drive/tabs/`)
+
+| New file | Takes |
+|---|---|
+| `drive/tabs/CarTab.kt` | `buildCarPage`, `speedHero`, `quietTile`, `carTile`, `updateCarPage`, `buildStrip`, `updateStrip`, `fitText`, the `car3d`/tile fields, `roadNow` + `mapRoad` start/stop |
+| `drive/tabs/CoachRow.kt` (a View) | `coachRow`, `showMode`, `updateCoach`, `logAdvice`, `turbo`, `eggTaps`, `turboUntil`, the advisor + advice fields (log line format `GEAR: ...` unchanged) |
+| `drive/tabs/GoTab.kt` | `buildGoPage`, `goRow`, `refreshGo`, `tile`, `showSheet`, `closeSheet`, `lookForFuel`, `currentPosition`, both `navigate`, `call` |
+| `drive/tabs/RadioTab.kt` | `buildRadioPage`, `refreshRadio` |
+| Music tab | stays in the host for now if small, else `MusicTab.kt` (`updateDynamic`'s song part, `showMore`) |
+
+Host keeps: lifecycle, `buildUi`, `buildTabs`/`highlightTab`, pager, `TAB_*` consts, `arrive`/`flyHome`/`fadeIn`/
+`finish`, immersive (`goImmersive`, `watchBars`), `closeIfLeftCar`, `buildPrompt`/`answerButton`, `bigButton`/
+`smallButton`/`vLp`/`hLp`/`dp` (or a small `DriveKit`), the `*ForTest` hooks and the static `open` reference.
+Each tab: `build(): View`, `tick()`, `onResume()`, `onPause()`, `onDestroy()`.
+
+### 1C. DriveCar3DView (1,173 lines → view ≤ ~450 + `drive/scene/`)
+
+```kotlin
+abstract class SceneLayer(val view: DriveCar3DView) {
+    /** Draw; return true if it needs another frame soon (animating). */
+    abstract fun draw(c: Canvas, dst: RectF, frame: Int, now: Long): Boolean
+}
+```
+
+| Layer | Takes |
+|---|---|
+| `RoadLayer` | `roadGeometry`, `strokeGround`, `drawRoad`, `groundPath`, road paints, `RoadGeo` class, `maskPaint` (shared → `SceneKit`) |
+| `SignalsLayer` | `signalMoved`, `signalFade`, `project3`, `drawSignals`, stop-line part of `drawRoad` |
+| `BuildingsLayer` | `drawBuildings`, `buildingMesh`, `buildingVerts/Lines`, `lastBuildings`, `lastPose` |
+| `BayLayer` | `drawBay`, bay paints |
+| `GroundFxLayer` | `sceneShader`, `fillGround`, `cone`, `drawScene`, `streak`, `drawGuides`, `drawHint` |
+| `DoorsLayer` | `updateDoors`, `sprite`, `drawOnCar` body, door state |
+| `ChipsLayer` | `drawSpeedLimit`, `drawSignalChip`, `drawJamChip` |
+| `LampsLayer` | lamp part of `drawOver`, `lamp`, `lampShaders`, `drawGlow` |
+| `EggsLayer` | `standing`, `rainbow`, `warp`, `rainbowNow`, `drawEggsBehind`, `drawSnow` |
+
+The view keeps the state every layer reads (speed, rpm, powered, body, zoom, `frameK`/`fk`, travelled, chase) as
+`internal` fields, `update()`, `onMeasure`, `drawUnder/drawOnCar/drawOver` calling layers in today's order,
+`handoffState/takeOver`, labels. **Draw order must stay exactly as now**; invalidation = `if (anyLayerBusy)
+postInvalidateOnAnimation()` (this is also the hook Phase 5 needs). Allocation rule stays: no per-frame allocation.
+
+### 1D. Done when
+
+- No file in the app over ~800 lines (exceptions listed here with a reason).
+- ScreenshotTour diff: no unexpected change. All CI jobs green. Version out, watch pinged.
+- CLAUDE.md "Layout" section updated (new packages, where pages/tabs/layers live).
+
+## Phase 2 — the drive brain (outline, detail when started)
+
+- Read `DriveMonitorService` fully first; list every flag/timer (`carConnected`, `firstStartAt`, `suppressPauseUntil`,
+  `playingBeforeOwnSpeech`, pending pause/resume runnables, held drive, ignition-off…) into a state table in this file.
+- `brain/DriveBrain.kt` (pure): `sealed class Event` (CarState, IgnitionOff, MediaChanged, SpeechDone, Alert,
+  Timer(id), UserPlay/Pause…), `sealed class Command` (Speak, StartMusic, SendPlay, Resume, ShowDriveMode, Log,
+  StartTimer(id, ms), CancelTimer…), `fun on(event, now): List<Command>`; time passed in, never read.
+- Service = adapter: Android callbacks → events; commands → the existing functions (`startMusic`, `safeSpeak`, …).
+- Port in slices (drive start → music watch/resume → own speech → alerts → end) with the replay test green after each.
+- `simulate*ForTest` keep working (they feed events). Log lines unchanged (tests and the owner's log reading).
+- Test drive + drive log before Phase 3.
+
+## Phase 3 — coroutines and flows (outline)
+
+- Add `org.jetbrains.kotlinx:kotlinx-coroutines-android` (and `-test` for unit tests). Check the version works with
+  the Kotlin plugin in `build.gradle.kts`, offline cache first (`--offline` builds need it cached: CI fetches).
+- `ObdConnection` / `ObdPoller` / `CarState` from `ObdManager` (map: `start/stop/loop/alive/nap/wake/sleep` →
+  Connection+Poller; `poll`, `quickLane`, `gotBody`, `gotSteering`, `gotCluster`, `record`, `trackFuel`, `saveTrip`,
+  `checkTrends` → Poller/CarState; `teach*`, `explore` stay as one `TeachSession` using the same gate).
+  **`ObdSession` and `ObdLink.ReadOnly` untouched.**
+- `CarState.live: StateFlow<CarSnapshot?>`, `body: StateFlow<Body?>`; old `live()`/`body()` getters stay as
+  `.value` for callers not yet moved; `onLiveChanged`/`onBodyChanged` removed last.
+- Timings pinned by a unit test with a virtual clock (`runTest`): quick lane ≥150 ms, body 3 s moving, retry 3 s,
+  then once a minute.
+- `MapRoadFeed`, `TrafficFeed`, `Updater`, news/weather fetches → scopes; stop = cancel.
+- Test drive + drive log.
+
+## Phases 4–6 (outline)
+
+- **4**: settings grouped (`settings/` package; keys identical; `Prefs` stays as a facade until all callers moved);
+  `AtomicFile` for trips / route memory / mode fuel / catalyst log / radio list; `BackupRoundTripTest` over every
+  restorable key.
+- **5**: from the Phase 0 numbers; first target: 0 fps parked with nothing changing (layers report busy; snow limited
+  to the first minute after parking unless the owner says otherwise); decode frames at shown size
+  (`inSampleSize`/`inTargetDensity`); fewer cached frames parked. Before/after numbers in each commit.
+- **6**: `:core` Gradle module (pure Kotlin JVM) for obd decoding, score, gear advice, roads, traffic, route memory,
+  brain; move their tests to plain JUnit; lint baseline; dead settings documented as read-once.
+
+## Owner decisions on record
+
+- 8 Dec 2026: no Rust / no language or UI-framework rewrite; foundations rebuilt in place, phase by phase.
+- 8 Dec 2026: **wait** - start only on "go phase N".
+- Open: test drives after phases 2 and 3 OK? December snow - keep drawing while parked, or first minute only?
