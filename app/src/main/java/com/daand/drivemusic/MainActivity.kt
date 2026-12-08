@@ -43,7 +43,7 @@ class MainActivity : Activity() {
         // Screen stays on while the app is open (it sits in a car holder); normal timeout again once you leave.
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (intent?.action == android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) {
-            // "Play <song> on Drive Music": pass the words to YouTube Music, then get out of the way.
+            // "Play <song> on Bijrijder": pass the words to YouTube Music, then get out of the way.
             // Any app can send this, with any data attached: read defensively, pass on only clean text.
             val query = try { intent.getStringExtra(android.app.SearchManager.QUERY) } catch (e: Exception) { null }
             val extras = try { intent.extras } catch (e: Exception) { null }
@@ -128,7 +128,7 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- pages
 
     private enum class Page(val title: String) {
-        HOME("Drive Music"), SETUP("Setup"), MUSIC("Music & driving"), GREETING("Welcome greeting"),
+        HOME("Bijrijder"), SETUP("Setup"), MUSIC("Music & driving"), GREETING("Welcome greeting"),
         VOICE("Voice"), DRIVE_MODE("Drive Mode"), UPDATES("Updates"), HELP("Help & privacy"),
         CAR("Car screen"), BACKUP("Backup & restore"), OBD("Car data (OBD)"), STATS("Car stats"), TRIPS("Trips & costs"), THEMES("Themes"), SERVICE("Service"), ISSUES("Possible issues")
     }
@@ -235,8 +235,8 @@ class MainActivity : Activity() {
         val items = mutableListOf(
             SetupItem("Notification access", "Required - lets the app control your music.",
                 hasNotificationAccess(), "Open") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-            SetupItem("Drive Music: battery Unrestricted",
-                "Battery → Unrestricted. Samsung: also check Settings → Battery → Background usage limits - Drive Music must not be under Sleeping apps.",
+            SetupItem("Bijrijder: battery Unrestricted",
+                "Battery → Unrestricted. Samsung: also check Settings → Battery → Background usage limits - Bijrijder must not be under Sleeping apps.",
                 pm.isIgnoringBatteryOptimizations(packageName), "Open") { openAppSettings(packageName) },
         )
         // The music app's own battery step (skipped if it is this app, so it isn't listed twice).
@@ -632,7 +632,7 @@ class MainActivity : Activity() {
         )
     }
 
-    /** May Drive Music take the whole screen when the car connects? (Denied by default on Android 14+.) */
+    /** May Bijrijder take the whole screen when the car connects? (Denied by default on Android 14+.) */
     private fun fullScreenAllowed(): Boolean {
         if (Build.VERSION.SDK_INT < 34) return true
         val nm = getSystemService(NotificationManager::class.java) ?: return true
@@ -661,7 +661,7 @@ class MainActivity : Activity() {
         items.forEach { check(it.label, it.help, it.ok, it.action, it.onClick) }
         if (!hasNotificationAccess()) {
             header("Switch greyed out?")
-            text("Android hides 'Notification access' for sideloaded apps until you allow restricted settings for Drive Music.")
+            text("Android hides 'Notification access' for sideloaded apps until you allow restricted settings for Bijrijder.")
             button("Open app info") { openAppSettings(packageName) }
         }
     }
@@ -894,7 +894,7 @@ class MainActivity : Activity() {
         }
         if (!prefs.obdEnabled) {
             text("Plug a Bluetooth OBD adapter (e.g. Vgate iCar Pro 2S) into the port under the dashboard. " +
-                "During drives Drive Music reads the engine temperature, battery voltage, fuel and warning lights, " +
+                "During drives Bijrijder reads the engine temperature, battery voltage, fuel and warning lights, " +
                 "and the voice tells you when something needs attention.")
             return
         }
@@ -1398,7 +1398,7 @@ class MainActivity : Activity() {
                 "phone at that moment, Android shows a banner and Drive Mode opens by itself the moment the " +
                 "screen goes off.")
             if (!fullScreenAllowed()) {
-                warnCard("Android won't let Drive Mode take the screen yet: full-screen notifications are off for Drive Music.",
+                warnCard("Android won't let Drive Mode take the screen yet: full-screen notifications are off for Bijrijder.",
                     action = "Allow it") { openFullScreenSetting() }
             }
         }
@@ -1420,7 +1420,7 @@ class MainActivity : Activity() {
             if (hasImage) {
                 button("Remove intro image", danger = true) {
                     AlertDialog.Builder(this).setTitle("Remove the intro image?")
-                        .setMessage("The picture stays in your gallery; Drive Music deletes its own copy.")
+                        .setMessage("The picture stays in your gallery; Bijrijder deletes its own copy.")
                         .setPositiveButton("Remove") { _, _ -> IntroImage.clear(this); render() }
                         .setNegativeButton("Keep", null).show()
                 }
@@ -1719,7 +1719,7 @@ class MainActivity : Activity() {
             }
             button(if (updateBusy) "Downloading..." else "Install ${upd.versionName}", accent = true,
                 enabled = !updateBusy) { if (!updateBusy) installUpdate(upd) }
-            text("Drive Music checks the file's checksum and signature before handing it to Android, " +
+            text("Bijrijder checks the file's checksum and signature before handing it to Android, " +
                 "and Android always asks you to confirm.")
         }
         button(if (updateBusy) "Working..." else "Check for updates now", enabled = !updateBusy) {
@@ -1732,7 +1732,7 @@ class MainActivity : Activity() {
         pageHeader()
 
         header("If the music keeps pausing")
-        text("• Samsung: put YouTube Music, Android Auto, MicroG and Drive Music in 'Never sleeping apps'.\n" +
+        text("• Samsung: put YouTube Music, Android Auto, MicroG and Bijrijder in 'Never sleeping apps'.\n" +
             "• YouTube Music: turn on Smart downloads; turn off 'Remind me to take a break'.\n" +
             "• Logs show GOOGLE ASSISTANT before pauses? Lower 'Hey Google' sensitivity.\n" +
             "• Wired Android Auto dropping? Try a short, good USB cable.\n" +
@@ -1740,7 +1740,7 @@ class MainActivity : Activity() {
         button("Open the drive logs") { startActivity(Intent(this, LogActivity::class.java)) }
 
         header("The car screen")
-        navRow("Car screen setup", "Show Drive Music in Android Auto") { go(Page.CAR) }
+        navRow("Car screen setup", "Show Bijrijder in Android Auto") { go(Page.CAR) }
 
         header("Privacy")
         text("• Internet only for update checks (GitHub), weather (Open-Meteo, location rounded to ~10 km; in NL/BE also the Buienradar rain radar, rounded to ~5 km; MET Norway and wttr.in as backups, ~10 km - MET Norway is told the app's name and GitHub page), fuel prices " +
@@ -1772,10 +1772,10 @@ class MainActivity : Activity() {
         stepRow(1, "Scroll down to Version (Versie) and tap it about 10 times → OK.")
         stepRow(2, "Tap ⋮ (top right) → Developer settings (Ontwikkelaarsinstellingen).")
         stepRow(3, "Tick Unknown sources (Onbekende bronnen).")
-        stepRow(4, "Back in the Android Auto settings → Customise launcher (Launcher aanpassen) → tick Drive Music.")
+        stepRow(4, "Back in the Android Auto settings → Customise launcher (Launcher aanpassen) → tick Bijrijder.")
         stepRow(5, "Unplug the phone and reconnect it.")
         header("What you get")
-        text("Drive Music in the car's app grid, so the phone can stay in its holder: play / next, Find fuel " +
+        text("Bijrijder in the car's app grid, so the phone can stay in its holder: play / next, Find fuel " +
             "(Waze on the car screen), Navigate home or to work, Call a favourite, and under More: previous, " +
             "like / dislike, auto-resume and the weather. The Welcome button replays the greeting (or skips it).")
 
@@ -3311,7 +3311,7 @@ class MainActivity : Activity() {
 
     private fun installUpdate(r: Updater.Release) {
         if (!Updater.canInstall(this)) {
-            toast("Allow 'Install unknown apps' for Drive Music, then tap Install again")
+            toast("Allow 'Install unknown apps' for Bijrijder, then tap Install again")
             try { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
             catch (e: android.content.ActivityNotFoundException) { openAppSettings(packageName) }
             return

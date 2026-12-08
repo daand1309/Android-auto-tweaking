@@ -19,7 +19,7 @@ class DriveSession : Session() {
 }
 
 /**
- * Drive Music's own session on the car screen, while it runs. Through it the app may ask Android
+ * Bijrijder's own session on the car screen, while it runs. Through it the app may ask Android
  * Auto to navigate somewhere: your navigation app (Waze) opens on the car display - instead of on
  * the phone, on top of Drive Mode.
  */
@@ -29,7 +29,7 @@ object CarLink {
     fun attach(c: CarContext) { ref = java.lang.ref.WeakReference(c) }
     fun detach(c: CarContext) { if (ref?.get() === c) ref = null }
 
-    /** Navigate on the car screen; false when Drive Music isn't running there (or it refused). Main thread. */
+    /** Navigate on the car screen; false when Bijrijder isn't running there (or it refused). Main thread. */
     fun navigate(lat: Double, lon: Double, c: CarContext? = ref?.get()): Boolean {
         c ?: return false
         return runCatching {

@@ -57,7 +57,7 @@ class RadioPlaybackTest {
         assertEquals("Nowhere FM", RadioPlayer.station?.name)
     }
 
-    /** What Gemini / the Assistant sends for "play Radio 2 on Drive Music" on the phone. */
+    /** What Gemini / the Assistant sends for "play Radio 2 on Bijrijder" on the phone. */
     @Test fun voiceOnThePhonePicksTheStation() {
         Prefs(ctx).radioStations = ""
         ctx.startActivity(android.content.Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)

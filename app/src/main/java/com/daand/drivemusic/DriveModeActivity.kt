@@ -634,7 +634,7 @@ class DriveModeActivity : Activity() {
         Thread({
             val here = currentPosition()
             val result: Any = when {
-                here == null -> if (dutch) "Je locatie is niet bekend. Sta locatie toe voor Drive Music." else "Your position isn't known. Allow location for Drive Music."
+                here == null -> if (dutch) "Je locatie is niet bekend. Sta locatie toe voor Bijrijder." else "Your position isn't known. Allow location for Bijrijder."
                 else -> try {
                     FuelStops.choose(FuelPrices.stationsAround(here.first, here.second), here.first, here.second, fuel)
                         ?: (if (dutch) "Geen tankstation met ${fuel.nl} binnen 15 km." else "No station selling ${fuel.en} within 15 km.")
@@ -683,7 +683,7 @@ class DriveModeActivity : Activity() {
         DriveLog.log("$what: no maps app to navigate with")
     }
 
-    /** A favourite: through the car's own phone screen when Drive Music runs there, else straight from the phone (audio goes to the car). */
+    /** A favourite: through the car's own phone screen when Bijrijder runs there, else straight from the phone (audio goes to the car). */
     private fun call(f: Shortcuts.Favourite, index: Int) {
         val where = when {
             com.daand.drivemusic.car.CarLink.call(f.number) -> "on the car screen"

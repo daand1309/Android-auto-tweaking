@@ -16,7 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The spoken welcome briefing, shown on the car screen while it plays: as a pop-up (heads-up) over
- * whatever is on screen - normally YouTube Music - and in full if you open Drive Music on the car.
+ * whatever is on screen - normally YouTube Music - and in full if you open Bijrijder on the car.
  * When the greeting ends the pop-up is removed and the car screen closes again, so you're back on
  * YouTube Music. (Android Auto doesn't let one app open another on the car screen, so we can't
  * "switch to" YouTube Music - we just get out of its way.)
@@ -126,7 +126,7 @@ object Briefing {
         try {
             NotificationManagerCompat.from(ctx).notify(NOTIFICATION_ID, n)
         } catch (e: SecurityException) {
-            DriveLog.log("BRIEFING: can't show it on the car - notifications are off for Drive Music")
+            DriveLog.log("BRIEFING: can't show it on the car - notifications are off for Bijrijder")
         }
     }
 }

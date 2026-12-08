@@ -732,7 +732,7 @@ class Prefs(context: Context) {
     /** Restores settings from [exportJson]. Returns how many were restored; throws if it isn't a backup. */
     fun importJson(json: String): Int {
         val root = org.json.JSONObject(json)
-        require(root.optString("app") == "drive-music") { "Not a Drive Music settings file" }
+        require(root.optString("app") == "drive-music") { "Not a Bijrijder settings file" }
         val settings = root.getJSONObject("settings")
         val e = sp.edit()
         var n = 0

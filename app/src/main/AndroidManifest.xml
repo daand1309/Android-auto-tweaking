@@ -94,13 +94,13 @@
             </intent-filter>
         </service>
 
-        <!-- Drive Music as a media app in Android Auto (the type its "Unknown sources" setting allows
+        <!-- Bijrijder as a media app in Android Auto (the type its "Unknown sources" setting allows
              for sideloaded apps). Mirrors and controls YouTube Music; plays nothing itself. -->
         <service
             android:name=".car.DriveMediaService"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="Drive Music">
+            android:label="Bijrijder">
             <intent-filter>
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>

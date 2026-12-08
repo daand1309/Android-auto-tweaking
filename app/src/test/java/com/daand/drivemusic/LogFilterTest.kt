@@ -46,7 +46,7 @@ class LogFilterTest {
             "OBD: trip - 44.0 km · 8.6 L/100km",
             "PARKING: spot saved (±9 m, fix from when the car stopped)",
             "UPDATE: download verified (checksum + signature OK)",
-            "Drive Music 1.177 started",
+            "Bijrijder 1.177 started",
         ).forEach { assertFalse("should not be flagged: $it", LogFilter.isProblem(it)) }
     }
 

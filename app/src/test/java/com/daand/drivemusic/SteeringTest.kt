@@ -132,7 +132,7 @@ class SteeringTest {
     @Test fun reportHoldsNoVinOrPlate() {
         val rec = recording(0x1000, 1080) { raw, _ -> mapOf(0x01 to listOf(raw shr 8, raw and 0xFF)) }
         val rep = SteeringDecode.report(SteeringDecode.decode(rec), "4 Dec 20:00")
-        assertTrue(rep.startsWith("Drive Music - taught the steering wheel (sensor 622 -> 484) - 4 Dec 20:00"))
+        assertTrue(rep.startsWith("Bijrijder - taught the steering wheel (sensor 622 -> 484) - 4 Dec 20:00"))
         assertTrue(rep.contains("2101 byte 0, 16-bit big-endian unsigned"))
         assertFalse(Regex("[A-HJ-NPR-Z0-9]{17}").containsMatchIn(rep.replace(" ", "")))
     }

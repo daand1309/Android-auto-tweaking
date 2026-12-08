@@ -14,7 +14,7 @@ class App : Application() {
         // One line per process start: a shared log then says which build wrote the lines around it
         // (reading a log without that means guessing the version from timestamps).
         runCatching {
-            DriveLog.log("Drive Music ${packageManager.getPackageInfo(packageName, 0).versionName} started")
+            DriveLog.log("Bijrijder ${packageManager.getPackageInfo(packageName, 0).versionName} started")
         }
         // A daily update check that doesn't depend on the app being open or the car being used.
         // Re-armed on every process start, so a reboot only delays it until the app runs again.

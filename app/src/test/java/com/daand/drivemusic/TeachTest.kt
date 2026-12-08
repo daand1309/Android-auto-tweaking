@@ -48,7 +48,7 @@ class TeachTest {
     @Test fun theReport() {
         val r = Teach.report(mapOf("door_driver" to Teach.Result(listOf(Change(Bit(0x53, 0, 7), true))),
             "hazards" to Teach.Result(emptyList())), 3, "3 Dec 19:00")
-        assertTrue(r.startsWith("Drive Music - taught the car (body computer 620 -> 504) - 3 Dec 19:00\n3 bit(s)"))
+        assertTrue(r.startsWith("Bijrijder - taught the car (body computer 620 -> 504) - 3 Dec 19:00\n3 bit(s)"))
         assertTrue(r.contains("Driver's door (bestuurdersdeur): 2153 byte 0 bit 7 0→1\n"))
         assertTrue(r.contains("Hazard lights (alarmlichten): no change seen\n"))
     }

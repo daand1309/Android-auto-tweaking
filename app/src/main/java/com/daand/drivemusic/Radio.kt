@@ -70,7 +70,7 @@ object Radio {
     } catch (e: Exception) { emptyList() }
 
     /**
-     * "Hey Google, play Radio 2 on Drive Music": the station whose name best matches the words, or
+     * "Hey Google, play Radio 2 on Bijrijder": the station whose name best matches the words, or
      * null (then the words go to YouTube Music). Spaces, case and "NPO"/"radio" fillers don't matter.
      */
     fun match(query: String, list: List<Station>): Station? {

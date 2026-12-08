@@ -27,8 +27,8 @@ import com.daand.drivemusic.ResumeToggle
 import com.daand.drivemusic.WelcomeAnnouncer
 
 /**
- * Drive Music as a *media* app in Android Auto. Android Auto only lists sideloaded apps of a few
- * types (media is one; the templated car screen is not), so this is how Drive Music gets an icon in
+ * Bijrijder as a *media* app in Android Auto. Android Auto only lists sideloaded apps of a few
+ * types (media is one; the templated car screen is not), so this is how Bijrijder gets an icon in
  * the car's app list.
  *
  * It plays nothing itself: it mirrors what YouTube Music is playing, sends every button to YouTube
@@ -140,7 +140,7 @@ class DriveMediaService : MediaBrowserService() {
             "com.android.bluetooth" -> "car Bluetooth"
             "com.android.systemui" -> "phone"
             "com.google.android.googlequicksearchbox", "com.google.android.carassistant" -> "Assistant"
-            packageName -> "Drive Music"
+            packageName -> "Bijrijder"
             "" -> "unknown"
             else -> pkg
         }
@@ -197,7 +197,7 @@ class DriveMediaService : MediaBrowserService() {
         override fun onFastForward() { press("fast-forward (held next?)", "nothing yet") }
         override fun onRewind() { press("rewind (held previous?)", "nothing yet") }
         override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) { menu(mediaId ?: return) }
-        /** "Hey Google, play <song> on Drive Music" -> YouTube Music searches and plays it. */
+        /** "Hey Google, play <song> on Bijrijder" -> YouTube Music searches and plays it. */
         override fun onPlayFromSearch(query: String?, extras: Bundle?) {
             radioPausedFromCar = false
             MediaMenu.playFromSearch(this@DriveMediaService, yt(), monitor(), query, extras, origin())
@@ -292,15 +292,15 @@ class DriveMediaService : MediaBrowserService() {
                     RadioPlayer.state == RadioPlayer.State.CONNECTING -> if (RadioPlayer.problem.isNotBlank()) "Signal lost - ${RadioPlayer.problem}" else "Tuning in…"
                     else -> RadioPlayer.nowPlaying ?: "Internet radio"
                 })
-                .putString(MediaMetadata.METADATA_KEY_ALBUM, "Drive Music radio").build())
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, "Bijrijder radio").build())
             return
         }
         val md = mirrored?.metadata
         session.setMetadata(
             if (md != null) MediaMetadata.Builder(md).build()
             else MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, if (monitor() == null) "Open Drive Music on your phone" else "Nothing playing")
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Drive Music")
+                .putString(MediaMetadata.METADATA_KEY_TITLE, if (monitor() == null) "Open Bijrijder on your phone" else "Nothing playing")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Bijrijder")
                 .build()
         )
     }
@@ -357,7 +357,7 @@ object MediaMenu {
         "com.google.android.projection.gearhead",       // Android Auto
         "com.google.android.carassistant",              // Assistant for cars
         "com.google.android.googlequicksearchbox",      // Assistant / Gemini as the system assistant
-        "com.google.android.apps.bard",                 // the Gemini app ("play ... on Drive Music")
+        "com.google.android.apps.bard",                 // the Gemini app ("play ... on Bijrijder")
         "com.android.systemui", "com.android.bluetooth",
     )
 
@@ -366,7 +366,7 @@ object MediaMenu {
 
     /** (id, title, subtitle) for each menu row. */
     fun items(monitorRunning: Boolean, autoResume: Boolean, weather: String?, butler: Boolean, car: String? = null): List<Triple<String, String, String>> {
-        if (!monitorRunning) return listOf(Triple(PLAY, "Open Drive Music on your phone", "Finish setup to control your music here"))
+        if (!monitorRunning) return listOf(Triple(PLAY, "Open Bijrijder on your phone", "Finish setup to control your music here"))
         return listOfNotNull(
             Triple(PLAY, "▶  Play YouTube Music", "Continue where you left off"),
             Triple(RADIO, "📻  Radio", "Your stations - the wheel changes station"),
@@ -379,7 +379,7 @@ object MediaMenu {
     }
 
     /**
-     * Voice ("Hey Google / Gemini, play ... on Drive Music"), from the car or the phone: one of your radio
+     * Voice ("Hey Google / Gemini, play ... on Bijrijder"), from the car or the phone: one of your radio
      * stations if the words name one; else the words go to YouTube Music; nothing said = just play.
      * Logged with who sent it, so a drive log shows what Gemini really passes on.
      */

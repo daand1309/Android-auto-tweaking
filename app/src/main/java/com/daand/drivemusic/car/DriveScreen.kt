@@ -13,7 +13,7 @@ import com.daand.drivemusic.Prefs
 import com.daand.drivemusic.ResumeToggle
 import com.daand.drivemusic.WelcomeAnnouncer
 
-/** The Drive Music screen on the car display: now-playing, media controls and a few settings. */
+/** The Bijrijder screen on the car display: now-playing, media controls and a few settings. */
 class DriveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycleObserver {
 
     private val prefs = Prefs(carContext)

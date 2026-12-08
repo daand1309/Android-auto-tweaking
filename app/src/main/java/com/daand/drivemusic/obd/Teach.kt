@@ -179,7 +179,7 @@ object Teach {
 
     /** The shareable report: one line per step (bits only - nothing personal is in them). */
     fun report(map: Map<String, Result>, noisy: Int, date: String): String = buildString {
-        append("Drive Music - taught the car (body computer %03X -> %03X) - %s\n".format(Locale.ROOT, BODY_REQUEST, BODY_REPLY, date))
+        append("Bijrijder - taught the car (body computer %03X -> %03X) - %s\n".format(Locale.ROOT, BODY_REQUEST, BODY_REPLY, date))
         append("$noisy bit(s) changed by themselves and were left out\n\n")
         for (st in STEPS) {
             val r = map[st.key] ?: continue

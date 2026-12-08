@@ -56,7 +56,7 @@ object CarTemplate {
             .build()
 
         return ListTemplate.Builder()
-            .setTitle("Drive Music")
+            .setTitle("Bijrijder")
             .setHeaderAction(Action.APP_ICON)
             .setSingleList(list)
             .setActionStrip(strip)

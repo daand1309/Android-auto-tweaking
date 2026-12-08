@@ -168,7 +168,7 @@ object SteeringDecode {
 
     /** The shareable report: what was found and how sure. No VIN, nothing personal - bytes and numbers only. */
     fun report(r: Result, date: String): String = buildString {
-        append("Drive Music - taught the steering wheel (sensor %03X -> %03X) - %s\n".format(Locale.ROOT, Teach.STEERING.request, Teach.STEERING.reply, date))
+        append("Bijrijder - taught the steering wheel (sensor %03X -> %03X) - %s\n".format(Locale.ROOT, Teach.STEERING.request, Teach.STEERING.reply, date))
         append("readings per step (straight, left, straight, right, straight): ${r.counts.joinToString(", ")}\n\n")
         val m = r.mapping
         if (m == null) { append("Nothing found: ${r.why}\n"); return@buildString }

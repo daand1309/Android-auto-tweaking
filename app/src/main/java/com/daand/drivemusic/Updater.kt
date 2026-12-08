@@ -209,7 +209,7 @@ object Updater {
             ?: throw UpdateException("Downloaded file is not a valid app")
         if (archive.packageName != ctx.packageName) {
             file.delete()
-            throw UpdateException("Downloaded app is not Drive Music (${archive.packageName})")
+            throw UpdateException("Downloaded app is not Bijrijder (${archive.packageName})")
         }
         if (archive.longVersionCode <= currentVersionCode(ctx)) {
             file.delete()
@@ -223,7 +223,7 @@ object Updater {
             file.delete()
             throw UpdateException(
                 "This update is signed with a different key than the app you have installed. " +
-                    "Uninstall Drive Music once and install version ${r.versionName} manually from GitHub; " +
+                    "Uninstall Bijrijder once and install version ${r.versionName} manually from GitHub; " +
                     "after that, updates will install automatically."
             )
         }
@@ -307,7 +307,7 @@ object Updater {
         val changes = prefs.updateChangelog.takeIf { prefs.updateChangelogFor == r.versionName && it.isNotBlank() }
         val n = android.app.Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("Drive Music update available")
+            .setContentTitle("Bijrijder update available")
             .setContentText(if (changes == null) "Version ${r.versionName} - tap to update" else "Version ${r.versionName}: ${changes.lineSequence().take(2).joinToString(" - ")}")
             .setStyle(android.app.Notification.BigTextStyle().bigText(
                 if (changes == null) "Version ${r.versionName} is ready - tap to see what changed and install it."

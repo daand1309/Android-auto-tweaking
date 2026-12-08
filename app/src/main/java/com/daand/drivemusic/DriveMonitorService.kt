@@ -715,7 +715,7 @@ class DriveMonitorService : NotificationListenerService() {
         Parking.captureAtDrop(this)
         if (driveDataStart >= 0) {
             val used = appBytes() - driveDataStart
-            if (used >= 0) DriveLog.log("Data used by Drive Music this drive: ${used / 1024} KB")
+            if (used >= 0) DriveLog.log("Data used by Bijrijder this drive: ${used / 1024} KB")
             driveDataStart = -1
         }
         News.clearCache()  // free the memory until the next drive
@@ -1129,7 +1129,7 @@ class DriveMonitorService : NotificationListenerService() {
     private fun launchYtm() {
         val intent = packageManager.getLaunchIntentForPackage(musicPkg)
         if (intent == null) {
-            DriveLog.log("START: music app $musicPkg is not installed! Pick the right app in Drive Music settings.")
+            DriveLog.log("START: music app $musicPkg is not installed! Pick the right app in Bijrijder settings.")
             return
         }
         try {
@@ -1151,7 +1151,7 @@ class DriveMonitorService : NotificationListenerService() {
     /**
      * PLAY for YouTube Music while it has no player yet. Sent to YouTube Music's own media-button
      * receiver: Android's general media key goes to whichever app played last - and since the radio
-     * that's Drive Music itself, so YouTube Music never woke (18 Nov 16:09, 18:07, 18:21). Android's
+     * that's Bijrijder itself, so YouTube Music never woke (18 Nov 16:09, 18:07, 18:21). Android's
      * route is only the last resort, when the music app has no such receiver.
      */
     private fun sendPlayKey(viaAndroid: Boolean = false) {
@@ -1197,7 +1197,7 @@ class DriveMonitorService : NotificationListenerService() {
     }
 
     // ---- media controls (used by the car screen) ----
-    /** Is this YouTube Music's session? (Never Drive Music's own car-media mirror.) */
+    /** Is this YouTube Music's session? (Never Bijrijder's own car-media mirror.) */
     private fun isMusic(c: MediaController) =
         c.packageName == musicPkg && c.sessionToken != com.daand.drivemusic.car.DriveMediaService.ownToken
 
@@ -1360,7 +1360,7 @@ class DriveMonitorService : NotificationListenerService() {
                 .setAutoCancel(true)
                 .build()
             if (!nm.areNotificationsEnabled()) {
-                DriveLog.log("Drive Mode: can't open - notifications are off for Drive Music (allow them in the app checklist)")
+                DriveLog.log("Drive Mode: can't open - notifications are off for Bijrijder (allow them in the app checklist)")
                 return
             }
             // Android only fires a full-screen pop-up for a NEW notification, never for an update.
@@ -1498,7 +1498,7 @@ class DriveMonitorService : NotificationListenerService() {
             if (s == PlaybackState.STATE_ERROR && !premiumHintGiven && StartRules.needsPremium(state.errorMessage?.toString())) {
                 premiumHintGiven = true
                 DriveLog.log("HINT: YouTube Music says this needs Premium - YouTube checking the patched app. It goes with " +
-                    "the short stops while you drive; Drive Music puts the music back on. If a newer Morphe patch " +
+                    "the short stops while you drive; Bijrijder puts the music back on. If a newer Morphe patch " +
                     "comes out, updating may stop them.")
             }
 
@@ -1792,7 +1792,7 @@ class DriveMonitorService : NotificationListenerService() {
     private fun diagnose(): List<String> {
         val now = SystemClock.elapsedRealtime()
         val clues = mutableListOf<String>()
-        if (now < suppressPauseUntil) clues += "Drive Music's own song announcement"
+        if (now < suppressPauseUntil) clues += "Bijrijder's own song announcement"
         when (audio.mode) {
             AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION, MODE_CALL_SCREENING, MODE_CALL_REDIRECT,
             MODE_COMMUNICATION_REDIRECT -> clues += "CALL in progress"
@@ -1824,7 +1824,7 @@ class DriveMonitorService : NotificationListenerService() {
         val now = "$pkg ${MusicApps.versionOf(this, pkg)}"
         val before = prefs.lastSeenMusicApp
         if (!MusicApps.isInstalled(packageManager, pkg)) {
-            DriveLog.log("!!! MUSIC APP NOT FOUND: $pkg isn't installed - open Drive Music → Music & driving and pick your music app")
+            DriveLog.log("!!! MUSIC APP NOT FOUND: $pkg isn't installed - open Bijrijder → Music & driving and pick your music app")
         } else if (before.isNotEmpty() && before != now) {
             val (oldPkg, oldVer) = before.split(" ", limit = 2).let { it[0] to it.getOrElse(1) { "?" } }
             DriveLog.log(if (oldPkg != pkg) "Music app CHANGED: $oldPkg -> $pkg (the old one was removed or renamed)"

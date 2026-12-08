@@ -6,10 +6,10 @@ import androidx.car.app.Session
 import androidx.car.app.validation.HostValidator
 
 /**
- * Entry point for the Drive Music screen shown on the car display (Android Auto).
+ * Entry point for the Bijrijder screen shown on the car display (Android Auto).
  *
  * To use it on your own phone: Android Auto → Settings → tap "Version" 10 times to unlock
- * Developer settings → turn on "Unknown sources". Drive Music then appears in the car's app grid.
+ * Developer settings → turn on "Unknown sources". Bijrijder then appears in the car's app grid.
  */
 class DriveCarAppService : CarAppService() {
 

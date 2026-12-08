@@ -169,8 +169,8 @@ class LogActivity : Activity() {
         val pm = getSystemService(PowerManager::class.java)
         fun ver(pkg: String) = try { packageManager.getPackageInfo(pkg, 0).versionName } catch (e: Exception) { "not installed" }
         val header = buildString {
-            appendLine("Drive Music log")
-            appendLine("Drive Music: ${ver(packageName)}")
+            appendLine("Bijrijder log")
+            appendLine("Bijrijder: ${ver(packageName)}")
             appendLine("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
             val music = Prefs(this@LogActivity).musicPackage
             val microG = MusicApps.findMicroG(this@LogActivity)
@@ -195,7 +195,7 @@ class LogActivity : Activity() {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "Drive Music log")
+            putExtra(Intent.EXTRA_SUBJECT, "Bijrijder log")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(send, "Share log"))

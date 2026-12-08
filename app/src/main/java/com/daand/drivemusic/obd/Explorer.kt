@@ -201,7 +201,7 @@ object Explorer {
 
     /** The report to share: one block per computer. No VIN, no serial numbers. */
     fun text(r: Report, dateText: String): String = buildString {
-        append("Drive Music car explorer - ").append(dateText).append('\n')
+        append("Bijrijder car explorer - ").append(dateText).append('\n')
         append("${r.ecus.size} computer(s) answered, ${r.questions} read questions asked").append('\n')
         r.stoppedEarly?.let { append("Stopped early: ").append(it).append('\n') }
         if (r.voltsStart != null) append("Battery: %.1f V at the start, lowest %.1f V, %.1f V at the end".format(Locale.US,

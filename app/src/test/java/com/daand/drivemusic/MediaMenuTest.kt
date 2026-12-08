@@ -39,7 +39,7 @@ class MediaMenuTest {
     @Test fun withoutTheMonitorItSaysWhatToDo() {
         val items = MediaMenu.items(monitorRunning = false, autoResume = true, weather = null, butler = false)
         assertEquals(1, items.size)
-        assertTrue(items.single().second.contains("Open Drive Music on your phone"))
+        assertTrue(items.single().second.contains("Open Bijrijder on your phone"))
     }
 
     @Test fun butlerWordingInTheMenu() {

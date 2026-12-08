@@ -92,7 +92,7 @@ object AdapterReminder {
         val there = runCatching { nm.activeNotifications.any { it.id == ID } }.getOrDefault(false)
         val channel = nm.getNotificationChannel(CHANNEL)
         return when {
-            !NotificationManagerCompat.from(ctx).areNotificationsEnabled() -> "NOT shown - notifications are off for Drive Music (Settings > Apps > Drive Music > Notifications)"
+            !NotificationManagerCompat.from(ctx).areNotificationsEnabled() -> "NOT shown - notifications are off for Bijrijder (Settings > Apps > Bijrijder > Notifications)"
             channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE -> "NOT shown - the 'OBD adapter reminder' notifications are switched off"
             !there -> "NOT shown - Android didn't keep it"
             channel != null && channel.importance < NotificationManager.IMPORTANCE_HIGH -> "shown, but silently (the reminder's notification category was set to quiet)"

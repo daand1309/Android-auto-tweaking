@@ -55,7 +55,7 @@ class RadioTest {
         assertEquals("no markup or control characters", "a b c", IcyMeta.parse("StreamTitle='a<b>\u0007c';"))
     }
 
-    // ---- "Hey Google, play ... on Drive Music"
+    // ---- "Hey Google, play ... on Bijrijder"
 
     @Test fun voiceFindsTheStation() {
         val list = Radio.DEFAULTS

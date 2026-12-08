@@ -32,7 +32,7 @@ class FuelScreen(c: CarContext) : Screen(c) {
         Thread({
             val here = Here.position(c)
             val result: List<Item> = when {
-                here == null -> listOf(Item("Position unknown", "Allow location for Drive Music on the phone"))
+                here == null -> listOf(Item("Position unknown", "Allow location for Bijrijder on the phone"))
                 else -> try {
                     val choice = FuelStops.choose(FuelPrices.stationsAround(here.first, here.second), here.first, here.second, fuel)
                     if (choice == null) listOf(Item("No ${fuel.en} station within 15 km"))
@@ -65,7 +65,7 @@ class PlacesScreen(c: CarContext) : Screen(c) {
         val p = Prefs(carContext)
         val items = listOf("Home" to p.placeHome, "Work" to p.placeWork).map { (label, enc) ->
             val place = Shortcuts.decodePlace(enc)
-            if (place == null) Item("$label - not set", "Set it in Drive Music on the phone: Car screen page")
+            if (place == null) Item("$label - not set", "Set it in Bijrijder on the phone: Car screen page")
             else Item(if (label == "Home") "🏠  Home" else "💼  Work", place.name.takeIf { it != label } ?: "") {
                 if (CarLink.navigate(place.lat, place.lon, carContext)) DriveLog.log("NAVIGATE: to $label on the car screen")
                 else carContext.toast("Couldn't start navigation")
@@ -79,7 +79,7 @@ class PlacesScreen(c: CarContext) : Screen(c) {
 class CallScreen(c: CarContext) : Screen(c) {
     override fun onGetTemplate(): Template {
         val favs = Shortcuts.decodeFavourites(Prefs(carContext).favourites)
-        val items = if (favs.isEmpty()) listOf(Item("No favourites yet", "Pick up to 3 in Drive Music on the phone: Car screen page"))
+        val items = if (favs.isEmpty()) listOf(Item("No favourites yet", "Pick up to 3 in Bijrijder on the phone: Car screen page"))
         else favs.mapIndexed { i, f ->
             Item("📞  ${f.name}", "") {
                 // The name and number are personal: the log only says which slot.

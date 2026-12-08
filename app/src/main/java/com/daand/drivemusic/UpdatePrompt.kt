@@ -134,7 +134,7 @@ object UpdatePrompt {
         try {
             NotificationManagerCompat.from(ctx).notify(NOTIFICATION_ID, n)
         } catch (e: SecurityException) {
-            DriveLog.log("UPDATE: can't show the buttons - notifications are off for Drive Music")
+            DriveLog.log("UPDATE: can't show the buttons - notifications are off for Bijrijder")
         }
     }
 }
