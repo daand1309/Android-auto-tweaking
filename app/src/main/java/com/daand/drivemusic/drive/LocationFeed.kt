@@ -43,18 +43,21 @@ class LocationFeed(context: Context, private val motion: CarMotion? = null) {
     fun addListener(l: Listener) { listeners.add(l) }
     fun removeListener(l: Listener) { listeners.remove(l) }
 
-    fun start() {
-        if (started) return
-        if (ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
-        val m = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
-        try {
-            if (!m.allProviders.contains(LocationManager.GPS_PROVIDER)) return
+    /** Start listening; null when it did, else why not (for the log). */
+    fun start(): String? {
+        if (started) return null
+        if (ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+            return "precise location isn't allowed for the app"
+        val m = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return "no location service"
+        return try {
+            if (!m.allProviders.contains(LocationManager.GPS_PROVIDER)) return "the phone has no GPS"
+            if (!m.isProviderEnabled(LocationManager.GPS_PROVIDER)) return "location is switched off on the phone"
             m.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, gps, Looper.getMainLooper())
             lm = m
             started = true
-        } catch (_: SecurityException) {
-        } catch (_: RuntimeException) {
-        }
+            null
+        } catch (e: SecurityException) { "location refused (${e.javaClass.simpleName})"
+        } catch (e: RuntimeException) { "location failed (${e.javaClass.simpleName})" }
     }
 
     fun stop() {

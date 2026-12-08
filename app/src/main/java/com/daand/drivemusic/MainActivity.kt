@@ -1452,11 +1452,22 @@ class MainActivity : Activity() {
         } else text(if (dutch) "Verbruik per modus verschijnt hier na een paar ritten (5 km per modus)." else "Fuel use per mode shows here after a few drives (5 km in a mode).")
     }
 
+    private fun roadGpsAllowed() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    private fun askRoadGps() = requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_ROAD_GPS)
+
     /** "Real road around the car": the switch, the offline road map's status and its download button; then the 3D buildings. */
     private fun roadMapBlock() {
         val dutch = prefs.greetingDutch
         header(if (dutch) "Echte weg" else "Real road")
-        switch(if (dutch) "Echte weg rond de auto" else "Real road around the car", prefs.realRoad) { prefs.realRoad = it }
+        switch(if (dutch) "Echte weg rond de auto" else "Real road around the car", prefs.realRoad) {
+            prefs.realRoad = it
+            // It needs the phone's precise location (GPS): ask now, not silently do nothing in the car.
+            if (it && !roadGpsAllowed()) askRoadGps() else render()
+        }
+        if (prefs.realRoad && !roadGpsAllowed()) warnCard(
+            if (dutch) "De echte weg heeft je precieze locatie nodig (alleen terwijl Drive Mode de weg toont, nooit opgeslagen)."
+            else "The real road needs your precise location (only while Drive Mode shows the road, never stored).",
+            action = if (dutch) "Toestaan" else "Allow") { askRoadGps() }
         mapPackRows(com.daand.drivemusic.roads.RoadPackStore, if (dutch) "Wegenkaart" else "Road map",
             if (dutch) "Download de wegenkaart" else "Download the road map", dutch)
         if (com.daand.drivemusic.roads.RoadPackStore.installed(this) == null) return
@@ -3636,6 +3647,7 @@ class MainActivity : Activity() {
         private const val ENTER = 1
         private const val BACK = 2
         private const val REQ_LOCATION = 3
+        private const val REQ_ROAD_GPS = 41
         private const val REQ_PARKING = 14
         private const val REQ_BT_OBD = 15
         private const val REQ_EXPORT = 10

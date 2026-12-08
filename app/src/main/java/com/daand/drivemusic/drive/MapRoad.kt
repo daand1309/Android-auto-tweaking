@@ -290,6 +290,15 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
 
     @Volatile private var latest: Fixed? = null
 
+    // For the drive log (counts only - never where): how the map did this time Drive Mode showed.
+    @Volatile private var startedAt = 0L
+    @Volatile private var fixes = 0
+    @Volatile private var onMap = 0
+    @Volatile private var ringsAhead = 0
+    @Volatile private var lightsAhead = 0
+    @Volatile private var jamsAhead = 0
+    private var hadRing = false; private var hadLight = false; private var hadJam = false
+
     private val listener = LocationFeed.Listener { lat, lon, bearing, speed, accuracy, atMs ->
         val gen = generation
         worker?.post {
@@ -320,15 +329,23 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
                 com.daand.drivemusic.traffic.TrafficJams.ahead(com.daand.drivemusic.traffic.TrafficFeed.current(), r)
             }.getOrNull()
             latest = r?.let { Fixed(it, if (atMs > 0) atMs else SystemClock.elapsedRealtime(), speed, jam) }
+            fixes++
+            if (r != null) onMap++
+            if (fixes == 1) com.daand.drivemusic.DriveLog.log("MAP: first GPS fix after ${(SystemClock.elapsedRealtime() - startedAt) / 1000} s - " +
+                if (r != null) "on the map" else "not on a mapped road (yet)")
+            val ring = r != null && r.rings.isNotEmpty(); if (ring && !hadRing) ringsAhead++; hadRing = ring
+            val light = r != null && r.signals.isNotEmpty(); if (light && !hadLight) lightsAhead++; hadLight = light
+            val j = jam != null; if (j && !hadJam) jamsAhead++; hadJam = j
         }
     }
 
     /** Start (if the owner turned the real road on and a map is installed); false when it didn't. */
     fun start(): Boolean {
         if (thread != null) return true
-        if (!com.daand.drivemusic.Prefs(ctx).realRoad) return false
-        val pack = com.daand.drivemusic.roads.RoadPackStore.open(ctx) ?: return false
         val prefs = com.daand.drivemusic.Prefs(ctx)
+        if (!prefs.realRoad) { why("off - 'Real road around the car' is switched off (the app's Drive Mode page)"); return false }
+        val pack = com.daand.drivemusic.roads.RoadPackStore.open(ctx)
+        if (pack == null) { why("off - no road map on the phone yet (download it on the app's Drive Mode page)"); return false }
         val signals = com.daand.drivemusic.roads.SignalPackStore
         if (prefs.trafficLights) runCatching { signals.maybeUpdate(ctx) }   // the first time: fetched by itself on Wi-Fi
         jams = prefs.trafficJams
@@ -337,12 +354,25 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         tracker = RoadTracker(pack, if (prefs.buildings3d) com.daand.drivemusic.roads.BuildingPackStore.open(ctx) else null,
             if (prefs.trafficLights) signals.open(ctx) else null, memory)
         thread = HandlerThread("road-map").also { it.start(); worker = Handler(it.looper) }
+        startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0
+        hadRing = false; hadLight = false; hadJam = false
         feed.addListener(listener)
-        feed.start()
+        val noGps = feed.start()
+        why(if (noGps != null) "no GPS - $noGps" else "on - waiting for GPS")
         return true
     }
 
+    /** Why the map is (not) running, in the log once (not again every time Drive Mode comes back the same way). */
+    private fun why(s: String) {
+        if (s == lastWhy) return
+        lastWhy = s
+        com.daand.drivemusic.DriveLog.log("MAP: $s")
+    }
+
     fun stop() {
+        if (thread != null && fixes > 0) com.daand.drivemusic.DriveLog.log("MAP: $fixes GPS fixes, ${onMap * 100 / fixes}% on the map; " +
+            "roundabouts ahead ${ringsAhead}x, traffic lights ahead ${lightsAhead}x, jams ahead ${jamsAhead}x")
+        else if (thread != null) com.daand.drivemusic.DriveLog.log("MAP: no GPS fix at all while Drive Mode showed")
         generation++
         tracker = null
         // What was learned this drive: written on the worker before it ends.
@@ -361,6 +391,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
 
     companion object {
         const val FRESH_MS = 3_000L
+        @Volatile private var lastWhy: String? = null
         /** Curvature (1/m) above which the car counts as turning: a circle of 35 m, tighter than any road bend at speed. */
         const val TURNING_K = 1f / 35f
         const val SAVE_EVERY_MS = 60_000L

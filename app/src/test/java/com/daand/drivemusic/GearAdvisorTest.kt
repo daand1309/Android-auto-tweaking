@@ -29,6 +29,7 @@ class GearAdvisorTest {
         assertEquals(3, g.gearOf(50, rpm(3, 50)))
         assertEquals(5, g.gearOf(100, rpm(5, 100)))
         assertNull(g.gearOf(50, 900))            // clutch down / neutral: no gear fits
+        assertNull(g.gearOf(31, 867))            // idling with the clutch down, though it happens to fit 5th (first drive)
         assertNull(g.gearOf(0, 800))
     }
 
@@ -36,21 +37,45 @@ class GearAdvisorTest {
         // 5th at 50 km/h, pulling hard: ~1400 rpm - the car's own lamp would be happy, the engine isn't.
         val a = held(5, 50, DriveStyle.NORMAL, load = 85.0)
         assertEquals(Kind.DOWN, a.kind)
-        assertEquals(3, a.to)                     // 4th is still under 2300 rpm at 50; 3rd pulls
+        assertEquals(3, a.to)                     // 4th (~1780) is under 1800 + 200 at 50; 3rd pulls
         // Eco too: low revs under load cost more fuel, not less.
         assertEquals(Kind.DOWN, held(5, 45, DriveStyle.ECO, load = 70.0).kind)
     }
 
     @Test fun neverSentUpIntoLugging() {
-        // 4th at 80 on the flat: ~2850 rpm, 5th (~2270) is fine.
-        assertEquals(5, held(4, 80, DriveStyle.NORMAL, load = 60.0).to)
-        // The same uphill, the engine working hard: 5th would labour - stay in 4th.
-        assertEquals(Kind.NONE, held(4, 80, DriveStyle.NORMAL, load = 85.0).kind)
+        // 3rd at 50 steady, Eco: ~2380 rpm. Light load: 4th (~1780) is fine.
+        assertEquals(4, held(3, 50, DriveStyle.ECO, load = 30.0).to)
+        // The same with the engine working hard: 4th would labour - stay in 3rd.
+        assertEquals(Kind.NONE, held(3, 50, DriveStyle.ECO, load = 85.0).kind)
+    }
+
+    @Test fun whatTheFirstDriveNaggedAboutIsFine() {
+        // Cruising 60 in 5th at ~1700 rpm, half load: the thriftiest way to drive, not labouring.
+        assertEquals(Kind.NONE, held(5, 60, DriveStyle.NORMAL, load = 57.0).kind)
+        // Rolling at 22 km/h in 2nd, light load: fine. Never "Down to 1" on the move.
+        assertEquals(Kind.NONE, held(2, 22, DriveStyle.NORMAL, load = 27.0).kind)
+        assertEquals(Kind.NONE, held(2, 22, DriveStyle.NORMAL, load = 95.0).kind)
+        // Flooring it in 4th to 92 km/h (~3270 rpm): you want the revs - no "Up to 5" yet in Normal.
+        assertEquals(Kind.NONE, held(4, 92, DriveStyle.NORMAL, load = 100.0, accelKmhS = 2.0).kind)
+        // But 4th at 43 km/h pressing hard (~1530 rpm) is labouring: down to 3rd.
+        val a = held(4, 43, DriveStyle.NORMAL, load = 85.0)
+        assertEquals(Kind.DOWN, a.kind); assertEquals(3, a.to)
+    }
+
+    @Test fun aShiftClearsTheAdviceAndTheNextOneSettles() {
+        val a = GearAdvisor()
+        var t = 0L
+        fun feed(gear: Int, kmh: Int, load: Double) = a.advise(GearAdvisor.Reading(t, kmh, rpm(gear, kmh), load), DriveStyle.NORMAL, false).also { t += 250 }
+        repeat(10) { feed(5, 45, 90.0) }
+        assertEquals(Kind.DOWN, feed(5, 45, 90.0).kind)
+        // Shifting down through 4th (the load still reads high): nothing at once, not "Down to 3" flashing up.
+        assertEquals(Kind.NONE, feed(4, 45, 90.0).kind)
+        assertEquals(Kind.NONE, feed(3, 45, 60.0).kind)
     }
 
     @Test fun eachModeShiftsUpAtItsOwnRevs() {
         // 2nd, speeding up gently through 35 km/h: ~2350 rpm.
-        assertEquals(Kind.NONE, held(2, 35, DriveStyle.NORMAL, load = 50.0, accelKmhS = 4.0).kind)
+        assertEquals(Kind.NONE, held(2, 35, DriveStyle.NORMAL, load = 50.0, accelKmhS = 2.0).kind)
         // 2nd at 39 km/h, speeding up: ~2600 rpm - Eco says up (to 3rd: ~1850 rpm still pulls).
         val eco = held(2, 39, DriveStyle.ECO, load = 50.0, accelKmhS = 4.0)
         assertEquals(Kind.UP, eco.kind); assertEquals(3, eco.to)

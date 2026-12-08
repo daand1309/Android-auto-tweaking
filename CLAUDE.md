@@ -268,6 +268,12 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   Tests `GearAdvisorTest`, `RoadEventsTest`, `ModeFuelTest`.
   Big-picture check (8 Dec): the map feed now also starts for the gear advice with the 3D car hidden (it used to
   need the car); `docs/HOW_IT_WORKS.md` brought up to date (name, tab order, road ahead, drive modes, privacy).
+  **First drive (8 Dec, 1.414) → retuned**: every GEAR line said "no map" (map feed never ran - it gave up silently;
+  now `MapRoadFeed.why` logs `MAP: off - ...` / `no GPS - ...` / `on`, first fix, and a per-drive summary; the Real road
+  switch asks for precise location + warn card). Advice nagged ~150x: light-load cruising (60 km/h 5th 1650 rpm 55%)
+  called labouring - now lugging only at medium/heavy load (floors Eco 1400/1700, Normal 1500/1800, Perf 2600/3000);
+  `upAt` per load (Normal 2700/3000/4000: floored = wants revs); idle < 1100 rpm = no gear (clutch-down read as 5th);
+  a gear change clears to nothing (no flashing chain of Downs); Down settles 2 s (load lags); never 1st above 15 km/h.
   Open for the owner: the driving score is the same strict score in every mode (Performance driving scores lower);
   Eco's lift-off for traffic lights can't know green from red.
 

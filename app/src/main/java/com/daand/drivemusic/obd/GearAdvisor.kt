@@ -5,18 +5,20 @@ import com.daand.drivemusic.roads.RoadEvents
 /**
  * The driving modes (owner's wish, 8 Dec 2026): Eco, Normal and Performance. Not engine settings (the app never
  * writes to the car): how the gear advice coaches. Each has its own rev band for the 1.6 MIVEC (peak torque at
- * ~4000 rpm, red line 6500).
+ * ~4000 rpm, red line 6500). Per engine load - light (< 55%), medium (55-79%), heavy (80%+):
  *
- * [upAt]: shift up from here while speeding up. [cruiseUp]: at a steady speed, shift up from here.
- * [floor]: the fewest revs for light / medium / heavy load - below them the engine labours ("lugging": full
- * throttle at low revs burns more fuel and strains the engine, the very thing the car's own shift lamp gets
- * wrong), so the advice is to go down, and it never sends you up into them.
+ * [upAt]: shift up from here while speeding up (higher with the foot down: then you want the revs).
+ * [cruiseUp]: at a steady speed, shift up from here.
+ * [floor]: the fewest revs for that load. Under medium and heavy load fewer revs is labouring ("lugging": pressing
+ * hard at low revs strains the engine and burns fuel), so the advice says go down. At light load low revs are fine -
+ * cruising at 1,600 rpm with half load is the thriftiest way to drive (first drive, 8 Dec) - so [floor] light is only
+ * the least a shift up may leave.
  * [coast]: how hard the car slows with the foot off in gear (m/s²), for "lift off now"; null = no such hints.
  */
-enum class DriveStyle(val key: String, val upAt: Int, val cruiseUp: Int, val floor: IntArray, val coast: Double?, val lights: Boolean) {
-    ECO("eco", 2_500, 2_300, intArrayOf(1_500, 1_800, 2_100), 0.55, true),
-    NORMAL("normal", 3_000, 2_800, intArrayOf(1_600, 1_900, 2_300), 0.8, false),
-    PERFORMANCE("performance", 6_000, 4_200, intArrayOf(2_200, 2_900, 3_400), null, false);
+enum class DriveStyle(val key: String, val upAt: IntArray, val cruiseUp: Int, val floor: IntArray, val coast: Double?, val lights: Boolean) {
+    ECO("eco", intArrayOf(2_300, 2_500, 3_000), 2_300, intArrayOf(1_400, 1_400, 1_700), 0.55, true),
+    NORMAL("normal", intArrayOf(2_700, 3_000, 4_000), 2_800, intArrayOf(1_500, 1_500, 1_800), 0.8, false),
+    PERFORMANCE("performance", intArrayOf(6_000, 6_000, 6_000), 4_200, intArrayOf(2_200, 2_600, 3_000), null, false);
 
     fun label(dutch: Boolean) = when (this) { ECO -> "Eco"; NORMAL -> "Normal"; PERFORMANCE -> if (dutch) "Sport" else "Performance" }
 
@@ -55,6 +57,12 @@ class GearAdvisor {
         private const val MATCH = 0.08
         /** A new advice shows after holding this long; once shown it stays at least [SHOW_MIN_MS]. */
         const val SETTLE_MS = 1_200L
+        /** "Down": longer - the engine's load is read less often than revs and speed, so it lags a gear change. */
+        const val SETTLE_DOWN_MS = 2_000L
+        /** Below this the engine is idling (clutch down, or about to be): no gear is read from it. */
+        const val IDLE_RPM = 1_100
+        /** Above this speed first gear is never advised. */
+        const val FIRST_GEAR_MAX_KMH = 15
         const val SHOW_MIN_MS = 2_500L
         /** Seconds of thinking time before lifting off (the advice must come before the moment). */
         private const val REACT_S = 2.0
@@ -74,7 +82,7 @@ class GearAdvisor {
 
     /** The gear for these revs and speed (1-based), or null when none fits. */
     fun gearOf(kmh: Int, rpm: Int): Int? {
-        if (rpm < 600 || kmh < 3) return null
+        if (rpm < IDLE_RPM || kmh < 3) return null
         val ratio = kmh / (rpm / 1000.0)
         val i = gears.indices.minByOrNull { kotlin.math.abs(ratio / gears[it] - 1) } ?: return null
         return if (kotlin.math.abs(ratio / gears[i] - 1) <= MATCH) i + 1 else null
@@ -100,12 +108,14 @@ class GearAdvisor {
         // advice with fresh numbers ("in 210 m" after "in 220 m") is the same advice: shown at once, nothing restarts.
         if (!same(now, candidate)) { candidate = now; candidateSince = r.atMs } else candidate = now
         val cur = shown
+        val settle = if (now.kind == Kind.DOWN) SETTLE_DOWN_MS else SETTLE_MS
         when {
             cur != null && same(now, cur) -> shown = now
-            // Now in another gear (shifted as advised): the old advice is done with, now. ("No gear" for a reading -
-            // the clutch, or a reading with only the revs or the speed fresh - settles like any other change.)
-            cur != null && cur.kind != Kind.NONE && now.gear != null && now.gear != cur.gear -> { shown = now; shownSince = r.atMs }
-            r.atMs - candidateSince >= SETTLE_MS || now.kind == Kind.SHIFT_NOW ->
+            // Now in another gear (shifted - as advised or not): the old advice is done with at once. What the new gear
+            // needs settles like any other change. ("No gear" for a reading - the clutch, or only revs or speed fresh -
+            // isn't a new gear.)
+            cur != null && cur.kind != Kind.NONE && now.gear != null && now.gear != cur.gear -> { shown = none(now.gear); shownSince = r.atMs }
+            r.atMs - candidateSince >= settle || now.kind == Kind.SHIFT_NOW ->
                 if (cur == null || cur.kind == Kind.NONE || r.atMs - shownSince >= SHOW_MIN_MS || now.kind == Kind.SHIFT_NOW) {
                     shown = now; shownSince = r.atMs
                 }
@@ -131,10 +141,12 @@ class GearAdvisor {
         val level = when { heavy -> 2; load >= 55 -> 1; else -> 0 }
         val floor = style.floor[level]
 
-        // 1. Labouring: too few revs for the load. Down to the gear that pulls (never higher than the shift point).
-        if (gear > 1 && !footOff && r.rpm < floor) {
-            val to = (gear - 1 downTo 1).firstOrNull { g -> rpmIn(g, r.kmh) >= floor || g == 1 } ?: (gear - 1)
-            if (rpmIn(to, r.kmh) < style.upAt + 300)
+        // 1. Labouring: pressing on (medium or heavy load) with too few revs. Down to the gear that pulls (never 1st on
+        // the move, never past the shift point). Light load at low revs is fine (thrifty cruising, rolling).
+        if (gear > 1 && level >= 1 && r.rpm < floor) {
+            val lowest = if (r.kmh > FIRST_GEAR_MAX_KMH) 2 else 1
+            val to = (gear - 1 downTo lowest).firstOrNull { g -> rpmIn(g, r.kmh) >= floor + 200 }
+            if (to != null && rpmIn(to, r.kmh) < style.upAt[level] + 300)
                 return Advice(Kind.DOWN, gear, to, if (dutch) "Terug naar $to" else "Down to $to",
                     if (dutch) "de motor zwoegt" else "engine labouring")
         }
@@ -168,13 +180,13 @@ class GearAdvisor {
         } else coming.firstOrNull { it.aheadM < v * 6 }?.let { soon = true }
 
         // 3. Performance: the shift light near the top.
-        if (style == DriveStyle.PERFORMANCE && gear < gears.size && r.rpm >= style.upAt && !footOff)
+        if (style == DriveStyle.PERFORMANCE && gear < gears.size && r.rpm >= style.upAt[level] && !footOff)
             return Advice(Kind.SHIFT_NOW, gear, gear + 1, if (dutch) "Schakel" else "Shift", "${gear + 1}")
 
         // 4. Up: speeding up past the shift point, or cruising high - when the next gear still pulls, and not
         // just before slowing down anyway, or just before the road opens up (you'd want this gear to pull).
         if (gear < gears.size && r.warm && !footOff) {
-            val up = (a > 0.25 && r.rpm >= style.upAt) || (kotlin.math.abs(a) <= 0.25 && r.rpm >= style.cruiseUp)
+            val up = (a > 0.25 && r.rpm >= style.upAt[level]) || (kotlin.math.abs(a) <= 0.25 && r.rpm >= style.cruiseUp)
             if (up) {
                 val afterLevel = if (level >= 1 || a > 0.25) maxOf(level, 1) else 0
                 // Eco: skip a gear when the one after still pulls (2 -> 4 at a gentle pace).
