@@ -299,6 +299,19 @@ class Prefs(context: Context) {
         get() = sp.getString("gear_learned", "") ?: ""
         set(v) = sp.edit().putString("gear_learned", v).apply()
 
+    /** The drive mode (Eco / Normal / Performance): how the gear advice coaches ([com.daand.drivemusic.obd.DriveStyle]). */
+    var driveStyle: com.daand.drivemusic.obd.DriveStyle
+        get() = com.daand.drivemusic.obd.DriveStyle.of(sp.getString("drive_style", "normal") ?: "normal")
+        set(v) = sp.edit().putString("drive_style", v.key).apply()
+    /** Gear advice on the Car tab of Drive Mode. */
+    var gearAdvice: Boolean
+        get() = sp.getBoolean("gear_advice", true)
+        set(v) = sp.edit().putBoolean("gear_advice", v).apply()
+    /** Fuel used per drive mode ([com.daand.drivemusic.obd.ModeFuel]). */
+    var modeFuel: String
+        get() = sp.getString("mode_fuel", "") ?: ""
+        set(v) = sp.edit().putString("mode_fuel", v).apply()
+
     /** Voltage dip while starting, per day ([com.daand.drivemusic.obd.CrankCheck]) and when we last asked for one. */
     /** The turning car on the home card when there's no own photo (CarTurntableView). */
     var showTurntable: Boolean
@@ -683,7 +696,7 @@ class Prefs(context: Context) {
         "place_home", "place_work", "favourites", "plate",
         // This car's own history and the app's working state: not for another phone / car.
         "apk_date", "recalls", "rdw_checked_at", "last_rdw_reminder", "crank_log", "last_crank_prompt",
-        "fuel_log", "last_fuel_pct", "gear_learned", "radio_last", "radio_was_on", "last_month_summary",
+        "fuel_log", "last_fuel_pct", "gear_learned", "mode_fuel", "radio_last", "radio_was_on", "last_month_summary",
         "odo_km", "odo_at", "road_checked_at", "buildings_checked_at", "signals_checked_at",
     )
 
@@ -696,11 +709,11 @@ class Prefs(context: Context) {
         "auto_update" to "bool", "greeting" to "bool", "greeting_dutch" to "bool", "pause_on_disconnect" to "bool",
         "remember_parking" to "bool", "road_conditions" to "bool", "set_volume" to "bool", "show_splash" to "bool",
         "weather" to "bool", "updates_weather" to "bool", "updates_news" to "bool", "ask_before_updates" to "bool",
-        "obd_enabled" to "bool", "service_reminder_on" to "bool", "cloud_voice_on" to "bool", "obd_unplug_reminder" to "bool", "animations" to "bool", "door_chime" to "bool", "real_road" to "bool", "buildings_3d" to "bool", "traffic_lights" to "bool", "traffic_jams" to "bool", "learn_routes" to "bool", "obd_warmup" to "bool", "obd_fuel" to "bool",
+        "obd_enabled" to "bool", "service_reminder_on" to "bool", "cloud_voice_on" to "bool", "obd_unplug_reminder" to "bool", "animations" to "bool", "door_chime" to "bool", "real_road" to "bool", "buildings_3d" to "bool", "traffic_lights" to "bool", "traffic_jams" to "bool", "gear_advice" to "bool", "learn_routes" to "bool", "obd_warmup" to "bool", "obd_fuel" to "bool",
         "resume_delay" to "int", "start_delay" to "int", "volume_pct" to "int", "obd_ready_s" to "int", "service_km" to "int", "service_months" to "int", "service_sync_km" to "int", "service_sync_days" to "int",
         "speech_pitch" to "float", "speech_rate" to "float", "obd_engine_l" to "float",
         "tank_l" to "float", "fuel_price" to "float", "service_date" to "long", "service_sync_at" to "long", "weather_lat" to "float", "weather_lon" to "float",
-        "fuel_price_auto" to "bool", "fuel_type" to "string",
+        "fuel_price_auto" to "bool", "fuel_type" to "string", "drive_style" to "string",
         "birthday" to "string", "car_name" to "string", "greeting_name" to "string", "music_pkg" to "string",
         "name_pronunciation" to "string", "theme" to "string", "tts_engine" to "string", "voice_name" to "string",
         "weather_place" to "string", "greeting_style" to "string", "azure_region" to "string", "azure_voice" to "string",

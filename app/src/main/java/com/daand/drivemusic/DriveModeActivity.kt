@@ -312,10 +312,12 @@ class DriveModeActivity : Activity() {
             val carCol: android.view.ViewGroup = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 if (!wide) addView(hero, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
+                if (!wide) addView(coachRow(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
                 addView(car3d, vLp(weight = 1f))
             }
             val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             if (wide) grid.addView(hero, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
+            if (wide) grid.addView(coachRow(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
             if (wide) {
                 val side = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 side.addView(carCol, LinearLayout.LayoutParams(0, -1, 1.6f).apply { marginEnd = dp(12) })
@@ -338,6 +340,7 @@ class DriveModeActivity : Activity() {
             root.addView(carStatus, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
             return root
         }
+        root.addView(coachRow(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         // Without the car: 4 rows of 2 (2 rows of 4 in landscape), so every tile stays tall enough to read.
         val tileHost: LinearLayout = if (wide && car3d != null) {
             val side = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -361,6 +364,122 @@ class DriveModeActivity : Activity() {
         root.addView(carStatus, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
         return root
     }
+
+    // ---------------------------------------------------------------- drive modes + gear advice
+
+    private val advisor = com.daand.drivemusic.obd.GearAdvisor()
+    private var advisedAt = 0L
+    private var modeButton: TextView? = null
+    private var adviceMain: TextView? = null
+    private var adviceSub: TextView? = null
+    private var adviceRow: LinearLayout? = null
+    private var adviceKind: com.daand.drivemusic.obd.GearAdvisor.Kind? = null
+
+    /**
+     * The drive mode (one tap: Eco → Normal → Performance) and the gear advice beside it: which gear, when to
+     * lift off for what's coming on the road. Not engine settings - the app never writes to the car.
+     */
+    private fun coachRow(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(56)
+        background = Style.rounded(Style.SURFACE, dp(Style.R_SMALL).toFloat())
+        setPadding(dp(6), dp(4), dp(12), dp(4))
+        adviceRow = this
+        val dutch = Prefs(this@DriveModeActivity).greetingDutch
+        modeButton = TextView(this@DriveModeActivity).apply {
+            textSize = 16f; typeface = Ui.MEDIUM; gravity = Gravity.CENTER; setTextColor(Style.TEXT)
+            background = Style.button(Style.SURFACE2, dp(Style.R_SMALL).toFloat())
+            setPadding(dp(14), 0, dp(14), 0); minWidth = dp(96)
+            setOnClickListener {
+                val p = Prefs(this@DriveModeActivity)
+                val all = com.daand.drivemusic.obd.DriveStyle.values()
+                p.driveStyle = all[(p.driveStyle.ordinal + 1) % all.size]
+                DriveLog.log("Drive Mode: drive mode ${p.driveStyle.key}")
+                showMode(); updateCoach()
+            }
+            Feel.press(this)
+        }
+        addView(modeButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
+        addView(LinearLayout(this@DriveModeActivity).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
+            adviceMain = TextView(this@DriveModeActivity).apply {
+                textSize = 20f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT); maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END; fontFeatureSettings = Style.TABULAR
+            }
+            adviceSub = TextView(this@DriveModeActivity).apply {
+                textSize = 13f; setTextColor(Style.TEXT2); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                fontFeatureSettings = Style.TABULAR; visibility = View.GONE
+            }
+            addView(adviceMain); addView(adviceSub)
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
+        visibility = if (Prefs(this@DriveModeActivity).gearAdvice) View.VISIBLE else View.GONE
+        showMode()
+        adviceMain?.text = if (dutch) "Schakeladvies onderweg" else "Gear advice while driving"
+        adviceMain?.setTextColor(Style.TEXT2)
+    }
+
+    private fun showMode() {
+        val p = Prefs(this)
+        val st = p.driveStyle
+        modeButton?.let { b ->
+            b.text = st.label(p.greetingDutch)
+            b.contentDescription = (if (p.greetingDutch) "Rijmodus: " else "Drive mode: ") + st.label(p.greetingDutch) +
+                (if (p.greetingDutch) ". Tik om te wisselen" else ". Tap to change")
+        }
+    }
+
+    /** The advice for the latest reading (once per reading), with what's coming on the map's road. */
+    private fun updateCoach() {
+        val row = adviceRow ?: return
+        val p = Prefs(this)
+        val want = if (p.gearAdvice && p.obdEnabled) View.VISIBLE else View.GONE
+        if (row.visibility != want) row.visibility = want
+        if (want != View.VISIBLE) return
+        val obd = com.daand.drivemusic.obd.ObdManager
+        val s = obd.live()
+        val dutch = p.greetingDutch
+        val style = p.driveStyle
+        val a = if (s?.speedKmh != null && s.rpm != null) {
+            if (s.at != advisedAt) {
+                advisedAt = s.at
+                advisor.learned(obd.learnedGears())
+                val fixed = mapRoad.fresh()
+                val speedMs = s.speedKmh / 3.6f
+                val on = com.daand.drivemusic.drive.MapRoad.Glide.moved(speedMs, android.os.SystemClock.elapsedRealtime() - (fixed?.atMs ?: 0L))
+                lastAdvice = advisor.advise(com.daand.drivemusic.obd.GearAdvisor.Reading(s.at, s.speedKmh, s.rpm,
+                    s.extra[0x04], warm = (s.coolantC ?: 70) >= 60, brake = obd.body()?.brake == true,
+                    coming = fixed?.result?.coming?.movedOn(on) ?: com.daand.drivemusic.roads.RoadEvents.Coming.NONE,
+                    limitKmh = fixed?.result?.maxSpeedKmh ?: 0), style, dutch)
+            }
+            lastAdvice
+        } else null
+        val main: String; val sub: String; val color: Int
+        when {
+            a == null -> { main = if (dutch) "Schakeladvies onderweg" else "Gear advice while driving"; sub = ""; color = Style.TEXT2 }
+            a.kind == com.daand.drivemusic.obd.GearAdvisor.Kind.NONE -> {
+                main = a.gear?.let { if (dutch) "In $it" else "In $it" } ?: ""
+                sub = ""; color = Style.TEXT2
+            }
+            else -> {
+                main = a.text; sub = a.sub
+                color = when (a.kind) { com.daand.drivemusic.obd.GearAdvisor.Kind.UP -> Style.PRIMARY; com.daand.drivemusic.obd.GearAdvisor.Kind.SHIFT_NOW -> Style.ON_PRIMARY; com.daand.drivemusic.obd.GearAdvisor.Kind.DOWN -> Style.AMBER; com.daand.drivemusic.obd.GearAdvisor.Kind.LIFT_OFF -> Style.GREEN; else -> Style.TEXT }
+            }
+        }
+        adviceMain?.let { if (Motion.target(it) != main && it.text != main) Motion.swapText(it, main); if (it.currentTextColor != color) it.setTextColor(color) }
+        adviceSub?.let { tv ->
+            if (tv.text != sub) tv.text = sub
+            val vis = if (sub.isEmpty()) View.GONE else View.VISIBLE
+            if (tv.visibility != vis) tv.visibility = vis
+        }
+        // Shift now (Performance, near the red line): the row lights up.
+        val kind = a?.kind
+        if (kind != adviceKind) {
+            val was = adviceKind; adviceKind = kind
+            row.background = Style.rounded(if (kind == com.daand.drivemusic.obd.GearAdvisor.Kind.SHIFT_NOW) Style.PRIMARY else Style.SURFACE, dp(Style.R_SMALL).toFloat())
+            if (kind != null && kind != com.daand.drivemusic.obd.GearAdvisor.Kind.NONE && kind != was) Motion.nudge(row)
+        }
+    }
+    private var lastAdvice: com.daand.drivemusic.obd.GearAdvisor.Advice? = null
 
     /** The speed, big and light, "km/h" small under it: the first thing the eye finds. */
     private fun speedHero() = LinearLayout(this).apply {
@@ -433,6 +552,7 @@ class DriveModeActivity : Activity() {
         // The motion sensors want the speed (curvature = turning rate / speed; still = learn the gyro's drift).
         carMotion.setSpeedKmh(s?.speedKmh, android.os.SystemClock.elapsedRealtime() - (System.currentTimeMillis() - (s?.at ?: 0L)).coerceAtLeast(0L))
         car3d?.update(s, range, obd.engineResting(), p.greetingDutch)
+        updateCoach()
         carLabels["load"]?.let { val l = CarDash.loadLabel(range, p.greetingDutch); if (it.text != l) it.text = l }
         for ((key, sub) in carSubs) {
             // Landscape tiles are too short for a second line: it would shrink the main number.

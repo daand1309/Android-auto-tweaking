@@ -110,6 +110,13 @@ object ObdManager {
     /** This connection's first fuel level was compared with where the last drive ended (fill-up check). */
     @Volatile private var fuelChecked = false
     @Volatile private var gearCoach = GearCoach()
+    /** Fuel per drive mode (loop thread; saved every minute and at the end). */
+    private var modeFuel = ModeFuel()
+    private var modeFuelAt = 0L
+    private var modeFuelSavedAt = 0L
+
+    /** The car's gears as learned so far (km/h per 1000 rpm, lowest first; empty until clear): for the gear advice. */
+    fun learnedGears(): List<Double> = runCatching { gearCoach.gears() }.getOrDefault(emptyList())
     /** Auto Stop & Go this drive: why it didn't stop, and the auto stops (log lines only). */
     @Volatile private var stopGo = StopGo.Watch()
     /** The last reading the car answered, and when it was last written for the Car stats page ([LastReading]). */
@@ -270,6 +277,7 @@ object ObdManager {
         batteryLogged = false; restingMax = null
         fuelChecked = false; recentFuel.clear()
         gearCoach = GearCoach(p.gearLearned)
+        modeFuel = ModeFuel(p.modeFuel); modeFuelAt = 0L
         typicalPer100 = runCatching { TripHistory.typicalPer100(TripHistory.load(ctx)) }.getOrNull()
         readySeconds = p.obdReadySeconds
         val now = System.currentTimeMillis()
@@ -287,7 +295,7 @@ object ObdManager {
         // A "Teach the car" that was still queued is dropped above and will never clear its own flag.
         teaching = false
         runCatching { saveFuelLevel() }
-        appCtx?.let { c -> runCatching { Prefs(c).gearLearned = gearCoach.save() } }
+        appCtx?.let { c -> runCatching { Prefs(c).gearLearned = gearCoach.save(); Prefs(c).modeFuel = modeFuel.save() } }
         alertSink = null
         // Closing the socket also aborts a connect() that's still waiting.
         runCatching { link?.close() }
@@ -746,9 +754,20 @@ object ObdManager {
             }
             trip.add(snap)
             stopGo.feed(snap)?.let { DriveLog.log(it) }
-            // Gears are learned from every drive; a hint only when it's on and the engine is warm.
+            // Fuel per drive mode (what does Eco really save?).
+            if (answered) {
+                val lph = snap.litresPerHour; val kmh = snap.speedKmh
+                appCtx?.let { c ->
+                    val prefs = Prefs(c)
+                    if (lph != null && kmh != null && modeFuelAt > 0) modeFuel.add(prefs.driveStyle, kmh, lph, snap.at - modeFuelAt)
+                    if (snap.at - modeFuelSavedAt > 60_000L) { modeFuelSavedAt = snap.at; runCatching { prefs.modeFuel = modeFuel.save() } }
+                }
+                modeFuelAt = snap.at
+            }
+            // Gears are learned from every drive; a hint only when it's on and the engine is warm (not in Performance:
+            // there high revs are the point).
             gearCoach.add(snap, warm = (snap.coolantC ?: 0) >= 70)?.let { h ->
-                if (appCtx?.let { Prefs(it).gearCoach } == true) {
+                if (appCtx?.let { Prefs(it).gearCoach && Prefs(it).driveStyle != DriveStyle.PERFORMANCE } == true) {
                     DriveLog.log("OBD: gear hint - cruising at ${h.rpm} rpm" + (h.nextGear?.let { ", gear $it would do" } ?: ""))
                     onAlert(CarAlerts.Alert(CarAlerts.Kind.GEAR_HINT, urgent = false, value = h.rpm.toDouble(),
                         codes = listOfNotNull(h.nextGear?.toString()), timely = true))

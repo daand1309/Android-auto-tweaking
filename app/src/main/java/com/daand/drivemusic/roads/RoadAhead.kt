@@ -22,6 +22,8 @@ import kotlin.math.sin
  */
 object RoadAhead {
     const val AHEAD_M = 150.0
+    /** How far ahead the road is followed for planning (the gear advice); only [AHEAD_M] of it is drawn. */
+    const val PLAN_AHEAD_M = 250.0
     const val BACK_M = 50.0
     const val SIDE_WITHIN_M = 60.0
     const val SIDE_LENGTH_M = 30.0
@@ -139,6 +141,8 @@ object RoadAhead {
         val rings: List<Ring> = emptyList(),
         /** The first junction on the road ahead (to see which way the car goes there: [RouteMemory]). Memory only. */
         val nextJunction: NextJunction? = null,
+        /** What is coming on the road ahead (up to [PLAN_AHEAD_M]): slower limits, bends, a roundabout, lights. */
+        val coming: RoadEvents.Coming = RoadEvents.Coming.NONE,
     )
 
     /** A junction point (1e-6 deg), how far ahead it is and the heading the road arrives at it with. */
@@ -251,7 +255,9 @@ object RoadAhead {
         val used = HashSet<Long>()   // edges (way, lower vertex) the centreline runs along
         used += edge(start, match.segment)
         val plan = Plan(hint.coerceIn(-1, 1), entryHeadingDeg, turning.coerceIn(-1, 1), memory, slowing)
-        val ahead = net.walk(start, match.segment, match.forward, aheadM, against = false, used = used, recordJunctions = true, plan = plan)
+        // Walked further than drawn: what is coming (slower roads, bends, a roundabout) is planned for from further off.
+        val planned = net.walk(start, match.segment, match.forward, max(aheadM, PLAN_AHEAD_M), against = false, used = used, recordJunctions = true, plan = plan)
+        val ahead = clip(planned, aheadM)
         val behind = net.walk(start, match.segment, !match.forward, backM, against = true, used = used, recordJunctions = false)
 
         val p = profile(match.way)
@@ -327,11 +333,19 @@ object RoadAhead {
             else Ring(pts, profile(rw).widthM.toFloat())
         }
 
+        // What is coming, for the gear advice: from the whole planned walk.
+        val coming = run {
+            val limits = planned.ways.map { it.dist to net.ways[it.way].maxSpeedKmh }
+            val ring = planned.ways.firstOrNull { it.dist > 0.5 && net.ways[it.way].roundabout }?.dist
+                ?.takeIf { !match.way.roundabout }
+            RoadEvents.find(planned.xs, planned.ys, limits, ring, lights.map { it.aheadM.toDouble() })
+        }
+
         val w = match.way
         return Result(
             centre, carIndex, w.cls, w.link, w.roundabout, w.bridge, w.tunnel, w.isOneway,
             p.lanesTotal, p.lanesPerDirection, p.laneWidthM.toFloat(), p.widthM.toFloat(), p.carOffsetM.toFloat(),
-            w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon, lights, rings, next,
+            w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon, lights, rings, next, coming,
         )
     }
 
@@ -392,6 +406,21 @@ object RoadAhead {
         return out
     }
 
+    /** [p] cut off [m] metres along (the drawn part of a longer walk); its junctions and ways as they were. */
+    private fun clip(p: Path, m: Double): Path {
+        val xs = arrayListOf(p.xs[0]); val ys = arrayListOf(p.ys[0])
+        var left = m
+        for (i in 1 until p.size) {
+            val len = hypot(p.xs[i] - p.xs[i - 1], p.ys[i] - p.ys[i - 1])
+            if (len >= left) {
+                if (left > 1e-6 && len > 0.0) { val f = left / len; xs += p.xs[i - 1] + (p.xs[i] - p.xs[i - 1]) * f; ys += p.ys[i - 1] + (p.ys[i] - p.ys[i - 1]) * f }
+                return Path(xs, ys, p.junctions, p.ways)
+            }
+            xs += p.xs[i]; ys += p.ys[i]; left -= len
+        }
+        return Path(xs, ys, p.junctions, p.ways)
+    }
+
     /** The point [s] metres along the path ([xs], [ys]) and the path's direction there: east, north, ux, uy. */
     private fun pointAt(xs: List<Double>, ys: List<Double>, s: Double): DoubleArray {
         var left = s
@@ -432,7 +461,11 @@ object RoadAhead {
     private fun signed(deg: Double): Double { var a = deg % 360.0; if (a > 180.0) a -= 360.0; if (a <= -180.0) a += 360.0; return a }
     private class Junction(val key: Long, val dist: Double)
 
-    private class Path(val xs: ArrayList<Double>, val ys: ArrayList<Double>, val junctions: List<Junction>) {
+    /** A way the walk ran onto, [dist] metres along it. */
+    private class WayAt(val dist: Double, val way: Int)
+
+    private class Path(val xs: ArrayList<Double>, val ys: ArrayList<Double>, val junctions: List<Junction>,
+                       val ways: List<WayAt> = emptyList()) {
         val size get() = xs.size
     }
 
@@ -476,6 +509,7 @@ object RoadAhead {
             var cx = 0.0; var cy = 0.0
             var travelled = 0.0
             var hops = 0
+            val onto = arrayListOf(WayAt(0.0, wi))
             plan?.visited?.add(way)
             // Already on a roundabout: which exit it will take, decided now (from the heading it came in with; without
             // that, the exit that leaves most along the way it is going now: usually the next).
@@ -496,6 +530,7 @@ object RoadAhead {
                     val c = (if (plan != null) decide(way, endV, step, heading, travelled, plan, atEnd = true, used = used) else choose(k, way, endV, heading, against)) ?: break
                     way = c.way; step = c.dir; next = c.vertex + c.dir
                     plan?.visited?.add(way)
+                    onto += WayAt(travelled, way)
                     used += edge(way, min(c.vertex, next))
                     continue
                 }
@@ -520,6 +555,7 @@ object RoadAhead {
                     if (c != null && ++hops <= MAX_HOPS) {
                         way = c.way; step = c.dir; next = c.vertex + c.dir
                         plan.visited.add(way)
+                        onto += WayAt(travelled, way)
                         used += edge(way, min(c.vertex, next))
                         continue
                     }
@@ -527,7 +563,7 @@ object RoadAhead {
                 if (after in 0 until w.size) used += edge(way, min(next, after))
                 next = after
             }
-            return Path(px, py, junctions)
+            return Path(px, py, junctions, onto)
         }
 
         /**

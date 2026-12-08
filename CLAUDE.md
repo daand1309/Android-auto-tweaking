@@ -253,6 +253,18 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   (`Prefs.trafficJams`, default on). Tests `TrafficJamsTest`. Ideas not done: spoken warning, Android Auto, NDW
   temporary speed limits (`tijdelijke_verkeersmaatregelen_maximum_snelheden`), accidents.
 
+- **Drive modes + gear advice (after 1.408)**: owner asked for Eco / Normal / Performance "to tune fuel usage". Told
+  them: engine modes would mean writing to the engine computer — refused (read-only rule); the modes are coaching only.
+  `obd/GearAdvisor.kt` (`DriveStyle` rev bands: up-shift point, cruise up-shift, a rev floor per load; owner: "low
+  revs in a gear means more fuel" — the car's own shift lamp lugs the engine, so the advice never sends it up into
+  lugging and says "Down to 3" when labouring), gears from `GearCoach` learned or the ASX 1.6 ratios. Thinks ahead:
+  `roads/RoadEvents` (lower limits, bends/turns from the road's shape at 2 m/s² sideways, roundabouts, lights) from a
+  250 m walk (`RoadAhead.PLAN_AHEAD_M`; only 150 m drawn, `clip`), `Result.coming`; "Lift off · 50 zone in 300 m ·
+  stay in gear" (Eco/Normal; lights Eco only), "Stay in 3" before slowing / before a higher limit, Performance shift
+  light at 6000. Settles 1.2 s, shows ≥2.5 s. Drive Mode Car tab: mode button + advice row (`coachRow`); app OBD page
+  "Drive mode" block; fuel per mode (`ModeFuel`, `Prefs.modeFuel`). Spoken "4th would do" hint off in Performance.
+  Tests `GearAdvisorTest`, `RoadEventsTest`, `ModeFuelTest`.
+
 ## Current state (as of 1.384)
 
 **In progress after 1.384 (built by agents, integrated, not yet tested in the car):**

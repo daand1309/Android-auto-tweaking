@@ -965,6 +965,8 @@ class MainActivity : Activity() {
             }
         }
 
+        driveModesBlock()
+
         header("What the voice tells you")
         switch("Remind me to take the adapter out after each drive", prefs.obdUnplugReminder) {
             prefs.obdUnplugReminder = it
@@ -1414,6 +1416,42 @@ class MainActivity : Activity() {
         header("Sounds")
         switch("Chime when a door opens", prefs.doorChime) { prefs.doorChime = it; if (it) DoorChime.play(this) }
         roadMapBlock()
+    }
+
+    /**
+     * Drive modes (Eco / Normal / Performance): how the gear advice in Drive Mode coaches. Not an engine setting -
+     * the app only reads the car. With the fuel each mode has used so far.
+     */
+    private fun driveModesBlock() {
+        val dutch = prefs.greetingDutch
+        val styles = com.daand.drivemusic.obd.DriveStyle.values()
+        header(if (dutch) "Rijmodus" else "Drive mode")
+        stepperLike((if (dutch) "Rijmodus: " else "Drive mode: ") + prefs.driveStyle.label(dutch), if (dutch) "Wissel" else "Change") {
+            prefs.driveStyle = styles[(prefs.driveStyle.ordinal + 1) % styles.size]
+            DriveLog.log("Setting changed: drive mode = ${prefs.driveStyle.key}"); render()
+        }
+        text(when (prefs.driveStyle) {
+            com.daand.drivemusic.obd.DriveStyle.ECO -> if (dutch) "Vroeg opschakelen (rond 2.500 tpm), maar nooit zo laag dat de motor zwoegt. " +
+                "Gas los zodra er iets langzamers aankomt: een lagere snelheid, bocht, rotonde of stoplicht - in de versnelling, dan verbruikt hij niets."
+                else "Shift up early (around 2,500 rpm), but never so low the engine labours. Lift off as soon as something slower is " +
+                "coming - a lower limit, a bend, a roundabout or lights - in gear, so it uses no fuel at all."
+            com.daand.drivemusic.obd.DriveStyle.NORMAL -> if (dutch) "Opschakelen rond 3.000 tpm, gas los voor wat er aankomt, nooit te lage toeren onder belasting."
+                else "Shift up around 3,000 rpm, lift off for what's coming, never too few revs under load."
+            com.daand.drivemusic.obd.DriveStyle.PERFORMANCE -> if (dutch) "De motor in zijn sterke toerengebied: schakelen bij 6.000 tpm (de balk licht op), " +
+                "terugschakelen onder ~3.000 tpm als je gas geeft. Geen gas-los-tips."
+                else "Keeps the engine where it pulls: shift at 6,000 rpm (the bar lights up), down when under ~3,000 rpm with your " +
+                "foot down. No lift-off hints."
+        })
+        switch(if (dutch) "Schakeladvies in Drive Mode" else "Gear advice in Drive Mode", prefs.gearAdvice) { prefs.gearAdvice = it; render() }
+        text(if (dutch) "Kijkt vooruit op de echte weg (als die aan staat): lagere maximumsnelheid, bochten, rotondes. " +
+            "De motor zelf blijft hetzelfde - de app leest de auto alleen."
+            else "Looks ahead on the real road (when that's on): lower limits, bends, roundabouts. The engine itself stays " +
+            "the same - the app only reads the car.")
+        val fuel = com.daand.drivemusic.obd.ModeFuel(prefs.modeFuel)
+        val rows = styles.mapNotNull { st -> fuel.per100(st)?.let { st to it } }
+        if (rows.isNotEmpty()) {
+            for ((st, l) in rows) statRow(st.label(dutch), "%.1f l/100 km · %.0f km".format(if (dutch) java.util.Locale("nl") else java.util.Locale.ROOT, l, fuel.km(st)))
+        } else text(if (dutch) "Verbruik per modus verschijnt hier na een paar ritten (5 km per modus)." else "Fuel use per mode shows here after a few drives (5 km in a mode).")
     }
 
     /** "Real road around the car": the switch, the offline road map's status and its download button; then the 3D buildings. */
