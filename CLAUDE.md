@@ -264,6 +264,11 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   light at 6000. Settles 1.2 s, shows ≥2.5 s. Drive Mode Car tab: mode button + advice row (`coachRow`); app OBD page
   "Drive mode" block; fuel per mode (`ModeFuel`, `Prefs.modeFuel`). Spoken "4th would do" hint off in Performance.
   Tests `GearAdvisorTest`, `RoadEventsTest`, `ModeFuelTest`.
+  Big-picture check (8 Dec): the map feed now also starts for the gear advice with the 3D car hidden (it used to
+  need the car); the spoken gear hint uses the mode's cruise point and rev floor for the load (never contradicts the
+  screen); `docs/HOW_IT_WORKS.md` brought up to date (name, tab order, road ahead, drive modes, privacy).
+  Open for the owner: the driving score is the same strict score in every mode (Performance driving scores lower);
+  Eco's lift-off for traffic lights can't know green from red.
 
 ## Current state (as of 1.384)
 
@@ -315,7 +320,7 @@ Latest good CI run was **382 → version 1.382**, sent to the owner. Recent work
 ### Open proposals (waiting on the owner's decision)
 
 1. **Night dimming** of Drive Mode when the car's lights are on / after dark (sideLights is decoded).
-2. **3D car spinning at red lights** — after 30 s stopped it auto-spins; should it hold still in Drive Mode?
+2. ~~3D car spinning at red lights~~ — settled 4 Dec (no auto-spin in Drive Mode).
 3. **Faster music start** — wake the music app *during* the greeting, not after.
 4. **Previous track on the Android Auto screen** — it's under "More"; promoting it displaces something (e.g. Call).
 5. Remember the **last Drive Mode tab** instead of always opening on Car.

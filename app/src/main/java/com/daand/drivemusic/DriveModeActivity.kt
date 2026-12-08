@@ -1088,7 +1088,8 @@ class DriveModeActivity : Activity() {
         com.daand.drivemusic.obd.ObdManager.onLiveChanged = { handler.removeCallbacks(liveNow); handler.post(liveNow) }
         com.daand.drivemusic.obd.ObdManager.onSteeringChanged = { handler.removeCallbacks(steerNow); handler.post(steerNow) }
         carMotion.start(this)
-        if (car3d != null) mapRoad.start()
+        // The road map: for the 3D car's road, and for the gear advice's look-ahead (also with the car hidden).
+        if (car3d != null || Prefs(this).gearAdvice) mapRoad.start()
     }
 
     private val bodyNow = Runnable { if (onScreen) updateCarPage() }

@@ -766,7 +766,13 @@ object ObdManager {
             }
             // Gears are learned from every drive; a hint only when it's on and the engine is warm (not in Performance:
             // there high revs are the point).
-            gearCoach.add(snap, warm = (snap.coolantC ?: 0) >= 70)?.let { h ->
+            // Spoken only where the screen's gear advice would agree: the mode's cruise point, and the next gear above
+            // the mode's rev floor for the load now (+100, as the advice).
+            val style = appCtx?.let { Prefs(it).driveStyle } ?: DriveStyle.NORMAL
+            val load = snap.extra[0x04] ?: 30.0
+            val level = when { load >= 80 -> 2; load >= 55 -> 1; else -> 0 }
+            gearCoach.add(snap, warm = (snap.coolantC ?: 0) >= 70, cruiseRpm = maxOf(style.cruiseUp, GearCoach.CRUISE_RPM),
+                minNextRpm = maxOf(style.floor[level] + 100, GearCoach.NEXT_GEAR_MIN_RPM))?.let { h ->
                 if (appCtx?.let { Prefs(it).gearCoach && Prefs(it).driveStyle != DriveStyle.PERFORMANCE } == true) {
                     DriveLog.log("OBD: gear hint - cruising at ${h.rpm} rpm" + (h.nextGear?.let { ", gear $it would do" } ?: ""))
                     onAlert(CarAlerts.Alert(CarAlerts.Kind.GEAR_HINT, urgent = false, value = h.rpm.toDouble(),

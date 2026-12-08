@@ -55,7 +55,12 @@ class GearCoach(learned: String = "") {
     /** What to say, if anything: (gear number or null when the count of gears isn't sure, rpm now). */
     data class Hint(val nextGear: Int?, val rpm: Int)
 
-    fun add(s: CarSnapshot, warm: Boolean): Hint? {
+    /**
+     * [cruiseRpm]: cruising above this is worth a word; [minNextRpm]: the next gear must still have this many revs
+     * (the drive mode's rev band for the load now - [DriveStyle] - so the voice never says what the screen's gear
+     * advice calls labouring).
+     */
+    fun add(s: CarSnapshot, warm: Boolean, cruiseRpm: Int = CRUISE_RPM, minNextRpm: Int = NEXT_GEAR_MIN_RPM): Hint? {
         val speed = s.speedKmh ?: return null; val rpm = s.rpm ?: return null
         val at = s.at
         val ratio = if (rpm > 0) speed / (rpm / 1000.0) else 0.0
@@ -66,14 +71,14 @@ class GearCoach(learned: String = "") {
         if (!steady || speed < 15 || rpm !in 1_100..5_500) { steadySince = 0; return null }
         if (steadySince == 0L) steadySince = at
         (ratio / BIN).toInt().takeIf { it in 0 until BINS }?.let { hist[it]++ }
-        if (!warm || rpm < CRUISE_RPM || at - steadySince < STEADY_FOR_MS) return null
+        if (!warm || rpm < cruiseRpm || at - steadySince < STEADY_FOR_MS) return null
         if (hints >= MAX_PER_DRIVE || at - lastHintAt < GAP_MS) return null
         val g = gears()
         if (g.size < 3) return null
         val i = g.indexOfFirst { kotlin.math.abs(ratio / it - 1) < 0.07 }
         if (i < 0 || i == g.lastIndex) return null                 // not in a known gear, or already in top gear
         val nextRpm = speed / g[i + 1] * 1000
-        if (nextRpm < NEXT_GEAR_MIN_RPM) return null
+        if (nextRpm < minNextRpm) return null
         lastHintAt = at; hints++
         return Hint(if (g.size == 5) i + 2 else null, rpm)
     }

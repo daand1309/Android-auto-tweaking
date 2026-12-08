@@ -1,4 +1,7 @@
-# Drive Music – how the app works
+# Bijrijder – how the app works
+
+*Bijrijder* is Dutch for co-driver; until 8 Dec 2026 the app was called Drive Music (the installed app, its
+package and the `DriveMusic.apk` file keep that name so updates still install over it).
 
 A guide for a new user. Written for a Mitsubishi ASX (2011, 1.6 MIVEC) with a Senzo head unit,
 Android Auto and patched YouTube Music, but most of it works in any car with Android Auto.
@@ -7,7 +10,7 @@ Android Auto and patched YouTube Music, but most of it works in any car with And
 
 ## 1. What it is
 
-Drive Music runs quietly in the background on your phone. When Android Auto connects in the car it:
+Bijrijder runs quietly in the background on your phone. When Android Auto connects in the car it:
 
 - **starts your music** (YouTube Music) by itself;
 - **keeps it playing**: if something pauses it (a glitch, an app, a lost connection) it puts it back on
@@ -33,7 +36,7 @@ Tap it. Each item has a button that opens the right Android setting:
 | Step | Why |
 |---|---|
 | **Notification access** (required) | This is how the app sees and controls your music, and it keeps the app running. |
-| **Drive Music: battery Unrestricted** | So Android doesn't put it to sleep. On Samsung also check *Settings → Battery → Background usage limits*: Drive Music must not be under *Sleeping apps*. |
+| **Bijrijder: battery Unrestricted** | So Android doesn't put it to sleep. On Samsung also check *Settings → Battery → Background usage limits*: Bijrijder must not be under *Sleeping apps*. |
 | **YouTube Music: battery Unrestricted** | Same for the music app. |
 | **Android Auto: battery Unrestricted** | Same for Android Auto. |
 | **MicroG: battery Unrestricted** | Only with patched YouTube Music: keeps you signed in. |
@@ -44,8 +47,8 @@ Tap it. Each item has a button that opens the right Android setting:
 You do **not** need a routine or automation to start the app: it starts by itself when Android Auto connects.
 
 **Android Auto car screen.** Android Auto hides apps that don't come from the Play Store. To see
-Drive Music on the car screen: *Settings → Car screen* in the app explains the steps (developer
-settings → *Unknown sources*, then *Customise launcher* → tick Drive Music).
+Bijrijder on the car screen: *Settings → Car screen* in the app explains the steps (developer
+settings → *Unknown sources*, then *Customise launcher* → tick Bijrijder).
 
 **Personalising** (all optional), from the home screen:
 
@@ -216,7 +219,8 @@ Android's own exception: an app linked to a *companion device*. *Drive Mode* pag
 Android confirmation that links the OBD adapter (or, without one, a Bluetooth device in the car such as
 the screen); after that Drive Mode opens by itself every time. The log says at each start whether it's linked.
 
-**Drive Mode** (full-screen, keeps the screen on, four tabs you can swipe between: Music · Go · Radio · Car).
+**Drive Mode** (full-screen, keeps the screen on, four tabs you can swipe between: Car · Music · Go · Radio; it opens
+on Car, rising in out of the dark - there is no intro screen any more).
 With the OBD adapter, **live numbers** (speed, range, engine, battery) sit above the tabs on Music and
 Go - tap them for the Car tab.
 
@@ -241,7 +245,7 @@ Go - tap them for the Car tab.
   playing with the phone locked, and rides out tunnels: a dropped stream is retried (2, 4, 8, 15 s);
   if the station stays gone, YouTube Music takes over so the car doesn't go silent. Radio on when you
   parked? It starts again next drive (switch in *Music & driving → Radio*). "Hey Google, play Radio 2
-  on Drive Music" picks the station. Stations that only stream unencrypted (http) can't be added -
+  on Bijrijder" picks the station. Stations that only stream unencrypted (http) can't be added -
   Android won't play them; most also answer on https, which the app tries first.
   **📍 Near you** (Radio tab, and a folder in the car's Radio menu): local stations within 40 km of
   where you are (80 km where there are few), anywhere in Europe, from radio-browser.info - most
@@ -269,12 +273,12 @@ Go - tap them for the Car tab.
 
 Landscape works too (side by side). Controls dip slightly and give a short vibration when pressed.
 
-**Android Auto car screen** (*Drive Music* in the car's app list): play, *Welcome briefing*,
+**Android Auto car screen** (*Bijrijder* in the car's app list): play, *Welcome briefing*,
 *Auto-resume* on/off, *Weather*, *Any news?*, and *Car status* (with the OBD adapter). Update
 questions appear there as a pop-up with *Go ahead* / *Not interested*.
 
 **Radio and the steering wheel:** Android doesn't let an app read the wheel - Android Auto sends its
-buttons to the media app open on the car screen. Open *Drive Music* there (instead of YouTube Music)
+buttons to the media app open on the car screen. Open *Bijrijder* there (instead of YouTube Music)
 and the wheel comes to us: with music it works as always (passed on to YouTube Music); with the radio
 on, next / previous change station, pause stops it and play brings the radio back. Its menu has a
 *📻 Radio* folder with your stations, and the car screen shows the station. Every press is logged
@@ -289,7 +293,7 @@ reach is what crackles. In the Randstad nothing is truly free; around Noordwijk/
 quietest (nearest station on it: Vlissingen, 109 km), while 107.9 and 106.0 have stations 12-17 km away.
 Note: the car's own seek buttons retune the car radio - leave it on the screen's frequency.
 
-**Drive Music car app** (the other icon, so the phone can stay in its holder): *Play/Pause* (with
+**Bijrijder car app** (the other icon, so the phone can stay in its holder): *Play/Pause* (with
 what's playing), *Next*, *Find fuel* (nearest good price / cheapest, no motorway stations - one tap
 starts Waze on the car screen), *Navigate* (Home / Work, set on the phone's *Car screen* page),
 *Call* (up to 3 favourites you pick - only that contact is read, calls go hands-free through the car)
@@ -297,6 +301,24 @@ and *More* (previous, like / dislike, auto-resume, weather). Places and favourit
 and are never logged.
 
 ---
+
+**The road ahead** (Drive Mode, *Real road around the car* on; an offline map of the Netherlands, downloaded once
+from the app's GitHub page and refreshed monthly). The phone's GPS places the car on the map (only while Drive
+Mode shows; positions are never stored or sent). Under the 3D car: the real road with its lanes, side roads and
+roundabouts, 3D buildings, and the route it expects you to take (indicator, turning already, the roads you usually
+take - *Learn my usual routes*, kept on the phone only). On top: the speed limit (OpenStreetMap, gaps filled from
+Rijkswaterstaat's road database, which also gives road widths and lanes), traffic lights ahead (where they stand -
+whether they're red or green isn't public in the Netherlands), and live traffic jams from NDW's open feed ("Jam in
+2.4 km · +14 min"; the whole country's feed is fetched every 2 minutes, nothing about the car is sent).
+
+**Drive modes and gear advice** (Car tab: the button under the speed; also on the app's car data page). Eco ·
+Normal · Performance change the *advice*, not the engine - the app never writes to the car. Each mode has a rev
+band for the 1.6 MIVEC: where to shift up (Eco ~2,500 rpm, Normal ~3,000, Performance 6,000 with the bar lighting
+up) and the fewest revs for the load - so it never sends you up into a gear that would labour (low revs under load
+cost fuel and strain the engine) and says "Down to 3" when the engine is labouring. With the real road on it looks
+250 m ahead: a lower limit, a bend or turn, a roundabout (and in Eco, traffic lights) gets "Lift off · 50 zone in
+300 m · stay in gear" (in gear the engine uses no fuel), and it won't say "shift up" just before you'll slow down.
+The app keeps the fuel used per mode, so you can see what Eco saves. The spoken gear hint follows the same mode.
 
 ## 5. The butler
 
@@ -363,8 +385,9 @@ and the driving score, against the month before.
 
 **Gear coach** (Car data → What the voice tells you): learns the gears from your steady driving (km/h
 per 1000 rpm, one peak per gear) and, cruising steadily above 2,900 rpm in a gear with a higher one
-that still pulls, says "one gear up would do here". Never while accelerating (the MIVEC wants revs),
-at most 3 a drive; quiet until the gears are learned, and always on an automatic.
+that still pulls (for the load and the drive mode - the same rule as the gear advice on screen), says "one gear up
+would do here". Never while accelerating (the MIVEC wants revs), never in Performance, at most 3 a drive; quiet until
+the gears are learned, and always on an automatic.
 
 **Starting test** (battery): with the adapter connected before the start, the voltage is watched
 while the starter turns - 10.0 V+ good, 9.6-10.0 tired, below 9.6 replace soon. In winter, once a
@@ -400,7 +423,11 @@ with your drives, so both remind you together. Or set the last service date and 
 - Internet is used only for: update checks (GitHub), weather (Open-Meteo, location rounded to ~10 km;
   in NL/BE also the Buienradar rain radar at ~5 km, and its national feed - no position - when Open-Meteo is down;
   then MET Norway (told the app's name and GitHub page, as its terms require) and wttr.in, both at ~10 km),
-  and – if on – news (Dutch newsrooms; Google News is searched for your town name only).
+  and – if on – news (Dutch newsrooms; Google News is searched for your town name only); with *Real road*: the map
+  files from the app's GitHub page and NDW's traffic feed (the same file for everyone - nothing about you or the
+  car is sent).
+- GPS only while Drive Mode shows the real road; positions are never stored, logged or sent. *Learn my usual routes*
+  keeps which way you go at junctions on the phone only (*Forget learned routes* wipes it).
 - Logs, trips, photos and your parking spot stay on the phone unless you share them.
 - No ads, no tracking, no accessibility or overlay permissions, no access to contacts or SMS.
 - Towards the car: read-only, always.
