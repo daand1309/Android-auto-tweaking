@@ -314,10 +314,11 @@ class DriveModeActivity : Activity() {
                 if (!wide) addView(hero, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
                 if (!wide) addView(coachRow(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
                 addView(car3d, vLp(weight = 1f))
+                // Landscape: under the car (the numbers' column is short; there it squeezed them half out of sight).
+                if (wide) addView(coachRow(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
             }
             val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             if (wide) grid.addView(hero, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-            if (wide) grid.addView(coachRow(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
             if (wide) {
                 val side = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 side.addView(carCol, LinearLayout.LayoutParams(0, -1, 1.6f).apply { marginEnd = dp(12) })

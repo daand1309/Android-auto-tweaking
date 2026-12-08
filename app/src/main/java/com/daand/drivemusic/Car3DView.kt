@@ -55,8 +55,19 @@ open class Car3DView(context: Context) : CarStage(context) {
 
     override fun nudge() = spinBy(Car3D.FRAMES_PER_NUDGE.toFloat())
 
-    private fun decode(i: Int): Bitmap? =
-        runCatching { context.assets.open("car3d/" + names[i]).use { BitmapFactory.decodeStream(it) } }.getOrNull()
+    private fun decode(i: Int): Bitmap? = runCatching {
+        val b = context.assets.open("car3d/" + names[i]).use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inMutable = true })
+        } ?: return@runCatching null
+        // The rendered shadow runs into the picture's edges: over the road, the bay or the buildings its cut-off
+        // showed as a hard line and the picture's rectangle. Faded out towards the edges instead (car untouched).
+        if (b.isMutable) {
+            val px = IntArray(b.width * b.height)
+            b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+            if (Car3D.featherShadow(px, b.width, b.height)) b.setPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        }
+        b
+    }.getOrNull()
 
     /** A frame, decoded right here if it isn't cached (only for the very first one, or a hand-off). */
     private fun frame(i: Int): Bitmap? {
@@ -283,6 +294,43 @@ object Car3D {
     /** A drag across the whole view turns the car half way round (36 frames). */
     fun dragToFrames(dx: Float, width: Int): Float = if (width <= 0) 0f else -dx / width * 36f
     fun frameAt(pos: Float, n: Int): Int = if (n <= 0) 0 else Math.floorMod(Math.round(pos), n)
+    /** The band at each edge of a frame over which its shadow fades to nothing (px of the 600 px frame). */
+    const val SHADOW_FEATHER_PX = 24
+    /** Shadow is rendered pure black: brighter than this (any channel) is the car itself, never faded. */
+    private const val SHADOW_MAX_RGB = 20
+    /** Fainter shadow than this is the shadow catcher's speckle: dropped (invisible on black, dots on the road). */
+    private const val SHADOW_MIN_ALPHA = 6
+
+    /**
+     * Fades the car's shadow in a frame's [px] (ARGB, not premultiplied, [w] x [h]) out towards the frame's edges
+     * over [band] px, smoothly, and drops speckles. The car's own (non-black) pixels are left as they are.
+     * Returns whether anything changed.
+     */
+    fun featherShadow(px: IntArray, w: Int, h: Int, band: Int = SHADOW_FEATHER_PX): Boolean {
+        var changed = false
+        for (y in 0 until h) {
+            val dy = minOf(y, h - 1 - y)
+            for (x in 0 until w) {
+                val i = y * w + x
+                val c = px[i]
+                val a = c ushr 24
+                if (a == 0) continue
+                if (maxOf((c shr 16) and 0xFF, (c shr 8) and 0xFF, c and 0xFF) > SHADOW_MAX_RGB) continue
+                val d = minOf(dy, x, w - 1 - x)
+                val na = when {
+                    a < SHADOW_MIN_ALPHA -> 0
+                    d >= band -> a
+                    else -> {
+                        val t = (d + 0.5f) / band
+                        (a * t * t * (3f - 2f * t) + 0.5f).toInt()
+                    }
+                }
+                if (na != a) { px[i] = (na shl 24) or (c and 0xFFFFFF); changed = true }
+            }
+        }
+        return changed
+    }
+
     /** Frames to turn from [pos] to [frame] the short way round (negative = the other direction). */
     fun shortestTurn(pos: Float, frame: Int, n: Int): Float {
         if (n <= 0) return 0f
