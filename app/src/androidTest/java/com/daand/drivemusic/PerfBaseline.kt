@@ -3,8 +3,6 @@ package com.daand.drivemusic
 import android.content.Intent
 import android.os.Debug
 import android.os.SystemClock
-import android.view.FrameMetrics
-import android.view.Window
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -27,16 +25,25 @@ class PerfBaseline {
     private val ctx = instr.targetContext
 
     private class Phase(val name: String) {
-        val totalsMs = ArrayList<Double>()
+        var draws = 0
+        var gfx = ""
         var heapKb = 0L; var nativeKb = 0L
     }
 
     @Volatile private var current: Phase? = null
-    private val listener = Window.OnFrameMetricsAvailableListener { _, m, _ ->
-        val p = current ?: return@OnFrameMetricsAvailableListener
-        val ms = m.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000.0
-        synchronized(p) { p.totalsMs += ms }
+    /** Every draw pass of the window (FrameMetrics stays silent on the CI emulator; this always counts). */
+    private val onDraw = android.view.ViewTreeObserver.OnDrawListener { current?.let { it.draws++ } }
+
+    private fun shell(cmd: String): String = instr.uiAutomation.executeShellCommand(cmd).use { pfd ->
+        String(android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).readBytes())
     }
+
+    /** The interesting lines of Android's own frame statistics since the last reset (`dumpsys gfxinfo`). */
+    private fun gfxinfo(): String = shell("dumpsys gfxinfo ${ctx.packageName}").lines().map { it.trim() }.filter {
+        it.startsWith("Total frames rendered") || it.startsWith("Janky frames") || it.startsWith("50th percentile") ||
+            it.startsWith("90th percentile") || it.startsWith("95th percentile") || it.startsWith("99th percentile") ||
+            it.startsWith("Slow UI thread") || it.startsWith("Frame deadline missed")
+    }.distinct().joinToString("; ")
 
     private fun driveMode(): DriveModeActivity? {
         var a: DriveModeActivity? = null
@@ -49,6 +56,7 @@ class PerfBaseline {
     /** [seconds] of [name], the car reading renewed every 250 ms by [reading] (time in ms since the phase began). */
     private fun measure(name: String, seconds: Int, reading: (Long) -> CarSnapshot?): Phase {
         val p = Phase(name)
+        shell("dumpsys gfxinfo ${ctx.packageName} reset")
         val start = SystemClock.uptimeMillis()
         current = p
         while (SystemClock.uptimeMillis() - start < seconds * 1000L) {
@@ -56,28 +64,25 @@ class PerfBaseline {
             SystemClock.sleep(250)
         }
         current = null
+        p.gfx = runCatching { gfxinfo() }.getOrDefault("")
         val rt = Runtime.getRuntime()
         p.heapKb = (rt.totalMemory() - rt.freeMemory()) / 1024
         p.nativeKb = Debug.getNativeHeapAllocatedSize() / 1024
         return p
     }
 
-    private fun summary(p: Phase, seconds: Int): String {
-        val f = synchronized(p) { p.totalsMs.sorted() }
-        fun pct(q: Double) = if (f.isEmpty()) 0.0 else f[((f.size - 1) * q).toInt()]
-        val janky = f.count { it > 16.7 }
-        return "%-10s frames %5d (%5.1f/s)  p50 %6.2f ms  p95 %6.2f ms  max %7.2f ms  janky(>16.7ms) %4d  heap %6d KB  native %6d KB".format(
-            java.util.Locale.ROOT, p.name, f.size, f.size / seconds.toDouble(), pct(0.5), pct(0.95), f.lastOrNull() ?: 0.0,
-            janky, p.heapKb, p.nativeKb)
-    }
+    private fun summary(p: Phase, seconds: Int): String =
+        "%-8s draws %5d (%5.1f/s)  heap %6d KB  native %6d KB\n         gfxinfo: %s".format(java.util.Locale.ROOT,
+            p.name, p.draws, p.draws / seconds.toDouble(), p.heapKb, p.nativeKb, p.gfx.ifEmpty { "-" })
 
     private fun write(text: String) {
         println("----- perf -----\n$text")
+        // The app can't write to /data/local/tmp (where CI collects the screenshots); the shell can copy it there.
         runCatching {
-            instr.uiAutomation.executeShellCommand("mkdir -p /data/local/tmp/screens").close()
-            val (out, input) = instr.uiAutomation.executeShellCommandRw("sh -c 'cat > /data/local/tmp/screens/perf.txt'")
-            android.os.ParcelFileDescriptor.AutoCloseOutputStream(input).use { it.write(text.toByteArray()) }
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(out).use { it.readBytes() }
+            val f = java.io.File(ctx.getExternalFilesDir(null), "perf.txt")
+            f.writeText(text)
+            shell("mkdir -p /data/local/tmp/screens")
+            shell("cp ${f.absolutePath} /data/local/tmp/screens/perf.txt")
         }
     }
 
@@ -98,7 +103,7 @@ class PerfBaseline {
             val dm = driveMode() ?: error("Drive Mode didn't open")
             instr.runOnMainSync {
                 dm.pagerForTest().goTo(DriveModeActivity.TAB_CAR, animate = false)
-                dm.window.addOnFrameMetricsAvailableListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+                dm.window.decorView.viewTreeObserver.addOnDrawListener(onDraw)
             }
             SystemClock.sleep(2_000)   // the opening animation out of the way
             val s = 15
@@ -110,7 +115,7 @@ class PerfBaseline {
                     extra = mapOf(0x04 to 35.0))
             }
             lines.appendLine(summary(parked, s)); lines.appendLine(summary(idle, s)); lines.appendLine(summary(driving, s))
-            instr.runOnMainSync { runCatching { dm.window.removeOnFrameMetricsAvailableListener(listener) }; dm.finish() }
+            instr.runOnMainSync { runCatching { dm.window.decorView.viewTreeObserver.removeOnDrawListener(onDraw) }; dm.finish() }
             SystemClock.sleep(800)
         } catch (e: Throwable) {
             lines.appendLine("could not measure: ${e.javaClass.simpleName}: ${e.message}")
