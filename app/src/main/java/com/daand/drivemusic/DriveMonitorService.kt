@@ -1421,6 +1421,9 @@ class DriveMonitorService : NotificationListenerService() {
         return GreetingText.songFromMeta(t, GreetingText.cleanMeta(artist).removeSuffix(" - Topic"))
     }
 
+    /** Where the current song is, if the music app says (see [SongProgress]). */
+    fun songProgress(): SongProgress? = runCatching { SongProgress.of(ytm?.takeIf { isMusic(it) } ?: findYtm()) }.getOrNull()
+
     /** The current song's cover, if the music app gives one (see [CoverArt]). */
     fun currentArt(): android.graphics.Bitmap? {
         val md = (ytm?.takeIf { isMusic(it) } ?: findYtm())?.metadata

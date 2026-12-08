@@ -401,6 +401,7 @@ object ObdManager {
 
     /** The Drive Mode car tab is on screen: read the fast values more often so the numbers feel live. */
     @Volatile var liveView = false
+        set(v) { val was = field; field = v; if (v && !was) wake() }
     const val LIVE_POLL_MS = 1_500L
 
     /** A diagnostics run is on: every round reads every value, at the live pace. */
@@ -444,7 +445,12 @@ object ObdManager {
     @Volatile private var bodyWantedAt = 0L
     fun body(): Body? = body?.takeIf { System.currentTimeMillis() - it.at < Body.STALE_MS }
     /** A 3D car is on screen: keep reading the doors and lamps for the next [BODY_WANTED_MS]. */
-    fun wantBody() { bodyWantedAt = System.currentTimeMillis(); if (!learnedLoaded) reloadLearned() }
+    fun wantBody() {
+        val now = System.currentTimeMillis()
+        // The car just came on screen (nobody wanted the doors a moment ago): read them now, not after the wait.
+        if (now - bodyWantedAt > BODY_WANTED_MS) wake()
+        bodyWantedAt = now; if (!learnedLoaded) reloadLearned()
+    }
     private const val BODY_WANTED_MS = 5_000L
     /** Only fill a wait this long or longer with body readings (one takes ~0.45 s plus the set-up). */
     private const val BODY_BURST_MIN_MS = 700L
@@ -634,6 +640,7 @@ object ObdManager {
         var bodyOk = true; var bodyMisses = 0; var lastBodyAt = 0L; var bodyCheck = false; var answeredBeforeBody = false
         body = null; steerOk = true; steerAt = 0L
         quickCount = 0; quickMs = 0L
+        var extrasAsked = false
         while (alive(myGen)) {
             val roundStart = System.currentTimeMillis()
             val full = n == 0 || roundStart - lastFullAt >= FULL_EVERY_MS || diagnosing || codesWanted
@@ -670,7 +677,8 @@ object ObdManager {
             runCatching { onLiveChanged?.invoke() }
             // The once-a-connection extras (fuel type, catalyst test, unknown values) after the first numbers
             // are on screen, not before them.
-            if (n == 0) {
+            if (!extrasAsked) {
+                extrasAsked = true
                 try { session.startExtras() } catch (e: InterruptedException) { Thread.currentThread().interrupt(); break } catch (e: Exception) {}
                 appCtx?.let { c -> runCatching { afterConnect(c, session) } }
                 if (!alive(myGen)) break
@@ -842,7 +850,8 @@ object ObdManager {
                 val quick = !burst && liveView && answered && snap.engineRunning && System.currentTimeMillis() >= slowUntil &&
                     waitUntil - System.currentTimeMillis() > QUICK_MIN_MS
                 if (quick) quickLane(session, waitUntil, myGen)
-                sleep((waitUntil - System.currentTimeMillis()).coerceAtLeast(if (burst || quick) 50L else 200L))
+                // Woken early when Drive Mode's car comes on screen ([wake]): its numbers then start right away.
+                nap((waitUntil - System.currentTimeMillis()).coerceAtLeast(if (burst || quick) 50L else 200L))
             }
         }
     }
@@ -995,6 +1004,21 @@ object ObdManager {
     }
 
     /** Sleep that treats interrupt as a clean stop signal (stop() interrupts this thread). */
+    private val napLock = Object()
+    /** A [wake] came while the poll wasn't napping: the next nap is skipped. */
+    private var wakeWanted = false
+
+    /** The wait between rounds: like [sleep], but [wake] ends it early. */
+    private fun nap(ms: Long) {
+        synchronized(napLock) {
+            if (!wakeWanted) try { napLock.wait(ms.coerceAtLeast(1L)) } catch (e: InterruptedException) { Thread.currentThread().interrupt() }
+            wakeWanted = false
+        }
+    }
+
+    /** Something on screen wants fresh numbers now: the poll starts its next round instead of waiting it out. */
+    fun wake() { synchronized(napLock) { wakeWanted = true; napLock.notifyAll() } }
+
     private fun sleep(ms: Long) {
         try {
             Thread.sleep(ms)

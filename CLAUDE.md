@@ -179,6 +179,11 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   A working link that drops retries after 3 s (`QUICK_RETRY_MS`). Numbers roll to new values (`Motion.rollTo`), the
   warning banner slides/fades (`Motion.showIf`), the chosen tab's bar grows out + `Motion.nudge`, `swapText` carries on
   from the current alpha.
+- **QoL + audit (after 1.396)**: the OBD poll's wait between rounds can be cut short (`ObdManager.nap`/`wake`):
+  Drive Mode's Car tab coming on (`liveView` setter) or the 3D car appearing (`wantBody`) starts the next round at
+  once; `startExtras` once per connection (flag, not `n == 0`). Strip numbers roll too. Home / Car stats live redraw
+  waits for a fling to come to rest (`scrolledAt`). Song progress line on the Music tab (`SongProgress`,
+  `SongProgressView`, `DriveMonitorService.songProgress`; hidden for radio / unknown length).
 - **AUTO lights**: Teach steps `lights_auto` / `auto_lamps` (cover the sensor behind the mirror); learned bits read live
   (`ObdManager.withLearned`, extra body ids), `Body.dipped` = low beam or AUTO lamps → 3D headlights.
 

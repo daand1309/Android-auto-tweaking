@@ -262,7 +262,7 @@ class DriveModeActivity : Activity() {
         val colors = listOf(null, null, v["coolant"]?.second, v["battery"]?.second)
         texts.forEachIndexed { i, t ->
             val tv = stripValues[i]
-            if (tv.text != t) tv.text = t
+            if (Motion.target(tv) != t) Motion.rollTo(tv, t)
             val c = colors[i] ?: Style.TEXT
             if (tv.currentTextColor != c) tv.setTextColor(c)
         }
@@ -1122,12 +1122,14 @@ class DriveModeActivity : Activity() {
     }
 
     private fun svc() = DriveMonitorService.instance
+    private lateinit var songBar: SongProgressView
 
     private fun buildUi(): View {
         nowPlaying = TextView(this).apply {
             setTextColor(Style.TEXT); typeface = Ui.MEDIUM
             gravity = Gravity.CENTER; fitText(16, 28, 3)
         }
+        songBar = SongProgressView(this).apply { visibility = View.INVISIBLE }
         cover = SquareImage(this, if (wide) 1f else 0.62f).apply {
             scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
             background = Style.rounded(Style.SURFACE2, dp(Style.R_BIG).toFloat()); clipToOutline = true
@@ -1143,6 +1145,7 @@ class DriveModeActivity : Activity() {
             background = Style.rounded(Style.SURFACE, dp(Style.R_BIG).toFloat()); setPadding(dp(12), dp(12), dp(12), dp(10))
             addView(cover, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 0, 1.2f).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(8) })
             addView(nowPlaying, LinearLayout.LayoutParams(-1, 0, 0.8f))
+            addView(songBar, LinearLayout.LayoutParams(-1, dp(4)).apply { setMargins(dp(24), dp(6), dp(24), dp(8)) })
             addView(status, LinearLayout.LayoutParams(-1, -2))
         }
 
@@ -1292,6 +1295,12 @@ class DriveModeActivity : Activity() {
         val resumeOn = ResumeToggle.isOnNow(this)
         val speaking = Voice.speaking
         val art = s?.currentArt()
+        // The song's progress line (not for the radio: a live stream has no length). Cheap: checked every time.
+        if (::songBar.isInitialized) {
+            val prog = if (radio == null) s?.songProgress() else null
+            val was = songBar.song
+            if (prog?.positionMs != was?.positionMs || prog?.playing != was?.playing || prog?.durationMs != was?.durationMs) songBar.song = prog
+        }
         val key = "$songText2|$statusText2|$playing|${RadioPlayer.lastStation(this).name}|$resumeOn|$speaking|${System.identityHashCode(art)}"
         if (key == lastShown) return
         lastShown = key

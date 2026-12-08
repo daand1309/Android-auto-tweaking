@@ -67,6 +67,8 @@ class MainActivity : Activity() {
             addView(root)
             setBackgroundColor(Style.BG)
             isFillViewport = true
+            // A fling carries on after the finger lifts: the live redraw waits for it to come to rest.
+            setOnScrollChangeListener { _, _, _, _, _ -> scrolledAt = android.os.SystemClock.uptimeMillis() }
         }
         setContentView(scroll)
         animateNext = ENTER
@@ -2013,7 +2015,8 @@ class MainActivity : Activity() {
      */
     private val homeTick = object : Runnable {
         override fun run() {
-            if (touching) { handler.postDelayed(this, 1000); return }   // try again just after the finger lifts
+            // Try again just after the finger lifts, or the page stops sliding (a redraw would stop a fling dead).
+            if (touching || android.os.SystemClock.uptimeMillis() - scrolledAt < SCROLL_REST_MS) { handler.postDelayed(this, 1000); return }
             if (page == Page.HOME && homeQuery.isBlank()) {   // never redraw under someone typing a search
                 updateHomeCar()
                 val sig = homeSignature()
@@ -2027,6 +2030,10 @@ class MainActivity : Activity() {
             handler.postDelayed(this, 5000)
         }
     }
+
+    /** When the page last moved (uptime ms): see [homeTick]. */
+    private var scrolledAt = 0L
+    private val SCROLL_REST_MS = 700L
 
     private var lastHomeSignature = ""
     private var lastLiveSignature = ""
