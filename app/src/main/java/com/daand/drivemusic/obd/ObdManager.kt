@@ -764,21 +764,9 @@ object ObdManager {
                 }
                 modeFuelAt = snap.at
             }
-            // Gears are learned from every drive; a hint only when it's on and the engine is warm (not in Performance:
-            // there high revs are the point).
-            // Spoken only where the screen's gear advice would agree: the mode's cruise point, and the next gear above
-            // the mode's rev floor for the load now (+100, as the advice).
-            val style = appCtx?.let { Prefs(it).driveStyle } ?: DriveStyle.NORMAL
-            val load = snap.extra[0x04] ?: 30.0
-            val level = when { load >= 80 -> 2; load >= 55 -> 1; else -> 0 }
-            gearCoach.add(snap, warm = (snap.coolantC ?: 0) >= 70, cruiseRpm = maxOf(style.cruiseUp, GearCoach.CRUISE_RPM),
-                minNextRpm = maxOf(style.floor[level] + 100, GearCoach.NEXT_GEAR_MIN_RPM))?.let { h ->
-                if (appCtx?.let { Prefs(it).gearCoach && Prefs(it).driveStyle != DriveStyle.PERFORMANCE } == true) {
-                    DriveLog.log("OBD: gear hint - cruising at ${h.rpm} rpm" + (h.nextGear?.let { ", gear $it would do" } ?: ""))
-                    onAlert(CarAlerts.Alert(CarAlerts.Kind.GEAR_HINT, urgent = false, value = h.rpm.toDouble(),
-                        codes = listOfNotNull(h.nextGear?.toString()), timely = true))
-                }
-            }
+            // Gears are learned from every drive (for the gear advice on screen). Never spoken: the owner doesn't want a
+            // talking coach (8 Dec 2026) - the advice is on the Car tab only.
+            gearCoach.add(snap, warm = (snap.coolantC ?: 0) >= 70)
             // Keep a copy on disk while driving, so a killed process doesn't take the drive with it.
             val draftNow = System.currentTimeMillis()
             if (draftNow - lastDraftAt > 30_000L && trip.km >= 0.3) {

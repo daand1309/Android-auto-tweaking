@@ -262,11 +262,10 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   250 m walk (`RoadAhead.PLAN_AHEAD_M`; only 150 m drawn, `clip`), `Result.coming`; "Lift off · 50 zone in 300 m ·
   stay in gear" (Eco/Normal; lights Eco only), "Stay in 3" before slowing / before a higher limit, Performance shift
   light at 6000. Settles 1.2 s, shows ≥2.5 s. Drive Mode Car tab: mode button + advice row (`coachRow`); app OBD page
-  "Drive mode" block; fuel per mode (`ModeFuel`, `Prefs.modeFuel`). Spoken "4th would do" hint off in Performance.
+  "Drive mode" block; fuel per mode (`ModeFuel`, `Prefs.modeFuel`). **Never spoken** (owner, 8 Dec: "the coach speaks, don't please"): the old spoken gear hint is gone, `GearCoach` only learns the gears.
   Tests `GearAdvisorTest`, `RoadEventsTest`, `ModeFuelTest`.
   Big-picture check (8 Dec): the map feed now also starts for the gear advice with the 3D car hidden (it used to
-  need the car); the spoken gear hint uses the mode's cruise point and rev floor for the load (never contradicts the
-  screen); `docs/HOW_IT_WORKS.md` brought up to date (name, tab order, road ahead, drive modes, privacy).
+  need the car); `docs/HOW_IT_WORKS.md` brought up to date (name, tab order, road ahead, drive modes, privacy).
   Open for the owner: the driving score is the same strict score in every mode (Performance driving scores lower);
   Eco's lift-off for traffic lights can't know green from red.
 

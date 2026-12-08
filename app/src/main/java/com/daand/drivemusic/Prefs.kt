@@ -291,10 +291,7 @@ class Prefs(context: Context) {
         get() = sp.getString("fuel_log", "") ?: ""
         set(v) = sp.edit().putString("fuel_log", v).apply()
 
-    /** Gear coach: on, and what it learned about the gears (km/h per 1000 rpm histogram). */
-    var gearCoach: Boolean
-        get() = sp.getBoolean("gear_coach", true)
-        set(v) = sp.edit().putBoolean("gear_coach", v).apply()
+    /** What the gear coach learned about the gears (km/h per 1000 rpm histogram), for the gear advice. */
     var gearLearned: String
         get() = sp.getString("gear_learned", "") ?: ""
         set(v) = sp.edit().putString("gear_learned", v).apply()

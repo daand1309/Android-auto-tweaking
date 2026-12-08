@@ -318,7 +318,8 @@ up) and the fewest revs for the load - so it never sends you up into a gear that
 cost fuel and strain the engine) and says "Down to 3" when the engine is labouring. With the real road on it looks
 250 m ahead: a lower limit, a bend or turn, a roundabout (and in Eco, traffic lights) gets "Lift off · 50 zone in
 300 m · stay in gear" (in gear the engine uses no fuel), and it won't say "shift up" just before you'll slow down.
-The app keeps the fuel used per mode, so you can see what Eco saves. The spoken gear hint follows the same mode.
+The app keeps the fuel used per mode, so you can see what Eco saves. Advice is on screen only, never spoken; the
+gears are learned from your steady driving (until then, the ASX 1.6's ratios).
 
 ## 5. The butler
 
@@ -382,12 +383,6 @@ the real L/100 between fill-ups (fuel gone by the level / km driven) and fuel co
 
 **Last month** (*Trips & costs*, and once in the first greeting of a month): km, drives, litres, euros
 and the driving score, against the month before.
-
-**Gear coach** (Car data → What the voice tells you): learns the gears from your steady driving (km/h
-per 1000 rpm, one peak per gear) and, cruising steadily above 2,900 rpm in a gear with a higher one
-that still pulls (for the load and the drive mode - the same rule as the gear advice on screen), says "one gear up
-would do here". Never while accelerating (the MIVEC wants revs), never in Performance, at most 3 a drive; quiet until
-the gears are learned, and always on an automatic.
 
 **Starting test** (battery): with the adapter connected before the start, the voltage is watched
 while the starter turns - 10.0 V+ good, 9.6-10.0 tired, below 9.6 replace soon. In winter, once a
