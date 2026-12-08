@@ -141,6 +141,33 @@ object RoadShape {
     }
 
     /**
+     * A patch of road surface (closed outline, x y pairs) from [fromM] to [toM] along the centreline (metres from the
+     * car's point, ahead positive), across from [rightOff] to [leftOff] (positive = left of the centreline), e.g. the
+     * car's own half where a traffic jam is. Null when that stretch isn't on the road drawn.
+     */
+    fun band(centre: FloatArray, fromM: Float, toM: Float, leftOff: Float, rightOff: Float): FloatArray? {
+        val n = centre.size / 2
+        if (n < 2 || toM <= fromM) return null
+        val u = FloatArray(n)
+        for (i in 1 until n) u[i] = u[i - 1] + hypot(centre[i * 2] - centre[(i - 1) * 2], centre[i * 2 + 1] - centre[(i - 1) * 2 + 1])
+        val uCar = u[minOf(CAR_INDEX, n - 1)]
+        for (i in 0 until n) u[i] -= uCar
+        val a = maxOf(fromM, u[0]); val b = minOf(toM, u[n - 1])
+        if (b - a < 0.5f) return null
+        val rib = ribbon(centre, leftOff, -rightOff)
+        val l = ArrayList<Float>(); val r = ArrayList<Float>()
+        addAt(rib.left, u, a, l); addAt(rib.right, u, a, r)
+        for (i in 0 until n) if (u[i] > a && u[i] < b) {
+            l.add(rib.left[i * 2]); l.add(rib.left[i * 2 + 1]); r.add(rib.right[i * 2]); r.add(rib.right[i * 2 + 1])
+        }
+        addAt(rib.left, u, b, l); addAt(rib.right, u, b, r)
+        val out = FloatArray(l.size + r.size)
+        for (i in l.indices) out[i] = l[i]
+        for (k in 0 until r.size / 2) { val from = r.size / 2 - 1 - k; out[l.size + 2 * k] = r[2 * from]; out[l.size + 2 * k + 1] = r[2 * from + 1] }
+        return out
+    }
+
+    /**
      * Dashes along the centreline offset sideways by [offsetX] (positive = left, e.g. the lane line).
      * Dash phase follows the distance along the road: the pattern is anchored to [travelledM], so
      * as the car travels the dashes slide towards (and past) the car. Phase is measured along the

@@ -281,37 +281,51 @@ def read_roads(path, index):
     return col
 
 
-# ------------------------------------------------------------------ speed limits from the WKD
+# ------------------------------------------------------------------ speed limits, widths, lanes from the WKD
 
-def fill_speeds(col, gpkg):
-    """Roads OSM gives no maxspeed take Rijkswaterstaat's (wkd_speeds.py); OSM's own always wins."""
+# Layer -> the road's field it fills in, and how close two values must be to count as agreeing (the log's check).
+WKD_FIELDS = {"speed": ("speed", 0), "width": ("width_dm", 5), "lanes": ("lanes", 0)}
+
+
+def fill_wkd(col, layers):
+    """Roads OSM gives no maxspeed / width / lanes take Rijkswaterstaat's (wkd.py); OSM's own always wins.
+    [layers]: {"speed" | "width" | "lanes": GeoPackage path}."""
     import os
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from wkd_speeds import WkdSpeeds
-    wkd = WkdSpeeds.read(gpkg)
+    from wkd import WkdLines, carriageway_ids
+    # Widths and lanes only for carriageways (their tables also hold cycle paths); the speed table says which.
+    if "speed" not in layers:
+        layers = {k: v for k, v in layers.items() if k == "speed"}
+        print("WKD widths and lanes need the speed-limit file too (it says which sections are carriageways): skipped")
+    cars = carriageway_ids(layers["speed"]) if len(layers) > 1 else None
     lat7 = np.frombuffer(col.lat7, dtype=np.int32)
     lon7 = np.frombuffer(col.lon7, dtype=np.int32)
-    # Every road is matched: the ones OSM already has a maxspeed for keep it, and show how well the two agree.
     ways = [(lat7[col.starts[wi]:col.starts[wi + 1]] / 1e7, lon7[col.starts[wi]:col.starts[wi + 1]] / 1e7,
              col.attrs[wi][1]["oneway"]) for wi in range(len(col.attrs))]
-    got = wkd.speeds_for(ways).tolist()
-    del wkd, ways
-    had = filled = both = same = 0
-    for wi, kmh in enumerate(got):
-        f = col.attrs[wi][1]
-        if f["speed"]:
-            had += 1
-            if kmh:
-                both += 1
-                same += kmh == f["speed"]
-        elif kmh:
-            f["speed"] = kmh
-            filled += 1
-    print(f"maxspeed: {had} roads from OSM, {filled} filled in from the WKD, {len(got) - had - filled} unknown "
-          f"(of {len(got)})")
-    if both:
-        print(f"maxspeed check: where both have one, the WKD agrees with OSM on {same} of {both} roads "
-              f"({100.0 * same / both:.1f}%)")
+    if not layers:
+        return
+    for layer, path in layers.items():
+        field, tol = WKD_FIELDS[layer]
+        wkd = WkdLines.read(path, layer, only=None if layer == "speed" else cars)
+        # Every road is matched: the ones OSM already has a value for keep it, and show how well the two agree.
+        got = wkd.values_for(ways).tolist()
+        del wkd
+        had = filled = both = same = 0
+        for wi, v in enumerate(got):
+            f = col.attrs[wi][1]
+            if f[field]:
+                had += 1
+                if v:
+                    both += 1
+                    same += abs(v - f[field]) <= tol
+            elif v:
+                f[field] = v
+                filled += 1
+        print(f"{field}: {had} roads from OSM, {filled} filled in from the WKD, {len(got) - had - filled} unknown "
+              f"(of {len(got)})")
+        if both:
+            print(f"{field} check: where both have one, the WKD agrees with OSM on {same} of {both} roads "
+                  f"({100.0 * same / both:.1f}%)")
 
 
 # ------------------------------------------------------------------ encode
@@ -578,6 +592,8 @@ def main():
     ap.add_argument("--date", help="build date yyyymmdd (default: today, UTC)")
     ap.add_argument("--tolerance", type=float, default=1.0, help="Douglas-Peucker tolerance in metres")
     ap.add_argument("--speeds", help="Rijkswaterstaat WKD speed limits (Snelheden.gpkg): fills in roads without a maxspeed")
+    ap.add_argument("--widths", help="WKD road widths (WKD_WEGBRDTV2.gpkg): fills in roads without a width")
+    ap.add_argument("--lanes", help="WKD lanes (WKD_RIJ_DG_STR.gpkg): fills in roads without a lane count")
     ap.add_argument("--index", default="sparse_file_array",
                     help="osmium node location index (sparse_file_array is on-disk; flex_mem is fine for tiny files)")
     args = ap.parse_args()
@@ -586,8 +602,9 @@ def main():
     col = read_roads(args.input, args.index)
     if not col.attrs:
         raise SystemExit("no roads found")
-    if args.speeds:
-        fill_speeds(col, args.speeds)
+    layers = {k: v for k, v in (("speed", args.speeds), ("width", args.widths), ("lanes", args.lanes)) if v}
+    if layers:
+        fill_wkd(col, layers)
     ways = simplify_all(col, args.tolerance, keep_raw=args.verify)
     n_src_points = len(col.refs)
     del col

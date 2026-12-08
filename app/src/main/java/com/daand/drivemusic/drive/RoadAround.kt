@@ -15,6 +15,8 @@ class RoadAround(
     val speedLimitKmh: Int = 0,
     /** Traffic lights on the road ahead, nearest first (from the traffic-lights map; empty without it). */
     val signals: List<Signal> = emptyList(),
+    /** A live traffic jam on the road ahead (NDW), distances already moved on to now; null = none known. */
+    val jam: com.daand.drivemusic.traffic.JamAhead? = null,
 ) {
     /** The nearest traffic light still ahead (or just passed), or null. */
     val nextSignal: Signal? get() = signals.firstOrNull()
@@ -48,7 +50,9 @@ class RoadAround(
  * The road across, in metres from the middle of the car's lane (positive = to the car's left): its edges and the
  * painted lines between lanes. Dutch roads: the car keeps to the right-hand lane of its own direction.
  */
-data class RoadLayout(val rightEdge: Float, val leftEdge: Float, val lines: List<LaneLine>) {
+data class RoadLayout(val rightEdge: Float, val leftEdge: Float, val lines: List<LaneLine>,
+                      /** The left edge of the car's own direction's lanes (the middle of a two-way road). */
+                      val mineLeft: Float = leftEdge) {
     data class LaneLine(val offset: Float, val dashed: Boolean)
 
     companion object {
@@ -68,7 +72,7 @@ data class RoadLayout(val rightEdge: Float, val leftEdge: Float, val lines: List
             val right = -laneM / 2
             val lines = ArrayList<LaneLine>()
             for (i in 1 until m + o) lines += LaneLine(right + i * laneM, dashed = i != m || m + o <= 2)
-            return RoadLayout(right, right + (m + o) * laneM, lines)
+            return RoadLayout(right, right + (m + o) * laneM, lines, right + m * laneM)
         }
     }
 }

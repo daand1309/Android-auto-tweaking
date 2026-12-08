@@ -1051,7 +1051,13 @@ class DriveModeActivity : Activity() {
             map?.let { mr.sideRoads(it, pose) }.orEmpty(),
             map?.let { mr.buildings(it) }.orEmpty(), pose,
             fromMap = map != null, speedLimitKmh = map?.maxSpeedKmh ?: 0,
-            signals = map?.let { mr.signals(it, pose, com.daand.drivemusic.drive.MapRoad.Glide.moved(speedMs, android.os.SystemClock.elapsedRealtime() - (fixed?.atMs ?: 0L))) }.orEmpty())
+            signals = map?.let { mr.signals(it, pose, com.daand.drivemusic.drive.MapRoad.Glide.moved(speedMs, android.os.SystemClock.elapsedRealtime() - (fixed?.atMs ?: 0L))) }.orEmpty(),
+            jam = fixed?.jam?.let { j ->
+                // Moved on by what the car drove since the fix, like the traffic lights.
+                val on = com.daand.drivemusic.drive.MapRoad.Glide.moved(speedMs, android.os.SystemClock.elapsedRealtime() - fixed.atMs)
+                com.daand.drivemusic.traffic.JamAhead(if (j.inJam) 0f else (j.aheadM - on).coerceAtLeast(0f),
+                    if (j.inJam) (j.lengthM - on).toInt().coerceAtLeast(1) else j.lengthM, j.delayS, j.kind, j.fromM - on, j.toM - on)
+            })
     }
 
     override fun onPause() {

@@ -1441,8 +1441,8 @@ class MainActivity : Activity() {
         mapPackRows(com.daand.drivemusic.roads.RoadPackStore, if (dutch) "Wegenkaart" else "Road map",
             if (dutch) "Download de wegenkaart" else "Download the road map", dutch)
         if (com.daand.drivemusic.roads.RoadPackStore.installed(this) == null) return
-        text(if (dutch) "Het snelheidsbord linksboven: de maximumsnelheid uit OpenStreetMap, en waar die ontbreekt die van Rijkswaterstaat. De kaart wordt elke maand ververst."
-             else "The speed sign top left: the limit from OpenStreetMap, and where that has none, Rijkswaterstaat's. The map is refreshed monthly.")
+        text(if (dutch) "Maximumsnelheid, rijstroken en wegbreedte uit OpenStreetMap, en waar die ontbreken die van Rijkswaterstaat (de breedte gemeten uit de BGT). De kaart wordt elke maand ververst."
+             else "Speed limits, lanes and road widths from OpenStreetMap, and where it has none, Rijkswaterstaat's (widths measured from the BGT). The map is refreshed monthly.")
         switch(if (dutch) "Verkeerslichten op de weg vooruit" else "Traffic lights on the road ahead", prefs.trafficLights) { prefs.trafficLights = it; render() }
         if (prefs.trafficLights) {
             mapPackRows(com.daand.drivemusic.roads.SignalPackStore, if (dutch) "Verkeerslichtenkaart" else "Traffic-lights map",
@@ -1452,6 +1452,11 @@ class MainActivity : Activity() {
                  else "Where the traffic lights stand, from OpenStreetMap: a stop line on the road, the pole beside it and how far the next one is. " +
                     "Whether it is red or green is not public - only certified service providers get that data.")
         }
+        switch(if (dutch) "Files op de weg vooruit" else "Traffic jams on the road ahead", prefs.trafficJams) { prefs.trafficJams = it; render() }
+        if (prefs.trafficJams) text(if (dutch) "Live van de NDW (de Nationale Databank Wegverkeersgegevens), elke 2 minuten: hoe ver de file is en hoeveel vertraging, en de weg rood waar hij staat. " +
+                "De hele landelijke lijst wordt opgehaald, je positie wordt niet verstuurd. Ongeveer 10 MB per uur rijden."
+             else "Live from NDW (the Dutch national road data office), every 2 minutes: how far the jam is and the delay, and the road red where it stands. " +
+                "The whole country's list is fetched, your position is never sent. About 10 MB per hour of driving.")
         switch(if (dutch) "Leer mijn vaste routes" else "Learn my usual routes", prefs.learnRoutes) { prefs.learnRoutes = it; render() }
         if (prefs.learnRoutes) {
             val learned = com.daand.drivemusic.roads.RouteMemory.get(this).size
@@ -1748,6 +1753,7 @@ class MainActivity : Activity() {
             "• APK & recalls (if you enter your plate): the plate is sent to the RDW's open data, weekly - never logged.\n" +
             "• FM tip: worked out on the phone from a built-in list of Dutch FM transmitters (frequencies: radios.nl; " +
             "places: © OpenStreetMap contributors) - nothing is sent.\n" +
+            "• Traffic jams (Drive Mode, real road, if on): NDW's list for the whole country, every 2 minutes - your position is never sent.\n" +
             "• Car screen shortcuts: Home / Work and up to 3 favourite contacts you pick yourself - stored on the phone only, never logged.\n" +
             "• No overlay, accessibility, SMS or storage access, and no access to your contact list (only a contact you pick).")
 

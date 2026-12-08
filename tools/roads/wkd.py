@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """
-Speed limits from Rijkswaterstaat's road features database (Wegkenmerkendatabase, WKD, CC-0) for the road pack:
-where an OpenStreetMap road has no maxspeed, the government's speed limit for that stretch of road fills it in.
-OSM's own maxspeed always wins (it is usually taken from the signs themselves).
+Rijkswaterstaat's road features database (Wegkenmerkendatabase, WKD, CC-0) for the road pack: where an
+OpenStreetMap road has no maxspeed, lanes or width, the WKD's value for that stretch of road fills it in.
+OSM's own value always wins (a speed limit there is usually taken from the signs themselves).
 
-    https://downloads.rijkswaterstaatdata.nl/wkd/geogegevens/GeoPackage/Maximum%20snelheden/<dd-mm-yyyy>.zip
-    -> <dd-mm-yyyy>/Snelheden.gpkg   (monthly; ~320 MB zipped, ~800 MB unzipped)
+    https://downloads.rijkswaterstaatdata.nl/wkd/geogegevens/GeoPackage/
+      Maximum%20snelheden/<dd-mm-yyyy>.zip -> Snelheden.gpkg     (speed limits, monthly)
+      Wegbreedte/<dd-mm-yyyy>/WKD_WEGBRDTV2.gpkg                 (road widths, measured from the BGT)
+      Rijstroken/<dd-mm-yyyy>/WKD_RIJ_DG_STR.gpkg                (lanes, main roads)
+
+Widths: only those the WKD rates reliable ("zeer betrouwbaar" / "betrouwbaar"); the median of an OSM road's samples.
+Lanes: the through lanes of a carriageway (RIJSTRKN), the most common along the road.
 
 The GeoPackage holds one row per part of a road section of the national road register (NWB), each with its own
 line (Dutch RD coordinates, EPSG:28992) and its limit (MAXSHD, km/h, or NVT / NOA). Used: rows the database is
@@ -144,16 +149,72 @@ def sample_line(xs, ys, step=STEP_M, skip=0.0):
 
 # ------------------------------------------------------------------ the WKD side
 
-class WkdSpeeds:
-    """The WKD speed limits as samples in a k-d tree; [speed_for] gives an OSM road's limit (or 0)."""
+def _speed(r):
+    """A speed-limit row: km/h for all day on a carriageway, when the WKD is sure of it."""
+    if r.get("BST_CODE") not in CAR_KINDS or r.get("BEGINTIJD") is not None or (r.get("BETRWBHEID") or "100%").strip() != "100%":
+        return None
+    try:
+        kmh = int(str(r.get("MAXSHD")).strip())
+    except (TypeError, ValueError):
+        return None                                     # NVT (not applicable), NOA (not known)
+    return kmh if 5 <= kmh <= 130 else None
 
-    def __init__(self, xs, ys, brg, directed, speed):
+
+def _width(r):
+    """A road-width row (measured from the BGT): decimetres, when the WKD rates it reliable."""
+    if (r.get("BETR") or "").strip().lower() not in ("zeer betrouwbaar", "betrouwbaar"):
+        return None
+    try:
+        dm = int(round(float(str(r.get("BREEDTE")).replace(",", ".")) * 10))
+    except (TypeError, ValueError):
+        return None                                     # onbekend
+    return dm if 20 <= dm <= 300 else None
+
+
+def _lanes(r):
+    """A lanes row: the through lanes of the carriageway (the road's both directions when it is one)."""
+    try:
+        n = int(r.get("RIJSTRKN"))
+    except (TypeError, ValueError):
+        return None
+    return n if 1 <= n <= 8 else None
+
+
+# name -> (the row's value, how an OSM road's samples become one value, the columns read)
+LAYERS = {
+    "speed": (_speed, "mode", ("MAXSHD", "KENM_RICHT", "BST_CODE", "BEGINTIJD", "BETRWBHEID")),
+    "width": (_width, "median", ("BREEDTE", "BETR")),
+    "lanes": (_lanes, "mode", ("RIJSTRKN",)),
+}
+
+
+def carriageway_ids(path, log=sys.stderr):
+    """The road sections (WVK_ID) that are carriageways, from the speed-limit GeoPackage (its BST_CODE)."""
+    c = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    table = c.execute("select table_name from gpkg_contents where data_type = 'features'").fetchone()[0]
+    ids = {i for i, k in c.execute(f"select WVK_ID, BST_CODE from '{table}'") if k in CAR_KINDS}
+    c.close()
+    print(f"WKD: {len(ids)} carriageway sections", file=log, flush=True)
+    return ids
+
+
+class WkdLines:
+    """One WKD layer (speed limits, road widths or lane counts) as samples along its lines in a k-d tree;
+    [values_for] gives each OSM road the value of the WKD line it runs along (or 0)."""
+
+    def __init__(self, xs, ys, brg, directed, value, layer="speed"):
         from scipy.spatial import cKDTree
-        self.xs, self.ys, self.brg, self.directed, self.speed = xs, ys, brg, directed, speed
+        self.xs, self.ys, self.brg, self.directed, self.value = xs, ys, brg, directed, value
+        self.layer = layer
         self.tree = cKDTree(np.column_stack((xs, ys))) if len(xs) else None
 
     @staticmethod
-    def read(path, log=sys.stderr):
+    def read(path, layer="speed", log=sys.stderr, only=None):
+        """[only]: road sections (WVK_ID) to use, e.g. [carriageway_ids]: the width and lane tables don't say
+        whether a section is a carriageway or a cycle path."""
+        value_of, _, wanted = LAYERS[layer]
+        if only is not None:
+            wanted = wanted + ("WVK_ID",)
         c = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
         table = c.execute("select table_name from gpkg_contents where data_type = 'features'").fetchone()[0]
         cols = {r[1] for r in c.execute(f"pragma table_info('{table}')")}
@@ -161,53 +222,51 @@ class WkdSpeeds:
         srs = c.execute("select srs_id from gpkg_contents where table_name = ?", (table,)).fetchone()[0]
         if srs != 28992:
             raise ValueError(f"expected RD coordinates (28992), got {srs}")
-        time_col = "BEGINTIJD" if "BEGINTIJD" in cols else "NULL"
-        sure_col = "BETRWBHEID" if "BETRWBHEID" in cols else "'100%'"
-        xs, ys, bs, ds, ss = [], [], [], [], []
+        have = [n for n in wanted if n in cols]
+        select = ", ".join(f'"{n}"' for n in have)
+        xs, ys, bs, ds, vs = [], [], [], [], []
         parts = ([], [], [], [], [])         # every few thousand rows folded into one array (small arrays cost)
 
         def fold():
-            for dst, src in zip(parts, (xs, ys, bs, ds, ss)):
+            for dst, src in zip(parts, (xs, ys, bs, ds, vs)):
                 if src:
                     dst.append(np.concatenate(src))
                     src.clear()
         rows = used = 0
-        for g, maxshd, richt, kind, begin, sure in c.execute(
-                f"select \"{geom}\", MAXSHD, KENM_RICHT, BST_CODE, {time_col}, {sure_col} from '{table}'"):
+        for rec in c.execute(f'select "{geom}", {select} from \'{table}\''):
             rows += 1
-            if kind not in CAR_KINDS or begin is not None or (sure or "").strip() != "100%":
+            r = dict(zip(have, rec[1:]))
+            if only is not None and r.get("WVK_ID") not in only:
                 continue
-            try:
-                kmh = int(str(maxshd).strip())
-            except (TypeError, ValueError):
-                continue                                    # NVT (not applicable), NOA (not known)
-            if not 5 <= kmh <= 130:
+            v = value_of(r)
+            if v is None:
                 continue
-            r = (richt or "B").strip().upper()
-            for lx, ly in gpkg_line(g):
+            richt = (r.get("KENM_RICHT") or "B").strip().upper()
+            for lx, ly in gpkg_line(rec[0]):
                 if len(lx) < 2:
                     continue
                 lat, lon = rd_to_wgs84(lx, ly)
                 px, py, brg = sample_line(*to_xy(lat, lon))
                 if not len(px):
                     continue
-                if r == "T":
+                if richt == "T":
                     brg = (brg + 180.0) % 360.0             # against the drawing direction
                 xs.append(px); ys.append(py); bs.append(brg.astype(np.float32))
-                ds.append(np.full(len(px), r in ("H", "T"))); ss.append(np.full(len(px), kmh, dtype=np.uint8))
+                ds.append(np.full(len(px), richt in ("H", "T"))); vs.append(np.full(len(px), v, dtype=np.uint16))
             used += 1
             if len(xs) >= 20000:
                 fold()
         c.close()
         fold()
         cat = (lambda a, t: np.concatenate(a) if a else np.empty(0, dtype=t))
-        w = WkdSpeeds(*(cat(a, t) for a, t in zip(parts, (np.float64, np.float64, np.float32, bool, np.uint8))))
-        print(f"WKD speed limits: {used} of {rows} road parts used, {len(w.xs)} samples", file=log, flush=True)
+        w = WkdLines(*(cat(a, t) for a, t in zip(parts, (np.float64, np.float64, np.float32, bool, np.uint16))), layer=layer)
+        print(f"WKD {layer}: {used} of {rows} road parts used, {len(w.xs)} samples", file=log, flush=True)
         return w
 
-    def speeds_for(self, ways, log=sys.stderr):
+    def values_for(self, ways, log=sys.stderr):
         """[ways]: list of (lat_deg array, lon_deg array, travel) where travel is 0 two-way, 1 one-way along the
-        drawing, 2 one-way against it. Returns one km/h per way, 0 where there is no clear answer."""
+        drawing, 2 one-way against it. Returns one value per way, 0 where there is no clear answer."""
+        how = LAYERS[self.layer][1]
         out = np.zeros(len(ways), dtype=np.int32)
         if self.tree is None or not ways:
             return out
@@ -238,53 +297,57 @@ class WkdSpeeds:
             ok = found & np.where(both, diff < ANGLE_DEG, axis < ANGLE_DEG)
             first = np.argmax(ok, axis=1)                                   # neighbours come nearest first
             hit = ok[np.arange(e - s), first]
-            got[s:e] = np.where(hit, self.speed[j[np.arange(e - s), first]], 0)
-        # Per way: enough samples found a limit, and they agree on it.
+            got[s:e] = np.where(hit, self.value[j[np.arange(e - s), first]], 0)
+        # Per way: enough samples found a value, and (mode) they agree on it, or (median) their middle value.
         samples = np.bincount(qw, minlength=len(ways))
         matched = got > 0
         order = np.lexsort((got[matched], qw[matched]))
-        mw, ms = qw[matched][order], got[matched][order]
+        mw, mv = qw[matched][order], got[matched][order]
         filled = 0
         if len(mw):
-            # Runs of (way, speed): the longest run per way is its most common limit.
-            change = np.flatnonzero((np.diff(mw) != 0) | (np.diff(ms) != 0)) + 1
-            starts = np.concatenate(([0], change)); ends = np.concatenate((change, [len(mw)]))
-            best = {}
-            total = {}
+            starts = np.concatenate(([0], np.flatnonzero(np.diff(mw) != 0) + 1))
+            ends = np.concatenate((starts[1:], [len(mw)]))
             for a, b in zip(starts.tolist(), ends.tolist()):
-                w = int(mw[a]); cnt = b - a
-                total[w] = total.get(w, 0) + cnt
-                if cnt > best.get(w, (0, 0))[0]:
-                    best[w] = (cnt, int(ms[a]))
-            for w, (cnt, kmh) in best.items():
-                if total[w] >= MIN_MATCHED * samples[w] and cnt >= MIN_AGREE * total[w]:
-                    out[w] = kmh
-                    filled += 1
-        print(f"WKD speed limits: {filled} of {len(ways)} roads matched", file=log, flush=True)
+                w = int(mw[a]); total = b - a
+                if total < MIN_MATCHED * samples[w]:
+                    continue
+                vals = mv[a:b]                                              # sorted
+                if how == "median":
+                    v = int(vals[total // 2])
+                else:
+                    change = np.flatnonzero(np.diff(vals) != 0) + 1
+                    rs = np.concatenate(([0], change)); re_ = np.concatenate((change, [total]))
+                    k = int(np.argmax(re_ - rs))
+                    if re_[k] - rs[k] < MIN_AGREE * total:
+                        continue
+                    v = int(vals[rs[k]])
+                out[w] = v
+                filled += 1
+        print(f"WKD {self.layer}: {filled} of {len(ways)} roads matched", file=log, flush=True)
         return out
 
 
 # ------------------------------------------------------------------ tests: write a small GeoPackage
 
-def write_test_gpkg(path, rows):
-    """rows: list of dicts with lat/lon lists (WGS84) and MAXSHD, KENM_RICHT, BST_CODE, BEGINTIJD, BETRWBHEID.
-    Only what [WkdSpeeds.read] reads; a real GeoPackage has far more."""
+def write_test_gpkg(path, rows, columns=("MAXSHD", "KENM_RICHT", "BST_CODE", "BEGINTIJD", "BETRWBHEID"),
+                    defaults=None):
+    """rows: list of dicts with lat/lon lists (WGS84) and the [columns] (missing ones from [defaults]).
+    Only what [WkdLines.read] reads; a real GeoPackage has far more."""
+    defaults = {"KENM_RICHT": "B", "BST_CODE": "RB", "BETRWBHEID": "100%", "BETR": "zeer betrouwbaar"} | (defaults or {})
     c = sqlite3.connect(path)
-    c.executescript("""
+    c.executescript(f"""
         create table gpkg_contents (table_name text primary key, data_type text, srs_id integer);
         create table gpkg_geometry_columns (table_name text, column_name text);
-        create table Snelheden (id integer primary key, geom blob, MAXSHD text, KENM_RICHT text, BST_CODE text,
-                                BEGINTIJD integer, BETRWBHEID text);
-        insert into gpkg_contents values ('Snelheden', 'features', 28992);
-        insert into gpkg_geometry_columns values ('Snelheden', 'geom');
+        create table T (id integer primary key, geom blob, {", ".join(f'"{n}"' for n in columns)});
+        insert into gpkg_contents values ('T', 'features', 28992);
+        insert into gpkg_geometry_columns values ('T', 'geom');
     """)
     for r in rows:
         x, y = wgs84_to_rd(r["lat"], r["lon"])
         env = struct.pack("<dddd", float(np.min(x)), float(np.max(x)), float(np.min(y)), float(np.max(y)))
         wkb = struct.pack("<BII", 1, 2, len(x)) + b"".join(struct.pack("<dd", a, b) for a, b in zip(x, y))
         blob = b"GP" + bytes([0, 0x03]) + struct.pack("<i", 28992) + env + wkb
-        c.execute("insert into Snelheden (geom, MAXSHD, KENM_RICHT, BST_CODE, BEGINTIJD, BETRWBHEID) values (?,?,?,?,?,?)",
-                  (blob, r.get("MAXSHD"), r.get("KENM_RICHT", "B"), r.get("BST_CODE", "RB"), r.get("BEGINTIJD"),
-                   r.get("BETRWBHEID", "100%")))
+        c.execute(f"insert into T (geom, {', '.join(columns)}) values (?{', ?' * len(columns)})",
+                  (blob, *[r.get(n, defaults.get(n)) for n in columns]))
     c.commit()
     c.close()

@@ -222,12 +222,24 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   Plus: slowing (brake pedal or speed −8 km/h over ~2 s, above 12 km/h) gives turns 45–135° at the first junction
   ≤50 m a −35 nudge (tips close calls only); on a ring, turning right = next exit (`planRing` firstExit).
 
-- **Speed limits from Rijkswaterstaat (after 1.403)**: owner asked for more accurate map data, then "add speed limit
-  to the map". `tools/roads/wkd_speeds.py` + `build_roads.py --speeds`: OSM roads with no maxspeed take the WKD's
-  (Wegkenmerkendatabase GeoPackage "Maximum snelheden", monthly, CC-0; only 100%-sure, all-day, carriageway rows;
-  8 m samples, 7 m / 25 deg, half covered + 3/4 agreeing). OSM's own wins; build log prints the agreement rate.
-  `roads.yml` downloads the newest zip (continue-on-error: OSM-only if it fails). No app format change: the speed sign
-  already shows any pack maxspeed. Next candidates: WKD lanes/widths, 3D BAG heights, BGT.
+- **Rijkswaterstaat WKD data (after 1.403)**: owner asked for more accurate map data ("road width is really good").
+  `tools/roads/wkd.py` + `build_roads.py --speeds/--widths/--lanes`: OSM roads with no maxspeed / width / lanes take
+  the WKD's (Wegkenmerkendatabase GeoPackages, CC-0; speed: only 100%-sure, all-day, carriageway rows; widths measured
+  from the BGT, reliable only, median; lanes RIJSTRKN, mode). Widths/lanes only on sections the speed table calls
+  carriageways (their tables hold cycle paths too). 8 m samples, 7 m / 25 deg, half covered + 3/4 agreeing. OSM wins;
+  the build log prints agreement rates. `roads.yml` downloads the newest of each (continue-on-error). No format change.
+  Lanes narrower than 2.5 m now drawn as they are (`MapRoad.layout` 1.5..4.5 m). 3D BAG heights: not added (bulk
+  download only via a JS page, tens of GB; OSM already got 3D BAG heights through TomTom's import). BGT: later.
+- **Live traffic jams (after 1.403)**: owner: "google shows if there is a traffic jam". NDW open data
+  `actueel_beeld.xml.gz` (DATEX II, ~350 KB, every minute; AbnormalTraffic records: queue line tail→head in the
+  direction of traffic, delay, queue length). `traffic/TrafficFeed` fetches the whole country every 2 min while
+  `MapRoadFeed` runs (Drive Mode + real road; nothing about the car is sent), stale after 10 min. `TrafficJams.ahead`:
+  along the drawn road (5 m samples, 25 m / 40 deg, not past the line's ends) → `JamAhead.fromM..toM` (the car's half
+  of the road tinted red/amber, `RoadShape.band`, `RoadLayout.mineLeft`); beyond it on motorway..secondary, the tail
+  straight ahead (cone 15%) and the queue running the car's way, up to 10 km. Chip under the others ("Jam in 2.4 km ·
+  +14 min" / "File over ..."; in it: "Jam · 1.2 km to go"). Setting "Traffic jams on the road ahead"
+  (`Prefs.trafficJams`, default on). Tests `TrafficJamsTest`. Ideas not done: spoken warning, Android Auto, NDW
+  temporary speed limits (`tijdelijke_verkeersmaatregelen_maximum_snelheden`), accidents.
 
 ## Current state (as of 1.384)
 

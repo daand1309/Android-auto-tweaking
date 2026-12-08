@@ -190,7 +190,8 @@ object MapRoad {
     fun layout(r: RoadAhead.Result): RoadLayout {
         val mine = r.lanesPerDirection.coerceAtLeast(1)
         val other = if (r.oneway) 0 else (r.lanesTotal - mine).coerceAtLeast(1)
-        return RoadLayout.of(mine, other, r.laneWidthM.takeIf { it in 2.5f..4.5f } ?: RoadLayout.LANE_M)
+        // Measured widths (Rijkswaterstaat's, from the BGT) make narrow country lanes narrow: down to 1.5 m a lane.
+        return RoadLayout.of(mine, other, r.laneWidthM.takeIf { it in 1.5f..4.5f } ?: RoadLayout.LANE_M)
     }
 
     /**
@@ -275,13 +276,17 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     private val speeds = ArrayDeque<Float>()
     /** Bumped by [stop]: a fix still queued on the worker when it stops is dropped, not published. */
     @Volatile private var generation = 0
+    /** Live traffic jams on ("Traffic jams on the road ahead"). */
+    @Volatile private var jams = false
 
     /**
      * The road around the car from one GPS fix: [result], when (elapsed realtime) the fix was taken, and the GPS
      * speed then (m/s, null without one: moves the map on when the car's own speed isn't read). One object, so a
      * frame never reads one fix's picture with another's time.
      */
-    class Fixed(val result: RoadAhead.Result, val atMs: Long, val speedMs: Float?)
+    class Fixed(val result: RoadAhead.Result, val atMs: Long, val speedMs: Float?,
+                /** A live traffic jam on the road ahead (NDW), or null. */
+                val jam: com.daand.drivemusic.traffic.JamAhead? = null)
 
     @Volatile private var latest: Fixed? = null
 
@@ -311,7 +316,10 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             val now = SystemClock.elapsedRealtime()
             if (now - savedAt > SAVE_EVERY_MS) { savedAt = now; memory?.save() }
             if (gen != generation) return@post   // stopped while matching
-            latest = r?.let { Fixed(it, if (atMs > 0) atMs else SystemClock.elapsedRealtime(), speed) }
+            val jam = if (r == null || !jams) null else runCatching {
+                com.daand.drivemusic.traffic.TrafficJams.ahead(com.daand.drivemusic.traffic.TrafficFeed.current(), r)
+            }.getOrNull()
+            latest = r?.let { Fixed(it, if (atMs > 0) atMs else SystemClock.elapsedRealtime(), speed, jam) }
         }
     }
 
@@ -323,6 +331,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         val prefs = com.daand.drivemusic.Prefs(ctx)
         val signals = com.daand.drivemusic.roads.SignalPackStore
         if (prefs.trafficLights) runCatching { signals.maybeUpdate(ctx) }   // the first time: fetched by itself on Wi-Fi
+        jams = prefs.trafficJams
+        if (jams) com.daand.drivemusic.traffic.TrafficFeed.start()
         memory = if (prefs.learnRoutes) com.daand.drivemusic.roads.RouteMemory.get(ctx) else null
         tracker = RoadTracker(pack, if (prefs.buildings3d) com.daand.drivemusic.roads.BuildingPackStore.open(ctx) else null,
             if (prefs.trafficLights) signals.open(ctx) else null, memory)
@@ -340,6 +350,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         worker?.post { m?.save(); speeds.clear() }
         feed.stop()
         feed.removeListener(listener)
+        com.daand.drivemusic.traffic.TrafficFeed.stop()
         thread?.quitSafely()
         thread = null; worker = null; tracker = null
         latest = null

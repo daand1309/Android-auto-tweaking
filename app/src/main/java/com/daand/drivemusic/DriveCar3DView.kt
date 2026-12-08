@@ -61,6 +61,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private var frameK = 1f
     private fun fk(share: Float): Float = 1f - Math.pow((1f - share).toDouble(), frameK.toDouble()).toFloat()
     private var speedKmh = 0
+    private var dutch = false
     private var speedShown = 0f
     private var rpm: Int? = null
     /** Labels shown (0..1): Drive Mode lets them fade in once the car has arrived from the home screen. */
@@ -121,6 +122,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** New reading (every second on the Car tab). */
     fun update(s: CarSnapshot?, rangeKm: Int?, resting: Boolean, dutch: Boolean) {
         val now = System.currentTimeMillis()
+        this.dutch = dutch
         speedKmh = s?.speedKmh ?: 0
         val newRpm = s?.rpm?.takeIf { s.engineRunning }
         if ((newRpm == null) != (rpm == null)) invalidate()
@@ -299,6 +301,16 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             // Rain: the tarmac darker and glossier (the lamps' reflections come with the scene).
             if (wet > 0.01f) { wetPaint.alpha = (wet * 0.38f * 255).toInt(); canvas.drawPath(it, wetPaint) }
         }
+        // A live traffic jam on the road ahead: the car's half of the road tinted where the queue stands.
+        roadNowCached?.jam?.let { j ->
+            if (j.fromM.isNaN()) return@let
+            val band = com.daand.drivemusic.drive.RoadShape.band(geo.centreM, maxOf(j.fromM, 0f), j.toM,
+                geo.layout.mineLeft, geo.layout.rightEdge) ?: return@let
+            for (k in band.indices) band[k] /= DriveCar.METRES_PER_UNIT.toFloat()
+            jamPaint.color = if (j.kind == com.daand.drivemusic.traffic.Jam.SLOW) Style.AMBER else Style.DANGER
+            jamPaint.alpha = 85
+            groundPath(g, frame, dst, band)?.let { canvas.drawPath(it, jamPaint) }
+        }
         edgePaint.strokeWidth = 2f * d
         for (e in geo.edges) strokeGround(canvas, dst, g, frame, e, edgePaint)
         dashPaint.strokeWidth = 3f * d; dashPaint.style = Paint.Style.STROKE
@@ -330,6 +342,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.restoreToCount(layer)
     }
     private val stopPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFEDEDED.toInt() }
+    private val jamPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stopTmp = FloatArray(8)
 
     /**
@@ -828,6 +841,48 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.drawText(label, ix + 10f * d + 8f * d, top + h / 2 - (chipText.ascent() + chipText.descent()) / 2, chipText)
     }
 
+    // ---- A live traffic jam ahead (NDW): a chip under the others, "Jam in 2.4 km · +14 min" ----
+    private var jamShown = 0f
+    private var jamLabel = ""
+    private var jamKey = ""
+    private var jamColor = Style.DANGER
+    private val jamDot = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private fun drawJamChip(canvas: Canvas) {
+        val j = roadNowCached?.jam?.takeIf { roadShown > 0.5f }
+        if (j != null) {
+            val tj = com.daand.drivemusic.traffic.TrafficJams
+            val delay = if (j.delayS >= 60) " · +${Math.round(j.delayS / 60f)} min" else ""
+            // Rounded calmly (the label changes every 100 m at most, not every frame).
+            val label = if (j.inJam) (if (dutch) "File · nog ${tj.distance(j.lengthM.toFloat(), true)}" else "Jam · ${tj.distance(j.lengthM.toFloat(), false)} to go")
+                else (if (dutch) "File over ${tj.distance(j.aheadM, true)}" else "Jam in ${tj.distance(j.aheadM, false)}") + delay
+            if (label != jamKey) { jamKey = label; jamLabel = label }
+            jamColor = if (j.kind == com.daand.drivemusic.traffic.Jam.SLOW) Style.AMBER else Style.DANGER
+        }
+        val target = if (j != null) 1f else 0f
+        jamShown = if (Motion.enabled) (jamShown + (target - jamShown) * fk(0.12f)).let { if (Math.abs(it - target) < 0.02f) target else it } else target
+        if (jamShown != target) invalidate()
+        if (jamShown <= 0.01f) return
+        val a = (jamShown * 255).toInt()
+        // Under the speed sign and the traffic-light chip, moving up as they go.
+        val top = 16f * d + 52f * d * limitShown + 40f * d * chipShown
+        chipText.textSize = 15f * resources.displayMetrics.scaledDensity
+        val h = 32f * d
+        val w = 12f * d + 10f * d + 8f * d + chipText.measureText(jamLabel) + 12f * d
+        chipRect.set(16f * d, top, 16f * d + w, top + h)
+        chipBg.alpha = (jamShown * 0xE6).toInt()
+        canvas.drawRoundRect(chipRect, h / 2, h / 2, chipBg)
+        // The icon: a short queue, three cars nose to tail (the status colour: red standing, amber slow).
+        jamDot.color = jamColor; jamDot.alpha = a
+        val ix = chipRect.left + 12f * d; val cy = top + h / 2
+        for (k in 0 until 3) {
+            chipRect.set(ix, cy - 8f * d + k * 6f * d, ix + 10f * d, cy - 4f * d + k * 6f * d)
+            canvas.drawRoundRect(chipRect, 1.5f * d, 1.5f * d, jamDot)
+        }
+        chipText.alpha = a
+        canvas.drawText(jamLabel, ix + 10f * d + 8f * d, top + h / 2 - (chipText.ascent() + chipText.descent()) / 2, chipText)
+    }
+
     private fun drawGlow(canvas: Canvas, dst: RectF) {
         if (glowColor == 0) return
         // Under the wheels (the frames keep a margin of shadow below the car), not cut off by the view's edge.
@@ -846,7 +901,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     }
 
     override fun drawOver(canvas: Canvas, dst: RectF, pos: Float) {
-        if (showRoad) { drawSpeedLimit(canvas); drawSignalChip(canvas) }
+        if (showRoad) { drawSpeedLimit(canvas); drawSignalChip(canvas); drawJamChip(canvas) }
         if (anchors.isEmpty()) return
         var settling = false
         // Lamps first (under the labels). Power on: taillights, then the headlights sweep up after them.

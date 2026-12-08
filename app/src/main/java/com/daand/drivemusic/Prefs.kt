@@ -472,6 +472,10 @@ class Prefs(context: Context) {
     var trafficLights: Boolean
         get() = sp.getBoolean("traffic_lights", true)
         set(v) = sp.edit().putBoolean("traffic_lights", v).apply()
+    /** Live traffic jams on the road ahead (NDW open data, the whole country's file: nothing about the car is sent). */
+    var trafficJams: Boolean
+        get() = sp.getBoolean("traffic_jams", true)
+        set(v) = sp.edit().putBoolean("traffic_jams", v).apply()
     /** Learn the owner's usual way at junctions, to predict the road ahead (kept on the phone only). */
     var learnRoutes: Boolean
         get() = sp.getBoolean("learn_routes", true)
@@ -691,7 +695,7 @@ class Prefs(context: Context) {
         "auto_update" to "bool", "greeting" to "bool", "greeting_dutch" to "bool", "pause_on_disconnect" to "bool",
         "remember_parking" to "bool", "road_conditions" to "bool", "set_volume" to "bool", "show_splash" to "bool",
         "weather" to "bool", "updates_weather" to "bool", "updates_news" to "bool", "ask_before_updates" to "bool",
-        "obd_enabled" to "bool", "service_reminder_on" to "bool", "cloud_voice_on" to "bool", "obd_unplug_reminder" to "bool", "animations" to "bool", "door_chime" to "bool", "real_road" to "bool", "buildings_3d" to "bool", "traffic_lights" to "bool", "learn_routes" to "bool", "obd_warmup" to "bool", "obd_fuel" to "bool",
+        "obd_enabled" to "bool", "service_reminder_on" to "bool", "cloud_voice_on" to "bool", "obd_unplug_reminder" to "bool", "animations" to "bool", "door_chime" to "bool", "real_road" to "bool", "buildings_3d" to "bool", "traffic_lights" to "bool", "traffic_jams" to "bool", "learn_routes" to "bool", "obd_warmup" to "bool", "obd_fuel" to "bool",
         "resume_delay" to "int", "start_delay" to "int", "volume_pct" to "int", "obd_ready_s" to "int", "service_km" to "int", "service_months" to "int", "service_sync_km" to "int", "service_sync_days" to "int",
         "speech_pitch" to "float", "speech_rate" to "float", "obd_engine_l" to "float",
         "tank_l" to "float", "fuel_price" to "float", "service_date" to "long", "service_sync_at" to "long", "weather_lat" to "float", "weather_lon" to "float",
