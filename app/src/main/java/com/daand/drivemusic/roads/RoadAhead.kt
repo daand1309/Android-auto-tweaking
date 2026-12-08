@@ -48,6 +48,9 @@ object RoadAhead {
      * times in three beats a straight on taken the rest of the time.
      */
     private const val LEARN_BONUS = 300.0
+    /** Braking or slowing clearly towards a junction within [SLOW_WITHIN_M]: worth this many degrees for a turn off. */
+    private const val SLOW_BONUS = 35.0
+    private const val SLOW_WITHIN_M = 50.0
     private const val HINT_FROM_M = 3.0
     private const val HINT_WITHIN_M = 70.0
     /** A roundabout's exits are looked for up to one lap of this length. */
@@ -233,6 +236,8 @@ object RoadAhead {
         turning: Int = 0,
         /** The owner's usual ways at junctions, learned while driving (null: not used). */
         memory: RouteMemory? = null,
+        /** The car is braking / clearly slowing down: a turn at the next junction is a little likelier. */
+        slowing: Boolean = false,
     ): Result {
         val frame = LocalFrame(match.lat, match.lon)
         val net = Net(source.waysNear(match.lat, match.lon, LOAD_RADIUS_M), frame)
@@ -245,7 +250,7 @@ object RoadAhead {
 
         val used = HashSet<Long>()   // edges (way, lower vertex) the centreline runs along
         used += edge(start, match.segment)
-        val plan = Plan(hint.coerceIn(-1, 1), entryHeadingDeg, turning.coerceIn(-1, 1), memory)
+        val plan = Plan(hint.coerceIn(-1, 1), entryHeadingDeg, turning.coerceIn(-1, 1), memory, slowing)
         val ahead = net.walk(start, match.segment, match.forward, aheadM, against = false, used = used, recordJunctions = true, plan = plan)
         val behind = net.walk(start, match.segment, !match.forward, backM, against = true, used = used, recordJunctions = false)
 
@@ -411,7 +416,10 @@ object RoadAhead {
      * What the route prediction knows for one walk ahead: the indicator ([hint]: -1 left, 1 right, 0 none) and the
      * car's heading before it drove onto the roundabout it is on, if it is on one ([entryHeadingDeg]).
      */
-    private class Plan(val hint: Int, val entryHeadingDeg: Double?, val turning: Int = 0, val memory: RouteMemory? = null) {
+    private class Plan(val hint: Int, val entryHeadingDeg: Double?, val turning: Int = 0, val memory: RouteMemory? = null,
+                       val slowing: Boolean = false) {
+        /** The slowing-down nudge is for the first junction only. */
+        var slowUsed = false
         var hintUsed = false
         var ring: Net.RingPlan? = null
         /** The ways the road ahead runs along (for drawing the roundabouts on it whole). */
@@ -474,7 +482,8 @@ object RoadAhead {
             val back = next - step
             if (plan != null && ways[way].roundabout && next in 0 until ways[way].size && back in 0 until ways[way].size) {
                 val now = MapMatcher.bearing(xs[way][next] - xs[way][back], ys[way][next] - ys[way][back])
-                plan.ring = planRing(way, back, step, plan.ringTarget(plan.entryHeadingDeg ?: now), plan.hint > 0, plan.memory)
+                // Indicating right, or already turning right (out of a left-turning ring): the next exit.
+                plan.ring = planRing(way, back, step, plan.ringTarget(plan.entryHeadingDeg ?: now), plan.hint > 0 || plan.turning > 0, plan.memory)
             }
             while (remaining > 1e-6) {
                 val w = ways[way]
@@ -542,6 +551,7 @@ object RoadAhead {
             var bestScore = Double.MAX_VALUE
             val hintNow = plan.hint != 0 && !plan.hintUsed && travelled in HINT_FROM_M..HINT_WITHIN_M
             val turningNow = plan.turning != 0 && travelled <= TURN_WITHIN_M
+            val slowNow = plan.slowing && !plan.slowUsed && travelled <= SLOW_WITHIN_M
             var bestHinted = false
             for (r in refsAt(k)) {
                 val w = ways[r.way]
@@ -569,6 +579,8 @@ object RoadAhead {
                         if (w.link && !cur.link) score += LINK_PENALTY
                         // What the owner usually does here, arriving this way.
                         plan.memory?.share(cur.latE6[v], cur.lonE6[v], heading, brg)?.let { score -= LEARN_BONUS * it }
+                        // Slowing down towards it: turning off is a little likelier than straight on (only tips a close call).
+                        if (slowNow && !w.roundabout && Math.abs(turn) in 45.0..135.0) score -= SLOW_BONUS
                         // Already turning that way, right at the junction: a road off to that side.
                         if (turningNow && !w.roundabout && turn * plan.turning > 0 && Math.abs(turn) in 35.0..160.0)
                             score = minOf(score, -TURN_BONUS + Math.abs(Math.abs(turn) - 90.0) * 0.3)
@@ -582,6 +594,7 @@ object RoadAhead {
             val b = best ?: return null
             if (!atEnd && b.way == wi && b.vertex == v && b.dir == step) return null    // straight on along this way
             if (bestHinted) plan.hintUsed = true
+            if (!cur.roundabout) plan.slowUsed = true
             // Onto a roundabout: plan its exit now (straight on from the way the car came in, or as indicated).
             if (ways[b.way].roundabout && !cur.roundabout) {
                 plan.ring = planRing(b.way, b.vertex, b.dir, plan.ringTarget(heading), plan.hint > 0 && !plan.hintUsed, plan.memory)

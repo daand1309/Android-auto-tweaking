@@ -112,4 +112,28 @@ class RouteMemoryTest {
         val (_, y) = endEastNorth(r, -215.0, 0.0)
         assertTrue(y > 60.0)
     }
+
+    @Test fun slowingDownTipsACloseCallTowardsTheTurn() {
+        val mem = RouteMemory(null)
+        val at = RoadTracker(TestScene.pack).onFix(fix(-240.0, 0.0, 90.0, acc = 3.0))!!.nextJunction!!
+        // Up the side road two times in three, the last time straight on: about 2 : 1.
+        for (out in listOf(0.0, 90.0, 0.0)) mem.record(at.latE6, at.lonE6, at.inDeg, out)
+        fun endY(slowing: Boolean): Double {
+            val m = MapMatcher(TestScene.pack).update(fix(-240.0, 0.0, 90.0, acc = 3.0))!!
+            val r = RoadAhead.compute(TestScene.pack, m, 90.0, memory = mem, slowing = slowing)
+            return endEastNorth(r, -240.0, 0.0).second
+        }
+        assertTrue(Math.abs(endY(false)) < 2.0)      // at a steady speed the bigger road straight on still wins
+        assertTrue(endY(true) > 60.0)                // slowing down for it: up the side road
+    }
+
+    @Test fun turningRightOnTheRingTakesTheNextExit() {
+        val m = MapMatcher(TestScene.pack).update(fix(-1000.0, -20.0, 90.0, acc = 3.0))!!
+        // Came in heading west (from the east arm): straight on would be the west exit, three quarters round.
+        val straight = RoadAhead.compute(TestScene.pack, m, 90.0, entryHeadingDeg = 270.0)
+        assertTrue(endEastNorth(straight, -1000.0, -20.0).first < -1020.0)
+        // Already turning right, out of the ring: the next exit, east.
+        val out = RoadAhead.compute(TestScene.pack, m, 90.0, entryHeadingDeg = 270.0, turning = 1)
+        assertTrue(endEastNorth(out, -1000.0, -20.0).first > -960.0)
+    }
 }

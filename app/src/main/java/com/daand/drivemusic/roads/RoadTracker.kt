@@ -24,16 +24,19 @@ class RoadTracker(
      * @param fix  the new GPS fix (bearing null when the fix has none)
      * @param carHeadingDeg  the heading the screen should be oriented to; null = the road's direction
      * @param hint  the indicator (-1 left, 1 right, 0 none): the route ahead takes the next road off that way
+     * @param slowing  braking or clearly slowing down: a turn at the next junction is a little likelier
      * @param turning  the car is turning already (gyroscope; -1 left, 1 right, 0 not): a junction right ahead is taken that way
      * @return the road around the car, or null when no road is close enough (draw the generic road then)
      */
-    fun onFix(fix: MapMatcher.Fix, carHeadingDeg: Double? = fix.bearingDeg, hint: Int = 0, turning: Int = 0): RoadAhead.Result? {
+    fun onFix(fix: MapMatcher.Fix, carHeadingDeg: Double? = fix.bearingDeg, hint: Int = 0, turning: Int = 0,
+              slowing: Boolean = false): RoadAhead.Result? {
         val m = matcher.update(fix) ?: return null
         if (memory != null) learn(m)
         // Remember the heading the car drives onto a roundabout with: its exit straight on is the likeliest.
         if (!m.way.roundabout) beforeRing = m.bearingDeg
         val r = RoadAhead.compute(source, m, carHeadingDeg, buildings = buildings, signals = signals, hint = hint,
-            entryHeadingDeg = if (m.way.roundabout) beforeRing else null, turning = turning, memory = memory)
+            entryHeadingDeg = if (m.way.roundabout) beforeRing else null, turning = turning, memory = memory,
+            slowing = slowing)
         if (memory != null) {
             // The junction watched until now is no longer the next one: the car is at it or past it.
             val w = watching

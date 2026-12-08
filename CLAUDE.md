@@ -219,6 +219,8 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   20 m (`turning`, curvature tighter than 35 m, `MapRoadFeed.TURNING_K`) −600 > learned −300×share > geometry;
   `planRing` takes the learned exit. Setting "Learn my usual routes" (`Prefs.learnRoutes`, default on) + "Forget learned
   routes". Saved every 60 s and when Drive Mode closes. Tests `RouteMemoryTest`.
+  Plus: slowing (brake pedal or speed −8 km/h over ~2 s, above 12 km/h) gives turns 45–135° at the first junction
+  ≤50 m a −35 nudge (tips close calls only); on a ring, turning right = next exit (`planRing` firstExit).
 
 ## Current state (as of 1.384)
 

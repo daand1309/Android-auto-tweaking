@@ -271,6 +271,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     /** The owner's usual ways at junctions ("Learn my usual routes"), or null when that is off. */
     @Volatile private var memory: com.daand.drivemusic.roads.RouteMemory? = null
     private var savedAt = 0L
+    /** The car's speed at the last fixes (km/h; worker thread only): to see it slowing down. */
+    private val speeds = ArrayDeque<Float>()
     /** Bumped by [stop]: a fix still queued on the worker when it stops is dropped, not published. */
     @Volatile private var generation = 0
 
@@ -299,7 +301,12 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             // Already turning (the gyroscope: tighter than a 35 m circle): a junction right ahead is taken that way.
             val k = motion.curvature()
             val turning = when { k == null -> 0; k > TURNING_K -> -1; k < -TURNING_K -> 1; else -> 0 }
-            val r = runCatching { t.onFix(fix, heading, hint, turning) }.getOrNull()
+            // Slowing down: the brake pedal, or the car's speed down by a clear step over the last two seconds.
+            val nowSpeed = com.daand.drivemusic.obd.ObdManager.live()?.speedKmh?.toFloat() ?: speed?.let { it * 3.6f }
+            val slowing = nowSpeed != null && nowSpeed > SLOWING_MIN_KMH &&
+                (body?.brake == true || speeds.firstOrNull()?.let { it - nowSpeed >= SLOWING_DROP_KMH } == true)
+            if (nowSpeed != null) { speeds.addLast(nowSpeed); while (speeds.size > 2) speeds.removeFirst() }
+            val r = runCatching { t.onFix(fix, heading, hint, turning, slowing) }.getOrNull()
             // The learned junctions are written now and then (and when Drive Mode closes), not on every pass.
             val now = SystemClock.elapsedRealtime()
             if (now - savedAt > SAVE_EVERY_MS) { savedAt = now; memory?.save() }
@@ -329,7 +336,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         generation++
         tracker = null
         // What was learned this drive: written on the worker before it ends.
-        memory?.let { m -> worker?.post { m.save() } }
+        val m = memory
+        worker?.post { m?.save(); speeds.clear() }
         feed.stop()
         feed.removeListener(listener)
         thread?.quitSafely()
@@ -345,5 +353,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         /** Curvature (1/m) above which the car counts as turning: a circle of 35 m, tighter than any road bend at speed. */
         const val TURNING_K = 1f / 35f
         const val SAVE_EVERY_MS = 60_000L
+        /** Slowing counts from this speed (crawling in a queue isn't about a junction) and by this much over ~2 s. */
+        const val SLOWING_MIN_KMH = 12f
+        const val SLOWING_DROP_KMH = 8f
     }
 }
