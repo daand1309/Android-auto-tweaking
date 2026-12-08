@@ -788,7 +788,7 @@ class DriveMonitorService : NotificationListenerService() {
     private val musicMinute = object : Runnable {
         override fun run() {
             if (!inDrive || driveEnded) return
-            runCatching { DriveLog.log(MusicStatus.line(musicFacts())) }
+            quietly("the music status line") { DriveLog.log(MusicStatus.line(musicFacts())) }
             handler.postDelayed(this, MusicStatus.EVERY_MS)
         }
     }
@@ -1030,7 +1030,7 @@ class DriveMonitorService : NotificationListenerService() {
                             // may have pressed pause or picked the radio in these 0.7 s.
                             val self = this
                             handler.postDelayed({
-                                if (startRunnable === self && (!requireCar || carConnected)) runCatching { c.transportControls.play() }
+                                if (startRunnable === self && (!requireCar || carConnected)) quietly("pressing play after stop") { c.transportControls.play() }
                             }, 700L)
                         } else {
                             DriveLog.log("START: pressing play (state=${stateName(state)})")
@@ -1693,7 +1693,7 @@ class DriveMonitorService : NotificationListenerService() {
             bounceReplayPending = false
             if (!carConnected || gen != connectGen || userPausedViaUi || RadioPlayer.on) return@postDelayed
             val c = findYtm() ?: return@postDelayed
-            if (c.playbackState?.state != PlaybackState.STATE_PLAYING) runCatching { c.transportControls.play() }
+            if (c.playbackState?.state != PlaybackState.STATE_PLAYING) quietly("pressing play after a bounce") { c.transportControls.play() }
         }, 1_500L)
     }
 

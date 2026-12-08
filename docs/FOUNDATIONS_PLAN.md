@@ -176,7 +176,10 @@ New features can carry on between phases, ideally in the newly split files, so t
 
 # Runbook — how each phase is done
 
-*Status: **waiting for the owner's "go".** Nothing below has started. Owner, 8 Dec 2026: "not yet, just document
+*Status: **Phase 0 built** (owner, 8 Dec 2026: "if you can build phase 0 and it doesn't affect the current app I
+will allow it"): 0.1 `quietly` in the core spots (only adds a `QUIET:` log line when something fails), 0.2 `PerfBaseline`
+(androidTest, never fails, writes `perf.txt` into the screenshots artifact), 0.3 `DriveFlowTest.aWholeDriveReplaysInOrder`.
+Phases 1-6: **waiting for the owner's "go".** Owner, 8 Dec 2026: "not yet, just document
 everything so when I say go phase 1 you are ready". Start a phase only on the owner's explicit "go phase N".
 Phase 0 is the safety net for Phase 1: on "go phase 1", do the small Phase 0 items 0.1–0.3 first, in the same
 version (or ask the owner if they want them separately).*

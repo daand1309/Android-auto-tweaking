@@ -320,14 +320,14 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             val slowing = nowSpeed != null && nowSpeed > SLOWING_MIN_KMH &&
                 (body?.brake == true || speeds.firstOrNull()?.let { it - nowSpeed >= SLOWING_DROP_KMH } == true)
             if (nowSpeed != null) { speeds.addLast(nowSpeed); while (speeds.size > 2) speeds.removeFirst() }
-            val r = runCatching { t.onFix(fix, heading, hint, turning, slowing) }.getOrNull()
+            val r = com.daand.drivemusic.quietly("map matching") { t.onFix(fix, heading, hint, turning, slowing) }
             // The learned junctions are written now and then (and when Drive Mode closes), not on every pass.
             val now = SystemClock.elapsedRealtime()
             if (now - savedAt > SAVE_EVERY_MS) { savedAt = now; memory?.save() }
             if (gen != generation) return@post   // stopped while matching
-            val jam = if (r == null || !jams) null else runCatching {
+            val jam = if (r == null || !jams) null else com.daand.drivemusic.quietly("finding jams ahead") {
                 com.daand.drivemusic.traffic.TrafficJams.ahead(com.daand.drivemusic.traffic.TrafficFeed.current(), r)
-            }.getOrNull()
+            }
             latest = r?.let { Fixed(it, if (atMs > 0) atMs else SystemClock.elapsedRealtime(), speed, jam) }
             fixes++
             if (r != null) onMap++
@@ -347,7 +347,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         val pack = com.daand.drivemusic.roads.RoadPackStore.open(ctx)
         if (pack == null) { why("off - no road map on the phone yet (download it on the app's Drive Mode page)"); return false }
         val signals = com.daand.drivemusic.roads.SignalPackStore
-        if (prefs.trafficLights) runCatching { signals.maybeUpdate(ctx) }   // the first time: fetched by itself on Wi-Fi
+        if (prefs.trafficLights) com.daand.drivemusic.quietly("updating the traffic-lights map") { signals.maybeUpdate(ctx) }   // the first time: fetched by itself on Wi-Fi
         jams = prefs.trafficJams
         if (jams) com.daand.drivemusic.traffic.TrafficFeed.start()
         memory = if (prefs.learnRoutes) com.daand.drivemusic.roads.RouteMemory.get(ctx) else null

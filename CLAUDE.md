@@ -290,7 +290,10 @@ compare to a known value". Odometer + steering angle are very likely; temps like
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that
-  file (Phase 1 has a function-by-function move map; Phase 0.1-0.3 go first). Easter eggs shipped in 1.418.
+  file (Phase 1 has a function-by-function move map). **Phase 0 done** (owner allowed it if the app is unaffected):
+  `quietly("what") { }` (Quietly.kt - like runCatching, logs `QUIET: <what> failed - <ErrorKind>` once per run; use it
+  where a silent failure would hide a real problem, not in parsers or cleanup), `PerfBaseline` androidTest → `perf.txt`
+  in the screenshots artifact (compare runs before/after a phase), `DriveFlowTest.aWholeDriveReplaysInOrder`.
 
 ## Current state (as of 1.384)
 

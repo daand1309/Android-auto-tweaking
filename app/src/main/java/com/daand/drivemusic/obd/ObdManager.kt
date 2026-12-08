@@ -1,5 +1,7 @@
 package com.daand.drivemusic.obd
 
+import com.daand.drivemusic.quietly
+
 import com.daand.drivemusic.RadioPlayer
 
 import android.Manifest
@@ -196,7 +198,7 @@ object ObdManager {
         lastReadingSavedAt = s.at
         val before = readingBefore?.snapshot?.takeIf { it.at < s.at }
         val saved = LastReading.Saved(s, rangeKm(s), before?.let { LastReading.changes(it, s) } ?: emptyList(), before?.at)
-        runCatching { LastReading.save(ctx, saved) }
+        quietly("saving the last reading") { LastReading.save(ctx, saved) }
         if (force) LastReading.logLine(saved)?.let { DriveLog.log(it) }
     }
 
@@ -294,8 +296,8 @@ object ObdManager {
         jobs.clear(); diagnosing = false; codesWanted = false
         // A "Teach the car" that was still queued is dropped above and will never clear its own flag.
         teaching = false
-        runCatching { saveFuelLevel() }
-        appCtx?.let { c -> runCatching { Prefs(c).gearLearned = gearCoach.save(); Prefs(c).modeFuel = modeFuel.save() } }
+        quietly("saving the fuel level") { saveFuelLevel() }
+        appCtx?.let { c -> quietly("saving gears and mode fuel") { Prefs(c).gearLearned = gearCoach.save(); Prefs(c).modeFuel = modeFuel.save() } }
         alertSink = null
         // Closing the socket also aborts a connect() that's still waiting.
         runCatching { link?.close() }
@@ -368,7 +370,7 @@ object ObdManager {
                 status = "Connected"
                 connectedThisDrive = true
                 // Only tell the monitor on the first link of this drive, not on every reconnect after a stall.
-                if (!linkedTold) { linkedTold = true; runCatching { onLinked?.invoke() } }
+                if (!linkedTold) { linkedTold = true; quietly("telling the screen it linked") { onLinked?.invoke() } }
                 vin = session.vin ?: vin
                 supportedCount = session.supported.size
                 lastEcuAnswerAt = System.currentTimeMillis()  // it just answered "0100"
@@ -526,7 +528,7 @@ object ObdManager {
         val deg = steeringMapping?.angle(bytes) ?: return
         val moved = steerAt == 0L || abs(deg - steerDeg) > STEER_CHANGE_DEG
         steerAt = System.currentTimeMillis()
-        if (moved) { steerDeg = deg; runCatching { onSteeringChanged?.invoke() } }
+        if (moved) { steerDeg = deg; quietly("a steering update on screen") { onSteeringChanged?.invoke() } }
     }
 
     private fun gotCluster(sample: Sample) {
@@ -535,7 +537,7 @@ object ObdManager {
         if (v == handbrake) return
         handbrake = v
         body?.let { body = it.copy(handbrake = v) }
-        runCatching { onBodyChanged?.invoke() }
+        quietly("a body update on screen") { onBodyChanged?.invoke() }
     }
 
     /** "Teach the car" has the adapter (see [teach]). */
@@ -668,7 +670,7 @@ object ObdManager {
             // Stopped (and maybe started again) during the read: don't write this round into the next drive.
             if (!alive(myGen)) break
             if (codesDue) { lastCodes = System.currentTimeMillis(); codesWanted = false }
-            while (true) { val job = jobs.poll() ?: break; runCatching { job(session) } }
+            while (true) { val job = jobs.poll() ?: break; quietly("an OBD job") { job(session) } }
             if (System.currentTimeMillis() - windowAt >= 5 * 60_000L) {
                 val q = session.questions - windowQ; val missed = session.unansweredWhileOn - windowMissed
                 if (q >= 20 && missed * 10 > q) DriveLog.log("OBD: last 5 min $missed of $q questions unanswered (${missed * 100 / q}%)" +
@@ -680,20 +682,20 @@ object ObdManager {
                 System.currentTimeMillis() - lastCatalystCheck > CATALYST_EVERY_MS) {
                 lastCatalystCheck = System.currentTimeMillis()
                 catalystChecks++
-                session.recheckCatalyst()?.let { c -> appCtx?.let { ctx -> runCatching { saveCatalyst(ctx, c, " (completed during the drive)") } } }
+                session.recheckCatalyst()?.let { c -> appCtx?.let { ctx -> quietly("saving the catalyst test") { saveCatalyst(ctx, c, " (completed during the drive)") } } }
             }
             latest = snap
-            runCatching { onLiveChanged?.invoke() }
+            quietly("a live update on screen") { onLiveChanged?.invoke() }
             // The once-a-connection extras (fuel type, catalyst test, unknown values) after the first numbers
             // are on screen, not before them.
             if (!extrasAsked) {
                 extrasAsked = true
                 try { session.startExtras() } catch (e: InterruptedException) { Thread.currentThread().interrupt(); break } catch (e: Exception) {}
-                appCtx?.let { c -> runCatching { afterConnect(c, session) } }
+                appCtx?.let { c -> quietly("after connecting") { afterConnect(c, session) } }
                 if (!alive(myGen)) break
             }
             if (LastReading.worthKeeping(snap)) { lastAnswered = snap; saveLastReading() }
-            snap.fuelPct?.takeIf { it in 0..100 }?.let { pct -> appCtx?.let { c -> runCatching { trackFuel(c, pct) } } }
+            snap.fuelPct?.takeIf { it in 0..100 }?.let { pct -> appCtx?.let { c -> quietly("tracking fuel") { trackFuel(c, pct) } } }
             val answered = snap.coolantC != null || snap.rpm != null || snap.speedKmh != null
             // Doors and lamps (Body) while a 3D car is on screen: every 2 s standing, every 5 s moving.
             if (bodyCheck && !answered && answeredBeforeBody) {
@@ -760,7 +762,7 @@ object ObdManager {
                 appCtx?.let { c ->
                     val prefs = Prefs(c)
                     if (lph != null && kmh != null && modeFuelAt > 0) modeFuel.add(prefs.driveStyle, kmh, lph, snap.at - modeFuelAt)
-                    if (snap.at - modeFuelSavedAt > 60_000L) { modeFuelSavedAt = snap.at; runCatching { prefs.modeFuel = modeFuel.save() } }
+                    if (snap.at - modeFuelSavedAt > 60_000L) { modeFuelSavedAt = snap.at; quietly("saving mode fuel") { prefs.modeFuel = modeFuel.save() } }
                 }
                 modeFuelAt = snap.at
             }
@@ -771,7 +773,7 @@ object ObdManager {
             val draftNow = System.currentTimeMillis()
             if (draftNow - lastDraftAt > 30_000L && trip.km >= 0.3) {
                 lastDraftAt = draftNow
-                appCtx?.let { c -> runCatching { TripHistory.saveDraft(c, record(trip, draftNow), draftNow) } }
+                appCtx?.let { c -> quietly("saving the trip draft") { TripHistory.saveDraft(c, record(trip, draftNow), draftNow) } }
             }
             if (!alive(myGen)) break
             recordRestingBattery(snap, onAlert)
@@ -788,7 +790,7 @@ object ObdManager {
                 onAlert(a)
             }
             // After the code was announced: what the car saved when it set it.
-            if (session.readFreezeIfDue()) session.freeze?.let { f -> appCtx?.let { c -> runCatching { saveFreeze(c, f) } } }
+            if (session.readFreezeIfDue()) session.freeze?.let { f -> appCtx?.let { c -> quietly("saving the freeze frame") { saveFreeze(c, f) } } }
             if (codesDue) {
                 // How often each code showed up is kept across drives (short drives add up).
                 appCtx?.let { c ->
@@ -804,13 +806,13 @@ object ObdManager {
             val waitingToStart = !crank.done && silent == 0 && !snap.engineRunning && (snap.volts ?: 0.0) in 9.0..CrankCheck.RUNNING_V &&
                 System.currentTimeMillis() - pollStartedAt < 5 * 60_000L
             if (waitingToStart) {
-                if (!crankPrompted) { crankPrompted = true; appCtx?.let { c -> runCatching { promptCrankCheck(c, onAlert) } } }
+                if (!crankPrompted) { crankPrompted = true; appCtx?.let { c -> quietly("the crank check prompt") { promptCrankCheck(c, onAlert) } } }
                 val end = roundStart + maxOf(interval, 8_000L)
                 var misses = 0
                 while (alive(myGen) && System.currentTimeMillis() < end && !crank.done) {
                     val v = session.adapterVolts()
                     if (v == null) misses++ else misses = 0
-                    v?.let { crank.add(System.currentTimeMillis(), it)?.let { r -> appCtx?.let { c -> runCatching { saveCrank(c, r, onAlert) } } } }
+                    v?.let { crank.add(System.currentTimeMillis(), it)?.let { r -> appCtx?.let { c -> quietly("saving the crank test") { saveCrank(c, r, onAlert) } } } }
                     // The starter pulls the OBD port's power down too: a cheap adapter can restart mid-crank
                     // and come back with its factory settings (echo on...). Set it up again, once.
                     if (crank.done || misses >= 3) {
@@ -899,7 +901,7 @@ object ObdManager {
             val extra = base.extra.toMutableMap()
             rpm?.let { extra[Elm327.PID_RPM] = it.toDouble() }; speed?.let { extra[Elm327.PID_SPEED] = it.toDouble() }
             latest = base.copy(at = System.currentTimeMillis(), rpm = rpm ?: base.rpm, speedKmh = speed ?: base.speedKmh, extra = extra)
-            runCatching { onLiveChanged?.invoke() }
+            quietly("a live update on screen") { onLiveChanged?.invoke() }
             val rest = QUICK_EVERY_MS - (System.currentTimeMillis() - asked)
             if (rest > 0) sleep(rest)
         }
@@ -915,8 +917,8 @@ object ObdManager {
         body = b
         // A door, the tailgate or the bonnet just opened (not merely found open on the first reading): chime.
         if (before != null && changed && com.daand.drivemusic.CarDoors.openParts(b).any { it !in com.daand.drivemusic.CarDoors.openParts(before) })
-            appCtx?.let { c -> runCatching { if (com.daand.drivemusic.Prefs(c).doorChime) com.daand.drivemusic.DoorChime.play(c) } }
-        if (changed) runCatching { onBodyChanged?.invoke() }
+            appCtx?.let { c -> quietly("the door chime") { if (com.daand.drivemusic.Prefs(c).doorChime) com.daand.drivemusic.DoorChime.play(c) } }
+        if (changed) quietly("a body update on screen") { onBodyChanged?.invoke() }
         return true
     }
 
@@ -942,7 +944,7 @@ object ObdManager {
         Thread({
             runCatching { TripHistory.add(ctx, rec); TripHistory.clearDraft(ctx) }
                 .onFailure { DriveLog.log("OBD: couldn't save the trip (${it.javaClass.simpleName})") }
-            runCatching { TripNotice.post(ctx, rec, Prefs(ctx)) }
+            quietly("the trip notice") { TripNotice.post(ctx, rec, Prefs(ctx)) }
             runCatching { checkTrends(ctx, rec.health) }.onFailure { DriveLog.log("OBD: trend check failed (${it.javaClass.simpleName})") }
         }, "trip-save").start()
     }

@@ -216,6 +216,32 @@ class DriveFlowTest {
         assertEquals(PlaybackState.STATE_PAUSED, currentState)
     }
 
+    /**
+     * Foundations plan, Phase 0.3: one whole drive replayed - get in, music starts, the music app stops by itself,
+     * it comes back, get out - and the milestones must appear in the drive log in this order. Pins what the drive
+     * "brain" does before Phase 2 rebuilds it as a state machine. Made-up drive: no places, names or numbers.
+     */
+    @Test
+    fun aWholeDriveReplaysInOrder() {
+        connectCar()
+        waitFor("start logged", 5_000) { log().contains("START: success") }
+        onMain { setState(PlaybackState.STATE_PAUSED) }   // YouTube Music stops by itself mid-drive
+        waitFor("pause logged", 5_000) { log().contains("!!! PAUSE #1 while driving") }
+        waitFor("auto-resume", 15_000) { log().contains("RESUME: auto-resuming") && currentState == PlaybackState.STATE_PLAYING }
+        onMain { service().simulateCarStateForTest(CarConnection.CONNECTION_TYPE_NOT_CONNECTED) }
+        waitFor("music paused on leaving", 5_000) { currentState == PlaybackState.STATE_PAUSED }
+        val text = log()
+        val milestones = listOf("=== CAR: Android Auto connected ===", "START: success", "!!! PAUSE #1 while driving",
+            "RESUME: auto-resuming", "Paused music because you left the car")
+        var from = 0
+        for (m in milestones) {
+            val at = text.indexOf(m, from)
+            assertTrue("'$m' missing or out of order:\n$text", at >= 0)
+            from = at + m.length
+        }
+        assertTrue(prefs.lastDrive.contains("1 pause(s)"))
+    }
+
     @Test
     fun leavingTheCarPausesMusicAndSavesSummary() {
         connectCar()
