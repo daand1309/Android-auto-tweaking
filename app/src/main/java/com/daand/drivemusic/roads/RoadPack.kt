@@ -72,6 +72,8 @@ class RoadWay(
         const val CLASS_RESIDENTIAL = 6
         const val CLASS_LIVING_STREET = 7
         const val CLASS_SERVICE = 8
+        /** Only in the cycle-path pack ([RoadPack.CYCLE_MAGIC]): a separate cycle path, drawn, never driven. */
+        const val CYCLE = 9
 
         const val ONEWAY_NO = 0
         const val ONEWAY_FORWARD = 1
@@ -187,7 +189,7 @@ class LocalFrame(val lat0: Double, val lon0: Double) {
  * a neighbour tile. The file is memory-mapped; tiles are decoded on demand and the most recent ones are
  * kept ([cacheTiles]). Safe to call from several threads.
  */
-class RoadPack private constructor(private val buf: ByteBuffer, private val cacheTiles: Int) : RoadSource {
+class RoadPack private constructor(private val buf: ByteBuffer, private val cacheTiles: Int, magic: String = MAGIC) : RoadSource {
     val version: Int
     /** yyyymmdd the pack was built. */
     val buildDate: Int
@@ -208,8 +210,7 @@ class RoadPack private constructor(private val buf: ByteBuffer, private val cach
     init {
         require(buf.capacity() >= HEADER_SIZE) { "pack too small" }
         buf.order(ByteOrder.LITTLE_ENDIAN)
-        require(buf.get(0) == 'D'.code.toByte() && buf.get(1) == 'M'.code.toByte() &&
-            buf.get(2) == 'R'.code.toByte() && buf.get(3) == 'P'.code.toByte()) { "not a road pack" }
+        require((0 until 4).all { buf.get(it) == magic[it].code.toByte() }) { "not a $magic pack" }
         version = buf.getInt(4)
         require(version == 1 || version == 2) { "unsupported road pack version $version" }
         buildDate = buf.getInt(8)
@@ -350,28 +351,32 @@ class RoadPack private constructor(private val buf: ByteBuffer, private val cach
         private const val DEFAULT_CACHE_TILES = 24
 
         /** Maps the file; null if it is missing, too small or not a (supported) pack. */
-        fun open(file: File, cacheTiles: Int = DEFAULT_CACHE_TILES): RoadPack? = try {
+        /** The road pack's magic; the cycle-path pack ([CYCLE_MAGIC], same layout, class [RoadWay.CYCLE]) has its own. */
+        const val MAGIC = "DMRP"
+        const val CYCLE_MAGIC = "DMCP"
+
+        fun open(file: File, cacheTiles: Int = DEFAULT_CACHE_TILES, magic: String = MAGIC): RoadPack? = try {
             RandomAccessFile(file, "r").use { raf ->
-                RoadPack(raf.channel.map(FileChannel.MapMode.READ_ONLY, 0, raf.length()), cacheTiles)
+                RoadPack(raf.channel.map(FileChannel.MapMode.READ_ONLY, 0, raf.length()), cacheTiles, magic)
             }
         } catch (e: Exception) {
             null
         }
 
         /** For tests and tools: a pack held in memory. */
-        fun fromBytes(bytes: ByteArray, cacheTiles: Int = DEFAULT_CACHE_TILES): RoadPack? = try {
-            RoadPack(ByteBuffer.wrap(bytes), cacheTiles)
+        fun fromBytes(bytes: ByteArray, cacheTiles: Int = DEFAULT_CACHE_TILES, magic: String = MAGIC): RoadPack? = try {
+            RoadPack(ByteBuffer.wrap(bytes), cacheTiles, magic)
         } catch (e: Exception) {
             null
         }
 
         /** Build date and size of a pack file without mapping it, or null if it is not a pack. */
-        fun peek(file: File): Pair<Int, Long>? = try {
+        fun peek(file: File, magic: String = MAGIC): Pair<Int, Long>? = try {
             file.inputStream().use { input ->
                 val h = ByteArray(HEADER_SIZE)
                 if (input.read(h) != HEADER_SIZE) return null
                 val b = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN)
-                if (String(h, 0, 4, Charsets.ISO_8859_1) != "DMRP" || b.getInt(4) !in 1..2) null else b.getInt(8) to file.length()
+                if (String(h, 0, 4, Charsets.ISO_8859_1) != magic || b.getInt(4) !in 1..2) null else b.getInt(8) to file.length()
             }
         } catch (e: Exception) {
             null

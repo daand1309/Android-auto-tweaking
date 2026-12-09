@@ -1499,6 +1499,13 @@ class MainActivity : Activity() {
                  else "From OpenStreetMap: arrows in the lanes before junctions, red cycle lanes, bus lanes, hard shoulders, " +
                     "zebra crossings and shark's teeth (also at every roundabout). Only where the map knows them - solid or dashed lines aren't in it.")
         }
+        switch(if (dutch) "Fietspaden" else "Cycle paths", prefs.cyclePaths) { prefs.cyclePaths = it; render() }
+        if (prefs.cyclePaths) {
+            mapPackRows(com.daand.drivemusic.roads.CyclePackStore, if (dutch) "Fietspadenkaart" else "Cycle-path map",
+                if (dutch) "Download de fietspadenkaart" else "Download the cycle-path map", dutch)
+            text(if (dutch) "De vrijliggende fietspaden uit OpenStreetMap, roodbruin naast de weg (fietsstroken op de weg zelf horen bij de wegmarkering)."
+                 else "Separate cycle paths from OpenStreetMap, red-brown beside the road (cycle lanes on the road itself are part of the road markings).")
+        }
         switch(if (dutch) "Files op de weg vooruit" else "Traffic jams on the road ahead", prefs.trafficJams) { prefs.trafficJams = it; render() }
         if (prefs.trafficJams) text(if (dutch) "Live van de NDW (de Nationale Databank Wegverkeersgegevens), elke 2 minuten: hoe ver de file is en hoeveel vertraging, en de weg rood waar hij staat. " +
                 "De hele landelijke lijst wordt opgehaald, je positie wordt niet verstuurd. Ongeveer 10 MB per uur rijden."

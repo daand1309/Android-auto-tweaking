@@ -17,9 +17,11 @@ class MarksAround(
     val cycleShared: List<FloatArray> = emptyList(),
     val bus: List<FloatArray> = emptyList(),
     val shoulder: List<FloatArray> = emptyList(),
+    /** Separate cycle paths beside the roads (the cycle-path map), drawn under the roads. */
+    val cyclePath: List<FloatArray> = emptyList(),
 ) {
-    val isEmpty get() = white.isEmpty() && cycle.isEmpty() && cycleShared.isEmpty() && bus.isEmpty() && shoulder.isEmpty()
-    val count get() = white.size + cycle.size + cycleShared.size + bus.size + shoulder.size
+    val isEmpty get() = white.isEmpty() && cycle.isEmpty() && cycleShared.isEmpty() && bus.isEmpty() && shoulder.isEmpty() && cyclePath.isEmpty()
+    val count get() = white.size + cycle.size + cycleShared.size + bus.size + shoulder.size + cyclePath.size
 
     companion object { val NONE = MarksAround() }
 }
@@ -35,10 +37,11 @@ internal class MarkBuilder(private val car: (Double, Double) -> RoadAhead.Pt, pr
     val cycleShared = ArrayList<FloatArray>()
     val bus = ArrayList<FloatArray>()
     val shoulder = ArrayList<FloatArray>()
+    val cyclePath = ArrayList<FloatArray>()
     private var points = 0
     val full get() = points >= maxPoints
 
-    fun build() = MarksAround(white, cycle, cycleShared, bus, shoulder)
+    fun build() = MarksAround(white, cycle, cycleShared, bus, shoulder, cyclePath)
 
     /** A polygon from (u, v) pairs in the local frame at ([px], [py]) facing ([dx], [dy]): u forward, v to the right. */
     fun local(into: MutableList<FloatArray>, px: Double, py: Double, dx: Double, dy: Double, vararg uv: Double) {

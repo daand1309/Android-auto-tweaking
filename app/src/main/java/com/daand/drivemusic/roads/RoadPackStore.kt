@@ -293,6 +293,16 @@ object ParkingPackStore : MapPackStore<BuildingPack>("parking-nl.bin", "car park
     override val autoInstall = true
 }
 
+/** The cycle-path map (`cycleways-nl.bin`, "DMCP": the road pack's layout): fietspaden drawn beside the roads. */
+object CyclePackStore : MapPackStore<RoadPack>("cycleways-nl.bin", "cycle-path map") {
+    override fun peek(f: File) = RoadPack.peek(f, RoadPack.CYCLE_MAGIC)
+    override fun openPack(f: File) = RoadPack.open(f, magic = RoadPack.CYCLE_MAGIC)
+    override fun wanted(p: Prefs) = p.realRoad && p.cyclePaths
+    override fun checkedAt(p: Prefs) = p.cyclesCheckedAt
+    override fun setCheckedAt(p: Prefs, at: Long) { p.cyclesCheckedAt = at }
+    override val autoInstall = true
+}
+
 /** The road-markings map (`markings-nl.bin`, "DMMK"): zebra crossings, give-way and stop lines from OSM. */
 object MarkingPackStore : MapPackStore<SignalPack>("markings-nl.bin", "road-markings map") {
     override fun peek(f: File) = RoadMarks.peek(f)

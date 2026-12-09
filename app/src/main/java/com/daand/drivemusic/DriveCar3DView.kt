@@ -286,14 +286,15 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             pose, networkPosed.update(r?.network.orEmpty(), pose, u), parkingPosed.update(r?.parking.orEmpty(), pose, u),
             r?.marks?.takeIf { !it.isEmpty }?.let { m ->
                 com.daand.drivemusic.roads.MarksAround(markPosed[0].update(m.white, pose, u), markPosed[1].update(m.cycle, pose, u),
-                    markPosed[2].update(m.cycleShared, pose, u), markPosed[3].update(m.bus, pose, u), markPosed[4].update(m.shoulder, pose, u))
+                    markPosed[2].update(m.cycleShared, pose, u), markPosed[3].update(m.bus, pose, u), markPosed[4].update(m.shoulder, pose, u),
+                    markPosed[5].update(m.cyclePath, pose, u))
             } ?: com.daand.drivemusic.roads.MarksAround.NONE)
             .also { roadGeo = it; roadGeoAt = now }
     }
     private val straightRoad by lazy { com.daand.drivemusic.drive.RoadShape.build(null) }
     private val networkPosed = Posed()
     private val parkingPosed = Posed()
-    private val markPosed = Array(5) { Posed() }
+    private val markPosed = Array(6) { Posed() }
 
     /**
      * Outlines placed once per GPS fix (x y pairs, metres, the picture's frame), moved on by the pose every time the road
@@ -358,6 +359,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
         // Car parks first (under everything): a slightly lighter, flat tarmac with a faint edge.
         for (pk in geo.parking) groundPath(g, frame, dst, pk)?.let { canvas.drawPath(it, parkingPaint); canvas.drawPath(it, parkingEdge) }
+        // Cycle paths beside the roads (the cycle-path map), under the roads where they cross.
+        fillGround(canvas, g, frame, dst, geo.marks.cyclePath, cyclePathPaint)
         for (n in geo.network) groundPath(g, frame, dst, n)?.let { canvas.drawPath(it, roadPaint) }
         for (side in geo.sides) groundPath(g, frame, dst, side)?.let { canvas.drawPath(it, roadPaint) }
         // Hard shoulders: road surface beyond the edge line.
@@ -422,6 +425,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private val cyclePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CYCLE_COLOR }
     private val cycleSharedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CYCLE_SHARED_COLOR }
     private val busPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BUS_COLOR }
+    private val cyclePathPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CYCLE_PATH_COLOR }
     private val marksPath = android.graphics.Path()
 
     /** Many small ground polygons in one path, one draw (arrows and teeth come by the hundred). */
@@ -1259,6 +1263,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         private const val CYCLE_COLOR = 0xFF6E2F2B.toInt()
         private const val CYCLE_SHARED_COLOR = 0xFF4A2F2D.toInt()
         private const val BUS_COLOR = 0xFF3E2D2C.toInt()
+        /** Dutch fietspaden: red-brown asphalt, a little darker than a cycle lane painted on the road. */
+        private const val CYCLE_PATH_COLOR = 0xFF55302C.toInt()
         private const val PARKING_EDGE_COLOR = 0x55D8DCE2
         private const val CHEVRONS = 4
         /** The painted lines' colours (the rainbow road borrows them for a while). */

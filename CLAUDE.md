@@ -367,6 +367,11 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   the other road; teeth on every roundabout entry; <= 5000 points), drawn in `DriveCar3DView` via `Posed` +
   `fillGround` (one path per paint). Setting "Road markings" (`Prefs.roadMarkings`, default on). Solid/dashed lines
   aren't in open data (told the owner). Tests `MarkingsTest`; RoadBench "marks" column.
+- **Cycle paths (9 Dec 2026)**: owner: "there are also bike lanes". `build_roads.py --cycleways` -> `cycleways-nl.bin`
+  (road-pack layout, magic "DMCP", class 9 CYCLE; cycleway + paths with bicycle=designated, private dropped) in the
+  `roads` prerelease, `CyclePackStore` (autoInstall), `RoadAhead.cyclePathsAround` -> `MarksAround.cyclePath` (strips at
+  their width or 2.5 m, <= 140 m, <= 3000 points), drawn under the roads around (`CYCLE_PATH_COLOR`). Setting "Cycle
+  paths" (`Prefs.cyclePaths`, default on). Test `MarkingsTest.cyclePathsBesideTheRoad`.
 - **Demo film + road fixes (9 Dec 2026)**: owner watched the demo: "roads jump all over the place, the car slides,
   the road only appears very close, the car goes in parking mode and the hazards go on". `DemoFilmTest` (unit test,
   needs roads-nl.bin at -Ddemo.roads or the scratch path, else skipped) plays the whole demo at 30 fps through the

@@ -323,17 +323,63 @@
   <node id="321" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0053597" lon="5.0149889"/>
   <node id="322" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0054497" lon="5.0149889"/>
   <node id="323" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0055396" lon="5.0149889"/>
-  <node id="324" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0050000" lon="5.0152811"/>
-  <node id="325" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0050000" lon="5.0158654"/>
-  <node id="326" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0053597" lon="5.0158654"/>
-  <node id="327" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0053597" lon="5.0152811"/>
-  <node id="328" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0058993" lon="5.0155732"/>
-  <node id="329" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0059893" lon="5.0155732"/>
-  <node id="330" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0060792" lon="5.0155732"/>
-  <node id="331" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0061691" lon="5.0155732"/>
-  <node id="332" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0062590" lon="5.0155732"/>
-  <node id="333" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0063490" lon="5.0155732"/>
-  <node id="334" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0064389" lon="5.0155732"/>
+  <node id="324" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0015486"/>
+  <node id="325" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0016947"/>
+  <node id="326" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0018408"/>
+  <node id="327" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0019868"/>
+  <node id="328" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0021329"/>
+  <node id="329" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0022790"/>
+  <node id="330" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0024251"/>
+  <node id="331" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0025712"/>
+  <node id="332" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0027173"/>
+  <node id="333" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0028634"/>
+  <node id="334" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0030095"/>
+  <node id="335" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0031556"/>
+  <node id="336" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0033017"/>
+  <node id="337" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0034477"/>
+  <node id="338" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0035938"/>
+  <node id="339" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0037399"/>
+  <node id="340" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0038860"/>
+  <node id="341" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0040321"/>
+  <node id="342" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0041782"/>
+  <node id="343" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0043243"/>
+  <node id="344" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0044704"/>
+  <node id="345" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0046165"/>
+  <node id="346" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0047626"/>
+  <node id="347" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0049086"/>
+  <node id="348" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0050547"/>
+  <node id="349" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0052008"/>
+  <node id="350" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0053469"/>
+  <node id="351" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0054930"/>
+  <node id="352" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0056391"/>
+  <node id="353" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0057852"/>
+  <node id="354" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0059313"/>
+  <node id="355" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0060774"/>
+  <node id="356" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0062235"/>
+  <node id="357" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0049281" lon="5.0063695"/>
+  <node id="358" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0050000" lon="5.0152811"/>
+  <node id="359" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0050899" lon="5.0152811"/>
+  <node id="360" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0152811"/>
+  <node id="361" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0052698" lon="5.0152811"/>
+  <node id="362" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0053597" lon="5.0152811"/>
+  <node id="363" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0054497" lon="5.0152811"/>
+  <node id="364" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0055396" lon="5.0152811"/>
+  <node id="365" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0050000" lon="5.0155732"/>
+  <node id="366" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0050899" lon="5.0155732"/>
+  <node id="367" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0155732"/>
+  <node id="368" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0052698" lon="5.0155732"/>
+  <node id="369" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0053597" lon="5.0155732"/>
+  <node id="370" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0054497" lon="5.0155732"/>
+  <node id="371" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0055396" lon="5.0155732"/>
+  <node id="372" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0050000" lon="5.0158654"/>
+  <node id="373" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0053597" lon="5.0158654"/>
+  <node id="374" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0058993" lon="5.0155732"/>
+  <node id="375" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0059893" lon="5.0155732"/>
+  <node id="376" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0060792" lon="5.0155732"/>
+  <node id="377" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0061691" lon="5.0155732"/>
+  <node id="378" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0062590" lon="5.0155732"/>
+  <node id="379" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0063490" lon="5.0155732"/>
+  <node id="380" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0064389" lon="5.0155732"/>
   <way id="1" version="1" timestamp="2026-12-01T00:00:00Z">
     <nd ref="1"/>
     <nd ref="2"/>
@@ -732,11 +778,6 @@
     <nd ref="325"/>
     <nd ref="326"/>
     <nd ref="327"/>
-    <nd ref="324"/>
-    <tag k="highway" v="residential"/>
-    <tag k="area" v="yes"/>
-  </way>
-  <way id="16" version="1" timestamp="2026-12-01T00:00:00Z">
     <nd ref="328"/>
     <nd ref="329"/>
     <nd ref="330"/>
@@ -744,6 +785,73 @@
     <nd ref="332"/>
     <nd ref="333"/>
     <nd ref="334"/>
+    <nd ref="335"/>
+    <nd ref="336"/>
+    <nd ref="337"/>
+    <nd ref="338"/>
+    <nd ref="339"/>
+    <nd ref="340"/>
+    <nd ref="341"/>
+    <nd ref="342"/>
+    <nd ref="343"/>
+    <nd ref="344"/>
+    <nd ref="345"/>
+    <nd ref="346"/>
+    <nd ref="347"/>
+    <nd ref="348"/>
+    <nd ref="349"/>
+    <nd ref="350"/>
+    <nd ref="351"/>
+    <nd ref="352"/>
+    <nd ref="353"/>
+    <nd ref="354"/>
+    <nd ref="355"/>
+    <nd ref="356"/>
+    <nd ref="357"/>
+    <tag k="highway" v="cycleway"/>
+    <tag k="width" v="2.5"/>
+    <tag k="oneway" v="no"/>
+  </way>
+  <way id="16" version="1" timestamp="2026-12-01T00:00:00Z">
+    <nd ref="358"/>
+    <nd ref="359"/>
+    <nd ref="360"/>
+    <nd ref="361"/>
+    <nd ref="362"/>
+    <nd ref="363"/>
+    <nd ref="364"/>
+    <tag k="highway" v="path"/>
+    <tag k="bicycle" v="designated"/>
+    <tag k="foot" v="designated"/>
+  </way>
+  <way id="17" version="1" timestamp="2026-12-01T00:00:00Z">
+    <nd ref="365"/>
+    <nd ref="366"/>
+    <nd ref="367"/>
+    <nd ref="368"/>
+    <nd ref="369"/>
+    <nd ref="370"/>
+    <nd ref="371"/>
+    <tag k="highway" v="cycleway"/>
+    <tag k="access" v="private"/>
+  </way>
+  <way id="18" version="1" timestamp="2026-12-01T00:00:00Z">
+    <nd ref="358"/>
+    <nd ref="372"/>
+    <nd ref="373"/>
+    <nd ref="362"/>
+    <nd ref="358"/>
+    <tag k="highway" v="residential"/>
+    <tag k="area" v="yes"/>
+  </way>
+  <way id="19" version="1" timestamp="2026-12-01T00:00:00Z">
+    <nd ref="374"/>
+    <nd ref="375"/>
+    <nd ref="376"/>
+    <nd ref="377"/>
+    <nd ref="378"/>
+    <nd ref="379"/>
+    <nd ref="380"/>
     <tag k="highway" v="construction"/>
   </way>
 </osm>

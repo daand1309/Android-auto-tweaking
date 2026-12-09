@@ -156,6 +156,18 @@ versus dashed lines and exact paint positions, so lane lines stay laid out from 
 python3 tools/roads/build_markings.py netherlands-latest.osm.pbf markings-nl.bin --verify
 ```
 
+## Cycle paths (`cycleways-nl.bin`, the road pack's layout with magic "DMCP")
+
+`build_roads.py --cycleways` writes the separate cycle paths (fietspaden) in the road pack's own format (v2), magic
+`"DMCP"` so a road reader never takes it for roads: `highway=cycleway`, and `path`/`footway`/`bridleway`/`track` with
+`bicycle=designated`; private ones dropped; every way class 9 (`cycleway`), its width when mapped. The road map itself
+never has them (a car isn't matched to a fietspad). The app draws them as a dark red strip beside the road
+(`RoadAhead.cyclePathsAround`, within 140 m), setting "Cycle paths".
+
+```
+python3 tools/roads/build_roads.py netherlands-latest.osm.pbf cycleways-nl.bin --verify --cycleways
+```
+
 ## Car parks (`parking-nl.bin`, the buildings pack's "DMRB" v1)
 
 `build_buildings.py --parking` keeps the outlines of `amenity=parking` areas at ground level (not

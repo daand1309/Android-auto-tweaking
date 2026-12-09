@@ -97,6 +97,26 @@ class MarkingsTest {
         assertTrue(teeth.all { mid(it).first > 4f })
     }
 
+    @Test fun cyclePathsBesideTheRoad() {
+        // cycle-test.bin (the same scene, --cycleways): a fietspad 8 m south of CURVE, a designated path at x = 560.
+        val bytes = TestScene::class.java.getResourceAsStream("/cycle-test.bin")!!.use { it.readBytes() }
+        assertTrue("a road-pack reader doesn't take it", RoadPack.fromBytes(bytes) == null)
+        val cycles = RoadPack.fromBytes(bytes, magic = RoadPack.CYCLE_MAGIC)!!
+        assertEquals(2, cycles.waysNear(TestScene.LAT0, TestScene.LON0, 2000.0).size)
+        assertTrue(cycles.waysNear(TestScene.LAT0, TestScene.LON0, 2000.0).all { it.cls == RoadWay.CYCLE })
+        val m = MapMatcher(TestScene.pack).update(fix(-300.0, 0.0, 90.0))!!
+        val r = RoadAhead.compute(TestScene.pack, m, cycleways = cycles)
+        // Without road markings asked for: only the cycle path, on the car's right (south), 2.5 m wide.
+        assertTrue(r.marks.white.isEmpty() && r.marks.cycle.isEmpty())
+        assertEquals(1, r.marks.cyclePath.size)
+        val xs = r.marks.cyclePath[0].let { a -> (0 until a.size / 2).map { a[2 * it] } }
+        // 8 m south of the road's middle, the car 1.5 m right of it: x (left) about -6.5, 1.25 m either side.
+        assertEquals(-6.5f, (xs.min() + xs.max()) / 2, 0.3f)
+        assertEquals(2.5f, xs.max() - xs.min(), 0.2f)
+        // And the road map's own pack never has them (cycle paths aren't roads to match a car to).
+        assertTrue(TestScene.pack.waysNear(TestScene.LAT0, TestScene.LON0, 2000.0).none { it.cls == RoadWay.CYCLE })
+    }
+
     @Test fun theMarkingsPackReads() {
         val bytes = TestScene::class.java.getResourceAsStream("/markings-test.bin")!!.use { it.readBytes() }
         val p = RoadMarks.fromBytes(bytes)

@@ -19,6 +19,8 @@ class RoadTracker(
     /** Road markings wanted (lanes from the road map); [markings] adds zebras, give-way and stop lines. */
     private val marks: Boolean = false,
     private val markings: SignalSource? = null,
+    /** The cycle-path map; null = none drawn. */
+    private val cycleways: RoadSource? = null,
 ) {
     private val matcher = MapMatcher(source)
 
@@ -39,7 +41,7 @@ class RoadTracker(
         if (memory != null) learn(m)
         // Remember the heading the car drives onto a roundabout with: its exit straight on is the likeliest.
         if (!m.way.roundabout) beforeRing = m.bearingDeg
-        val r = RoadAhead.compute(source, m, carHeadingDeg, buildings = buildings, signals = signals, parking = parking, marks = marks, markings = markings, hint = hint,
+        val r = RoadAhead.compute(source, m, carHeadingDeg, buildings = buildings, signals = signals, parking = parking, marks = marks, markings = markings, cycleways = cycleways, hint = hint,
             entryHeadingDeg = if (m.way.roundabout) beforeRing else null, turning = turning, memory = memory,
             slowing = slowing)
         if (memory != null) {

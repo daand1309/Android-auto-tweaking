@@ -30,7 +30,11 @@ HEADER_SIZE = 48
 INDEX_ENTRY = 12
 
 CLASSES = ["motorway", "trunk", "primary", "secondary", "tertiary",
-           "unclassified", "residential", "living_street", "service"]
+           "unclassified", "residential", "living_street", "service", "cycleway"]
+CYCLE_CLASS = 9
+# --cycleways: the cycle-path pack ("DMCP", same layout, class 9 only) instead of the car roads.
+CYCLE_MAGIC = b"DMCP"
+CYCLE_MODE = False
 CLASS_ID = {n: i for i, n in enumerate(CLASSES)}
 LINKS = {n + "_link": n for n in ("motorway", "trunk", "primary", "secondary", "tertiary")}
 
@@ -175,10 +179,32 @@ def compact_marks(m):
     return NO_MARKS if b == NO_MARKS else b
 
 
+def cycle_attrs(tags):
+    """Returns (CYCLE_CLASS, flags dict) for a separate cycle path (fietspad), or None."""
+    hw = tags.get("highway")
+    if hw == "cycleway":
+        pass
+    elif hw in ("path", "footway", "bridleway", "track") and tags.get("bicycle") == "designated":
+        pass
+    else:
+        return None
+    if tags.get("area") == "yes" or tags.get("access") in ("no", "private") or tags.get("bicycle") in ("no", "private"):
+        return None
+    ow = tags.get("oneway:bicycle", tags.get("oneway", ""))
+    oneway = 1 if ow in ("yes", "true", "1") else 2 if ow in ("-1", "reverse") else 0
+    bridge = tags.get("bridge", "no") not in ("no", "")
+    tunnel = tags.get("tunnel", "no") not in ("no", "")
+    layer = max(-4, min(3, _first_int(tags.get("layer"))))
+    return CYCLE_CLASS, dict(link=False, oneway=oneway, roundabout=False, bridge=bridge, tunnel=tunnel, layer=layer,
+                             lanes=None, width_dm=parse_width_dm(tags.get("width")), speed=None, marks=None)
+
+
 def way_attrs(tags):
     """Returns (class_id, flags dict) for a car road, or None if the way is not kept."""
+    if CYCLE_MODE:
+        return cycle_attrs(tags)
     hw = tags.get("highway")
-    if not hw:
+    if not hw or hw == "cycleway":
         return None
     link = hw in LINKS
     base = LINKS.get(hw, hw)
@@ -541,7 +567,7 @@ def write_pack(path, ways, blobs, date):
     keys = sorted(blobs, key=lambda k: (k[0] << 16) | k[1])
     lats = [v for w in ways for v in w.lat]
     lons = [v for w in ways for v in w.lon]
-    header = bytearray(MAGIC)
+    header = bytearray(CYCLE_MAGIC if CYCLE_MODE else MAGIC)
     header += struct.pack("<IIiiiiIIIII", VERSION, date, min(lats), min(lons), max(lats), max(lons),
                           TILE_LAT, TILE_LON, len(keys), len(ways), 0)
     assert len(header) == HEADER_SIZE
@@ -564,8 +590,8 @@ def read_pack(path):
     """Decodes a pack: (header dict, {(row, col): [way dict, ...]})."""
     with open(path, "rb") as f:
         buf = f.read()
-    if buf[:4] != MAGIC:
-        raise ValueError("not a DMRP file")
+    if buf[:4] not in (MAGIC, CYCLE_MAGIC):
+        raise ValueError("not a DMRP / DMCP file")
     (version, date, min_lat, min_lon, max_lat, max_lon, tile_lat, tile_lon, tiles, way_count, _res) = \
         struct.unpack_from("<IIiiiiIIIII", buf, 4)
     if version not in (1, 2):
@@ -693,9 +719,13 @@ def main():
     ap.add_argument("--speeds", help="Rijkswaterstaat WKD speed limits (Snelheden.gpkg): fills in roads without a maxspeed")
     ap.add_argument("--widths", help="WKD road widths (WKD_WEGBRDTV2.gpkg): fills in roads without a width")
     ap.add_argument("--lanes", help="WKD lanes (WKD_RIJ_DG_STR.gpkg): fills in roads without a lane count")
+    ap.add_argument("--cycleways", action="store_true",
+                    help="build the cycle-path pack (DMCP: highway=cycleway, paths with bicycle=designated) instead")
     ap.add_argument("--index", default="sparse_file_array",
                     help="osmium node location index (sparse_file_array is on-disk; flex_mem is fine for tiny files)")
     args = ap.parse_args()
+    global CYCLE_MODE
+    CYCLE_MODE = args.cycleways
 
     date = int(args.date) if args.date else int(datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d"))
     col = read_roads(args.input, args.index)
