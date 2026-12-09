@@ -102,6 +102,17 @@ class CarDoorsTest {
         assertEquals(0, ground.clip(36, floatArrayOf(-0.2f, 3f, 0.2f, 3f, 0f, 4f)).size)
     }
 
+    @Test fun groundShiftMovesEveryPointBackTheSame() {
+        // The road moves on between its 30 Hz updates: a shift is the same as every point given that much further back.
+        val g = DriveCar.Ground.parse(File("src/main/assets/car3d/anchors.json").readText())!!
+        val a = android.graphics.PointF(); val b = android.graphics.PointF()
+        assertTrue(g.project(36, 0.1f, -2f, a))
+        g.shiftY = 0.25f
+        assertTrue(g.project(36, 0.1f, -2.25f, b))
+        assertEquals(a.x, b.x, 1e-5f); assertEquals(a.y, b.y, 1e-5f)
+        assertEquals(g.w(36, 0.1f, -2.25f), DriveCar.Ground.parse(File("src/main/assets/car3d/anchors.json").readText())!!.w(36, 0.1f, -2f), 1e-5f)
+    }
+
     @Test fun baySlidesAwayBehind() {
         val parked = DriveCar.bayLines(0f)
         assertEquals(7, parked.size)

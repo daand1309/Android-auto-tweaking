@@ -433,6 +433,15 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   `MapRoad.signs` (pole 0.9 m beyond the right edge, signs within 6 m share a pole, `level`), `DriveCar3DView.drawSigns`
   (face-on Dutch sign art; "Gemeente" + name on blue). Setting "Traffic signs and municipality borders"
   (`Prefs.roadSigns`, default on). Tests `SignPackTest` (`tools/roads/test/make_signs_test.py`).
+- **Jumpy roads + speed on the phone (9 Dec 2026, after 1.452)**: owner ran the demo: "terrible performance again",
+  "the roads look very jumpy". The road geometry is worked out 30x/s (`ROAD_EVERY_MS`) but the A57 draws at 120 Hz: the
+  ground (roads around, route, paint, car parks) stood still for 3 frames then stepped. Now `DriveCar.Ground.shiftY`
+  (= `signalMoved()`, set in `drawRoad`, reset after) moves every ground point on each frame; dashes take their phase from
+  `travelledAtGeo`, stop lines no longer add `on` themselves. Drive Mode asks for 60 Hz (`DriveModeActivity.sixtyHz`,
+  `preferredDisplayModeId`). Paint / cycle paths / car parks drawn nearer (`MARKS_DRAW_M` 90, `CYCLE_DRAW_M` 110,
+  `PARKING_DRAW_M` 120; roads stay 160). **PERF line** in the drive log once a minute while Drive Mode shows (FrameMetrics:
+  frames, Hz, p50/p90/p99, % slow; main-thread drawing per frame: road / buildings / all, `DriveCar3DView.takePerf`) -
+  read it in the owner's next log before more speed work. RoadBench now also fetches cycle paths + signs ("signs" column).
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

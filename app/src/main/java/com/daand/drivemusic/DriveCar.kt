@@ -84,14 +84,20 @@ object DriveCar {
      */
     class Ground(private val h: List<FloatArray>) {
         val frames get() = h.size
-        fun w(frame: Int, x: Float, y: Float): Float = h.getOrNull(frame)?.let { it[6] * x + it[7] * y + it[8] } ?: 0f
+        /**
+         * Every ground point is seen [shiftY] model units further back (+y) than given: the road drawn since it was
+         * last worked out (30 times a second) moves on with the car every frame instead of in 30 Hz steps.
+         */
+        var shiftY = 0f
+        fun w(frame: Int, x: Float, y: Float): Float = h.getOrNull(frame)?.let { it[6] * x + it[7] * (y + shiftY) + it[8] } ?: 0f
 
         /** Where ground point ([x], [y]) is in [frame] (0..1 of the frame) into [out]; false = behind the camera. */
         fun project(frame: Int, x: Float, y: Float, out: android.graphics.PointF): Boolean {
             val m = h.getOrNull(frame) ?: return false
-            val w = m[6] * x + m[7] * y + m[8]
+            val yy = y + shiftY
+            val w = m[6] * x + m[7] * yy + m[8]
             if (w < MIN_W) return false
-            out.set((m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w)
+            out.set((m[0] * x + m[1] * yy + m[2]) / w, (m[3] * x + m[4] * yy + m[5]) / w)
             return true
         }
 

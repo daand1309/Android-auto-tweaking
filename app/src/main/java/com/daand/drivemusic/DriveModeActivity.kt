@@ -96,6 +96,7 @@ class DriveModeActivity : Activity() {
 
     override fun onDestroy() {
         if (open?.get() === this) open = null
+        stopFrameWatch()
         if (demo && !isChangingConfigurations) { com.daand.drivemusic.drive.DemoDrive.stop(); DriveLog.log("DEMO: ended") }
         UpdatePrompt.removeListener(promptChanged)
         RadioPlayer.removeListener(radioChanged)
@@ -323,6 +324,67 @@ class DriveModeActivity : Activity() {
     private lateinit var carStatus: TextView
     /** The 3D car with live values; null when switched off or the frames are missing. */
     private var car3d: DriveCar3DView? = null
+
+    /**
+     * Drive Mode at 60 Hz, not the A57's 120: the 3D scene (road, buildings, markings) is redrawn every frame, and at
+     * 120 Hz the phone had twice the work and dropped frames unevenly (owner, 9 Dec 2026: "terrible performance").
+     * 60 smooth frames look better than 120 uneven ones. Only a wish: the system decides.
+     */
+    private fun sixtyHz() = quietly("Drive Mode at 60 Hz") {
+        val d = if (android.os.Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+        val now = d?.mode ?: return@quietly
+        val best = d.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+            .minByOrNull { Math.abs(it.refreshRate - 60f) } ?: return@quietly
+        if (best.modeId != now.modeId) window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+    }
+
+    // ---- How smoothly Drive Mode draws on the owner's phone: one PERF line a minute in the drive log ----
+    private val frameMs = IntArray(4000)
+    private var frameN = 0
+    private var frameListener: android.view.Window.OnFrameMetricsAvailableListener? = null
+    private val frameReport = object : Runnable {
+        override fun run() {
+            reportFrames()
+            handler.postDelayed(this, PERF_EVERY_MS)
+        }
+    }
+
+    private fun startFrameWatch() = quietly("frame timing") {
+        val l = android.view.Window.OnFrameMetricsAvailableListener { _, m, _ ->
+            if (m.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
+            synchronized(frameMs) {
+                if (frameN < frameMs.size) frameMs[frameN++] = (m.getMetric(android.view.FrameMetrics.TOTAL_DURATION) / 100_000L).toInt()
+            }
+        }
+        window.addOnFrameMetricsAvailableListener(l, handler)
+        frameListener = l
+        handler.postDelayed(frameReport, PERF_EVERY_MS)
+    }
+
+    private fun stopFrameWatch() {
+        frameListener?.let { l -> runCatching { window.removeOnFrameMetricsAvailableListener(l) } }
+        frameListener = null
+        handler.removeCallbacks(frameReport)
+    }
+
+    /** The last minute's frames: how many, how long they took (tenths of ms), and where the main thread's time went. */
+    private fun reportFrames() {
+        val times = synchronized(frameMs) { frameMs.copyOf(frameN).also { frameN = 0 } }
+        val parts = car3d?.takePerf()
+        if (times.size < 30) return
+        times.sort()
+        fun pct(p: Int) = times[((times.size - 1) * p / 100)] / 10f
+        val budget = 1000f / (window.decorView.display?.refreshRate ?: 60f)
+        val slow = times.count { it / 10f > budget * 1.5f } * 100 / times.size
+        val hz = Math.round(window.decorView.display?.refreshRate ?: 0f)
+        val draw = parts?.let { p ->
+            val n = p[3].coerceAtLeast(1L)
+            String.format(java.util.Locale.ROOT, "; drawing per frame: road %.1f ms, buildings %.1f ms, all %.1f ms",
+                p[0] / 1e6 / n, p[1] / 1e6 / n, p[2] / 1e6 / n)
+        } ?: ""
+        DriveLog.log(String.format(java.util.Locale.ROOT, "PERF: Drive Mode %d frames in the last minute at %d Hz - p50 %.1f ms, p90 %.1f ms, p99 %.1f ms, %d%% slow%s",
+            times.size, hz, pct(50), pct(90), pct(99), slow, draw))
+    }
     /** The tile rows: hidden while the adapter isn't set up (eight empty "—" tiles said nothing). */
     private val tileRows = mutableListOf<View>()
 
@@ -1027,6 +1089,8 @@ class DriveModeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         open = java.lang.ref.WeakReference(this)
+        sixtyHz()
+        startFrameWatch()
         // The demo drive: started before the screen is built, so it opens on the demo's car (a turn of the phone
         // carries on where it was).
         demo = intent.getBooleanExtra(EXTRA_DEMO, false)
@@ -1435,6 +1499,8 @@ class DriveModeActivity : Activity() {
     private var lastShown = ""
 
     companion object {
+        /** How often the PERF line goes into the drive log while Drive Mode shows. */
+        const val PERF_EVERY_MS = 60_000L
         /** True while Drive Mode is in front - phone pop-ups would only cover its own buttons. */
         @Volatile var onScreen = false
         @Volatile private var open: java.lang.ref.WeakReference<DriveModeActivity>? = null

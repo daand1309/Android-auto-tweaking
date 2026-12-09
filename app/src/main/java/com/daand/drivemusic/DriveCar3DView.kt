@@ -180,7 +180,24 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     override fun carShake(): Float =
         if (moving() && powered) DriveCar.shake(rpm, android.os.SystemClock.uptimeMillis(), d) else 0f
 
+    /**
+     * Time spent drawing on the main thread (ns), summed since the last [takePerf]: [0] the road and everything on the
+     * ground, [1] the buildings, [2] all of it under the car; [3] frames. Only for the drive log's PERF line.
+     */
+    private val perfNs = LongArray(4)
+
+    /** The sums since the last call (see [perfNs]), then cleared; null without a frame. */
+    fun takePerf(): LongArray? {
+        if (perfNs[3] == 0L) return null
+        val out = perfNs.copyOf(); perfNs.fill(0L); return out
+    }
+
     override fun drawUnder(canvas: Canvas, dst: RectF) {
+        val t0 = System.nanoTime()
+        try { drawUnderTimed(canvas, dst) } finally { perfNs[2] += System.nanoTime() - t0; perfNs[3]++ }
+    }
+
+    private fun drawUnderTimed(canvas: Canvas, dst: RectF) {
         val now = android.os.SystemClock.uptimeMillis()
         val dt = if (lastDrawAt == 0L) 0L else minOf(now - lastDrawAt, 100L)
         lastDrawAt = now
@@ -212,13 +229,13 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             if (roadShown > 0f) {
                 if (moving()) travelled += DriveCar.roadMove(speedShown, dt)
                 if (Math.abs(speedShown - speedKmh) > 0.2f) postInvalidateOnAnimation()
-                if (roadShown * (1f - bay) > 0.01f) drawRoad(canvas, dst, gr, frame, roadShown * (1f - bay))
+                if (roadShown * (1f - bay) > 0.01f) { val t0 = System.nanoTime(); drawRoad(canvas, dst, gr, frame, roadShown * (1f - bay)); perfNs[0] += System.nanoTime() - t0 }
             }
             if (roadShown * (1f - bay) > 0.01f) drawSignals(canvas, dst, frame, roadShown * (1f - bay))
             if (roadShown * (1f - bay) > 0.01f) drawSigns(canvas, dst, frame, roadShown * (1f - bay))
             // The town round the car: on the road, and parked in the bay too.
             val town = maxOf(roadShown * (1f - bay), parkShown)
-            if (town > 0.01f) drawBuildings(canvas, dst, frame, town)
+            if (town > 0.01f) { val t0 = System.nanoTime(); drawBuildings(canvas, dst, frame, town); perfNs[1] += System.nanoTime() - t0 }
             if (bay > 0.01f) drawBay(canvas, dst, gr, frame, bay)
             drawScene(canvas, dst, gr, frame, roadShown * (1f - bay), parkShown)
         }
@@ -299,11 +316,12 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // drawn route ends at 120 m) nothing is visible.
         val pose = r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE
         return RoadGeo(centre, lay, surface, listOf(left, right), solid, sides, r?.buildings.orEmpty(), ringEdges,
-            pose, networkPosed.update(r?.network.orEmpty(), pose, u), parkingPosed.update(r?.parking.orEmpty(), pose, u),
+            pose, networkPosed.update(r?.network.orEmpty(), pose, u), parkingPosed.update(r?.parking.orEmpty(), pose, u, PARKING_DRAW_M),
             r?.marks?.takeIf { !it.isEmpty }?.let { m ->
-                com.daand.drivemusic.roads.MarksAround(markPosed[0].update(m.white, pose, u), markPosed[1].update(m.cycle, pose, u),
-                    markPosed[2].update(m.cycleShared, pose, u), markPosed[3].update(m.bus, pose, u), markPosed[4].update(m.shoulder, pose, u),
-                    markPosed[5].update(m.cyclePath, pose, u))
+                // Paint and cycle paths far off are a few pixels in the fade: drawn nearer than the roads (less to fill).
+                com.daand.drivemusic.roads.MarksAround(markPosed[0].update(m.white, pose, u, MARKS_DRAW_M), markPosed[1].update(m.cycle, pose, u, MARKS_DRAW_M),
+                    markPosed[2].update(m.cycleShared, pose, u, MARKS_DRAW_M), markPosed[3].update(m.bus, pose, u, MARKS_DRAW_M), markPosed[4].update(m.shoulder, pose, u),
+                    markPosed[5].update(m.cyclePath, pose, u, CYCLE_DRAW_M))
             } ?: com.daand.drivemusic.roads.MarksAround.NONE)
             .also { roadGeo = it; roadGeoAt = now }
     }
@@ -323,7 +341,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         private var bounds = FloatArray(0)
         private val shown = ArrayList<FloatArray>()
 
-        fun update(from: List<FloatArray>, pose: com.daand.drivemusic.drive.MapRoad.Pose, u: Float): List<FloatArray> {
+        fun update(from: List<FloatArray>, pose: com.daand.drivemusic.drive.MapRoad.Pose, u: Float, within: Float = NETWORK_DRAW_M): List<FloatArray> {
             if (from !== src) {
                 src = from; buf = from.map { FloatArray(it.size) }
                 bounds = FloatArray(from.size * 3).also { b ->
@@ -338,7 +356,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             shown.clear()
             for (k in from.indices) {
                 val bx = bounds[3 * k]; val by = bounds[3 * k + 1]
-                if (kotlin.math.hypot(pose.x(bx, by), pose.y(bx, by)) - bounds[3 * k + 2] > NETWORK_DRAW_M) continue
+                if (kotlin.math.hypot(pose.x(bx, by), pose.y(bx, by)) - bounds[3 * k + 2] > within) continue
                 val a = from[k]; val b = buf[k]
                 for (i in 0 until a.size / 2) {
                     b[2 * i] = pose.x(a[2 * i], a[2 * i + 1]) / u; b[2 * i + 1] = pose.y(a[2 * i], a[2 * i + 1]) / u
@@ -368,6 +386,13 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
      */
     private fun drawRoad(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, alpha: Float) {
         val geo = roadGeometry(android.os.SystemClock.uptimeMillis())
+        // The road is worked out 30 times a second; in between it moves on with the car every frame (a 120 Hz screen
+        // otherwise showed it stepping forward - owner, 9 Dec 2026: "the roads look very jumpy").
+        g.shiftY = signalMoved()
+        try { drawRoadShifted(canvas, dst, g, frame, alpha, geo) } finally { g.shiftY = 0f }
+    }
+
+    private fun drawRoadShifted(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, alpha: Float, geo: RoadGeo) {
         // Only the fade oval's box (the mask below clears everything outside it): far less to fill per frame. Taller
         // than the bay's and solid further out: the road ahead used to fade from just past the car's nose, and in
         // perspective 40-120 m ahead is a thin band under the horizon - it hardly showed (owner, 9 Dec 2026: "the road
@@ -412,7 +437,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         for (sl in geo.solid) strokeGround(canvas, dst, g, frame, sl, dashPaint)
         val u = DriveCar.METRES_PER_UNIT.toFloat()
         for (ln in geo.layout.lines) if (ln.dashed) {
-            for (dash in com.daand.drivemusic.drive.RoadShape.dashes(geo.centreM, travelled * u, offsetX = ln.offset)) {
+            // The dashes' phase as of when the road was worked out: the ground shift moves them on from there.
+            for (dash in com.daand.drivemusic.drive.RoadShape.dashes(geo.centreM, travelledAtGeo * u, offsetX = ln.offset)) {
                 for (k in dash.indices) dash[k] /= u
                 strokeGround(canvas, dst, g, frame, dash, dashPaint)
             }
@@ -426,7 +452,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             for (s in list) {
                 val a = signalFade(s.aheadM - on * u)
                 if (a <= 0.01f) continue
-                for (k in 0 until 8) stopTmp[k] = s.stopLine[k] / u + if (k % 2 == 1) on else 0f
+                for (k in 0 until 8) stopTmp[k] = s.stopLine[k] / u      // moved on by the ground shift
                 stopPaint.alpha = (a * 235).toInt()
                 groundPath(g, frame, dst, stopTmp)?.let { canvas.drawPath(it, stopPaint) }
             }
@@ -1482,6 +1508,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     companion object {
         /** Roads round the car further than this (metres) are not drawn: they would sit past the fade, the route ends at 120 m. */
         const val NETWORK_DRAW_M = 160f
+        /** Car parks, road paint and cycle paths are drawn this near (smaller things: far off they are specks in the fade). */
+        const val PARKING_DRAW_M = 120f
+        const val MARKS_DRAW_M = 90f
+        const val CYCLE_DRAW_M = 110f
         /** The road's fade oval: its height (of the view, at zoom 1) and how much of it stays solid before fading. */
         const val ROAD_FADE_RY = 1.0f
         const val ROAD_FADE_SOLID = 0.6f
