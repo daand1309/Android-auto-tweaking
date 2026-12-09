@@ -1215,7 +1215,12 @@ class DriveModeActivity : Activity() {
      */
     private val mapGlide = com.daand.drivemusic.drive.MapRoad.Glide()
 
-    private fun roadNow(): com.daand.drivemusic.drive.RoadAround {
+    /** The road last handed to the 3D car (memory only; the emulator's road test bench reads it). */
+    @Volatile var lastRoad: com.daand.drivemusic.drive.RoadAround? = null; private set
+
+    private fun roadNow(): com.daand.drivemusic.drive.RoadAround = roadNowBuilt().also { lastRoad = it }
+
+    private fun roadNowBuilt(): com.daand.drivemusic.drive.RoadAround {
         val steer = com.daand.drivemusic.obd.ObdManager.steeringDeg()
         val k = if (steer != null && (com.daand.drivemusic.obd.ObdManager.live()?.speedKmh ?: 0) > 0) DriveCar.steeringCurvature(steer)
             else carMotion.curvature()

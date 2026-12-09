@@ -349,6 +349,12 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   the screen (not on rotation). Learns nothing (`RouteMemory` off); the trip/score are the adapter's own. Tests
   `DemoDriveTest` (incl. every fix on the real map when roads-nl.bin is at hand, else skipped), androidTest
   `DemoDriveTour` (demo_*.png).
+- **Road test bench (after 1.431)**: owner: "a test bench" for road rendering. androidTest `RoadBench` downloads the
+  published packs (roads, lights, buildings, car parks) on the emulator, runs the demo and jumps it (`DemoDrive.jumpTo`)
+  to 12 set moments (pulling off, turns, junction, two roundabouts, end), 8 s run-in each -> `bench_*.png` + `bench.txt`
+  in the screenshots artifact (map or guessed, road middle's distance from the car, side roads / roads around /
+  buildings / lights / car parks / limit; `DriveModeActivity.lastRoad`, memory only). Fails only if the map can't be
+  had or the road isn't from it at half the moments. Compare bench.txt and the pictures between runs after road work.
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

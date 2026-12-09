@@ -202,6 +202,14 @@ object DemoDrive {
         return true
     }
 
+    /**
+     * Moves the running demo to [ms] after its start (the test bench photographs set moments of the drive: a
+     * roundabout, a turn). The car's gearbox starts afresh; the map treats it like a GPS jump.
+     */
+    fun jumpTo(ms: Long) {
+        synchronized(lock) { startedAt = SystemClock.elapsedRealtime() - ms; last = null; car = DemoCar() }
+    }
+
     fun stop() {
         active = false
         main.removeCallbacks(fix); main.removeCallbacks(reading)
