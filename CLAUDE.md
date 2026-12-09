@@ -376,6 +376,10 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   Owner: "the parking seems to come up when the speed goes near zero". A reading without speed or revs (a missed
   question) counted as engine off / no speed: camera to the front, road faded, bay back. Now the 3D view keeps the last
   speed and revs for `DriveCar.READING_GONE_MS` 3 s. (The demo's own end - stop, engine off - parks by design.)
+- **Update mid-drive (9 Dec 2026 log, 1.438 -> 1.443)**: the owner tapped Install while driving; the restart stopped the
+  music and the monitor, back "mid-drive", left it paused 3.5 min. Now `MainActivity.installUpdate` stamps
+  `Prefs.updateMidDriveAt` when `DriveMonitorService.inDrive`, and the monitor coming back within
+  `UPDATE_RESTART_MS` 3 min puts the music back on (`startMusic("after the update")`).
 - **Cycle paths (9 Dec 2026)**: owner: "there are also bike lanes". `build_roads.py --cycleways` -> `cycleways-nl.bin`
   (road-pack layout, magic "DMCP", class 9 CYCLE; cycleway + paths with bicycle=designated, private dropped) in the
   `roads` prerelease, `CyclePackStore` (autoInstall), `RoadAhead.cyclePathsAround` -> `MarksAround.cyclePath` (strips at

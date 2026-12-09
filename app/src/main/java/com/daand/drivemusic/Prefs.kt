@@ -91,6 +91,10 @@ class Prefs(context: Context) {
     var lastUpdateCheck: Long
         get() = sp.getLong("last_update_check", 0L)
         set(v) = sp.edit().putLong("last_update_check", v).apply()
+    /** When an update was installed in the middle of a drive (the app restarts: the music is put back on after). */
+    var updateMidDriveAt: Long
+        get() = sp.getLong("update_mid_drive_at", 0L)
+        set(v) = sp.edit().putLong("update_mid_drive_at", v).commit().let { }
 
     /** Version name of an available update we already notified about ("" = none). */
     var notifiedUpdate: String
@@ -708,7 +712,7 @@ class Prefs(context: Context) {
     /** Your own choices only - not run-time state like the last drive or update checks. */
     private val notBackedUp = setOf(
         "last_car_state", "last_drive", "last_greeting", "last_weather", "last_weather_at",
-        "last_update_check", "notified_update", "update_status", "last_seen_music_app", "last_music_change_at",
+        "last_update_check", "update_mid_drive_at", "notified_update", "update_status", "last_seen_music_app", "last_music_change_at",
         "parked_spot", "told_news", "follow_topic", "follow_until", "obd_told",
         "service_reminded", "battery_log", "battery_warned", "trend_told", "trend_say", "code_log_stored", "code_log_pending", "battery_events", "last_drive_end", "adapter_parked",
         "catalyst_log", "freeze_frame", "diag_results", "explore_report",

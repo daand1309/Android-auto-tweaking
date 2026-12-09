@@ -3428,6 +3428,8 @@ class MainActivity : Activity() {
                     }
                 }
                 DriveLog.log("UPDATE: download verified (checksum + signature OK)")
+                // Mid-drive the restart stops the music: the monitor puts it back on when it comes back.
+                if (DriveMonitorService.instance?.inDrive == true) prefs.updateMidDriveAt = System.currentTimeMillis()
                 Updater.install(this, apk)
                 runOnUiThread {
                     updateBusy = false; updateMessage = "Verified - confirm the update on the next screen"

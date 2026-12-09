@@ -40,6 +40,8 @@ import androidx.lifecycle.Observer
 class DriveMonitorService : NotificationListenerService() {
 
     companion object {
+        /** An update installed mid-drive: the monitor coming back within this puts the music back on. */
+        const val UPDATE_RESTART_MS = 180_000L
         // AudioManager's newer call modes, by value (named constants need a newer compile SDK for some).
         private const val MODE_CALL_SCREENING = 4
         private const val MODE_CALL_REDIRECT = 5
@@ -423,6 +425,17 @@ class DriveMonitorService : NotificationListenerService() {
                 } else offerDriveMode("Android Auto connected")
             }
             if (wasFirstEvent && findYtm() != null) {
+                // Restarted by our own update, installed mid-drive: the restart stopped the music - put it back on.
+                val updatedAt = prefs.updateMidDriveAt
+                if (updatedAt > 0L) {
+                    prefs.updateMidDriveAt = 0L
+                    if (System.currentTimeMillis() - updatedAt in 0L..UPDATE_RESTART_MS) {
+                        DriveLog.log("Monitor started mid-drive after an update - putting the music back on")
+                        musicStartedThisDrive = true
+                        startMusic("after the update", delayMs = 1500L)
+                        return
+                    }
+                }
                 // The monitor was (re)started by Android in the middle of a drive. Don't touch playback.
                 DriveLog.log("Monitor started mid-drive - not changing what's playing")
                 return
