@@ -76,12 +76,13 @@ data class RoadLayout(val rightEdge: Float, val leftEdge: Float, val lines: List
 
         /**
          * [mine] lanes in the car's direction, [other] the other way (0 = one-way), each [laneM] wide. The car is
-         * in the rightmost of its own lanes. Lines between lanes of one direction are dashed; between the two
+         * in the rightmost of its own lanes, or [carLeftM] left of its middle. Lines between lanes of one direction are dashed; between the two
          * directions dashed on a road of two lanes, solid on wider roads.
          */
-        fun of(mine: Int, other: Int, laneM: Float): RoadLayout {
+        fun of(mine: Int, other: Int, laneM: Float, carLeftM: Float = 0f): RoadLayout {
             val m = mine.coerceIn(1, 6); val o = other.coerceIn(0, 6)
-            val right = -laneM / 2
+            // [carLeftM]: the car this far left of the rightmost lane's middle (in another lane after a lane change).
+            val right = -laneM / 2 - carLeftM
             val lines = ArrayList<LaneLine>()
             for (i in 1 until m + o) lines += LaneLine(right + i * laneM, dashed = i != m || m + o <= 2)
             return RoadLayout(right, right + (m + o) * laneM, lines, right + m * laneM)

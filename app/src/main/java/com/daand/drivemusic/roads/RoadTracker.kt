@@ -36,8 +36,14 @@ class RoadTracker(
      * @return the road around the car, or null when no road is close enough (draw the generic road then)
      */
     fun onFix(fix: MapMatcher.Fix, carHeadingDeg: Double? = fix.bearingDeg, hint: Int = 0, turning: Int = 0,
-              slowing: Boolean = false): RoadAhead.Result? {
-        val m = matcher.update(fix) ?: run { shown = null; held = 0; return null }
+              slowing: Boolean = false,
+              /** The car's own dead-reckoned move since the last fix (east, north metres; null: not known) and its time. */
+              movedEN: DoubleArray? = null, movedMs: Long = 0L, nowMs: Long = 0L): RoadAhead.Result? {
+        val m = matcher.update(fix) ?: run { shown = null; held = 0; lanes.reset(); return null }
+        // Which lane (multi-lane roads): followed sideways by the gyroscope, nudged by the indicator.
+        val prof = RoadAhead.profile(m.way)
+        val laneLeft = lanes.onFix(m.bearingDeg, prof.lanesPerDirection, prof.laneWidthM.toFloat(), movedEN?.get(0), movedEN?.get(1),
+            movedMs, hint, nowMs)
         if (memory != null) learn(m)
         // Remember the heading the car drives onto a roundabout with: its exit straight on is the likeliest.
         if (!m.way.roundabout) beforeRing = m.bearingDeg
@@ -49,7 +55,7 @@ class RoadTracker(
         val hint = if (exitSignal > 0 && hint > 0) 0 else hint
         val r = RoadAhead.compute(source, m, carHeadingDeg, buildings = buildings, signals = signals, parking = parking, marks = marks, markings = markings, cycleways = cycleways, hint = hint,
             entryHeadingDeg = if (m.way.roundabout) beforeRing else null, turning = turning, memory = memory,
-            slowing = slowing)
+            slowing = slowing, laneLeftM = laneLeft.toDouble())
         if (memory != null) {
             // The junction watched until now is no longer the next one: the car is at it or past it.
             val w = watching
@@ -71,6 +77,9 @@ class RoadTracker(
         shown = r; shownHint = hint; held = 0
         return r
     }
+
+    /** The car's lane on a multi-lane road (memory only). */
+    val lanes = LaneTracker()
 
     /** The picture last returned, and how many fixes in a row it was kept over a disagreeing one. */
     private var shown: RoadAhead.Result? = null

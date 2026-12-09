@@ -260,7 +260,9 @@ object MapRoad {
         val mine = r.lanesPerDirection.coerceAtLeast(1)
         val other = if (r.oneway) 0 else (r.lanesTotal - mine).coerceAtLeast(1)
         // Measured widths (Rijkswaterstaat's, from the BGT) make narrow country lanes narrow: down to 1.5 m a lane.
-        return RoadLayout.of(mine, other, r.laneWidthM.takeIf { it in 1.5f..4.5f } ?: RoadLayout.LANE_M)
+        val lane = r.laneWidthM.takeIf { it in 1.5f..4.5f } ?: RoadLayout.LANE_M
+        // In another lane after a lane change: the same share of a lane as the map's lanes (the drawn lanes may differ in width).
+        return RoadLayout.of(mine, other, lane, r.laneLeftM * lane / r.laneWidthM.coerceAtLeast(0.5f))
     }
 
     /**
@@ -385,6 +387,9 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
                 val garage: com.daand.drivemusic.traffic.GarageNear? = null)
 
     @Volatile private var latest: Fixed? = null
+    // The dead-reckoned position at the last fix (worker thread only).
+    private var lastPos: DoubleArray? = null
+    private var lastPosAt = 0L
 
     // For the drive log (counts only - never where): how the map did this time Drive Mode showed.
     @Volatile private var startedAt = 0L
@@ -421,7 +426,14 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             val slowing = nowSpeed != null && nowSpeed > SLOWING_MIN_KMH &&
                 (body?.brake == true || speeds.firstOrNull()?.let { it - nowSpeed >= SLOWING_DROP_KMH } == true)
             if (nowSpeed != null) { speeds.addLast(nowSpeed); while (speeds.size > 2) speeds.removeFirst() }
-            val r = com.daand.drivemusic.quietly("map matching") { t.onFix(fix, heading, hint, turning, slowing) }
+            // The car's own move since the last fix (gyroscope + speed): followed across the road, it says which lane.
+            val now0 = SystemClock.elapsedRealtime()
+            val pos = motion.position()
+            val before = lastPos
+            val moved = if (pos != null && before != null) doubleArrayOf(pos[0] - before[0], pos[1] - before[1]) else null
+            val movedMs = now0 - lastPosAt
+            lastPos = pos; lastPosAt = now0
+            val r = com.daand.drivemusic.quietly("map matching") { t.onFix(fix, heading, hint, turning, slowing, moved, movedMs, now0) }
             // The learned junctions are written now and then (and when Drive Mode closes), not on every pass.
             val now = SystemClock.elapsedRealtime()
             if (now - savedAt > SAVE_EVERY_MS) { savedAt = now; memory?.save() }
@@ -476,6 +488,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             com.daand.drivemusic.quietly("updating the garages list") { it.maybeUpdate(ctx) }
         }.open(ctx) else null
         if (garages != null) com.daand.drivemusic.traffic.GarageFeed.start()
+        lastPos = null
         tracker = RoadTracker(pack, if (prefs.buildings3d || DemoDrive.active) com.daand.drivemusic.roads.BuildingPackStore.open(ctx) else null,
             if (prefs.trafficLights || DemoDrive.active) signals.open(ctx) else null, memory, parking,
             prefs.roadMarkings || DemoDrive.active,
@@ -505,7 +518,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         if (thread != null && fixes > 0) com.daand.drivemusic.DriveLog.log("MAP: $fixes GPS fixes, ${onMap * 100 / fixes}% on the map" +
             (if (fixes > onMap) " (off it while driving: ${offMapMoving}x)" else "") + "; " +
             "roundabouts ahead ${ringsAhead}x, traffic lights ahead ${lightsAhead}x, jams ahead ${jamsAhead}x" +
-            (if (garages != null) ", garage spaces shown ${garagesNear}x" else ""))
+            (if (garages != null) ", garage spaces shown ${garagesNear}x" else "") +
+            ", lane changes followed ${tracker?.lanes?.changes ?: 0}x")
         else if (thread != null) com.daand.drivemusic.DriveLog.log("MAP: no GPS fix at all while Drive Mode showed")
         generation++
         tracker = null

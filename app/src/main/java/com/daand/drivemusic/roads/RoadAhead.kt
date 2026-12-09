@@ -14,8 +14,9 @@ import kotlin.math.sin
  * - [Result.centre] is the road's centreline, ordered from 50 m behind to 150 m ahead (y decreasing). It
  *   follows the matched way, then at the end of a way carries on along the best-aligned connected way
  *   (the straightest continuation that a car may drive; dead ends and U-turns stop it).
- * - The car is assumed to drive in the rightmost lane of its direction ([Result.carOffsetM] to the right of
- *   the centreline), so the centreline is drawn that far to the car's left: the whole picture is shifted.
+ * - The car drives in the rightmost lane of its direction unless [LaneTracker] followed it into another
+ *   ([Result.carOffsetM] to the right of the centreline), so the centreline is drawn that far to the car's left:
+ *   the whole picture is shifted.
  * - [Result.sideRoads] are roads that branch off within 60 m ahead, 30 m of each, for drawing junctions.
  * - The attributes (lanes, width, ...) are those of the matched way; the polyline may run on into
  *   neighbouring ways with other widths.
@@ -162,6 +163,8 @@ object RoadAhead {
         val marks: MarksAround = MarksAround.NONE,
         /** The street the car is on (road pack v3: its name, else its road number), null when the map has none. */
         val streetName: String? = null,
+        /** The car sits this far left of the rightmost lane's middle (a lane change on a multi-lane road), metres. */
+        val laneLeftM: Float = 0f,
     )
 
     /** A junction point (1e-6 deg), how far ahead it is and the heading the road arrives at it with. */
@@ -317,6 +320,8 @@ object RoadAhead {
         markings: SignalSource? = null,
         /** The cycle-path map (separate cycle paths drawn beside the roads); null = none. */
         cycleways: RoadSource? = null,
+        /** How far the car sits left of the rightmost lane's middle ([LaneTracker]): 0 = in the rightmost lane. */
+        laneLeftM: Double = 0.0,
     ): Result {
         val frame = LocalFrame(match.lat, match.lon)
         val net = Net(source.waysNear(match.lat, match.lon, LOAD_RADIUS_M), frame)
@@ -344,7 +349,9 @@ object RoadAhead {
         val behind = net.walk(start, match.segment, !match.forward, backM, against = true, used = used, recordJunctions = false)
 
         val p = profile(match.way)
-        val shift = p.carOffsetM
+        // The car in its own lane: left of the rightmost one by [laneLeftM], never off its own lanes.
+        val laneLeft = laneLeftM.coerceIn(-p.laneWidthM / 2, (p.lanesPerDirection - 0.5) * p.laneWidthM)
+        val shift = p.carOffsetM - laneLeft
         val th = Math.toRadians(heading)
         val sn = sin(th); val cs = cos(th)
         fun car(e: Double, n: Double) = Pt(((-e * cs + n * sn) + shift).toFloat(), (-(e * sn + n * cs)).toFloat())
@@ -469,10 +476,10 @@ object RoadAhead {
         val w = match.way
         return Result(
             centre, carIndex, w.cls, w.link, w.roundabout, w.bridge, w.tunnel, w.isOneway,
-            p.lanesTotal, p.lanesPerDirection, p.laneWidthM.toFloat(), p.widthM.toFloat(), p.carOffsetM.toFloat(),
+            p.lanesTotal, p.lanesPerDirection, p.laneWidthM.toFloat(), p.widthM.toFloat(), shift.toFloat(),
             w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon, lights, rings, next, coming, network,
             parks, if (marks || cycleways != null) marksAround(net, match, if (marks) markings else null, ::car, marks, cycleways) else MarksAround.NONE,
-            w.name,
+            w.name, laneLeft.toFloat(),
         )
     }
 

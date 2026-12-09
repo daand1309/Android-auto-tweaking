@@ -412,6 +412,15 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   `RoadAhead.Result.streetName` (the matched way's) -> `RoadAround.streetName` -> `DriveCar3DView.drawStreetName`
   (small grey, bottom centre of the car's picture, fades out/in on a change). Shown only, never logged (positions are
   never logged). Tests `RoadPackTest.streetNames...` / `aVersionTwoPackStillReads` (`roads-test-v2.bin`).
+- **Lane changes (9 Dec 2026)**: owner: "on the highway I might switch lanes, add lane simulation". `roads/LaneTracker`
+  (in `RoadTracker`, memory only): at each fix the car's dead-reckoned move since the last one (`CarMotion.position()`,
+  gyro + speed; null in the demo) across the road's direction (mid bearing of the two fixes, for bends) -> `off`; over
+  0.65 lane (0.45 with the indicator that way in the last 8 s) = a lane over (`lane`, 0 = rightmost, clamped to the
+  road's lanes, a dropped lane keeps the car on the road). Gyro heading drift learned (`bias`): fast the first 12 s on a
+  multi-lane road (joining = rightmost lane) and when a sideways move never ends (> 9 s), slowly while steady; a
+  part-move settles back (8 s). `RoadAhead.compute(laneLeftM)` -> `Result.carOffsetM` (shift) + `laneLeftM` ->
+  `MapRoad.layout` -> `RoadLayout.of(..., carLeftM)`. Drive log MAP line: "lane changes followed Nx". Tests
+  `LaneTrackerTest` (3-lane motorway, 1 deg heading error, a 1.7 deg/s bend, 10 min: no false change).
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

@@ -178,6 +178,9 @@ class MotionCore {
     /** Heading in radians, from north clockwise, 0..2pi. Arbitrary until the first GPS fix. */
     fun heading(): Float = headingRad.toFloat()
 
+    /** The dead-reckoned position (east, north metres from where it started; only differences mean anything). */
+    fun position(): DoubleArray = doubleArrayOf(posE, posN)
+
     fun hasHeading(): Boolean = haveHeading
 
     /** Path curvature in 1/m, positive = turning left; null below ~2.5 m/s. Clamped to 1/8 m. */
@@ -293,6 +296,9 @@ class CarMotion {
 
     /** Heading in radians from north clockwise. */
     fun heading(): Float = DemoDrive.headingRad() ?: synchronized(lock) { core.heading() }
+
+    /** The dead-reckoned position (east, north metres; only differences mean anything); null in the demo. */
+    fun position(): DoubleArray? = if (DemoDrive.active) null else synchronized(lock) { core.position() }
 
     /** Has a GPS fix given the heading a start yet? */
     fun hasHeading(): Boolean = DemoDrive.active || synchronized(lock) { core.hasHeading() }
