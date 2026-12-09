@@ -150,4 +150,18 @@ class RoadAheadTest {
         val link = RoadAhead.profile(way(RoadWay.CLASS_MOTORWAY, oneway = RoadWay.ONEWAY_FORWARD, link = true))
         assertEquals(1, link.lanesTotal); assertEquals(4.0, link.widthM, 1e-9); assertEquals(0.0, link.carOffsetM, 1e-9)
     }
+
+    @Test fun everyRoadWithin300mIsThereNotOnlyTheRoute() {
+        // Driving east on CURVE 100 m before the T junction: the side road north and the parallel service road are
+        // drawn whole (as far as 300 m), the motorway 1.3 km away is not.
+        val r = ahead(-300.0, 0.0, 90.0)
+        assertTrue(r.network.isNotEmpty())
+        val pts = r.network.flatMap { it.points }
+        // The side road runs north from (-200, 0): 100 m ahead of the car and up to 150 m to its left (x = left).
+        assertTrue("side road far up", pts.any { it.y in -105f..-95f && it.x > 100f })
+        // Nothing beyond the circle by more than one stretch of road.
+        assertTrue(pts.all { hypot(it.x.toDouble(), it.y.toDouble()) < RoadAhead.NETWORK_M + 60.0 })
+        // The motorway (x = 988 / 1000) is 1.3 km east: not there.
+        assertTrue(pts.none { it.y < -1000f })
+    }
 }

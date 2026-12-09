@@ -19,6 +19,8 @@ class RoadAround(
     val jam: com.daand.drivemusic.traffic.JamAhead? = null,
     /** What moved under the car since the last [RoadAround] ([MapRoad.Glide.step]); none without the map. */
     val step: MapRoad.Pose = MapRoad.Pose.NONE,
+    /** Every road round the car ([MapRoad.network]): road-surface outlines as placed at the last GPS fix, drawn moved on by [pose]. */
+    val network: List<FloatArray> = emptyList(),
 ) {
     /** The nearest traffic light still ahead (or just passed), or null. */
     val nextSignal: Signal? get() = signals.firstOrNull()

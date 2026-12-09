@@ -234,7 +234,9 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                           val buildings: List<com.daand.drivemusic.drive.Buildings3D.Block> = emptyList(),
                           /** Roundabouts' edges (both sides of each ring), so a ring reads as a roundabout. */
                           val ringEdges: List<FloatArray> = emptyList(),
-                          val pose: com.daand.drivemusic.drive.MapRoad.Pose = com.daand.drivemusic.drive.MapRoad.Pose.NONE)
+                          val pose: com.daand.drivemusic.drive.MapRoad.Pose = com.daand.drivemusic.drive.MapRoad.Pose.NONE,
+                          /** Every road round the car (model units, moved on to now), drawn under the rest. */
+                          val network: List<FloatArray> = emptyList())
 
     private fun roadGeometry(now: Long): RoadGeo {
         roadGeo?.let { if (now - roadGeoAt < ROAD_EVERY_MS) return it }
@@ -274,11 +276,24 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             }
         }
         travelledAtGeo = travelled
+        // Every road round the car: its outlines (fixed per GPS fix) moved on by the pose, into buffers kept while the
+        // fix's picture lasts (rebuilt 30 times a second: no new arrays each time).
+        val src = r?.network.orEmpty()
+        if (src !== networkSrc) { networkSrc = src; networkBuf = src.map { FloatArray(it.size) } }
+        val pose = r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE
+        for (k in src.indices) {
+            val a = src[k]; val b = networkBuf[k]
+            for (i in 0 until a.size / 2) {
+                b[2 * i] = pose.x(a[2 * i], a[2 * i + 1]) / u; b[2 * i + 1] = pose.y(a[2 * i], a[2 * i + 1]) / u
+            }
+        }
         return RoadGeo(centre, lay, surface, listOf(left, right), solid, sides, r?.buildings.orEmpty(), ringEdges,
-            r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE)
+            pose, networkBuf)
             .also { roadGeo = it; roadGeoAt = now }
     }
     private val straightRoad by lazy { com.daand.drivemusic.drive.RoadShape.build(null) }
+    private var networkSrc: List<FloatArray>? = null
+    private var networkBuf: List<FloatArray> = emptyList()
 
     /** A polyline on the ground (model units, x y pairs) in [frame]'s perspective, broken where it passes the camera. */
     private fun strokeGround(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, pts: FloatArray, paint: Paint) {
@@ -304,6 +319,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val orx = dst.width() * 0.62f / zoom; val ory = dst.height() * 0.75f / zoom
         val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
             minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
+        for (n in geo.network) groundPath(g, frame, dst, n)?.let { canvas.drawPath(it, roadPaint) }
         for (side in geo.sides) groundPath(g, frame, dst, side)?.let { canvas.drawPath(it, roadPaint) }
         groundPath(g, frame, dst, geo.surface)?.let {
             canvas.drawPath(it, roadPaint)

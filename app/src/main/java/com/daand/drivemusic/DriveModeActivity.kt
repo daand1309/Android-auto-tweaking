@@ -1191,7 +1191,7 @@ class DriveModeActivity : Activity() {
                 val on = com.daand.drivemusic.drive.MapRoad.Glide.moved(speedMs, android.os.SystemClock.elapsedRealtime() - fixed.atMs)
                 com.daand.drivemusic.traffic.JamAhead(if (j.inJam) 0f else (j.aheadM - on).coerceAtLeast(0f),
                     if (j.inJam) (j.lengthM - on).toInt().coerceAtLeast(1) else j.lengthM, j.delayS, j.kind, j.fromM - on, j.toM - on)
-            }, step = mapGlide.step)
+            }, step = mapGlide.step, network = map?.let { mr.network(it) }.orEmpty())
     }
 
     override fun onPause() {

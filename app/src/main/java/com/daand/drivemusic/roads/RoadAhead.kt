@@ -28,7 +28,15 @@ object RoadAhead {
     const val SIDE_WITHIN_M = 60.0
     const val SIDE_LENGTH_M = 30.0
     /** Ways within this radius of the match are loaded: enough for the 150 m ahead and 50 m behind with margin. */
-    private const val LOAD_RADIUS_M = 260.0
+    private const val LOAD_RADIUS_M = 320.0
+    /**
+     * Every mapped road this close to the car is drawn ([Result.network]), not only the route and the side roads at the
+     * next junctions (owner, 9 Dec: "render 300 m around the car, so the road is always available"): the road the car
+     * really takes is on screen already when the prediction guessed another.
+     */
+    const val NETWORK_M = 300.0
+    /** At most this many points of it (a dense town centre), nearest roads first. */
+    private const val MAX_NETWORK_PTS = 6000
     private const val MAX_TURN_DEG = 100.0
     private const val MAX_SIDE_ROADS = 8
     private const val MAX_HOPS = 40
@@ -143,6 +151,8 @@ object RoadAhead {
         val nextJunction: NextJunction? = null,
         /** What is coming on the road ahead (up to [PLAN_AHEAD_M]): slower limits, bends, a roundabout, lights. */
         val coming: RoadEvents.Coming = RoadEvents.Coming.NONE,
+        /** Every mapped road within [NETWORK_M] (car frame, pieces of ways, with their widths), the route's included. */
+        val network: List<Ring> = emptyList(),
     )
 
     /** A junction point (1e-6 deg), how far ahead it is and the heading the road arrives at it with. */
@@ -382,6 +392,31 @@ object RoadAhead {
             else Ring(pts, profile(rw).widthM.toFloat())
         }
 
+        // Every road round the car, in pieces of ways inside the circle; the nearest ways first if there are too many.
+        val network = ArrayList<Ring>()
+        run {
+            val order = net.ways.indices.sortedBy { wi ->
+                val xs = net.xs[wi]; val ys = net.ys[wi]
+                (0 until xs.size).minOf { hypot(xs[it], ys[it]) }
+            }
+            var points = 0
+            for (wi in order) {
+                if (points >= MAX_NETWORK_PTS) break
+                val xs = net.xs[wi]; val ys = net.ys[wi]
+                val width = profile(net.ways[wi]).widthM.toFloat()
+                var run = ArrayList<Pt>()
+                for (v in 0 until xs.size - 1) {
+                    if (min(hypot(xs[v], ys[v]), hypot(xs[v + 1], ys[v + 1])) > NETWORK_M) {
+                        if (run.size >= 2) { network += Ring(run, width); points += run.size }
+                        run = ArrayList(); continue
+                    }
+                    if (run.isEmpty()) run += car(xs[v], ys[v])
+                    run += car(xs[v + 1], ys[v + 1])
+                }
+                if (run.size >= 2) { network += Ring(run, width); points += run.size }
+            }
+        }
+
         // What is coming, for the gear advice: from the whole planned walk.
         val coming = run {
             val limits = planned.ways.map { it.dist to net.ways[it.way].maxSpeedKmh }
@@ -394,7 +429,7 @@ object RoadAhead {
         return Result(
             centre, carIndex, w.cls, w.link, w.roundabout, w.bridge, w.tunnel, w.isOneway,
             p.lanesTotal, p.lanesPerDirection, p.laneWidthM.toFloat(), p.widthM.toFloat(), p.carOffsetM.toFloat(),
-            w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon, lights, rings, next, coming,
+            w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon, lights, rings, next, coming, network,
         )
     }
 

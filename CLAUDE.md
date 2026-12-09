@@ -311,6 +311,10 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   matches with the gyro heading (`CarMotion.heading`): ring 39 -> 2 m. `RoadDriveSimTest` runs with that realism.
   The MAP summary now says how often it was off the map while driving (>= 11 km/h) vs parked (driveways/parking aisles
   aren't in the map).
+- **Every road within 300 m (after 1.426)**: owner: "render 300 m around the car so the road is always available".
+  `RoadAhead.Result.network` (all mapped ways within `NETWORK_M` 300, pieces inside the circle, nearest first, max 6000
+  points; `LOAD_RADIUS_M` 320), `MapRoad.network` (road-surface outlines once per picture, memo), drawn first in
+  `drawRoad` under the side roads and route (opaque paint: overlaps don't show), moved on by the pose into reused buffers.
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

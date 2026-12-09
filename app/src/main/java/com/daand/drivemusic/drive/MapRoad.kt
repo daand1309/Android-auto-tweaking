@@ -315,6 +315,29 @@ object MapRoad {
     /** ... and this far past its stop line (Dutch lights stand just beyond the line, where the driver sees them). */
     const val POLE_PAST_M = 2f
 
+    /**
+     * Every road round the car ([RoadAhead.Result.network]) as road-surface outlines (closed, x y pairs) in the map
+     * picture's own frame: made once per picture (it comes once a second), the drawing moves them on by the pose.
+     */
+    fun network(r: RoadAhead.Result): List<FloatArray> {
+        networkMemo?.let { if (it.first === r) return it.second }
+        val out = ArrayList<FloatArray>(r.network.size)
+        for (w in r.network) {
+            if (w.points.size < 2) continue
+            val line = FloatArray(w.points.size * 2) { i -> val p = w.points[i / 2]; if (i % 2 == 0) p.x else p.y }
+            val half = (w.widthM / 2).coerceIn(2f, 8f)
+            val rib = RoadShape.ribbon(line, half, half)
+            val o = FloatArray(rib.left.size + rib.right.size)
+            System.arraycopy(rib.left, 0, o, 0, rib.left.size)
+            val n = rib.right.size / 2
+            for (k in 0 until n) { o[rib.left.size + 2 * k] = rib.right[2 * (n - 1 - k)]; o[rib.left.size + 2 * k + 1] = rib.right[2 * (n - 1 - k) + 1] }
+            out += o
+        }
+        networkMemo = r to out
+        return out
+    }
+    @Volatile private var networkMemo: Pair<RoadAhead.Result, List<FloatArray>>? = null
+
     /** The side roads at junctions just ahead, and the roundabouts on the road ahead whole, moved on like [aheadLine]. */
     fun sideRoads(r: RoadAhead.Result, pose: Pose): List<RoadAround.SideRoad> {
         fun moved(points: List<RoadAhead.Pt>) = FloatArray(points.size * 2) { i ->
