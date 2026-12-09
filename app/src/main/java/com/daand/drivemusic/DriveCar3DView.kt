@@ -143,7 +143,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // itself here; something open turns the car to show it (a finger can still turn it round).
         chasing = DriveCar.chase(chasing, speedNow, newRpm != null, now - stillSince, body?.driverOpen == true)
         autoSpin = false
-        if (doorTarget.isEmpty()) glideTo(if (chasing) DriveCar.CHASE_FRAME else DriveCar.PARKED_FRAME, DriveCar.SWING_MS)
+        if (doorTarget.isEmpty()) glideTo(if (chasing && !benchFrontView) DriveCar.CHASE_FRAME else DriveCar.PARKED_FRAME, if (benchFrontView) 0L else DriveCar.SWING_MS)
         // The bay: there when parked with the engine off, already gone if this screen opens on the move.
         if (bayOffset < 0f) bayOffset = if (speedKmh >= DriveCar.MOVING_KMH) DriveCar.BAY_FADE else 0f
         else if (s != null && newRpm == null && !resting && speedKmh == 0 && bayOffset > 0f) { bayOffset = 0f; invalidate() }
@@ -406,6 +406,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (groundPaints[0].isAntiAlias != aa) for (pt in groundPaints) pt.isAntiAlias = aa
         // What can be seen at all: the fade's oval (nothing shows outside it), within the view. Ground pieces wholly
         // outside it are not built into the paths (owner, 9 Dec 2026: "have it not render things that cant be seen").
+        seenOval[0] = ocx; seenOval[1] = ocy; seenOval[2] = if (skip and SKIP_FADE != 0) 0f else orx; seenOval[3] = ory
         if (skip and SKIP_FADE != 0) seen.set(0f, 0f, width.toFloat(), height.toFloat())
         else seen.set(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx), minOf(height.toFloat(), ocy + ory))
         // The fade towards the view's edges is in each paint (an oval gradient of its own colour), not an offscreen
@@ -572,6 +573,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     }
     private var screenBuf = FloatArray(256)
     private val seen = RectF()
+    /** The fade's oval (centre x, y, radii x, y; radius 0 = no oval): nothing shows outside it. */
+    private val seenOval = FloatArray(4)
 
     /**
      * False when ground polygon [pts] is certainly outside [seen]: its bounding box's four corners, all in front of
@@ -595,7 +598,14 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             val px = dst.left + gp.x * dst.width(); val py = dst.top + gp.y * dst.height()
             if (px < sx0) sx0 = px; if (px > sx1) sx1 = px; if (py < sy0) sy0 = py; if (py > sy1) sy1 = py
         }
-        return sx1 >= seen.left && sx0 <= seen.right && sy1 >= seen.top && sy0 <= seen.bottom
+        if (sx1 < seen.left || sx0 > seen.right || sy1 < seen.top || sy0 > seen.bottom) return false
+        // Tighter: the box's point nearest the oval's centre still outside the oval = fully faded away (the box's
+        // corners beyond the oval are what the far roads near the horizon mostly are, seen from behind the car).
+        val rx = seenOval[2]; val ry = seenOval[3]
+        if (rx <= 0f || ry <= 0f) return true
+        val nx = (seenOval[0].coerceIn(sx0, sx1) - seenOval[0]) / rx
+        val ny = (seenOval[1].coerceIn(sy0, sy1) - seenOval[1]) / ry
+        return nx * nx + ny * ny < 1f
     }
     private val parkingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PARKING_COLOR }
     private val parkingEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PARKING_EDGE_COLOR; style = Paint.Style.STROKE; strokeWidth = 1.5f * d }
@@ -1589,6 +1599,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
          * the app itself. Bits: [SKIP_PARKING] .. [SKIP_AA].
          */
         @Volatile @JvmStatic var benchSkip = 0
+        /** Test bench only: the camera stays in front while driving (as when you hold the car), zoom as driving. */
+        @Volatile @JvmStatic var benchFrontView = false
         const val SKIP_PARKING = 1
         const val SKIP_CYCLE = 2
         const val SKIP_AROUND = 4

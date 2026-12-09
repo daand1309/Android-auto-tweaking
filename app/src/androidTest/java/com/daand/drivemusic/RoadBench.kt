@@ -194,15 +194,19 @@ class RoadBench {
             "no cycle paths" to DriveCar3DView.SKIP_CYCLE, "no roads around" to DriveCar3DView.SKIP_AROUND,
             "no paint" to DriveCar3DView.SKIP_MARKS, "no buildings" to DriveCar3DView.SKIP_BUILDINGS,
             "no signs/lights" to DriveCar3DView.SKIP_SIGNS, "no fade layer" to DriveCar3DView.SKIP_FADE,
-            "no antialias" to DriveCar3DView.SKIP_AA, "all left out" to 255)
+            "no antialias" to DriveCar3DView.SKIP_AA, "all left out" to 255,
+            // Owner, 9 Dec 2026: "if i hold the car while its driving and still looking front smooth frames, let go
+            // it laggy again" - the same moment from the front, all on and all left out.
+            "front view" to 0, "front, all left out" to 255)
         try {
             for ((name, bits) in variants) {
+                DriveCar3DView.benchFrontView = name.startsWith("front")
                 DemoDrive.jumpTo(atMs - 6_000L)
                 DriveCar3DView.benchSkip = bits
                 SystemClock.sleep(2_000)
                 out.appendLine(String.format(java.util.Locale.ROOT, "%-21s %s", name, timed(4_000)))
             }
-        } finally { DriveCar3DView.benchSkip = 0 }
+        } finally { DriveCar3DView.benchSkip = 0; DriveCar3DView.benchFrontView = false }
     }
 
     /**
