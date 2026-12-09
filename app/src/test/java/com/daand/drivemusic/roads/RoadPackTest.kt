@@ -15,7 +15,7 @@ class RoadPackTest {
         val p = TestScene.pack
         assertEquals(1, p.version)
         assertEquals(20261203, p.buildDate)
-        assertEquals(10, p.wayCount)
+        assertEquals(11, p.wayCount)   // 10 roads + the car park aisle
         assertEquals(10000, p.tileLat)
         assertEquals(15000, p.tileLon)
         assertTrue(p.tileCount >= 4)
@@ -97,12 +97,14 @@ class RoadPackTest {
     }
 
     @Test fun buildersFiltersKeptTheRightRoads() {
-        // parking aisle (500), private road (520), footway (540), area (560-600), construction (580) are not in the pack
-        assertTrue(near(500.0, 30.0, 8.0).isEmpty())
+        // driveway (510), private road (520), footway (540), area (560-600), construction (580) are not in the pack
+        assertTrue(near(510.0, 30.0, 4.0).isEmpty())
         assertTrue(near(520.0, 30.0, 8.0).isEmpty())
         assertTrue(near(540.0, 30.0, 8.0).isEmpty())
         assertTrue(near(580.0, 20.0, 15.0).isEmpty())
         assertTrue(near(580.0, 130.0, 15.0).isEmpty())
+        // a car park's aisle is (owner, 9 Dec 2026: car parks drawn, the car still on the map in one)
+        assertEquals(RoadWay.CLASS_SERVICE, near(500.0, 30.0, 3.0).single().cls)
         // a plain service road (no service=*) is kept
         val service = near(-200.0, 15.0, 3.0).first { it.cls == RoadWay.CLASS_SERVICE }
         assertEquals(RoadWay.CLASS_SERVICE, service.cls)

@@ -101,8 +101,10 @@ def way_attrs(tags):
         return None  # also drops highway=construction / proposed / track / footway ...
     if tags.get("area") == "yes":
         return None
-    if base == "service" and tags.get("service"):
-        return None  # driveways, parking aisles, alleys, ...: only plain through service roads (size!)
+    if base == "service" and tags.get("service") and tags.get("service") != "parking_aisle":
+        # Driveways, alleys, drive-throughs, ...: only plain service roads (size!). Parking aisles are kept (owner,
+        # 9 Dec 2026): car parks are drawn, and the car is still on the map in one (private ones are dropped below).
+        return None
     ok_override = tags.get("motor_vehicle") in ("yes", "designated", "permissive", "destination", "delivery")
     if not ok_override:
         if tags.get("access") in ("no", "private"):

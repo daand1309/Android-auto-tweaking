@@ -13,7 +13,8 @@ conversion (111195 m per degree of latitude, scaled by cos(lat) for longitude).
           y -700..500; it crosses the lat/lon tile boundaries.
   RING    residential roundabout, R=20 m at (-1000,0), counter-clockwise, with three arms (east/north/west).
   REVERSE residential oneway=-1 road (300,-300) to (300,-200), lanes=1, width=4.5, maxspeed=30.
-  Not kept by the builder: a parking aisle, a private road, a footway, an area, a construction road.
+  PARKING  a parking aisle (500,0)-(500,60): kept (car parks are drawn).
+  Not kept by the builder: a driveway, a private road, a footway, an area, a construction road.
 
 Run:  python3 make_test_osm.py > roads-test.osm
 Then: python3 ../build_roads.py roads-test.osm ../../../app/src/test/resources/roads-test.bin --date 20261203 --index flex_mem --verify
@@ -76,8 +77,10 @@ west_start = ring[8]   # 176 deg
 way(line(west_start, (-1200, west_start[1]), 15), {"highway": "residential"})
 # oneway=-1
 way(line((300, -300), (300, -200), 10), {"highway": "residential", "oneway": "-1", "lanes": "1", "width": "4.5", "maxspeed": "30"})
-# Dropped by the builder
+# A car park's aisle: kept
 way(line((500, 0), (500, 60), 10), {"highway": "service", "service": "parking_aisle"})
+# Dropped by the builder
+way(line((510, 0), (510, 60), 10), {"highway": "service", "service": "driveway"})
 way(line((520, 0), (520, 60), 10), {"highway": "residential", "access": "private"})
 way(line((540, 0), (540, 60), 10), {"highway": "footway"})
 way([(560, 0), (600, 0), (600, 40), (560, 40), (560, 0)], {"highway": "residential", "area": "yes"})
