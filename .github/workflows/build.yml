@@ -127,7 +127,7 @@ jobs:
           # Screenshots from the ScreenshotTour test are collected even if a test fails.
           # The device log is kept too (reconnected when adb restarts), for when the emulator itself dies; the loop is
           # stopped at the end, or the step would never finish.
-          script: mkdir -p screens; (while true; do adb logcat -v time -b main,system,crash; sleep 1; done > screens/logcat.txt 2>&1) & L=$!; ./gradlew connectedDebugAndroidTest --no-daemon; status=$?; adb pull /data/local/tmp/screens screens || true; kill $L; pkill -f "adb logcat"; exit $status
+          script: mkdir -p screens; (while true; do adb logcat -v time -b main,system,crash; sleep 1; done > screens/logcat.txt 2>&1) & L=$!; ./gradlew connectedDebugAndroidTest --no-daemon; status=$?; adb pull /data/local/tmp/screens screens || true; kill $L; pkill -f "^adb logcat"; exit $status
 
       - name: Kernel messages (was the emulator killed?)
         if: always()
