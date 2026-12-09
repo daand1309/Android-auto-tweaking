@@ -452,7 +452,11 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   **First bench costs (1.455, 04_junction, emulator)**: all on p50 38 / p90 77 ms; no fade layer 34/61; no buildings
   34/61; no AA 36/61; all ground left out 25/53. So the offscreen layers went: road + buildings fade by an oval gradient
   in the paints (`drawFaded` / `fadeShader`; buildings: drawVertices with the points as texture coordinates, colours
-  modulated), the scene (light pools) only uses a layer while it fades in/out. Edges and lane lines: one path each. RoadBench now also fetches cycle paths + signs ("signs" column).
+  modulated), the scene (light pools) only uses a layer while it fades in/out. Edges and lane lines: one path each.
+  Owner: holding the car (camera stays in front) was smooth, letting go (chase view) laggy -> `mayShow` also drops pieces
+  whose nearest point is outside the fade oval (the far roads near the horizon from behind); bench rows "front view"
+  (`benchFrontView`). 1.460 bench: 04_junction 16/27 ms (was 38/77 at 1.455), front and chase now about equal.
+  Garage chip at most ~56% of the view wide (name ellipsized, "· N free" kept): it ran into the fuel chip. RoadBench now also fetches cycle paths + signs ("signs" column).
   **v3 map counted as none (1.452)**: `RoadPack.peek` (the store's "is a map on the phone?") still took versions 1..2
   while the reader took 1..3, so a downloaded v3 road / cycle map showed as not installed (map settings hidden, the demo
   button asking for a download, RoadBench timing out). Both now use `RoadPack.MAX_VERSION`; `RoadPackTest.everyPack...`

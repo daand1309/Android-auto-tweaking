@@ -1342,7 +1342,11 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val top = 16f * d + 52f * d * limitShown + 40f * d * chipShown + 40f * d * jamShown
         chipText.textSize = 15f * resources.displayMetrics.scaledDensity
         val h = 32f * d
-        val w = 12f * d + 16f * d + 8f * d + chipText.measureText(garageLabel) + 12f * d
+        // At most just over half the view wide (it ran into the fuel chip on the right): a long garage name is cut
+        // with an ellipsis, the free spaces after it always kept.
+        val maxText = width * 0.56f - (12f + 16f + 8f + 12f) * d
+        val label = fitLabel(garageLabel, maxText)
+        val w = 12f * d + 16f * d + 8f * d + chipText.measureText(label) + 12f * d
         chipRect.set(16f * d, top, 16f * d + w, top + h)
         chipBg.alpha = (garageShown * 0xE6).toInt()
         canvas.drawRoundRect(chipRect, h / 2, h / 2, chipBg)
@@ -1354,7 +1358,19 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         garageP.color = Style.BG; garageP.alpha = a; garageP.textSize = 12f * resources.displayMetrics.scaledDensity
         canvas.drawText("P", ix + 8f * d, cy - (garageP.ascent() + garageP.descent()) / 2, garageP)
         chipText.alpha = a
-        canvas.drawText(garageLabel, ix + 16f * d + 8f * d, cy - (chipText.ascent() + chipText.descent()) / 2, chipText)
+        canvas.drawText(label, ix + 16f * d + 8f * d, cy - (chipText.ascent() + chipText.descent()) / 2, chipText)
+    }
+
+    /** [text] within [maxW] in [chipText]: the part before the last " · " shortened with an ellipsis, the rest kept. */
+    private fun fitLabel(text: String, maxW: Float): String {
+        if (maxW <= 0f || chipText.measureText(text) <= maxW) return text
+        val cut = text.lastIndexOf(" · ")
+        val tail = if (cut > 0) text.substring(cut) else ""
+        val head = if (cut > 0) text.substring(0, cut) else text
+        val room = maxW - chipText.measureText(tail) - chipText.measureText("…")
+        if (room <= 0f) return text
+        val n = chipText.breakText(head, true, room, null)
+        return head.substring(0, n).trimEnd() + "…" + tail
     }
 
     // ---- The easter eggs ([EasterEggs]): snow / fireworks by the date, rainbow road, Turbo's warp. Standing still only ----
