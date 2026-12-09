@@ -319,6 +319,11 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   `service=parking_aisle` (class service; driveways/alleys/drive-throughs still dropped, private access still dropped), so
   car parks with mapped aisles are drawn and matched (the car stays "on the map" in them). Car parks mapped only as an
   `amenity=parking` area (no aisles) are not drawn - that would need an area layer; offered to the owner.
+- **Audit + optimise the 300 m roads (after 1.428)**: `DriveCar.Ground.clipInto` clips into a reused buffer (`clip`
+  boxed every point into an ArrayList<Float> - thousands of objects per frame with the network); network pieces get a
+  bounding circle once per fix and only those within `DriveCar3DView.NETWORK_DRAW_M` 160 m (after the pose) are moved
+  and drawn (the 300 m stay in the data, so a wrong guess at a junction still has its road); `RoadAhead` works out
+  each way's distance once instead of inside the sort's comparator.
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

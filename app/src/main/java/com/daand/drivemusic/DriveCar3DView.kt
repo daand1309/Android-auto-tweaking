@@ -278,22 +278,40 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         travelledAtGeo = travelled
         // Every road round the car: its outlines (fixed per GPS fix) moved on by the pose, into buffers kept while the
         // fix's picture lasts (rebuilt 30 times a second: no new arrays each time).
+        // Only the pieces that can show: the 300 m are there so the road is never missing, but past ~160 m (the
+        // drawn route ends at 120 m) nothing is visible - a bounding circle per piece, checked after the pose.
         val src = r?.network.orEmpty()
-        if (src !== networkSrc) { networkSrc = src; networkBuf = src.map { FloatArray(it.size) } }
+        if (src !== networkSrc) {
+            networkSrc = src; networkBuf = src.map { FloatArray(it.size) }
+            networkBounds = FloatArray(src.size * 3).also { b ->
+                for (k in src.indices) {
+                    val a = src[k]; var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+                    for (i in 0 until a.size / 2) { minX = minOf(minX, a[2 * i]); maxX = maxOf(maxX, a[2 * i]); minY = minOf(minY, a[2 * i + 1]); maxY = maxOf(maxY, a[2 * i + 1]) }
+                    b[3 * k] = (minX + maxX) / 2; b[3 * k + 1] = (minY + maxY) / 2
+                    b[3 * k + 2] = kotlin.math.hypot(maxX - minX, maxY - minY) / 2
+                }
+            }
+        }
         val pose = r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE
+        networkShown.clear()
         for (k in src.indices) {
+            val bx = networkBounds[3 * k]; val by = networkBounds[3 * k + 1]
+            if (kotlin.math.hypot(pose.x(bx, by), pose.y(bx, by)) - networkBounds[3 * k + 2] > NETWORK_DRAW_M) continue
             val a = src[k]; val b = networkBuf[k]
             for (i in 0 until a.size / 2) {
                 b[2 * i] = pose.x(a[2 * i], a[2 * i + 1]) / u; b[2 * i + 1] = pose.y(a[2 * i], a[2 * i + 1]) / u
             }
+            networkShown += b
         }
         return RoadGeo(centre, lay, surface, listOf(left, right), solid, sides, r?.buildings.orEmpty(), ringEdges,
-            pose, networkBuf)
+            pose, networkShown)
             .also { roadGeo = it; roadGeoAt = now }
     }
     private val straightRoad by lazy { com.daand.drivemusic.drive.RoadShape.build(null) }
     private var networkSrc: List<FloatArray>? = null
     private var networkBuf: List<FloatArray> = emptyList()
+    private var networkBounds = FloatArray(0)
+    private val networkShown = ArrayList<FloatArray>()
 
     /** A polyline on the ground (model units, x y pairs) in [frame]'s perspective, broken where it passes the camera. */
     private fun strokeGround(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, pts: FloatArray, paint: Paint) {
@@ -723,11 +741,15 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     }
 
     /** A ground polygon (model x, y pairs) as a path on screen, cut in front of the camera; null if all behind. */
+    private var clipBuf = FloatArray(256)
     private fun groundPath(g: DriveCar.Ground, frame: Int, dst: RectF, pts: FloatArray): android.graphics.Path? {
-        val c = g.clip(frame, pts)
-        if (c.isEmpty()) return null
+        val need = pts.size + pts.size / 2 + 4
+        if (clipBuf.size < need) clipBuf = FloatArray(need * 2)
+        val c = clipBuf
+        val n = g.clipInto(frame, pts, c)
+        if (n < 6) return null
         roadPath.reset()
-        for (i in 0 until c.size / 2) {
+        for (i in 0 until n / 2) {
             if (!g.project(frame, c[2 * i], c[2 * i + 1], gp)) continue
             val x = dst.left + gp.x * dst.width(); val y = dst.top + gp.y * dst.height()
             if (roadPath.isEmpty) roadPath.moveTo(x, y) else roadPath.lineTo(x, y)
@@ -1146,6 +1168,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     }
 
     companion object {
+        /** Roads round the car further than this (metres) are not drawn: they would sit past the fade, the route ends at 120 m. */
+        const val NETWORK_DRAW_M = 160f
         private const val CHEVRONS = 4
         /** The painted lines' colours (the rainbow road borrows them for a while). */
         private const val BAY_LINE_COLOR = 0xFFD8DCE2.toInt()

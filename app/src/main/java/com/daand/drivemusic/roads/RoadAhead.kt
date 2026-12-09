@@ -395,10 +395,14 @@ object RoadAhead {
         // Every road round the car, in pieces of ways inside the circle; the nearest ways first if there are too many.
         val network = ArrayList<Ring>()
         run {
-            val order = net.ways.indices.sortedBy { wi ->
+            // Each way's distance worked out once (sortedBy asks its selector on every comparison).
+            val near = DoubleArray(net.ways.size) { wi ->
                 val xs = net.xs[wi]; val ys = net.ys[wi]
-                (0 until xs.size).minOf { hypot(xs[it], ys[it]) }
+                var m = Double.MAX_VALUE
+                for (i in 0 until xs.size) m = min(m, hypot(xs[i], ys[i]))
+                m
             }
+            val order = net.ways.indices.filter { near[it] <= NETWORK_M + 50 }.sortedBy { near[it] }
             var points = 0
             for (wi in order) {
                 if (points >= MAX_NETWORK_PTS) break

@@ -100,19 +100,29 @@ object DriveCar {
          * a Sutherland-Hodgman clip, since w is linear on the ground. Empty when nothing is left.
          */
         fun clip(frame: Int, pts: FloatArray): FloatArray {
-            val out = ArrayList<Float>(pts.size + 4)
+            val buf = FloatArray(pts.size + pts.size / 2 + 4)
+            val n = clipInto(frame, pts, buf)
+            return if (n < 6) FloatArray(0) else buf.copyOf(n)
+        }
+
+        /**
+         * [clip] into [out] (no allocation: drawn every frame for hundreds of road outlines). [out] needs room for
+         * 1.5x [pts] + 4 floats (each edge adds at most one crossing). Returns the floats written; under 6 = nothing.
+         */
+        fun clipInto(frame: Int, pts: FloatArray, out: FloatArray): Int {
+            var k = 0
             val n = pts.size / 2
             for (i in 0 until n) {
                 val ax = pts[2 * i]; val ay = pts[2 * i + 1]
                 val bx = pts[2 * ((i + 1) % n)]; val by = pts[2 * ((i + 1) % n) + 1]
                 val wa = w(frame, ax, ay) - MIN_W; val wb = w(frame, bx, by) - MIN_W
-                if (wa >= 0) { out += ax; out += ay }
+                if (wa >= 0) { out[k++] = ax; out[k++] = ay }
                 if ((wa >= 0) != (wb >= 0)) {
                     val t = wa / (wa - wb)
-                    out += ax + (bx - ax) * t; out += ay + (by - ay) * t
+                    out[k++] = ax + (bx - ax) * t; out[k++] = ay + (by - ay) * t
                 }
             }
-            return if (out.size < 6) FloatArray(0) else out.toFloatArray()
+            return k
         }
 
         companion object {
