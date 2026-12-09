@@ -404,6 +404,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val skip = benchSkip
         val aa = skip and SKIP_AA == 0
         if (groundPaints[0].isAntiAlias != aa) for (pt in groundPaints) pt.isAntiAlias = aa
+        // What can be seen at all: the fade's oval (nothing shows outside it), within the view. Ground pieces wholly
+        // outside it are not built into the paths (owner, 9 Dec 2026: "have it not render things that cant be seen").
+        if (skip and SKIP_FADE != 0) seen.set(0f, 0f, width.toFloat(), height.toFloat())
+        else seen.set(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx), minOf(height.toFloat(), ocy + ory))
         val layer = if (skip and SKIP_FADE != 0) canvas.save() else canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
             minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
         // Car parks first (under everything): a slightly lighter, flat tarmac with a faint edge. One path for all of
@@ -509,6 +513,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
      * ways cancel out under the default fill rule and leave a hole where roads meet.
      */
     private fun addGround(g: DriveCar.Ground, frame: Int, dst: RectF, pts: FloatArray, into: android.graphics.Path) {
+        if (!mayShow(g, frame, dst, pts)) return
         val need = pts.size + pts.size / 2 + 4
         if (clipBuf.size < need) clipBuf = FloatArray(need * 2)
         if (screenBuf.size < need) screenBuf = FloatArray(need * 2)
@@ -541,6 +546,32 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         into.close()
     }
     private var screenBuf = FloatArray(256)
+    private val seen = RectF()
+
+    /**
+     * False when ground polygon [pts] is certainly outside [seen]: its bounding box's four corners, all in front of
+     * the camera, land on screen in a box that misses it (the ground's perspective keeps a box's inside inside the
+     * four corners' outline). Anything reaching behind the camera is kept - the clip deals with that.
+     */
+    private fun mayShow(g: DriveCar.Ground, frame: Int, dst: RectF, pts: FloatArray): Boolean {
+        if (pts.size < 6) return false
+        var minX = pts[0]; var maxX = pts[0]; var minY = pts[1]; var maxY = pts[1]
+        var i = 2
+        while (i < pts.size - 1) {
+            val x = pts[i]; val y = pts[i + 1]
+            if (x < minX) minX = x else if (x > maxX) maxX = x
+            if (y < minY) minY = y else if (y > maxY) maxY = y
+            i += 2
+        }
+        var sx0 = Float.MAX_VALUE; var sx1 = -Float.MAX_VALUE; var sy0 = Float.MAX_VALUE; var sy1 = -Float.MAX_VALUE
+        for (k in 0 until 4) {
+            val x = if (k and 1 == 0) minX else maxX; val y = if (k < 2) minY else maxY
+            if (!g.project(frame, x, y, gp)) return true
+            val px = dst.left + gp.x * dst.width(); val py = dst.top + gp.y * dst.height()
+            if (px < sx0) sx0 = px; if (px > sx1) sx1 = px; if (py < sy0) sy0 = py; if (py > sy1) sy1 = py
+        }
+        return sx1 >= seen.left && sx0 <= seen.right && sy1 >= seen.top && sy0 <= seen.bottom
+    }
     private val parkingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PARKING_COLOR }
     private val parkingEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PARKING_EDGE_COLOR; style = Paint.Style.STROKE; strokeWidth = 1.5f * d }
     private val jamPaint = Paint(Paint.ANTI_ALIAS_FLAG)
