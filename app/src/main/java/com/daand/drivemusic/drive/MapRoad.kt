@@ -363,6 +363,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     @Volatile private var startedAt = 0L
     @Volatile private var fixes = 0
     @Volatile private var onMap = 0
+    @Volatile private var offMapMoving = 0
     @Volatile private var ringsAhead = 0
     @Volatile private var lightsAhead = 0
     @Volatile private var jamsAhead = 0
@@ -373,10 +374,13 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         worker?.post {
             val t = tracker ?: return@post
             if (gen != generation) return@post
-            val fix = MapMatcher.Fix(lat, lon, bearing?.toDouble(), (speed ?: 0f).toDouble(), (accuracy ?: 25f).toDouble())
             // The picture is turned to the car's heading: the gyro-smoothed one (CarMotion, nudged by every fix)
             // rather than the raw GPS bearing, which wobbles a few degrees from fix to fix (6 m at 120 m ahead).
             val heading = if (motion.hasHeading()) Math.toDegrees(motion.heading().toDouble()) else bearing?.toDouble()
+            // The road is picked with that heading too: the GPS bearing lags about a second behind the car, so turning
+            // onto a roundabout or into a side road it kept the car on the road it had just left - the route jumped
+            // 39-57 m and back (simulated with a 1 s lag; owner, 9 Dec: "still off around intersections and roundabouts").
+            val fix = MapMatcher.Fix(lat, lon, heading, (speed ?: 0f).toDouble(), (accuracy ?: 25f).toDouble())
             // The indicator stalk (steady bits, not the blinking lamps; hazards = both or neither): the route ahead turns that way.
             val body = com.daand.drivemusic.obd.ObdManager.body()
             val hint = when { body?.indicatorLeft == true && body.indicatorRight != true -> -1
@@ -404,6 +408,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
                 else Fixed(it, if (atMs > 0) atMs else SystemClock.elapsedRealtime(), speed, jam) }
             fixes++
             if (r != null) onMap++
+            else if ((speed ?: 0f) >= OFF_MAP_MOVING_MS) offMapMoving++   // not parked in a car park: a road missing or lost
             if (fixes == 1) com.daand.drivemusic.DriveLog.log("MAP: first GPS fix after ${(SystemClock.elapsedRealtime() - startedAt) / 1000} s - " +
                 if (r != null) "on the map" else "not on a mapped road (yet)")
             val ring = r != null && r.rings.isNotEmpty(); if (ring && !hadRing) ringsAhead++; hadRing = ring
@@ -427,7 +432,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         tracker = RoadTracker(pack, if (prefs.buildings3d) com.daand.drivemusic.roads.BuildingPackStore.open(ctx) else null,
             if (prefs.trafficLights) signals.open(ctx) else null, memory)
         thread = HandlerThread("road-map").also { it.start(); worker = Handler(it.looper) }
-        startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0
+        startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; offMapMoving = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0
         hadRing = false; hadLight = false; hadJam = false
         feed.addListener(listener)
         val noGps = feed.start()
@@ -443,7 +448,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     }
 
     fun stop() {
-        if (thread != null && fixes > 0) com.daand.drivemusic.DriveLog.log("MAP: $fixes GPS fixes, ${onMap * 100 / fixes}% on the map; " +
+        if (thread != null && fixes > 0) com.daand.drivemusic.DriveLog.log("MAP: $fixes GPS fixes, ${onMap * 100 / fixes}% on the map" +
+            (if (fixes > onMap) " (off it while driving: ${offMapMoving}x)" else "") + "; " +
             "roundabouts ahead ${ringsAhead}x, traffic lights ahead ${lightsAhead}x, jams ahead ${jamsAhead}x")
         else if (thread != null) com.daand.drivemusic.DriveLog.log("MAP: no GPS fix at all while Drive Mode showed")
         generation++
@@ -464,6 +470,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
 
     companion object {
         const val FRESH_MS = 3_000L
+        /** Off the map at this speed (m/s, ~11 km/h) counts as driving, not standing in a car park or driveway. */
+        const val OFF_MAP_MOVING_MS = 3f
         @Volatile private var lastWhy: String? = null
         /** Curvature (1/m) above which the car counts as turning: a circle of 35 m, tighter than any road bend at speed. */
         const val TURNING_K = 1f / 35f

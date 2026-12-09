@@ -305,6 +305,12 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   the point nearest the car; (4) inside edges folded at tight corners - `RoadShape.unloop` (not for closed rings);
   (5) a fix on the junction point swung the route straight on / round the ring and back (99 m) - `RoadTracker` keeps
   the picture up to 2 fixes when `RoadAhead.divergesNearCar` (indicator change = not held; `MapRoadFeed` keeps its fix time).
+- **Third drive (9 Dec, 1.425): "still off around intersections and roundabouts"** (MAP 71% on the map). Re-simulated
+  with realistic GPS (bearing lagging 1 s, 4 m noise, tangent ring entries): the matcher used the GPS bearing, so turning
+  onto a ring / into a side road it kept the car on the road just left - route jumps 39-57 m, folds. Now `MapRoadFeed`
+  matches with the gyro heading (`CarMotion.heading`): ring 39 -> 2 m. `RoadDriveSimTest` runs with that realism.
+  The MAP summary now says how often it was off the map while driving (>= 11 km/h) vs parked (driveways/parking aisles
+  aren't in the map).
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

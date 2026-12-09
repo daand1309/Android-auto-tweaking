@@ -12,8 +12,8 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
- * Whole drives through the test scene, frame by frame the way Drive Mode draws them: a GPS fix a second (2 m of
- * noise) into [RoadTracker], [MapRoad.Glide] with the gyro's heading, [MapRoad.aheadLine], [RoadShape.build], and
+ * Whole drives through the test scene, frame by frame the way Drive Mode draws them: a GPS fix a second (4 m of
+ * noise; matched with the gyro's heading as the app does - the GPS bearing lags a second) into [RoadTracker], [MapRoad.Glide] with the gyro's heading, [MapRoad.aheadLine], [RoadShape.build], and
  * the drawing's easing carried along by [MapRoad.Glide.step] ([RoadShape.follow]). Owner, 8 Dec 2026: "when bends
  * happen or side roads appear the road will glitch" - these pin what was found: the road trailing the map by 5 m in a
  * bend, 97 m swings turning off at a junction, 99 m at a roundabout's exit, road edges folding at corners.
@@ -41,12 +41,23 @@ class RoadDriveSimTest {
         return doubleArrayOf(-198.25, 6.25 + (s - straight - arc), 0.0)
     }
 
-    /** The roundabout (R 20 at (-1000,0)): in from the east, round the north side, out to the west. */
+    /**
+     * The roundabout (R 20 at (-1000,0)): in from the east, round the north side, out to the west, with 8 m entry
+     * and exit curves tangent to the ring (a real car doesn't corner instantly onto it).
+     */
     private fun ring(s: Double): DoubleArray {
-        if (s < 80.0) return doubleArrayOf(-900.0 - s, 0.0, 270.0)
-        val arc = 20 * Math.PI
-        if (s < 80.0 + arc) { val a = (s - 80.0) / 20; return doubleArrayOf(-1000 + 20 * cos(a), 20 * sin(a), (360 - Math.toDegrees(a)) % 360) }
-        return doubleArrayOf(-1020 - (s - 80.0 - arc), 0.0, 270.0)
+        val r = 8.0; val a1 = Math.toDegrees(Math.atan2(5.714, 19.163)); val turn = 90.0 - a1
+        val arcIn = r * Math.toRadians(turn); val ringLen = 20 * Math.toRadians(180.0 - 2 * a1)
+        val s1 = 73.17; val s2 = s1 + arcIn; val s3 = s2 + ringLen; val s4 = s3 + arcIn
+        fun onArc(cx: Double, cy: Double, h: Double) = doubleArrayOf(
+            cx - r * cos(Math.toRadians(h)), cy + r * sin(Math.toRadians(h)), (h + 360) % 360)
+        return when {
+            s < s1 -> doubleArrayOf(-900.0 - s, 0.0, 270.0)
+            s < s2 -> onArc(-973.17, 8.0, 270.0 + Math.toDegrees((s - s1) / r))
+            s < s3 -> { val a = Math.toRadians(a1) + (s - s2) / 20; doubleArrayOf(-1000 + 20 * cos(a), 20 * sin(a), (360 - Math.toDegrees(a)) % 360) }
+            s < s4 -> onArc(-1026.83, 8.0, 360 - (180 - a1) + Math.toDegrees((s - s3) / r))
+            else -> doubleArrayOf(-1026.83 - (s - s4), 0.0, 270.0)
+        }
     }
 
     private fun distToLine(px: Float, py: Float, c: FloatArray): Float {
@@ -62,7 +73,11 @@ class RoadDriveSimTest {
 
     private fun folds(a: FloatArray): Int {
         var c = 0
-        fun o(px: Float, py: Float, qx: Float, qy: Float, rx: Float, ry: Float) = (qx - px) * (ry - py) - (qy - py) * (rx - px)
+        // Orientation with a tolerance: two pieces of one straight line far apart are not a crossing (float rounding).
+        fun o(px: Float, py: Float, qx: Float, qy: Float, rx: Float, ry: Float): Float {
+            val v = (qx - px).toDouble() * (ry - py) - (qy - py).toDouble() * (rx - px)
+            return if (kotlin.math.abs(v) < 1e-3) 0f else v.toFloat()
+        }
         for (i in 0 until a.size / 2 - 1) for (j in i + 2 until a.size / 2 - 1) {
             val ax = a[2 * i]; val ay = a[2 * i + 1]; val bx = a[2 * i + 2]; val by = a[2 * i + 3]
             val cx = a[2 * j]; val cy = a[2 * j + 1]; val dx = a[2 * j + 2]; val dy = a[2 * j + 3]
@@ -72,7 +87,8 @@ class RoadDriveSimTest {
     }
 
     /** Drive [path] at [v] m/s for [durMs]; the indicator on left within [indicateM] of the T junction. */
-    private fun drive(path: (Double) -> DoubleArray, v: Float, durMs: Long, indicateM: Double = -1.0): Drive {
+    private fun drive(path: (Double) -> DoubleArray, v: Float, durMs: Long, indicateM: Double = -1.0,
+                      gpsLagS: Double = 1.0, noiseM: Double = 4.0): Drive {
         val tracker = RoadTracker(TestScene.pack, null, null, null)
         val glide = MapRoad.Glide()
         val rnd = java.util.Random(7)
@@ -93,7 +109,10 @@ class RoadDriveSimTest {
             if (t == 0L || t / 1000L != (t - frameMs) / 1000L) {
                 val hint = if (hypot(c[0] + 200, c[1]) < indicateM && c[1] < 3) -1 else 0
                 val turning = when { k > 1f / 35 -> -1; k < -1f / 35 -> 1; else -> 0 }
-                val r = tracker.onFix(TestScene.fix(c[0] + rnd.nextGaussian() * 2, c[1] + rnd.nextGaussian() * 2, c[2], v.toDouble(), 5.0),
+                // As MapRoadFeed: matched with the gyro's heading, not the GPS bearing (which lags [gpsLagS] behind:
+                // only the position comes from the GPS here).
+                check(gpsLagS >= 0)
+                val r = tracker.onFix(TestScene.fix(c[0] + rnd.nextGaussian() * noiseM, c[1] + rnd.nextGaussian() * noiseM, hdg, v.toDouble(), 5.0),
                     hdg, hint, turning)
                 // As MapRoadFeed: a picture kept over a fix stays dated from its own fix.
                 if (r != null && r !== map) { map = r; fixAt = t }
