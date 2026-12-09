@@ -125,7 +125,12 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           # Screenshots from the ScreenshotTour test are collected even if a test fails.
-          script: ./gradlew connectedDebugAndroidTest --no-daemon; status=$?; adb pull /data/local/tmp/screens screens || true; exit $status
+          # Also kept for when the emulator itself dies: the device log as it happens and the runner's memory.
+          script: mkdir -p screens; (adb logcat -v time > screens/logcat.txt 2>&1 &); (while true; do echo "$(date +%T) $(free -m | sed -n 2p) qemu-rss-kb=$(ps -o rss= -C qemu-system-x86_64,qemu-system-x86_64-headless | tr '\n' ' ')"; sleep 3; done > screens/hostmem.txt 2>&1 &); ./gradlew connectedDebugAndroidTest --no-daemon; status=$?; adb pull /data/local/tmp/screens screens || true; exit $status
+
+      - name: Kernel messages (was the emulator killed?)
+        if: always()
+        run: mkdir -p screens; sudo dmesg -T | grep -i -E "oom|killed process|qemu|segfault" | tail -60 > screens/dmesg.txt || true
 
       - name: Upload test results
         if: always()
