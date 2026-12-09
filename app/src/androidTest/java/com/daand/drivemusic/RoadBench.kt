@@ -98,13 +98,20 @@ class RoadBench {
             assertTrue("the demo runs", DemoDrive.active)
 
             out.appendLine()
-            out.appendLine("station               km/h  rpm  map  mid(m) sides around blds lights parks marks limit")
+            out.appendLine("station               km/h  rpm  map  mid(m) sides around blds lights parks marks limit  frames(4s) p50 p90")
             var onMap = 0
             for (st in stations) {
                 // Arrive with 8 s of driving behind it: the map, the glide and the gyro trail have settled by then.
                 val lead = minOf(8_000L, st.atMs)
                 if (st.atMs > 3_000) DemoDrive.jumpTo(st.atMs - lead)
-                SystemClock.sleep(lead)
+                // The last 4 s timed (Android's own frame statistics): compare between runs after road work - the
+                // emulator draws in software, so only the change says anything, not the number itself.
+                SystemClock.sleep((lead - 4_000L).coerceAtLeast(0L))
+                shell("dumpsys gfxinfo ${ctx.packageName} reset")
+                SystemClock.sleep(minOf(lead, 4_000L))
+                val gfx = String(shell("dumpsys gfxinfo ${ctx.packageName}")).lines().map { it.trim() }
+                fun stat(name: String) = gfx.firstOrNull { it.startsWith(name) }?.substringAfter(":")?.trim()?.substringBefore(" ") ?: "-"
+                val timing = "%6s %4s %4s".format(java.util.Locale.ROOT, stat("Total frames rendered"), stat("50th percentile"), stat("90th percentile"))
                 snap("bench_${st.name}")
                 val r = dm!!.lastRoad
                 val live = com.daand.drivemusic.obd.ObdManager.live()
@@ -113,7 +120,7 @@ class RoadBench {
                     st.name, live?.speedKmh ?: -1, live?.rpm ?: -1, if (r?.fromMap == true) "yes" else "no",
                     r?.let { "%.1f".format(java.util.Locale.ROOT, middleFromCar(it.centre)) } ?: "-",
                     r?.sideRoads?.size ?: 0, r?.network?.size ?: 0, r?.buildings?.size ?: 0, r?.signals?.size ?: 0,
-                    r?.parking?.size ?: 0, r?.marks?.count ?: 0, r?.speedLimitKmh?.takeIf { it > 0 }?.toString() ?: "-"))
+                    r?.parking?.size ?: 0, r?.marks?.count ?: 0, r?.speedLimitKmh?.takeIf { it > 0 }?.toString() ?: "-") + "  " + timing)
             }
             out.appendLine()
             out.appendLine("on the map at $onMap of ${stations.size} moments")

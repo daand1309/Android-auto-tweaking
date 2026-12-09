@@ -396,6 +396,16 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   (4) the indicator's last blink after a turn read as 4 s of **hazards** (`Body.Blinkers` STALK_GRACE_MS); (5) the
   demo indicated right 25 m before a ring exit (often before the previous exit) - `plan_route.py` now as a Dutch
   driver does. RoadBench also films the demo (`demo_film_1..3.mp4` + `film.txt` in the screenshots artifact).
+- **Ghost roads + chase-view speed (9 Dec 2026, after 1.447)**: owner watched the demo: "road ahead does not render
+  much, major performance issue (better when I turn the camera), roads jump, ghost roads". (1) The route was eased on its
+  own while everything round it (roads around, side roads, markings) is drawn exactly from the map: it sat beside its own
+  street, > 2 m in 11% of the demo's frames, up to 12.7 m. On the map the route is now drawn exactly (`roadGeometry`:
+  `fromMap` -> target; only the gyro guess is eased) and the map takes over at 0-1 m (`RoadShape.BLEND_FROM/TO`).
+  DemoFilmTest pins 0 ghost frames. (2) Roads around, side roads, shoulders = one path, one draw; car parks = one path
+  (fill + edge); `addGround` drops points < 0.8 dp apart and specks, and winds every contour the same way (opposite
+  windings in one path leave holes where roads overlap). (3) The road's fade oval is taller and solid to 60%
+  (`ROAD_FADE_RY` 1.0, `ROAD_FADE_SOLID`), so 40-120 m ahead shows. RoadBench now times 4 s at each moment (gfxinfo
+  frames/p50/p90 in bench.txt; emulator = software GPU, compare runs only).
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

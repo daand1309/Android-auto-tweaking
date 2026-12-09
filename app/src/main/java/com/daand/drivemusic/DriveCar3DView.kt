@@ -264,7 +264,12 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // only smooths real changes (a new route ahead, the map coming or going) and never trails the car in a bend.
         val eased = easedCentre?.takeIf { it.size == target.size }
             ?.let { prev -> r?.step?.let { com.daand.drivemusic.drive.RoadShape.follow(prev, it) } ?: prev }
-        val centre = if (eased == null || !moving()) target.copyOf() else com.daand.drivemusic.drive.RoadShape.ease(eased, target, share)
+        // On the map the route is drawn exactly where the map has it: everything round it (the roads around, side
+        // roads, markings, car parks, buildings) comes straight from the map, so easing the route alone put it beside
+        // its own street - a ghost road, over 2 m off in 11% of the demo's frames, up to 12.7 m (9 Dec 2026). The
+        // map's picture is already smooth (the glide between fixes); only the gyro's guess, off the map, is eased.
+        val centre = if (eased == null || !moving() || r?.fromMap == true) target.copyOf()
+            else com.daand.drivemusic.drive.RoadShape.ease(eased, target, share)
         easedCentre = centre
         val lay = r?.layout ?: com.daand.drivemusic.drive.RoadLayout.TWO_WAY
         val rs = com.daand.drivemusic.drive.RoadShape
@@ -362,19 +367,22 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
      */
     private fun drawRoad(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, alpha: Float) {
         val geo = roadGeometry(android.os.SystemClock.uptimeMillis())
-        // Only the fade oval's box (the mask below clears everything outside it): far less to fill per frame.
+        // Only the fade oval's box (the mask below clears everything outside it): far less to fill per frame. Taller
+        // than the bay's and solid further out: the road ahead used to fade from just past the car's nose, and in
+        // perspective 40-120 m ahead is a thin band under the horizon - it hardly showed (owner, 9 Dec 2026: "the road
+        // ahead does not render much").
         val ocx = dst.centerX(); val ocy = dst.bottom - dst.height() * 0.15f
-        val orx = dst.width() * 0.62f / zoom; val ory = dst.height() * 0.75f / zoom
+        val orx = dst.width() * 0.62f / zoom; val ory = dst.height() * ROAD_FADE_RY / zoom
         val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
             minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
-        // Car parks first (under everything): a slightly lighter, flat tarmac with a faint edge.
-        for (pk in geo.parking) groundPath(g, frame, dst, pk)?.let { canvas.drawPath(it, parkingPaint); canvas.drawPath(it, parkingEdge) }
+        // Car parks first (under everything): a slightly lighter, flat tarmac with a faint edge. One path for all of
+        // them, filled and outlined: with the roads within 300 m drawn, a draw per piece came to 100+ a frame - and the
+        // phone's GPU work grows with them (owner, 9 Dec 2026: "major performance issue" in the view from behind).
+        if (unionGround(g, frame, dst, geo.parking)) { canvas.drawPath(unionPath, parkingPaint); canvas.drawPath(unionPath, parkingEdge) }
         // Cycle paths beside the roads (the cycle-path map), under the roads where they cross.
         fillGround(canvas, g, frame, dst, geo.marks.cyclePath, cyclePathPaint)
-        for (n in geo.network) groundPath(g, frame, dst, n)?.let { canvas.drawPath(it, roadPaint) }
-        for (side in geo.sides) groundPath(g, frame, dst, side)?.let { canvas.drawPath(it, roadPaint) }
-        // Hard shoulders: road surface beyond the edge line.
-        fillGround(canvas, g, frame, dst, geo.marks.shoulder, roadPaint)
+        // The roads around, the side roads and hard shoulders: all plain tarmac, so one path and one draw.
+        if (unionGround(g, frame, dst, geo.network, geo.sides, geo.marks.shoulder)) canvas.drawPath(unionPath, roadPaint)
         groundPath(g, frame, dst, geo.surface)?.let {
             canvas.drawPath(it, roadPaint)
             // Rain: the tarmac darker and glossier (the lamps' reflections come with the scene).
@@ -426,9 +434,13 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.save()
         canvas.translate(ocx, ocy)
         canvas.scale(orx, ory)
-        canvas.drawRect(-20f, -20f, 20f, 20f, maskPaint)
+        canvas.drawRect(-20f, -20f, 20f, 20f, roadMaskPaint)
         canvas.restore()
         canvas.restoreToCount(layer)
+    }
+    private val roadMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+        shader = RadialGradient(0f, 0f, 1f, intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0), floatArrayOf(0f, ROAD_FADE_SOLID, 1f), Shader.TileMode.CLAMP)
     }
     private val stopPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFEDEDED.toInt() }
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = MARK_COLOR }
@@ -442,9 +454,57 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private fun fillGround(canvas: Canvas, g: DriveCar.Ground, frame: Int, dst: RectF, list: List<FloatArray>, paint: Paint) {
         if (list.isEmpty()) return
         marksPath.reset()
-        for (pts in list) groundPath(g, frame, dst, pts)?.let { marksPath.addPath(it) }
+        for (pts in list) addGround(g, frame, dst, pts, marksPath)
         if (!marksPath.isEmpty) canvas.drawPath(marksPath, paint)
     }
+    private val unionPath = android.graphics.Path()
+
+    /** Every polygon of [lists] into [unionPath]; false when none shows. */
+    private fun unionGround(g: DriveCar.Ground, frame: Int, dst: RectF, vararg lists: List<FloatArray>): Boolean {
+        unionPath.reset()
+        for (list in lists) for (pts in list) addGround(g, frame, dst, pts, unionPath)
+        return !unionPath.isEmpty
+    }
+
+    /**
+     * One ground polygon (model units) into [into] as a closed contour on screen: clipped in front of the camera,
+     * points closer than about a pixel to the last one dropped (far roads come in by the thousand and shrink to
+     * nothing on screen), and always wound the same way round - in one path, two overlapping pieces wound opposite
+     * ways cancel out under the default fill rule and leave a hole where roads meet.
+     */
+    private fun addGround(g: DriveCar.Ground, frame: Int, dst: RectF, pts: FloatArray, into: android.graphics.Path) {
+        val need = pts.size + pts.size / 2 + 4
+        if (clipBuf.size < need) clipBuf = FloatArray(need * 2)
+        if (screenBuf.size < need) screenBuf = FloatArray(need * 2)
+        val c = clipBuf
+        val n = g.clipInto(frame, pts, c)
+        if (n < 6) return
+        val sc = screenBuf
+        var m = 0
+        val minStep = 0.8f * d
+        for (i in 0 until n / 2) {
+            if (!g.project(frame, c[2 * i], c[2 * i + 1], gp)) continue
+            val x = dst.left + gp.x * dst.width(); val y = dst.top + gp.y * dst.height()
+            if (m >= 2 && kotlin.math.abs(x - sc[m - 2]) < minStep && kotlin.math.abs(y - sc[m - 1]) < minStep) continue
+            sc[m++] = x; sc[m++] = y
+        }
+        if (m < 6) return
+        var area = 0f
+        for (i in 0 until m / 2) {
+            val j = (i + 1) % (m / 2)
+            area += sc[2 * i] * sc[2 * j + 1] - sc[2 * j] * sc[2 * i + 1]
+        }
+        if (kotlin.math.abs(area) < 1f) return                   // under a pixel on screen
+        if (area > 0) {
+            into.moveTo(sc[0], sc[1])
+            for (i in 1 until m / 2) into.lineTo(sc[2 * i], sc[2 * i + 1])
+        } else {
+            into.moveTo(sc[m - 2], sc[m - 1])
+            for (i in m / 2 - 2 downTo 0) into.lineTo(sc[2 * i], sc[2 * i + 1])
+        }
+        into.close()
+    }
+    private var screenBuf = FloatArray(256)
     private val parkingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PARKING_COLOR }
     private val parkingEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PARKING_EDGE_COLOR; style = Paint.Style.STROKE; strokeWidth = 1.5f * d }
     private val jamPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -1266,6 +1326,9 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     companion object {
         /** Roads round the car further than this (metres) are not drawn: they would sit past the fade, the route ends at 120 m. */
         const val NETWORK_DRAW_M = 160f
+        /** The road's fade oval: its height (of the view, at zoom 1) and how much of it stays solid before fading. */
+        const val ROAD_FADE_RY = 1.0f
+        const val ROAD_FADE_SOLID = 0.6f
         /** Car parks: a touch lighter than the road (0xFF24282E), so the roads through them still read. */
         private const val PARKING_COLOR = 0xFF2A2E35.toInt()
         /** Road paint: a little below the stop line's white, so it sits in the dark scene. */

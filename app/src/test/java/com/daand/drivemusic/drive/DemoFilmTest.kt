@@ -45,6 +45,7 @@ class DemoFilmTest {
         var worstJump = 0f; var worstSlide = 0f
         val jumps = ArrayList<Pair<Float, Long>>()
         val slides = ArrayList<Pair<Float, Long>>()
+        val ghosts = ArrayList<Float>()
         var t = 0L
         while (t < route.totalMs) {
             val s = route.state(t)
@@ -68,8 +69,14 @@ class DemoFilmTest {
             val target = RoadShape.build(k, trail, ahead)
             val share = 1f - Math.pow(0.7, frameMs / 100.0).toFloat()
             val moving = speedMs > 0.5f
-            val e = eased?.takeIf { moving }?.let { RoadShape.ease(RoadShape.follow(it, glide.step), target, share) } ?: target.copyOf()
+            // As DriveCar3DView.roadGeometry: on the map the route is drawn exactly where the map has it.
+            val e = eased?.takeIf { moving && ahead == null }?.let { RoadShape.ease(RoadShape.follow(it, glide.step), target, share) } ?: target.copyOf()
             eased = e
+            run {
+                var g = 0f
+                for (i in RoadShape.CAR_INDEX..RoadShape.CAR_INDEX + 30) g = maxOf(g, hypot(e[2 * i] - target[2 * i], e[2 * i + 1] - target[2 * i + 1]))
+                ghosts += g
+            }
             frames++
             if (map != null) mapFrames++ else if (s.speedMs > 0.5f) noMap++
             if (ahead != null) {
@@ -94,6 +101,7 @@ class DemoFilmTest {
             prevE = e.copyOf()
             t += frameMs
         }
+        ghosts.sort(); println("DEMOFILM ghost (drawn route off the map's road) median %.2f p90 %.2f p99 %.2f max %.2f, frames over 2 m: %d".format(ghosts[ghosts.size / 2], ghosts[ghosts.size * 9 / 10], ghosts[ghosts.size * 99 / 100], ghosts.last(), ghosts.count { it > 2f }))
         println("DEMOFILM frames=$frames on map=$mapFrames moving without map=$noMap short road=$shortFrames")
         println("DEMOFILM worst jump per frame ${"%.2f".format(worstJump)} m, worst slide ${"%.2f".format(worstSlide)} m")
         println("DEMOFILM jump sizes: 0.3-1 m ${jumps.count { it.first in 0.3f..1f }}, 1-3 m ${jumps.count { it.first in 1f..3f }}, 3-8 m ${jumps.count { it.first in 3f..8f }}, > 8 m ${jumps.count { it.first > 15f }}")
@@ -114,5 +122,8 @@ class DemoFilmTest {
         // indicator still on after a roundabout taking the next road right (151 s) used to add to them.
         org.junit.Assert.assertTrue("jumps of 1-15 m: ${jumps.count { it.first in 1f..15f }}", jumps.count { it.first in 1f..15f } <= 20)
         org.junit.Assert.assertTrue("slide $worstSlide", worstSlide < 2.5f)
+        // Ghost roads (owner, 9 Dec 2026): the route eased on its own drifted up to 12.7 m beside its own street, which
+        // the roads around draw exactly - two roads where there is one. On the map the route is the map's road.
+        org.junit.Assert.assertEquals("frames with the route beside its own street", 0, ghosts.count { it > 0.5f })
     }
 }

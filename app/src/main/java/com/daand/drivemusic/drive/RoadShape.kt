@@ -35,8 +35,8 @@ object RoadShape {
      * (owner's drive, 8 Dec 2026: "roundabouts don't show, roads glitch"). The map's line starts in the car's own lane,
      * so it can take over almost at once.
      */
-    const val BLEND_FROM = 2f
-    const val BLEND_TO = 10f
+    const val BLEND_FROM = 0f
+    const val BLEND_TO = 1f
 
     /**
      * @param curvature 1/m, positive = left; null = unknown (straight)
