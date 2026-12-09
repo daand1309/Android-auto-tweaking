@@ -123,7 +123,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot
           # Screenshots from the ScreenshotTour test are collected even if a test fails.
           # Also kept for when the emulator itself dies: the device log (reconnected when adb restarts), a screenshot
           # every 3 s taken from outside (live_*.png) and the runner's memory.
