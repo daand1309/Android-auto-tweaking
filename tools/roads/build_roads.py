@@ -23,7 +23,7 @@ import numpy as np
 import osmium
 
 MAGIC = b"DMRP"
-VERSION = 1
+VERSION = 2   # 2: lane markings per way (turn lanes, cycle / bus lanes, hard shoulders); readers take 1 too
 TILE_LAT = 10000   # 0.010 deg  (~1.1 km)
 TILE_LON = 15000   # 0.015 deg  (~1.0 km at 52 N)
 HEADER_SIZE = 48
@@ -90,6 +90,91 @@ def parse_maxspeed(v):
         return 0
 
 
+# ------------------------------------------------------------------ lane markings (version 2)
+
+# turn:lanes values -> bits of one lane's arrow (slight / sharp turns drawn as the plain turn).
+TURN_BITS = {"left": 1, "slight_left": 1, "sharp_left": 1, "through": 2, "right": 4, "slight_right": 4,
+             "sharp_right": 4, "reverse": 8, "merge_to_left": 16, "merge_to_right": 32}
+CYCLE_LANE = {"lane": 1, "opposite_lane": 1, "shared_lane": 2}   # 1 a marked cycle lane, 2 a suggestion lane
+BUS_LANE = {"lane", "opposite_lane"}
+
+
+def parse_turn_lanes(v):
+    """'left|through;right|right' -> [1, 6, 4] (left to right in the direction of travel); None if none / unusable."""
+    if not v:
+        return None
+    lanes = str(v).split("|")
+    if not 1 <= len(lanes) <= 8:
+        return None
+    out = []
+    for lane in lanes:
+        m = 0
+        for part in lane.split(";"):
+            m |= TURN_BITS.get(part.strip(), 0)
+        out.append(m)
+    return out if any(out) else None
+
+
+def _sides(tags, key, value_of, oneway):
+    """(right, left) of the way's drawing direction for cycleway= / busway= style tags."""
+    both = value_of(tags.get(key + ":both"))
+    right = value_of(tags.get(key + ":right")) or both
+    left = value_of(tags.get(key + ":left")) or both
+    plain_v = tags.get(key)
+    plain = value_of(plain_v)
+    if plain:
+        if plain_v == "opposite_lane":                 # against a one-way street: on its left
+            left = left or plain
+        elif oneway == 1:
+            right = right or plain
+        elif oneway == 2:                              # one-way against the drawing: its right is the way's left
+            left = left or plain
+        else:
+            right = right or plain
+            left = left or plain
+    return right or 0, left or 0
+
+
+def markings_of(tags, oneway):
+    """The lane markings OSM gives for a car road (version 2): a dict, all empty when there are none."""
+    fwd = parse_turn_lanes(tags.get("turn:lanes:forward"))
+    bwd = parse_turn_lanes(tags.get("turn:lanes:backward"))
+    plain = parse_turn_lanes(tags.get("turn:lanes"))
+    if plain and oneway == 1:
+        fwd = fwd or plain
+    elif plain and oneway == 2:
+        bwd = bwd or plain
+    cyc_r, cyc_l = _sides(tags, "cycleway", lambda v: CYCLE_LANE.get(v or "", 0), oneway)
+    bus_r, bus_l = _sides(tags, "busway", lambda v: 1 if v in BUS_LANE else 0, oneway)
+    sh = (tags.get("shoulder") or "").lower()
+    sh_r = sh in ("yes", "right", "both") or tags.get("shoulder:right") == "yes" or tags.get("shoulder:both") == "yes"
+    sh_l = sh in ("left", "both") or tags.get("shoulder:left") == "yes" or tags.get("shoulder:both") == "yes"
+    return dict(turn_fwd=fwd, turn_bwd=bwd, cycle_r=cyc_r, cycle_l=cyc_l, bus_r=bus_r, bus_l=bus_l,
+                shoulder_r=sh_r, shoulder_l=sh_l)
+
+
+def marking_bytes(m):
+    """Version 2's extra bytes after the attributes: X, Y, then the turn lanes forward / backward if any."""
+    x = (1 if m["turn_fwd"] else 0) | (2 if m["turn_bwd"] else 0) | (m["cycle_r"] << 2) | (m["cycle_l"] << 4) \
+        | (0x40 if m["bus_r"] else 0) | (0x80 if m["bus_l"] else 0)
+    y = (1 if m["shoulder_r"] else 0) | (2 if m["shoulder_l"] else 0)
+    out = bytearray([x, y])
+    for lanes in (m["turn_fwd"], m["turn_bwd"]):
+        if lanes:
+            out.append(len(lanes))
+            out.extend(lanes)
+    return bytes(out)
+
+
+NO_MARKS = bytes(2)
+
+
+def compact_marks(m):
+    """The version 2 bytes, kept per way while the build runs (a shared object for the many ways without any)."""
+    b = marking_bytes(m)
+    return NO_MARKS if b == NO_MARKS else b
+
+
 def way_attrs(tags):
     """Returns (class_id, flags dict) for a car road, or None if the way is not kept."""
     hw = tags.get("highway")
@@ -129,7 +214,7 @@ def way_attrs(tags):
     return CLASS_ID[base], dict(
         link=link, oneway=oneway, roundabout=roundabout, bridge=bridge, tunnel=tunnel, layer=layer,
         lanes=parse_lanes(tags.get("lanes")), width_dm=parse_width_dm(tags.get("width")),
-        speed=parse_maxspeed(tags.get("maxspeed")))
+        speed=parse_maxspeed(tags.get("maxspeed")), marks=compact_marks(markings_of(tags, oneway)))
 
 
 # ------------------------------------------------------------------ varints
@@ -355,6 +440,7 @@ def attr_bytes(cls, f):
         put_varint(out, f["width_dm"])
     if f["speed"]:
         out.append(f["speed"])
+    out += f.get("marks") or NO_MARKS
     return bytes(out)
 
 
@@ -482,7 +568,7 @@ def read_pack(path):
         raise ValueError("not a DMRP file")
     (version, date, min_lat, min_lon, max_lat, max_lon, tile_lat, tile_lon, tiles, way_count, _res) = \
         struct.unpack_from("<IIiiiiIIIII", buf, 4)
-    if version != VERSION:
+    if version not in (1, 2):
         raise ValueError(f"unsupported version {version}")
     hdr = dict(version=version, date=date, bbox=(min_lat, min_lon, max_lat, max_lon),
                tile_lat=tile_lat, tile_lon=tile_lon, tiles=tiles, ways=way_count)
@@ -514,6 +600,17 @@ def read_pack(path):
             if b & 0x80:
                 speed = buf[pos]
                 pos += 1
+            marks = dict(turn_fwd=None, turn_bwd=None, cycle_r=0, cycle_l=0, bus_r=0, bus_l=0, shoulder_r=False, shoulder_l=False)
+            if version >= 2:
+                x, y = buf[pos], buf[pos + 1]
+                pos += 2
+                marks.update(cycle_r=(x >> 2) & 3, cycle_l=(x >> 4) & 3, bus_r=(x >> 6) & 1, bus_l=(x >> 7) & 1,
+                             shoulder_r=bool(y & 1), shoulder_l=bool(y & 2))
+                for bit, k in ((1, "turn_fwd"), (2, "turn_bwd")):
+                    if x & bit:
+                        n = buf[pos]
+                        marks[k] = list(buf[pos + 1:pos + 1 + n])
+                        pos += 1 + n
             npts, pos = get_varint(buf, pos)
             z, pos = get_varint(buf, pos)
             lat = row * tile_lat + unzigzag(z)
@@ -529,7 +626,7 @@ def read_pack(path):
                 lo.append(lon)
             lst.append(dict(id=wid, cls=a & 15, link=bool(a & 0x10), roundabout=bool(a & 0x20), bridge=bool(a & 0x40),
                             tunnel=bool(a & 0x80), oneway=b & 3, layer=((b >> 2) & 7) - 4, lanes=lanes,
-                            width_dm=width, speed=speed, lat=la, lon=lo))
+                            width_dm=width, speed=speed, marks=marks, lat=la, lon=lo))
         if pos != off + ln:
             raise ValueError(f"tile {key} has {off + ln - pos} stray bytes")
         out[(row, col)] = lst

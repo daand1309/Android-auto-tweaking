@@ -54,7 +54,7 @@ Kotlin reader, `RoadPack.kt`.
 ```
 Header, 48 bytes
    0  char[4] magic "DMRP"
-   4  u32     version = 1
+   4  u32     version = 2 (version 1: no u8 X / u8 Y and arrows; the app reads both)
    8  u32     build date, yyyymmdd
   12  i32     bbox min lat   (1e-6 deg)
   16  i32     bbox min lon
@@ -82,6 +82,13 @@ Tile blob
     [u8 lanes]         if B bit 5
     [varint width dm]  if B bit 6
     [u8 maxspeed]      if B bit 7
+    u8  X              (version 2) lane paint: bit 0 turn arrows forward follow, bit 1 backward follow,
+                       bits 2-3 cycle lane right (0 none, 1 lane, 2 shared/suggestion), bits 4-5 cycle lane left,
+                       bit 6 bus lane right, bit 7 bus lane left    (right / left of the drawing direction)
+    u8  Y              (version 2) bit 0 hard shoulder right, bit 1 left
+    [u8 n, n x u8]     if X bit 0: turn:lanes forward, lanes left to right in the direction of travel; each
+                       1 left, 2 through, 4 right, 8 reverse, 16 merge left, 32 merge right
+    [u8 n, n x u8]     if X bit 1: the same backward
     varint nPoints     (>= 2)
     varint zigzag(lat0 - row * tileLat), varint zigzag(lon0 - col * tileLon)        first point
     (nPoints - 1) x ( varint zigzag(dLat), varint zigzag(dLon) )                    from the previous point
@@ -134,6 +141,20 @@ Little-endian: `"DMTL"`, u32 version 1, u32 build date (yyyymmdd), u32 count, u3
 u8 facing (1.5 degree steps clockwise from north, 0..239; 255 = any). The Kotlin reader is `SignalPack.kt`.
 Test scene: `test/make_signals_test_osm.py` -> `test/signals-test.osm` -> `app/src/test/resources/signals-test.bin`
 (CI checks the committed one matches).
+
+## Road markings ("DMMK" v1)
+
+`build_markings.py` writes `markings-nl.bin` the same way as the traffic lights (same layout, magic `"DMMK"`):
+the painted points OSM knows on car roads. Kind 0 zebra crossing (`crossing=zebra|marked`, `crossing_ref=zebra`,
+`crossing:markings=zebra|yes|ladder`; not at traffic signals), 1 give way (`highway=give_way`: shark's teeth),
+2 stop (`highway=stop`: a stop line); facing from `direction=` like the lights. The lanes' paint (turn arrows,
+cycle / bus lanes, hard shoulders) is per way in `roads-nl.bin` v2. The app also paints shark's teeth on every way
+onto a roundabout (always there in the Netherlands) unless the map has a give way there. Not in open data: solid
+versus dashed lines and exact paint positions, so lane lines stay laid out from the lane count.
+
+```
+python3 tools/roads/build_markings.py netherlands-latest.osm.pbf markings-nl.bin --verify
+```
 
 ## Car parks (`parking-nl.bin`, the buildings pack's "DMRB" v1)
 

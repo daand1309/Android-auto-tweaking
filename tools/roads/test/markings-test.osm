@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="make_markings_test_osm.py">
+  <node id="1" version="1" lat="52.0050000" lon="5.0027173"/>
+  <node id="2" version="1" lat="52.0050000" lon="5.0041782">
+    <tag k="highway" v="crossing"/>
+    <tag k="crossing" v="uncontrolled"/>
+    <tag k="crossing_ref" v="zebra"/>
+  </node>
+  <node id="3" version="1" lat="52.0050000" lon="5.0056391">
+    <tag k="highway" v="crossing"/>
+    <tag k="crossing" v="zebra"/>
+  </node>
+  <node id="4" version="1" lat="52.0050000" lon="5.0071000"/>
+  <node id="5" version="1" lat="52.0050000" lon="5.0092914">
+    <tag k="highway" v="crossing"/>
+    <tag k="crossing" v="traffic_signals"/>
+  </node>
+  <node id="6" version="1" lat="52.0050000" lon="5.0107523">
+    <tag k="highway" v="crossing"/>
+    <tag k="crossing" v="unmarked"/>
+  </node>
+  <node id="7" version="1" lat="52.0050000" lon="5.0114827"/>
+  <node id="8" version="1" lat="52.0052698" lon="5.0071000">
+    <tag k="highway" v="give_way"/>
+    <tag k="direction" v="backward"/>
+  </node>
+  <node id="9" version="1" lat="52.0055396" lon="5.0071000">
+    <tag k="highway" v="stop"/>
+  </node>
+  <node id="10" version="1" lat="52.0067986" lon="5.0071000"/>
+  <node id="11" version="1" lat="52.0058993" lon="5.0078305"/>
+  <node id="12" version="1" lat="52.0058993" lon="5.0085609">
+    <tag k="highway" v="crossing"/>
+    <tag k="crossing" v="zebra"/>
+  </node>
+  <node id="13" version="1" lat="52.0058993" lon="5.0092914"/>
+  <way id="1" version="1">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <nd ref="3"/>
+    <nd ref="4"/>
+    <nd ref="5"/>
+    <nd ref="6"/>
+    <nd ref="7"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Main"/>
+  </way>
+  <way id="2" version="1">
+    <nd ref="4"/>
+    <nd ref="8"/>
+    <nd ref="9"/>
+    <nd ref="10"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="3" version="1">
+    <nd ref="11"/>
+    <nd ref="12"/>
+    <nd ref="13"/>
+    <tag k="highway" v="footway"/>
+  </way>
+</osm>

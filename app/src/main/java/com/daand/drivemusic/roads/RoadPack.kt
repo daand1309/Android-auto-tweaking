@@ -39,6 +39,8 @@ class RoadWay(
     val maxSpeedKmh: Int,
     val latE6: IntArray,
     val lonE6: IntArray,
+    /** The painted lanes (road pack version 2; none from a version 1 pack). */
+    val marks: LaneMarks = LaneMarks.NONE,
 ) {
     val size get() = latE6.size
     val minLat: Int
@@ -77,6 +79,38 @@ class RoadWay(
     }
 }
 
+/**
+ * What OpenStreetMap says is painted on a road (road pack version 2). Sides are of the way's drawing direction.
+ * [turnForward] / [turnBackward]: one arrow per lane, left to right in that direction of travel, as [TURN_LEFT] ...
+ * bits (0 = a lane without an arrow); null = not mapped. Cycle lanes: [CYCLE_LANE] (a marked lane) or
+ * [CYCLE_SHARED] (a suggestion lane), 0 = none.
+ */
+class LaneMarks(
+    val turnForward: ByteArray? = null,
+    val turnBackward: ByteArray? = null,
+    val cycleRight: Int = 0,
+    val cycleLeft: Int = 0,
+    val busRight: Boolean = false,
+    val busLeft: Boolean = false,
+    val shoulderRight: Boolean = false,
+    val shoulderLeft: Boolean = false,
+) {
+    val isEmpty get() = turnForward == null && turnBackward == null && cycleRight == 0 && cycleLeft == 0 &&
+        !busRight && !busLeft && !shoulderRight && !shoulderLeft
+
+    companion object {
+        val NONE = LaneMarks()
+        const val TURN_LEFT = 1
+        const val TURN_THROUGH = 2
+        const val TURN_RIGHT = 4
+        const val TURN_REVERSE = 8
+        const val MERGE_LEFT = 16
+        const val MERGE_RIGHT = 32
+        const val CYCLE_LANE = 1
+        const val CYCLE_SHARED = 2
+    }
+}
+
 /** Anything that can say which roads are around a point (the real pack, or a fake in a test). */
 interface RoadSource {
     /** Roads with any part within [radiusM] metres of the point, nearest first. Each way once. */
@@ -101,14 +135,14 @@ class LocalFrame(val lat0: Double, val lon0: Double) {
 }
 
 /**
- * Reader for the offline road pack ("DMRP" v1), built by tools/roads/build_roads.py.
+ * Reader for the offline road pack ("DMRP" v1 or v2), built by tools/roads/build_roads.py.
  *
  * File format, little-endian throughout (the README next to the build script is the same text):
  *
  * ```
  * Header, 48 bytes
  *    0  char[4] magic "DMRP"
- *    4  u32     version = 1
+ *    4  u32     version = 1 or 2 (2 adds the painted lanes)
  *    8  u32     build date, yyyymmdd
  *   12  i32     bbox min lat   (1e-6 deg)
  *   16  i32     bbox min lon
@@ -136,6 +170,14 @@ class LocalFrame(val lat0: Double, val lon0: Double) {
  *     [u8 lanes]                if B bit 5
  *     [varint width in dm]      if B bit 6
  *     [u8 maxspeed km/h]        if B bit 7
+ *     -- version 2 only: the painted lanes (sides of the drawing direction) --
+ *     u8  X                     bit 0 turn lanes forward follow, bit 1 turn lanes backward follow,
+ *                               bits 2-3 cycle lane right (0 none, 1 marked lane, 2 suggestion lane), bits 4-5 left,
+ *                               bit 6 bus lane right, bit 7 bus lane left
+ *     u8  Y                     bit 0 hard shoulder right, bit 1 hard shoulder left
+ *     [u8 n, n x u8 arrows]     if X bit 0: turn lanes forward, left to right (bits: 1 left, 2 through, 4 right,
+ *                               8 u-turn, 16 merge to the left, 32 merge to the right)
+ *     [u8 n, n x u8 arrows]     if X bit 1: the same backward
  *     varint nPoints            >= 2
  *     varint zigzag(lat0 - row * tileLat), varint zigzag(lon0 - col * tileLon)    first point
  *     (nPoints - 1) x (varint zigzag(dLat), varint zigzag(dLon))                  deltas from the previous point
@@ -169,7 +211,7 @@ class RoadPack private constructor(private val buf: ByteBuffer, private val cach
         require(buf.get(0) == 'D'.code.toByte() && buf.get(1) == 'M'.code.toByte() &&
             buf.get(2) == 'R'.code.toByte() && buf.get(3) == 'P'.code.toByte()) { "not a road pack" }
         version = buf.getInt(4)
-        require(version == 1) { "unsupported road pack version $version" }
+        require(version == 1 || version == 2) { "unsupported road pack version $version" }
         buildDate = buf.getInt(8)
         minLat = buf.getInt(12); minLon = buf.getInt(16); maxLat = buf.getInt(20); maxLon = buf.getInt(24)
         tileLat = buf.getInt(28); tileLon = buf.getInt(32)
@@ -260,6 +302,15 @@ class RoadPack private constructor(private val buf: ByteBuffer, private val cach
             val lanes = if (b and 0x20 != 0) r.u8() else 0
             val width = if (b and 0x40 != 0) r.varint() else 0
             val speed = if (b and 0x80 != 0) r.u8() else 0
+            var marks = LaneMarks.NONE
+            if (version >= 2) {
+                val x = r.u8(); val y = r.u8()
+                fun lanes(): ByteArray { val n = r.u8(); require(n in 1..8); return ByteArray(n) { r.u8().toByte() } }
+                val fwd = if (x and 1 != 0) lanes() else null
+                val bwd = if (x and 2 != 0) lanes() else null
+                if (x != 0 || y != 0) marks = LaneMarks(fwd, bwd, (x shr 2) and 3, (x shr 4) and 3, x and 0x40 != 0,
+                    x and 0x80 != 0, y and 1 != 0, y and 2 != 0)
+            }
             val pts = r.varint()
             require(pts in 2..100_000)
             val lat = IntArray(pts); val lon = IntArray(pts)
@@ -270,7 +321,7 @@ class RoadPack private constructor(private val buf: ByteBuffer, private val cach
                 lon[i] = lon[i - 1] + unzigzag(r.varint())
             }
             out += RoadWay(id, a and 15, a and 0x10 != 0, a and 0x20 != 0, a and 0x40 != 0, a and 0x80 != 0,
-                b and 3, ((b shr 2) and 7) - 4, lanes, width, speed, lat, lon)
+                b and 3, ((b shr 2) and 7) - 4, lanes, width, speed, lat, lon, marks)
         }
         require(r.pos <= end)
         return out.toTypedArray()
@@ -320,7 +371,7 @@ class RoadPack private constructor(private val buf: ByteBuffer, private val cach
                 val h = ByteArray(HEADER_SIZE)
                 if (input.read(h) != HEADER_SIZE) return null
                 val b = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN)
-                if (String(h, 0, 4, Charsets.ISO_8859_1) != "DMRP" || b.getInt(4) != 1) null else b.getInt(8) to file.length()
+                if (String(h, 0, 4, Charsets.ISO_8859_1) != "DMRP" || b.getInt(4) !in 1..2) null else b.getInt(8) to file.length()
             }
         } catch (e: Exception) {
             null

@@ -41,7 +41,7 @@ fun interface SignalSource {
  * ```
  * Small (the whole of the Netherlands is a few hundred KB), so it is read into memory whole.
  */
-class SignalPack private constructor(buf: ByteBuffer) : SignalSource {
+class SignalPack private constructor(buf: ByteBuffer, magic: String = MAGIC) : SignalSource {
     val buildDate: Int
     val count: Int
     private val lat: IntArray
@@ -52,7 +52,7 @@ class SignalPack private constructor(buf: ByteBuffer) : SignalSource {
     init {
         buf.order(ByteOrder.LITTLE_ENDIAN)
         require(buf.capacity() >= HEADER_SIZE) { "pack too small" }
-        require(String(ByteArray(4) { buf.get(it) }, Charsets.ISO_8859_1) == MAGIC) { "not a traffic-lights pack" }
+        require(String(ByteArray(4) { buf.get(it) }, Charsets.ISO_8859_1) == magic) { "not a $magic pack" }
         require(buf.getInt(4) == 1) { "unsupported traffic-lights pack version" }
         buildDate = buf.getInt(8)
         count = buf.getInt(12)
@@ -95,22 +95,38 @@ class SignalPack private constructor(buf: ByteBuffer) : SignalSource {
         const val RECORD = 10
         private const val MAX_COUNT = 5_000_000
 
-        fun open(file: File): SignalPack? = try {
-            if (file.length() > HEADER_SIZE + RECORD.toLong() * MAX_COUNT) null else fromBytes(file.readBytes())
+        fun open(file: File, magic: String = MAGIC): SignalPack? = try {
+            if (file.length() > HEADER_SIZE + RECORD.toLong() * MAX_COUNT) null else fromBytes(file.readBytes(), magic)
         } catch (e: Exception) { null }
 
-        fun fromBytes(bytes: ByteArray): SignalPack? = try { SignalPack(ByteBuffer.wrap(bytes)) } catch (e: Exception) { null }
+        fun fromBytes(bytes: ByteArray, magic: String = MAGIC): SignalPack? = try { SignalPack(ByteBuffer.wrap(bytes), magic) } catch (e: Exception) { null }
 
         /** Build date and size without reading the whole file, or null if it is not a traffic-lights pack. */
-        fun peek(file: File): Pair<Int, Long>? = try {
+        fun peek(file: File, magic: String = MAGIC): Pair<Int, Long>? = try {
             file.inputStream().use { input ->
                 val h = ByteArray(HEADER_SIZE)
                 if (input.read(h) != HEADER_SIZE) return null
                 val b = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN)
-                if (String(h, 0, 4, Charsets.ISO_8859_1) != MAGIC || b.getInt(4) != 1 ||
+                if (String(h, 0, 4, Charsets.ISO_8859_1) != magic || b.getInt(4) != 1 ||
                     HEADER_SIZE + RECORD.toLong() * b.getInt(12) != file.length()) null
                 else b.getInt(8) to file.length()
             }
         } catch (e: Exception) { null }
     }
+}
+
+/**
+ * The road-markings pack ("DMMK" v1, tools/roads/build_markings.py): the traffic-lights pack's format with its own
+ * magic. Each point is a [TrafficSignal] whose kind is [ZEBRA], [GIVE_WAY] or [STOP]; facing = the direction of
+ * travel a give way / stop is for (NaN: not given; a zebra is for both).
+ */
+object RoadMarks {
+    const val MAGIC = "DMMK"
+    const val ZEBRA = 0
+    const val GIVE_WAY = 1
+    const val STOP = 2
+
+    fun open(file: File): SignalPack? = SignalPack.open(file, MAGIC)
+    fun fromBytes(bytes: ByteArray): SignalPack? = SignalPack.fromBytes(bytes, MAGIC)
+    fun peek(file: File): Pair<Int, Long>? = SignalPack.peek(file, MAGIC)
 }

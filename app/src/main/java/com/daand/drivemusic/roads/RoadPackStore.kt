@@ -293,6 +293,16 @@ object ParkingPackStore : MapPackStore<BuildingPack>("parking-nl.bin", "car park
     override val autoInstall = true
 }
 
+/** The road-markings map (`markings-nl.bin`, "DMMK"): zebra crossings, give-way and stop lines from OSM. */
+object MarkingPackStore : MapPackStore<SignalPack>("markings-nl.bin", "road-markings map") {
+    override fun peek(f: File) = RoadMarks.peek(f)
+    override fun openPack(f: File) = RoadMarks.open(f)
+    override fun wanted(p: Prefs) = p.realRoad && p.roadMarkings
+    override fun checkedAt(p: Prefs) = p.markingsCheckedAt
+    override fun setCheckedAt(p: Prefs, at: Long) { p.markingsCheckedAt = at }
+    override val autoInstall = true
+}
+
 /** The garages list (`garages-nl.txt`, small): which garages publish live free spaces, and where. */
 object GaragePackStore : MapPackStore<GaragePack>("garages-nl.txt", "garages list") {
     override fun peek(f: File) = GaragePack.peek(f)

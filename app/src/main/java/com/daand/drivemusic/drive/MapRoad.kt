@@ -477,7 +477,11 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         }.open(ctx) else null
         if (garages != null) com.daand.drivemusic.traffic.GarageFeed.start()
         tracker = RoadTracker(pack, if (prefs.buildings3d || DemoDrive.active) com.daand.drivemusic.roads.BuildingPackStore.open(ctx) else null,
-            if (prefs.trafficLights || DemoDrive.active) signals.open(ctx) else null, memory, parking)
+            if (prefs.trafficLights || DemoDrive.active) signals.open(ctx) else null, memory, parking,
+            prefs.roadMarkings || DemoDrive.active,
+            if (prefs.roadMarkings || DemoDrive.active) com.daand.drivemusic.roads.MarkingPackStore.also {
+                com.daand.drivemusic.quietly("updating the road-markings map") { it.maybeUpdate(ctx) }
+            }.open(ctx) else null)
         thread = HandlerThread("road-map").also { it.start(); worker = Handler(it.looper) }
         startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; offMapMoving = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0
         garagesNear = 0; hadRing = false; hadLight = false; hadJam = false; hadGarage = false

@@ -238,7 +238,9 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                           /** Every road round the car (model units, moved on to now), drawn under the rest. */
                           val network: List<FloatArray> = emptyList(),
                           /** Car park areas round the car (model units, moved on to now), drawn under the roads. */
-                          val parking: List<FloatArray> = emptyList())
+                          val parking: List<FloatArray> = emptyList(),
+                          /** Road markings (model units, moved on to now), by paint. */
+                          val marks: com.daand.drivemusic.roads.MarksAround = com.daand.drivemusic.roads.MarksAround.NONE)
 
     private fun roadGeometry(now: Long): RoadGeo {
         roadGeo?.let { if (now - roadGeoAt < ROAD_EVERY_MS) return it }
@@ -284,12 +286,17 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // drawn route ends at 120 m) nothing is visible.
         val pose = r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE
         return RoadGeo(centre, lay, surface, listOf(left, right), solid, sides, r?.buildings.orEmpty(), ringEdges,
-            pose, networkPosed.update(r?.network.orEmpty(), pose, u), parkingPosed.update(r?.parking.orEmpty(), pose, u))
+            pose, networkPosed.update(r?.network.orEmpty(), pose, u), parkingPosed.update(r?.parking.orEmpty(), pose, u),
+            r?.marks?.takeIf { !it.isEmpty }?.let { m ->
+                com.daand.drivemusic.roads.MarksAround(markPosed[0].update(m.white, pose, u), markPosed[1].update(m.cycle, pose, u),
+                    markPosed[2].update(m.cycleShared, pose, u), markPosed[3].update(m.bus, pose, u), markPosed[4].update(m.shoulder, pose, u))
+            } ?: com.daand.drivemusic.roads.MarksAround.NONE)
             .also { roadGeo = it; roadGeoAt = now }
     }
     private val straightRoad by lazy { com.daand.drivemusic.drive.RoadShape.build(null) }
     private val networkPosed = Posed()
     private val parkingPosed = Posed()
+    private val markPosed = Array(5) { Posed() }
 
     /**
      * Outlines placed once per GPS fix (x y pairs, metres, the picture's frame), moved on by the pose every time the road
@@ -356,11 +363,17 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         for (pk in geo.parking) groundPath(g, frame, dst, pk)?.let { canvas.drawPath(it, parkingPaint); canvas.drawPath(it, parkingEdge) }
         for (n in geo.network) groundPath(g, frame, dst, n)?.let { canvas.drawPath(it, roadPaint) }
         for (side in geo.sides) groundPath(g, frame, dst, side)?.let { canvas.drawPath(it, roadPaint) }
+        // Hard shoulders: road surface beyond the edge line.
+        fillGround(canvas, g, frame, dst, geo.marks.shoulder, roadPaint)
         groundPath(g, frame, dst, geo.surface)?.let {
             canvas.drawPath(it, roadPaint)
             // Rain: the tarmac darker and glossier (the lamps' reflections come with the scene).
             if (wet > 0.01f) { wetPaint.alpha = (wet * 0.38f * 255).toInt(); canvas.drawPath(it, wetPaint) }
         }
+        // Coloured lanes (the road map's tags): red cycle lanes, softer suggestion lanes, darker bus lanes.
+        fillGround(canvas, g, frame, dst, geo.marks.bus, busPaint)
+        fillGround(canvas, g, frame, dst, geo.marks.cycle, cyclePaint)
+        fillGround(canvas, g, frame, dst, geo.marks.cycleShared, cycleSharedPaint)
         // A live traffic jam on the road ahead: the car's half of the road tinted where the queue stands.
         roadNowCached?.jam?.let { j ->
             if (j.fromM.isNaN()) return@let
@@ -385,6 +398,9 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                 strokeGround(canvas, dst, g, frame, dash, dashPaint)
             }
         }
+        // White paint the map knows: lane arrows, zebras, shark's teeth, stop lines.
+        markPaint.color = rb ?: MARK_COLOR
+        fillGround(canvas, g, frame, dst, geo.marks.white, markPaint)
         // Traffic lights ahead (the traffic-lights map): the painted stop line across the car's half of the road.
         roadNowCached?.signals?.let { list ->
             val on = signalMoved()
@@ -405,6 +421,19 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.restoreToCount(layer)
     }
     private val stopPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFEDEDED.toInt() }
+    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = MARK_COLOR }
+    private val cyclePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CYCLE_COLOR }
+    private val cycleSharedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CYCLE_SHARED_COLOR }
+    private val busPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BUS_COLOR }
+    private val marksPath = android.graphics.Path()
+
+    /** Many small ground polygons in one path, one draw (arrows and teeth come by the hundred). */
+    private fun fillGround(canvas: Canvas, g: DriveCar.Ground, frame: Int, dst: RectF, list: List<FloatArray>, paint: Paint) {
+        if (list.isEmpty()) return
+        marksPath.reset()
+        for (pts in list) groundPath(g, frame, dst, pts)?.let { marksPath.addPath(it) }
+        if (!marksPath.isEmpty) canvas.drawPath(marksPath, paint)
+    }
     private val parkingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PARKING_COLOR }
     private val parkingEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PARKING_EDGE_COLOR; style = Paint.Style.STROKE; strokeWidth = 1.5f * d }
     private val jamPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -1228,6 +1257,11 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         const val NETWORK_DRAW_M = 160f
         /** Car parks: a touch lighter than the road (0xFF24282E), so the roads through them still read. */
         private const val PARKING_COLOR = 0xFF2A2E35.toInt()
+        /** Road paint: a little below the stop line's white, so it sits in the dark scene. */
+        private const val MARK_COLOR = 0xFFCFD2D6.toInt()
+        private const val CYCLE_COLOR = 0xFF6E2F2B.toInt()
+        private const val CYCLE_SHARED_COLOR = 0xFF4A2F2D.toInt()
+        private const val BUS_COLOR = 0xFF3E2D2C.toInt()
         private const val PARKING_EDGE_COLOR = 0x55D8DCE2
         private const val CHEVRONS = 4
         /** The painted lines' colours (the rainbow road borrows them for a while). */

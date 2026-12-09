@@ -158,6 +158,8 @@ object RoadAhead {
         val network: List<Ring> = emptyList(),
         /** Car park areas round the car (car frame, metres, x y pairs, not closed), nearest first. */
         val parking: List<FloatArray> = emptyList(),
+        /** Road markings round the car (lane arrows, cycle / bus lanes, shoulders, zebras, shark's teeth); none when off. */
+        val marks: MarksAround = MarksAround.NONE,
     )
 
     /** A junction point (1e-6 deg), how far ahead it is and the heading the road arrives at it with. */
@@ -308,6 +310,9 @@ object RoadAhead {
         memory: RouteMemory? = null,
         /** The car is braking / clearly slowing down: a turn at the next junction is a little likelier. */
         slowing: Boolean = false,
+        /** Road markings wanted: the lanes' from the road map, and with [markings] its zebras / give-way / stop lines. */
+        marks: Boolean = false,
+        markings: SignalSource? = null,
     ): Result {
         val frame = LocalFrame(match.lat, match.lon)
         val net = Net(source.waysNear(match.lat, match.lon, LOAD_RADIUS_M), frame)
@@ -454,8 +459,179 @@ object RoadAhead {
             centre, carIndex, w.cls, w.link, w.roundabout, w.bridge, w.tunnel, w.isOneway,
             p.lanesTotal, p.lanesPerDirection, p.laneWidthM.toFloat(), p.widthM.toFloat(), p.carOffsetM.toFloat(),
             w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon, lights, rings, next, coming, network,
-            parks,
+            parks, if (marks) marksAround(net, match, markings, ::car) else MarksAround.NONE,
         )
+    }
+
+    /** The nearest the polyline's vertices [from]..[to] come to the origin (metres). */
+    private fun nearestOn(xs: DoubleArray, ys: DoubleArray, from: Int, to: Int): Double {
+        var m = Double.MAX_VALUE
+        if (to <= from) return if (from < xs.size) hypot(xs[from], ys[from]) else m
+        for (i in from until to) {
+            val sx = xs[i + 1] - xs[i]; val sy = ys[i + 1] - ys[i]
+            val l2 = sx * sx + sy * sy
+            val t = if (l2 < 1e-9) 0.0 else (-(xs[i] * sx + ys[i] * sy) / l2).coerceIn(0.0, 1.0)
+            m = min(m, hypot(xs[i] + sx * t, ys[i] + sy * t))
+        }
+        return m
+    }
+
+    /** Markings this near the car are made (the drawing shows ~160 m; the route ends at 120 m). */
+    const val MARKS_M = 140.0
+    /** A zebra / give-way / stop point this near a road's middle line is on it. */
+    private const val MARK_SNAP_M = 3.5
+    /** Shark's teeth or a stop line mapped on a junction point: pulled back this far clear of the other road's edge. */
+    private const val MARK_CLEAR_M = 1.0
+    /** No roundabout teeth made up where the map already has a give-way this near. */
+    private const val MARK_DUPLICATE_M = 8.0
+    /** Lane arrows: this far before the end of a way that says which way its lanes go (and again 20 m earlier). */
+    private const val ARROW_BACK_M = 9.0
+    private const val ARROW_AGAIN_M = 20.0
+    private const val SHOULDER_M = 2.5
+    private const val BUS_LANE_M = 3.0
+
+    /**
+     * Road markings round the car (see [MarksAround]): from each way's lane tags (pack v2) and the markings map's
+     * points; Dutch roundabouts get shark's teeth on every way that enters them (always painted there).
+     */
+    private fun marksAround(net: Net, match: MapMatcher.Match, markings: SignalSource?, car: (Double, Double) -> Pt): MarksAround {
+        val b = MarkBuilder(car)
+        // Each way's nearest point to the car (along its stretches: a long straight one can pass close by).
+        val nearM = DoubleArray(net.ways.size) { wi -> nearestOn(net.xs[wi], net.ys[wi], 0, net.xs[wi].size - 1) }
+        val order = net.ways.indices.filter { nearM[it] <= MARKS_M }.sortedBy { nearM[it] }
+        fun inside(x: Double, y: Double) = hypot(x, y) <= MARKS_M + 20
+        fun stretchNear(xs: DoubleArray, ys: DoubleArray, i: Int) = nearestOn(xs, ys, i, i + 1) <= MARKS_M + 20
+
+        // The lanes' paint along each way, and its arrows.
+        for (wi in order) {
+            if (b.full) break
+            val w = net.ways[wi]; val lm = w.marks
+            if (lm.isEmpty) continue
+            val xs = net.xs[wi]; val ys = net.ys[wi]
+            val half = profile(w).widthM / 2
+            val cyc = if (half >= 3.5) 1.5 else 1.2
+            val cR = if (lm.cycleRight != 0 && half >= 2.0) cyc else 0.0
+            val cL = if (lm.cycleLeft != 0 && half >= 2.0) cyc else 0.0
+            val busR = lm.busRight && half - cR >= BUS_LANE_M + 1.0
+            val busL = lm.busLeft && half - cL >= BUS_LANE_M + 1.0
+            // Pieces of the way near the car.
+            var v = 0
+            while (v < xs.size - 1) {
+                if (!stretchNear(xs, ys, v)) { v++; continue }
+                var e = v + 1
+                while (e < xs.size - 1 && stretchNear(xs, ys, e)) e++
+                if (cR > 0) b.strip(if (lm.cycleRight == LaneMarks.CYCLE_SHARED) b.cycleShared else b.cycle, xs, ys, v, e, half - cR, half)
+                if (cL > 0) b.strip(if (lm.cycleLeft == LaneMarks.CYCLE_SHARED) b.cycleShared else b.cycle, xs, ys, v, e, -half, -half + cL)
+                if (busR) b.strip(b.bus, xs, ys, v, e, half - cR - BUS_LANE_M, half - cR)
+                if (busL) b.strip(b.bus, xs, ys, v, e, -half + cL, -half + cL + BUS_LANE_M)
+                if (lm.shoulderRight) b.strip(b.shoulder, xs, ys, v, e, half, half + SHOULDER_M)
+                if (lm.shoulderLeft) b.strip(b.shoulder, xs, ys, v, e, -half - SHOULDER_M, -half)
+                v = e
+            }
+            // Arrows: lanes listed left to right in the direction of travel, painted before the way's end.
+            for (fwd in booleanArrayOf(true, false)) {
+                val lanes = (if (fwd) lm.turnForward else lm.turnBackward) ?: continue
+                if (lanes.isEmpty() || (fwd && !w.allowsForward) || (!fwd && !w.allowsBackward)) continue
+                // The lanes' span, to the right of the travel direction: one-way the whole road, else its right half.
+                val rightCycle = if (fwd) cR else cL; val leftCycle = if (fwd) cL else cR
+                val lo = if (w.isOneway) -half + leftCycle else 0.0
+                val hi = half - rightCycle - (if ((fwd && busR) || (!fwd && busL)) BUS_LANE_M else 0.0)
+                if (hi - lo < 1.5 * lanes.size) continue
+                val laneW = (hi - lo) / lanes.size
+                for (back in doubleArrayOf(ARROW_BACK_M, ARROW_BACK_M + ARROW_AGAIN_M)) {
+                    val at = MarkBuilder.before(xs, ys, fwd, back) ?: continue
+                    if (!inside(at[0], at[1])) continue
+                    for (k in lanes.indices) {
+                        val c = lo + (k + 0.5) * laneW
+                        // Right of the travel direction (dx, dy) is (dy, -dx).
+                        b.arrow(at[0] + at[3] * c, at[1] - at[2] * c, at[2], at[3], lanes[k].toInt())
+                    }
+                }
+            }
+        }
+
+        // The markings map's points, each on the nearest road (its middle line) within reach.
+        val placedTeeth = ArrayList<DoubleArray>()
+        val points = if (markings == null) emptyList()
+            else runCatching { markings.signalsNear(match.lat, match.lon, MARKS_M) }.getOrDefault(emptyList())
+        for (m in points) {
+            if (b.full) break
+            val px = net.frame.eastE6(m.lonE6); val py = net.frame.northE6(m.latE6)
+            var best = MARK_SNAP_M; var bw = -1; var bs = 0; var bt = 0.0
+            for (wi in order) {
+                if (nearM[wi] > hypot(px, py) + MARK_SNAP_M) continue
+                val xs = net.xs[wi]; val ys = net.ys[wi]
+                for (i in 0 until xs.size - 1) {
+                    val sx = xs[i + 1] - xs[i]; val sy = ys[i + 1] - ys[i]
+                    val l2 = sx * sx + sy * sy
+                    val t = if (l2 < 1e-9) 0.0 else (((px - xs[i]) * sx + (py - ys[i]) * sy) / l2).coerceIn(0.0, 1.0)
+                    val d = hypot(xs[i] + sx * t - px, ys[i] + sy * t - py)
+                    if (d < best) { best = d; bw = wi; bs = i; bt = t }
+                }
+            }
+            if (bw < 0) continue
+            val w = net.ways[bw]; val xs = net.xs[bw]; val ys = net.ys[bw]
+            val half = profile(w).widthM / 2
+            val sx = xs[bs + 1] - xs[bs]; val sy = ys[bs + 1] - ys[bs]
+            val sl = hypot(sx, sy).coerceAtLeast(1e-6)
+            var dx = sx / sl; var dy = sy / sl
+            var ox = xs[bs] + sx * bt; var oy = ys[bs] + sy * bt
+            if (m.kind == RoadMarks.ZEBRA) { b.zebra(ox, oy, dx, dy, half * 2); continue }
+            // Shark's teeth / a stop line: for the traffic going the way the map says (else the way the road allows,
+            // else towards the nearer end of the way: they stand where it meets another road).
+            val along = DoubleArray(xs.size).also { a -> for (i in 1 until xs.size) a[i] = a[i - 1] + hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]) }
+            val here = along[bs] + sl * bt
+            val fwd = when {
+                !m.facingDeg.isNaN() -> { val (fx, fy) = MarkBuilder.dirOf(m.facingDeg.toDouble()); fx * dx + fy * dy >= 0 }
+                !w.allowsBackward -> true
+                !w.allowsForward -> false
+                else -> along.last() - here <= here
+            }
+            if (!fwd) { dx = -dx; dy = -dy }
+            // Mapped on the junction point itself: pulled back clear of the other road.
+            val toEnd = if (fwd) along.last() - here else here
+            val endV = if (fwd) xs.size - 1 else 0
+            if (toEnd < 2.0) {
+                val others = net.refsAt(key(w.latE6[endV], w.lonE6[endV])).filter { it.way != bw }
+                if (others.isNotEmpty()) {
+                    val back = others.maxOf { profile(net.ways[it.way]).widthM / 2 } + MARK_CLEAR_M + toEnd
+                    val at = MarkBuilder.before(xs, ys, fwd, back)
+                    if (at != null) { ox = at[0]; oy = at[1]; dx = at[2]; dy = at[3] }
+                }
+            }
+            val v0 = if (w.isOneway) -half else 0.0
+            if (m.kind == RoadMarks.GIVE_WAY) { b.teeth(ox, oy, dx, dy, v0, half); placedTeeth += doubleArrayOf(ox, oy) }
+            else b.stopLine(ox, oy, dx, dy, v0, half)
+        }
+
+        // Every way onto a roundabout gets shark's teeth (the rule in the Netherlands), unless the map placed them.
+        val doneEntry = HashSet<Long>()
+        for (ri in order) {
+            if (b.full) break
+            val ring = net.ways[ri]
+            if (!ring.roundabout) continue
+            val ringHalf = profile(ring).widthM / 2
+            for (v in 0 until ring.size) {
+                for (r in net.refsAt(key(ring.latE6[v], ring.lonE6[v]))) {
+                    val w = net.ways[r.way]
+                    if (w.roundabout) continue
+                    val last = w.size - 1
+                    val fwd = when {
+                        r.vertex == last && w.allowsForward -> true
+                        r.vertex == 0 && w.allowsBackward -> false
+                        else -> continue
+                    }
+                    if (!doneEntry.add(edge(r.way, r.vertex))) continue
+                    val xs = net.xs[r.way]; val ys = net.ys[r.way]
+                    val at = MarkBuilder.before(xs, ys, fwd, ringHalf + MARK_CLEAR_M) ?: continue
+                    if (!inside(at[0], at[1])) continue
+                    if (placedTeeth.any { hypot(it[0] - at[0], it[1] - at[1]) < MARK_DUPLICATE_M }) continue
+                    val half = profile(w).widthM / 2
+                    b.teeth(at[0], at[1], at[2], at[3], if (w.isOneway) -half else 0.0, half)
+                }
+            }
+        }
+        return b.build()
     }
 
     /**

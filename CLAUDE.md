@@ -357,6 +357,16 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   in the screenshots artifact (map or guessed, road middle's distance from the car, side roads / roads around /
   buildings / lights / car parks / limit; `DriveModeActivity.lastRoad`, memory only). Fails only if the map can't be
   had or the road isn't from it at half the moments. Compare bench.txt and the pictures between runs after road work.
+- **Road markings (after 1.438)**: owner: "build all four and other lanes if possible". Road pack **v2**
+  (`build_roads.py` VERSION 2, `RoadWay.marks: LaneMarks`: turn:lanes arrows both ways, cycle lane / suggestion lane,
+  bus lane, hard shoulder per side; readers take v1 and v2, an older app rejects a v2 download and keeps its map) +
+  `build_markings.py` -> `markings-nl.bin` ("DMMK", the DMTL layout: zebra / give way / stop points; `RoadMarks`,
+  `MarkingPackStore`, autoInstall). `RoadAhead.compute(..., marks, markings)` -> `Result.marks: MarksAround`
+  (`roads/Markings.kt` `MarkBuilder`: polygons by paint - white, cycle, cycleShared, bus, shoulder; within
+  `MARKS_M` 140; points snapped to the nearest road <= 3.5 m; give way/stop on a junction point pulled back clear of
+  the other road; teeth on every roundabout entry; <= 5000 points), drawn in `DriveCar3DView` via `Posed` +
+  `fillGround` (one path per paint). Setting "Road markings" (`Prefs.roadMarkings`, default on). Solid/dashed lines
+  aren't in open data (told the owner). Tests `MarkingsTest`; RoadBench "marks" column.
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

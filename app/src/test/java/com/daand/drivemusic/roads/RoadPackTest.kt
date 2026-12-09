@@ -13,7 +13,7 @@ import kotlin.math.hypot
 class RoadPackTest {
     @Test fun headerSaysWhatTheBuilderWrote() {
         val p = TestScene.pack
-        assertEquals(1, p.version)
+        assertEquals(2, p.version)
         assertEquals(20261203, p.buildDate)
         assertEquals(11, p.wayCount)   // 10 roads + the car park aisle
         assertEquals(10000, p.tileLat)
@@ -21,6 +21,30 @@ class RoadPackTest {
         assertTrue(p.tileCount >= 4)
         assertTrue(p.covers(TestScene.lat(0.0), TestScene.lon(0.0)))
         assertFalse(p.covers(48.0, 2.0))
+    }
+
+    @Test fun laneMarkingsComeBackFromVersionTwo() {
+        val m = near(-300.0, 0.0, 10.0).single().marks
+        assertEquals(listOf(LaneMarks.TURN_LEFT or LaneMarks.TURN_THROUGH), m.turnForward!!.map { it.toInt() })
+        assertEquals(listOf(LaneMarks.TURN_THROUGH or LaneMarks.TURN_RIGHT), m.turnBackward!!.map { it.toInt() })
+        assertEquals(LaneMarks.CYCLE_LANE, m.cycleRight); assertEquals(LaneMarks.CYCLE_LANE, m.cycleLeft)
+        assertTrue(m.busRight); assertFalse(m.busLeft); assertFalse(m.shoulderRight)
+        val motorway = near(1000.0, 0.0, 3.0).first { it.cls == RoadWay.CLASS_MOTORWAY }
+        assertTrue(motorway.marks.shoulderRight)
+        assertEquals(listOf(LaneMarks.TURN_THROUGH, LaneMarks.TURN_THROUGH or LaneMarks.TURN_RIGHT), motorway.marks.turnForward!!.map { it.toInt() })
+        // A road without any: the shared empty value.
+        assertTrue(near(-200.0, 75.0, 3.0).single().marks.isEmpty)
+    }
+
+    @Test fun aVersionOnePackStillReads() {
+        val bytes = javaClass.classLoader!!.getResourceAsStream("roads-test-v1.bin")!!.readBytes()
+        val p = RoadPack.fromBytes(bytes)!!
+        assertEquals(1, p.version)
+        val lat = TestScene.lat(0.0); val lon = TestScene.lon(-300.0)
+        val ways = p.waysNear(lat, lon, 10.0)
+        assertEquals(1, ways.size)
+        assertTrue(ways.single().marks.isEmpty)
+        assertEquals(2, ways.single().lanes)
     }
 
     @Test fun curveRoundTripsCoordinatesAndAttributes() {

@@ -423,6 +423,10 @@
     <tag k="lanes" v="2"/>
     <tag k="maxspeed" v="50"/>
     <tag k="name" v="Curve"/>
+    <tag k="turn:lanes:forward" v="left;through"/>
+    <tag k="turn:lanes:backward" v="through;right"/>
+    <tag k="cycleway:both" v="lane"/>
+    <tag k="busway:right" v="lane"/>
   </way>
   <way id="2" version="1" timestamp="2026-12-01T00:00:00Z">
     <nd ref="21"/>
@@ -534,6 +538,8 @@
     <tag k="highway" v="motorway"/>
     <tag k="lanes" v="2"/>
     <tag k="maxspeed" v="100"/>
+    <tag k="shoulder" v="right"/>
+    <tag k="turn:lanes" v="through|through;right"/>
   </way>
   <way id="5" version="1" timestamp="2026-12-01T00:00:00Z">
     <nd ref="183"/>

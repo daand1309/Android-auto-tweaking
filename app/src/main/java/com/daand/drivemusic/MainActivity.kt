@@ -1490,6 +1490,15 @@ class MainActivity : Activity() {
                  else "Where the traffic lights stand, from OpenStreetMap: a stop line on the road, the pole beside it and how far the next one is. " +
                     "Whether it is red or green is not public - only certified service providers get that data.")
         }
+        switch(if (dutch) "Wegmarkering" else "Road markings", prefs.roadMarkings) { prefs.roadMarkings = it; render() }
+        if (prefs.roadMarkings) {
+            mapPackRows(com.daand.drivemusic.roads.MarkingPackStore, if (dutch) "Markeringskaart" else "Road-markings map",
+                if (dutch) "Download de markeringskaart" else "Download the road-markings map", dutch)
+            text(if (dutch) "Uit OpenStreetMap: pijlen in de rijstroken voor kruisingen, rode fietsstroken, busstroken, vluchtstroken, " +
+                    "zebrapaden en haaientanden (ook bij elke rotonde). Alleen waar de kaart ze kent - doorgetrokken of gestreepte lijnen staan er niet in."
+                 else "From OpenStreetMap: arrows in the lanes before junctions, red cycle lanes, bus lanes, hard shoulders, " +
+                    "zebra crossings and shark's teeth (also at every roundabout). Only where the map knows them - solid or dashed lines aren't in it.")
+        }
         switch(if (dutch) "Files op de weg vooruit" else "Traffic jams on the road ahead", prefs.trafficJams) { prefs.trafficJams = it; render() }
         if (prefs.trafficJams) text(if (dutch) "Live van de NDW (de Nationale Databank Wegverkeersgegevens), elke 2 minuten: hoe ver de file is en hoeveel vertraging, en de weg rood waar hij staat. " +
                 "De hele landelijke lijst wordt opgehaald, je positie wordt niet verstuurd. Ongeveer 10 MB per uur rijden."

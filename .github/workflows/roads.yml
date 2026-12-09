@@ -49,6 +49,10 @@ jobs:
           cmp "$RUNNER_TEMP/signals-test.bin" app/src/test/resources/signals-test.bin
           python tools/roads/build_buildings.py tools/roads/test/buildings-test.osm "$RUNNER_TEMP/parking-test.bin" \
             --date 20261209 --index flex_mem --verify --parking
+          python tools/roads/build_markings.py tools/roads/test/markings-test.osm "$RUNNER_TEMP/markings-test.bin" \
+            --date 20261209 --verify
+          cmp "$RUNNER_TEMP/markings-test.bin" app/src/test/resources/markings-test.bin
+          cmp "$RUNNER_TEMP/roads-test.bin" app/src/test/resources/roads-test.bin
           python tools/roads/build_garages.py --self-test
           python tools/roads/test/test_wkd.py
 
@@ -100,6 +104,12 @@ jobs:
           python tools/roads/build_signals.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/signals-nl.bin --verify
           (cd dist && sha256sum signals-nl.bin > signals-nl.bin.sha256 && cat signals-nl.bin.sha256 && ls -l signals-nl.bin)
 
+      - name: Build markings-nl.bin
+        # Zebra crossings, give-way and stop lines (points); the lanes' paint travels in roads-nl.bin (v2).
+        run: |
+          python tools/roads/build_markings.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/markings-nl.bin --verify
+          (cd dist && sha256sum markings-nl.bin > markings-nl.bin.sha256 && cat markings-nl.bin.sha256 && ls -l markings-nl.bin)
+
       - name: Build parking-nl.bin
         # Car park areas (amenity=parking at ground level), drawn flat round the car; the buildings pack's format.
         run: |
@@ -134,8 +144,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           DATE=$(date -u +%Y-%m-%d)
-          NOTES="Offline road, traffic-light, building and car park map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL; speed limits, road widths and lanes where OSM has none from Rijkswaterstaat's Wegkenmerkendatabase, CC-0; the garages with live free spaces from the RDW's open parking data). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, signals-nl.bin, buildings-nl.bin, parking-nl.bin and garages-nl.txt from here by itself."
-          FILES=(dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/signals-nl.bin dist/signals-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 dist/parking-nl.bin dist/parking-nl.bin.sha256)
+          NOTES="Offline road, road-marking, traffic-light, building and car park map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL; speed limits, road widths and lanes where OSM has none from Rijkswaterstaat's Wegkenmerkendatabase, CC-0; the garages with live free spaces from the RDW's open parking data). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, signals-nl.bin, markings-nl.bin, buildings-nl.bin, parking-nl.bin and garages-nl.txt from here by itself."
+          FILES=(dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/signals-nl.bin dist/signals-nl.bin.sha256 dist/markings-nl.bin dist/markings-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 dist/parking-nl.bin dist/parking-nl.bin.sha256)
           [ -s dist/garages-nl.txt ] && FILES+=(dist/garages-nl.txt dist/garages-nl.txt.sha256)
           if ! gh release view roads --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create roads "${FILES[@]}" \

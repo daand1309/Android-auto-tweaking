@@ -9,6 +9,7 @@ import androidx.test.runner.lifecycle.Stage
 import com.daand.drivemusic.drive.DemoDrive
 import com.daand.drivemusic.roads.BuildingPackStore
 import com.daand.drivemusic.roads.MapPackStore
+import com.daand.drivemusic.roads.MarkingPackStore
 import com.daand.drivemusic.roads.ParkingPackStore
 import com.daand.drivemusic.roads.RoadPackStore
 import com.daand.drivemusic.roads.SignalPackStore
@@ -79,13 +80,13 @@ class RoadBench {
         val out = StringBuilder()
         out.appendLine("Bijrijder road bench - demo drive through Noordwijk (${android.os.Build.MODEL}, API ${android.os.Build.VERSION.SDK_INT})")
         val p = Prefs(ctx)
-        val before = listOf(p.realRoad, p.buildings3d, p.trafficLights, p.parking)
+        val before = listOf(p.realRoad, p.buildings3d, p.trafficLights, p.parking, p.roadMarkings)
         try {
             p.autoOpenDriveMode = false; p.showSplash = false
-            p.realRoad = true; p.buildings3d = true; p.trafficLights = true; p.parking = true
+            p.realRoad = true; p.buildings3d = true; p.trafficLights = true; p.parking = true; p.roadMarkings = true
             val roads = fetch(RoadPackStore)
             out.appendLine("road map: $roads")
-            for ((what, store) in listOf("traffic lights" to SignalPackStore, "buildings" to BuildingPackStore, "car parks" to ParkingPackStore))
+            for ((what, store) in listOf("traffic lights" to SignalPackStore, "buildings" to BuildingPackStore, "car parks" to ParkingPackStore, "road markings" to MarkingPackStore))
                 out.appendLine("$what: ${fetch(store)}")
             assertTrue("the road map downloaded ($roads)", RoadPackStore.installed(ctx) != null)
 
@@ -97,7 +98,7 @@ class RoadBench {
             assertTrue("the demo runs", DemoDrive.active)
 
             out.appendLine()
-            out.appendLine("station               km/h  rpm  map  mid(m) sides around blds lights parks limit")
+            out.appendLine("station               km/h  rpm  map  mid(m) sides around blds lights parks marks limit")
             var onMap = 0
             for (st in stations) {
                 // Arrive with 8 s of driving behind it: the map, the glide and the gyro trail have settled by then.
@@ -108,11 +109,11 @@ class RoadBench {
                 val r = dm!!.lastRoad
                 val live = com.daand.drivemusic.obd.ObdManager.live()
                 if (r?.fromMap == true) onMap++
-                out.appendLine(String.format(java.util.Locale.ROOT, "%-21s %4d %4d %4s %7s %5d %6d %4d %6d %5d %5s",
+                out.appendLine(String.format(java.util.Locale.ROOT, "%-21s %4d %4d %4s %7s %5d %6d %4d %6d %5d %5d %5s",
                     st.name, live?.speedKmh ?: -1, live?.rpm ?: -1, if (r?.fromMap == true) "yes" else "no",
                     r?.let { "%.1f".format(java.util.Locale.ROOT, middleFromCar(it.centre)) } ?: "-",
                     r?.sideRoads?.size ?: 0, r?.network?.size ?: 0, r?.buildings?.size ?: 0, r?.signals?.size ?: 0,
-                    r?.parking?.size ?: 0, r?.speedLimitKmh?.takeIf { it > 0 }?.toString() ?: "-"))
+                    r?.parking?.size ?: 0, r?.marks?.count ?: 0, r?.speedLimitKmh?.takeIf { it > 0 }?.toString() ?: "-"))
             }
             out.appendLine()
             out.appendLine("on the map at $onMap of ${stations.size} moments")
@@ -120,7 +121,7 @@ class RoadBench {
             SystemClock.sleep(1_500)
             assertTrue("the demo's road comes from the map (at $onMap of ${stations.size})", onMap >= stations.size / 2)
         } finally {
-            p.realRoad = before[0]; p.buildings3d = before[1]; p.trafficLights = before[2]; p.parking = before[3]
+            p.realRoad = before[0]; p.buildings3d = before[1]; p.trafficLights = before[2]; p.parking = before[3]; p.roadMarkings = before[4]
             val text = out.toString()
             println("----- road bench -----\n$text")
             runCatching {

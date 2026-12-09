@@ -57,13 +57,17 @@ def line(a, b, step):
 curve = line((-400, 0), (-200, 0), 10) + line((-200, 0), (0, 0), 10)[1:]
 curve += [(150 * math.sin(math.radians(a)), 150 - 150 * math.cos(math.radians(a))) for a in range(5, 91, 5)]
 curve += line((150, 150), (150, 400), 10)[1:]
-way(curve, {"highway": "secondary", "lanes": "2", "maxspeed": "50", "name": "Curve"})
+way(curve, {"highway": "secondary", "lanes": "2", "maxspeed": "50", "name": "Curve",
+            # Lane markings (road pack v2): turn arrows each way, a cycle lane on both sides, a bus lane one side.
+            "turn:lanes:forward": "left;through", "turn:lanes:backward": "through;right",
+            "cycleway:both": "lane", "busway:right": "lane"})
 # SIDE (T-junction on CURVE's vertex at (-200,0))
 way(line((-200, 0), (-200, 150), 10), {"highway": "residential", "maxspeed": "30"})
 # PARALLEL service road
 way(line((-380, 15), (-50, 15), 10), {"highway": "service"})
 # Motorway dual carriageway
-way(line((1000, -700), (1000, 500), 25), {"highway": "motorway", "lanes": "2", "maxspeed": "100"})
+way(line((1000, -700), (1000, 500), 25), {"highway": "motorway", "lanes": "2", "maxspeed": "100", "shoulder": "right",
+                                          "turn:lanes": "through|through;right"})
 way(line((988, 500), (988, -700), 25), {"highway": "motorway", "lanes": "2", "maxspeed": "100", "oneway": "yes"})
 # Roundabout
 ring = [(-1000 + 20 * math.cos(math.radians(a)), 20 * math.sin(math.radians(a))) for a in range(0, 360, 22)]
