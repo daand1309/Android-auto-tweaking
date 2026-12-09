@@ -1384,6 +1384,14 @@ class MainActivity : Activity() {
     private fun renderDriveMode() {
         pageHeader()
         button("Open Drive Mode now", accent = true) { startActivity(Intent(this, DriveModeActivity::class.java)) }
+        button(if (prefs.greetingDutch) "Demorit door Noordwijk" else "Demo drive through Noordwijk") {
+            if (com.daand.drivemusic.roads.RoadPackStore.installed(this) == null)
+                toast(if (prefs.greetingDutch) "Download eerst de wegenkaart (hieronder), dan rijdt de demo over echte wegen."
+                      else "Download the road map first (below): the demo drives on real roads.")
+            startActivity(Intent(this, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, true))
+        }
+        text(if (prefs.greetingDutch) "Een nagemaakte ASX rijdt een rondje van 4,7 km door Noordwijk (zes rotondes, ongeveer 8 minuten): Drive Mode laat zien wat het tijdens het rijden doet. Niets ervan wordt bewaard of geleerd."
+             else "A mock ASX drives a 4.7 km loop through Noordwijk (six roundabouts, about 8 minutes): Drive Mode shows what it does on a drive. Nothing from it is kept or learned.")
 
         header("When it opens")
         switch("Open automatically when the car connects", prefs.autoOpenDriveMode) { prefs.autoOpenDriveMode = it; render() }

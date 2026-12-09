@@ -460,23 +460,24 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     fun start(): Boolean {
         if (thread != null) return true
         val prefs = com.daand.drivemusic.Prefs(ctx)
-        if (!prefs.realRoad) { why("off - 'Real road around the car' is switched off (the app's Drive Mode page)"); return false }
+        if (!prefs.realRoad && !DemoDrive.active) { why("off - 'Real road around the car' is switched off (the app's Drive Mode page)"); return false }
         val pack = com.daand.drivemusic.roads.RoadPackStore.open(ctx)
         if (pack == null) { why("off - no road map on the phone yet (download it on the app's Drive Mode page)"); return false }
         val signals = com.daand.drivemusic.roads.SignalPackStore
         if (prefs.trafficLights) com.daand.drivemusic.quietly("updating the traffic-lights map") { signals.maybeUpdate(ctx) }   // the first time: fetched by itself on Wi-Fi
         jams = prefs.trafficJams
         if (jams) com.daand.drivemusic.traffic.TrafficFeed.start()
-        memory = if (prefs.learnRoutes) com.daand.drivemusic.roads.RouteMemory.get(ctx) else null
-        val parking = if (prefs.parking) com.daand.drivemusic.roads.ParkingPackStore.also {
+        // The demo drive teaches nothing: the owner's usual routes stay theirs.
+        memory = if (prefs.learnRoutes && !DemoDrive.active) com.daand.drivemusic.roads.RouteMemory.get(ctx) else null
+        val parking = if (prefs.parking || DemoDrive.active) com.daand.drivemusic.roads.ParkingPackStore.also {
             com.daand.drivemusic.quietly("updating the car parks map") { it.maybeUpdate(ctx) }
         }.open(ctx) else null
-        garages = if (prefs.parking) com.daand.drivemusic.roads.GaragePackStore.also {
+        garages = if (prefs.parking || DemoDrive.active) com.daand.drivemusic.roads.GaragePackStore.also {
             com.daand.drivemusic.quietly("updating the garages list") { it.maybeUpdate(ctx) }
         }.open(ctx) else null
         if (garages != null) com.daand.drivemusic.traffic.GarageFeed.start()
-        tracker = RoadTracker(pack, if (prefs.buildings3d) com.daand.drivemusic.roads.BuildingPackStore.open(ctx) else null,
-            if (prefs.trafficLights) signals.open(ctx) else null, memory, parking)
+        tracker = RoadTracker(pack, if (prefs.buildings3d || DemoDrive.active) com.daand.drivemusic.roads.BuildingPackStore.open(ctx) else null,
+            if (prefs.trafficLights || DemoDrive.active) signals.open(ctx) else null, memory, parking)
         thread = HandlerThread("road-map").also { it.start(); worker = Handler(it.looper) }
         startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; offMapMoving = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0
         garagesNear = 0; hadRing = false; hadLight = false; hadJam = false; hadGarage = false

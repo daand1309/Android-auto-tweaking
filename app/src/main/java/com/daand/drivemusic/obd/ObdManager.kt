@@ -231,7 +231,7 @@ object ObdManager {
     /** Stop & Go has the engine stopped right now (see [StopGo.Watch.resting]). */
     fun engineResting(): Boolean = live() != null && stopGo.resting
 
-    fun live(): CarSnapshot? = latest?.takeIf { System.currentTimeMillis() - it.at < 20_000 }
+    fun live(): CarSnapshot? = com.daand.drivemusic.drive.DemoDrive.snapshot() ?: latest?.takeIf { System.currentTimeMillis() - it.at < 20_000 }
 
     @Synchronized
     fun start(ctx: Context, onAlert: (CarAlerts.Alert) -> Unit) {
@@ -453,7 +453,7 @@ object ObdManager {
     /** The doors and lamps ([Body]), read while something wants them ([wantBody]); null when not known (or stale). */
     @Volatile private var body: Body? = null
     @Volatile private var bodyWantedAt = 0L
-    fun body(): Body? = body?.takeIf { System.currentTimeMillis() - it.at < Body.STALE_MS }
+    fun body(): Body? = com.daand.drivemusic.drive.DemoDrive.body() ?: body?.takeIf { System.currentTimeMillis() - it.at < Body.STALE_MS }
     /** A 3D car is on screen: keep reading the doors and lamps for the next [BODY_WANTED_MS]. */
     fun wantBody() {
         val now = System.currentTimeMillis()
@@ -502,7 +502,7 @@ object ObdManager {
 
     /** The steering wheel angle in degrees, left positive, 0 = straight; null when not taught or older than 2 s. */
     fun steeringDeg(): Float? =
-        if (steeringMapping != null && System.currentTimeMillis() - steerAt < STEER_STALE_MS) steerDeg else null
+        if (com.daand.drivemusic.drive.DemoDrive.active) null else if (steeringMapping != null && System.currentTimeMillis() - steerAt < STEER_STALE_MS) steerDeg else null
     /** Someone is showing the steering angle: keep reading it for the next [STEER_WANTED_MS]. */
     fun wantSteering() { steerWantedAt = System.currentTimeMillis(); if (!learnedLoaded) reloadLearned() }
     /** Fired (on the poll thread) when the steering angle moved by more than 1 degree. */

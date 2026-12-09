@@ -286,17 +286,17 @@ class CarMotion {
         synchronized(lock) { core.onGps(bearingDeg, speedMs, accuracyDeg, atMs) }
 
     /** Yaw rate rad/s, positive = turning left. */
-    fun yawRate(): Float = synchronized(lock) { core.yaw.yawRate }
+    fun yawRate(): Float = DemoDrive.yawRate() ?: synchronized(lock) { core.yaw.yawRate }
 
     /** Curvature 1/m, positive = left; null when too slow or unknown. */
-    fun curvature(): Float? = synchronized(lock) { core.curvature() }
+    fun curvature(): Float? = if (DemoDrive.active) DemoDrive.curvature() else synchronized(lock) { core.curvature() }
 
     /** Heading in radians from north clockwise. */
-    fun heading(): Float = synchronized(lock) { core.heading() }
+    fun heading(): Float = DemoDrive.headingRad() ?: synchronized(lock) { core.heading() }
 
     /** Has a GPS fix given the heading a start yet? */
-    fun hasHeading(): Boolean = synchronized(lock) { core.hasHeading() }
+    fun hasHeading(): Boolean = DemoDrive.active || synchronized(lock) { core.hasHeading() }
 
     /** x positive = car's left, y negative = ahead, y positive = behind; metres; oldest first, last = car (0,0). */
-    fun trailInCarFrame(): List<PointF> = synchronized(lock) { core.trailInCarFrame() }
+    fun trailInCarFrame(): List<PointF> = DemoDrive.trail() ?: synchronized(lock) { core.trailInCarFrame() }
 }

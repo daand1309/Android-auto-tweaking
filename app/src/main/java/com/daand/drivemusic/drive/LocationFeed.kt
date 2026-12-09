@@ -23,6 +23,7 @@ class LocationFeed(context: Context, private val motion: CarMotion? = null) {
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<Listener>()
     private var lm: LocationManager? = null
     private var started = false
+    private var demo = false
 
     private val gps = object : LocationListener {
         override fun onLocationChanged(loc: Location) {
@@ -40,12 +41,20 @@ class LocationFeed(context: Context, private val motion: CarMotion? = null) {
         override fun onProviderDisabled(provider: String) {}
     }
 
+    /** A fix from somewhere else than the GPS (the demo drive, [DemoDrive]): to the motion and every listener. */
+    internal fun deliver(lat: Double, lon: Double, bearingDeg: Float?, speedMs: Float?, accuracyM: Float?, atMs: Long) {
+        motion?.onGps(bearingDeg, speedMs, 5f, atMs)
+        for (l in listeners) l.onFix(lat, lon, bearingDeg, speedMs, accuracyM, atMs)
+    }
+
     fun addListener(l: Listener) { listeners.add(l) }
     fun removeListener(l: Listener) { listeners.remove(l) }
 
     /** Start listening; null when it did, else why not (for the log). */
     fun start(): String? {
         if (started) return null
+        // The demo drive: its fixes instead of the GPS's (no permission needed, nothing real is read).
+        if (DemoDrive.active) { DemoDrive.attach(this); started = true; demo = true; return null }
         if (ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
             return "precise location isn't allowed for the app"
         val m = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return "no location service"
@@ -63,6 +72,7 @@ class LocationFeed(context: Context, private val motion: CarMotion? = null) {
     fun stop() {
         if (!started) return
         started = false
+        if (demo) { demo = false; DemoDrive.detach(this); return }
         try { lm?.removeUpdates(gps) } catch (_: RuntimeException) {}
         lm = null
     }

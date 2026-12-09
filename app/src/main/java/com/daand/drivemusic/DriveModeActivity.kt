@@ -38,6 +38,51 @@ class DriveModeActivity : Activity() {
     private var promptView: View? = null
     /** The bottom-left button: plays the welcome - and cuts it short while it's talking. */
 
+    /** Opened as the demo drive (see [EXTRA_DEMO]). */
+    private var demo = false
+    private val Prefs.obdOn get() = obdEnabled || com.daand.drivemusic.drive.DemoDrive.active
+
+    /**
+     * The demo's badge, top middle: "Demo drive · Noordwijk" with a line that fills as the drive goes; at the end
+     * "Demo finished · tap to drive again". A tap restarts it.
+     */
+    private fun addDemoBadge(frame: android.widget.FrameLayout) {
+        val dutch = Prefs(this).greetingDutch
+        val label = TextView(this).apply {
+            setTextColor(Style.TEXT); textSize = 13f; typeface = Ui.MEDIUM; gravity = Gravity.CENTER
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = Style.rounded(Style.SURFACE2, dp(20).toFloat())
+            minHeight = dp(40)
+            contentDescription = if (dutch) "Demorit, tik om opnieuw te beginnen" else "Demo drive, tap to start again"
+        }
+        val bar = View(this).apply { background = Style.rounded(Style.PRIMARY, dp(2).toFloat()) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            addView(label)
+            addView(bar, LinearLayout.LayoutParams(0, dp(3)).apply { topMargin = dp(4) })
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            Feel.press(this)
+            setOnClickListener {
+                com.daand.drivemusic.drive.DemoDrive.start(this@DriveModeActivity)
+                DriveLog.log("DEMO: started again")
+            }
+        }
+        frame.addView(box, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(52) })
+        val tick = object : Runnable {
+            override fun run() {
+                val d = com.daand.drivemusic.drive.DemoDrive
+                label.text = if (d.finished()) (if (dutch) "Demo klaar · tik om opnieuw te rijden" else "Demo finished · tap to drive again")
+                    else (if (dutch) "Demorit · Noordwijk" else "Demo drive · Noordwijk")
+                (bar.layoutParams as LinearLayout.LayoutParams).let { lp ->
+                    val w = (label.width * d.progress()).toInt()
+                    if (lp.width != w) { lp.width = w; bar.layoutParams = lp }
+                }
+                handler.postDelayed(this, 500)
+            }
+        }
+        handler.post(tick)
+    }
+
     /** "There is an update" -> big green / red buttons over the whole screen until you answer. */
     private val promptChanged: () -> Unit = {
         val q = UpdatePrompt.question
@@ -51,6 +96,7 @@ class DriveModeActivity : Activity() {
 
     override fun onDestroy() {
         if (open?.get() === this) open = null
+        if (demo && !isChangingConfigurations) { com.daand.drivemusic.drive.DemoDrive.stop(); DriveLog.log("DEMO: ended") }
         UpdatePrompt.removeListener(promptChanged)
         RadioPlayer.removeListener(radioChanged)
         handler.removeCallbacksAndMessages(null)   // nothing scheduled may run on a closed screen
@@ -109,7 +155,7 @@ class DriveModeActivity : Activity() {
             // On the Radio tab: the stations near you follow you (looked up again when 10 minutes are up).
             if (::pager.isInitialized && pager.current == TAB_RADIO) RadioNearby.refresh(this@DriveModeActivity) { if (!isDestroyed) refreshRadio() }
             // Live car data (car tab, or the numbers above the tabs): every second. Otherwise every 3 s.
-            val live = (onCar || stripShown) && Prefs(this@DriveModeActivity).obdEnabled && com.daand.drivemusic.obd.ObdManager.live() != null
+            val live = (onCar || stripShown) && Prefs(this@DriveModeActivity).obdOn && com.daand.drivemusic.obd.ObdManager.live() != null
             handler.postDelayed(this, if (live) 1000L else 3000L)
         }
     }
@@ -243,7 +289,7 @@ class DriveModeActivity : Activity() {
         if (!::strip.isInitialized) return
         val p = Prefs(this)
         val obd = com.daand.drivemusic.obd.ObdManager
-        val s = if (p.obdEnabled) obd.live() else null
+        val s = if (p.obdOn) obd.live() else null
         // On the car tab the big tiles say it all; without data the strip would only show dashes.
         val show = s != null && pager.current != TAB_CAR
         if (show != stripShown) {
@@ -294,7 +340,7 @@ class DriveModeActivity : Activity() {
         )
         // The 3D car with live values (DriveCar3DView), unless it's switched off ("Hide the turning car").
         val p = Prefs(this)
-        car3d = if (p.showTurntable && Car3DView.frameNames(this).size >= Car3D.MIN_FRAMES) DriveCar3DView(this).apply {
+        car3d = if ((p.showTurntable || demo) && Car3DView.frameNames(this).size >= Car3D.MIN_FRAMES) DriveCar3DView(this).apply {
             onTap = {
                 nudge()
                 // Easter egg: 7 quick taps (standing still) - the rainbow road.
@@ -463,7 +509,7 @@ class DriveModeActivity : Activity() {
     private fun updateCoach() {
         val row = adviceRow ?: return
         val p = Prefs(this)
-        val want = if (p.gearAdvice && p.obdEnabled) View.VISIBLE else View.GONE
+        val want = if ((p.gearAdvice || com.daand.drivemusic.drive.DemoDrive.active) && p.obdOn) View.VISIBLE else View.GONE
         if (row.visibility != want) row.visibility = want
         if (want != View.VISIBLE) return
         if (android.os.SystemClock.uptimeMillis() < turboUntil) return   // the Turbo joke has the row for now
@@ -596,7 +642,7 @@ class DriveModeActivity : Activity() {
     private fun updateCarPage() {
         val p = Prefs(this)
         val obd = com.daand.drivemusic.obd.ObdManager
-        val s = if (p.obdEnabled) obd.live() else null
+        val s = if (p.obdOn) obd.live() else null
         val range = if (s != null) obd.rangeKm(s) else null
         val v = CarDash.values(s, obd.trip, p.greetingDutch, range)
         // The motion sensors want the speed (curvature = turning rate / speed; still = learn the gyro's drift).
@@ -633,20 +679,20 @@ class DriveModeActivity : Activity() {
             carWarning.setTextColor(if (severe) Color.WHITE else Style.ON_BRIGHT)
         }
         val statusText = when {
-            !p.obdEnabled -> "Set up \"Car data (OBD)\" in the app to see live engine data here."
+            !p.obdOn -> "Set up \"Car data (OBD)\" in the app to see live engine data here."
             s == null -> "Waiting for the car… (${obd.status})"
             else -> ""  // live: the numbers say it all
         }
         if (carStatus.text != statusText) carStatus.text = statusText
         carStatus.visibility = if (statusText.isEmpty()) View.GONE else View.VISIBLE
         // Not set up: the explanation takes the tiles' place (Find fuel works without the adapter).
-        val tilesVis = if (p.obdEnabled) View.VISIBLE else View.GONE
+        val tilesVis = if (p.obdOn) View.VISIBLE else View.GONE
         tileRows.forEach { if (it.visibility != tilesVis) it.visibility = tilesVis }
         val statusLp = carStatus.layoutParams as LinearLayout.LayoutParams
-        val wantWeight = if (p.obdEnabled) 0f else 1f
+        val wantWeight = if (p.obdOn) 0f else 1f
         if (statusLp.weight != wantWeight) {
-            statusLp.weight = wantWeight; statusLp.height = if (p.obdEnabled) LinearLayout.LayoutParams.WRAP_CONTENT else 0
-            carStatus.textSize = if (p.obdEnabled) 14f else 20f
+            statusLp.weight = wantWeight; statusLp.height = if (p.obdOn) LinearLayout.LayoutParams.WRAP_CONTENT else 0
+            carStatus.textSize = if (p.obdOn) 14f else 20f
             carStatus.layoutParams = statusLp
         }
     }
@@ -981,6 +1027,13 @@ class DriveModeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         open = java.lang.ref.WeakReference(this)
+        // The demo drive: started before the screen is built, so it opens on the demo's car (a turn of the phone
+        // carries on where it was).
+        demo = intent.getBooleanExtra(EXTRA_DEMO, false)
+        if (demo && !(savedInstanceState != null && com.daand.drivemusic.drive.DemoDrive.active)) {
+            if (com.daand.drivemusic.drive.DemoDrive.start(this)) DriveLog.log("DEMO: a drive through Noordwijk started")
+            else demo = false
+        }
         // Opened for a drive (the car is already connected): that counts as having seen the car, so
         // the end of the drive closes it even if it never got a refresh in front.
         if (Prefs(this).lastCarState.let { it == "Android Auto connected" || it == "Android Automotive" || it == DriveHold.STATE }) sawCarConnected = true
@@ -999,6 +1052,7 @@ class DriveModeActivity : Activity() {
         UpdatePrompt.addListener(promptChanged)
         promptChanged()
         setContentView(frame)
+        if (demo) addDemoBadge(frame)
         // Opened by tapping the car on the home screen: the car carries straight on (no intro in between).
         val handoff = if (intent.getBooleanExtra(EXTRA_CAR_HANDOFF, false)) DriveCar3DView.toDriveMode?.takeIf { it.fresh() } else null
         DriveCar3DView.toDriveMode = null
@@ -1409,6 +1463,8 @@ class DriveModeActivity : Activity() {
         const val TAB_RADIO = 3
         /** Opened by tapping the home screen's car: take over its [DriveCar3DView.toDriveMode] hand-off. */
         const val EXTRA_CAR_HANDOFF = "car_handoff"
+        /** Open as the demo drive ([com.daand.drivemusic.drive.DemoDrive]): a mock ASX on a loop through Noordwijk. */
+        const val EXTRA_DEMO = "demo"
     }
 
     private fun built() = ::nowPlaying.isInitialized && ::status.isInitialized && ::playBtn.isInitialized && ::cover.isInitialized && ::sourceBtn.isInitialized

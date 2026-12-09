@@ -337,6 +337,18 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   spaces / red full or closed), not above 70 km/h. **Privacy note**: asking for nearby garages tells the RDW the town
   (said in the setting's text); the drive log only counts ("garage spaces shown Nx"), never names. Setting "Car parks and
   garage spaces" (`Prefs.parking`, default on). Tests `GaragePackTest`, `BuildingPackTest.carParks...`.
+- **Demo drive through Noordwijk (after 1.429)**: owner: "an app demo that shows off how the car works during driving, a
+  mock-up ASX that drives a fun little route around Noordwijk". App's Drive Mode page -> "Demo drive through Noordwijk"
+  opens Drive Mode with `EXTRA_DEMO`. `drive/DemoDrive.kt`: `DemoRoute` (assets/demo/noordwijk.txt, "DMDR" v1, 2 m steps,
+  made by `tools/demo/plan_route.py` from the published roads-nl.bin: 4.7 km, six roundabouts, ~7.5 min, <= 50 km/h,
+  1.3/1.6 m/s2, 2 m/s2 sideways, indicators at turns + every roundabout exit; parked 5 s before, engine off 3 s after),
+  `DemoCar` (a calm manual: gear/rpm/load/fuel, dipped lights, indicators, brake lights), `DemoDrive` (while `active`:
+  `LocationFeed` gets its fixes, `CarMotion` its heading/curvature/trail, `ObdManager.live()/body()` its car,
+  `steeringDeg()` null; readings pushed 4x/s via `onLiveChanged`). Drive Mode in demo: 3D car + tiles + gear advice
+  forced on, map layers used if installed, badge "Demo drive · Noordwijk" with a progress line (tap = again); stops with
+  the screen (not on rotation). Learns nothing (`RouteMemory` off); the trip/score are the adapter's own. Tests
+  `DemoDriveTest` (incl. every fix on the real map when roads-nl.bin is at hand, else skipped), androidTest
+  `DemoDriveTour` (demo_*.png).
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that
