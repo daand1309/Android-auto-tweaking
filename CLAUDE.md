@@ -448,7 +448,11 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   **Second bench area, Leiden** (owner, 9 Dec): `RoadBench.theRoadThroughLeiden` drives androidTest asset
   `demo/leiden.txt` (`plan_route.py roads-nl.bin <out> leiden`, 11 km ring + centre, waypoints snapped by street name;
   `DemoDrive.useRoute`) -> `leiden_*.png` + `leiden.txt` (a moment every 100 s + the cost table at the busiest).
-  Drive Mode also skips ground pieces wholly outside the fade's oval (`DriveCar3DView.mayShow`). RoadBench now also fetches cycle paths + signs ("signs" column).
+  Drive Mode also skips ground pieces wholly outside the fade's oval (`DriveCar3DView.mayShow`).
+  **First bench costs (1.455, 04_junction, emulator)**: all on p50 38 / p90 77 ms; no fade layer 34/61; no buildings
+  34/61; no AA 36/61; all ground left out 25/53. So the offscreen layers went: road + buildings fade by an oval gradient
+  in the paints (`drawFaded` / `fadeShader`; buildings: drawVertices with the points as texture coordinates, colours
+  modulated), the scene (light pools) only uses a layer while it fades in/out. Edges and lane lines: one path each. RoadBench now also fetches cycle paths + signs ("signs" column).
   **v3 map counted as none (1.452)**: `RoadPack.peek` (the store's "is a map on the phone?") still took versions 1..2
   while the reader took 1..3, so a downloaded v3 road / cycle map showed as not installed (map settings hidden, the demo
   button asking for a download, RoadBench timing out). Both now use `RoadPack.MAX_VERSION`; `RoadPackTest.everyPack...`

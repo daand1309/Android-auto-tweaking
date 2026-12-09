@@ -408,20 +408,22 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // outside it are not built into the paths (owner, 9 Dec 2026: "have it not render things that cant be seen").
         if (skip and SKIP_FADE != 0) seen.set(0f, 0f, width.toFloat(), height.toFloat())
         else seen.set(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx), minOf(height.toFloat(), ocy + ory))
-        val layer = if (skip and SKIP_FADE != 0) canvas.save() else canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
-            minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
+        // The fade towards the view's edges is in each paint (an oval gradient of its own colour), not an offscreen
+        // layer masked afterwards: that layer was a whole extra pass every frame (the bench: p90 77 -> 61 ms).
+        fadeOn = skip and SKIP_FADE == 0; fadeAlpha = alpha
+        fadeM.setScale(orx, ory); fadeM.postTranslate(ocx, ocy)
         // Car parks first (under everything): a slightly lighter, flat tarmac with a faint edge. One path for all of
         // them, filled and outlined: with the roads within 300 m drawn, a draw per piece came to 100+ a frame - and the
         // phone's GPU work grows with them (owner, 9 Dec 2026: "major performance issue" in the view from behind).
-        if (skip and SKIP_PARKING == 0 && unionGround(g, frame, dst, geo.parking)) { canvas.drawPath(unionPath, parkingPaint); canvas.drawPath(unionPath, parkingEdge) }
+        if (skip and SKIP_PARKING == 0 && unionGround(g, frame, dst, geo.parking)) { drawFaded(canvas, unionPath, parkingPaint); drawFaded(canvas, unionPath, parkingEdge) }
         // Cycle paths beside the roads (the cycle-path map), under the roads where they cross.
         if (skip and SKIP_CYCLE == 0) fillGround(canvas, g, frame, dst, geo.marks.cyclePath, cyclePathPaint)
         // The roads around, the side roads and hard shoulders: all plain tarmac, so one path and one draw.
-        if (skip and SKIP_AROUND == 0 && unionGround(g, frame, dst, geo.network, geo.sides, geo.marks.shoulder)) canvas.drawPath(unionPath, roadPaint)
+        if (skip and SKIP_AROUND == 0 && unionGround(g, frame, dst, geo.network, geo.sides, geo.marks.shoulder)) drawFaded(canvas, unionPath, roadPaint)
         groundPath(g, frame, dst, geo.surface)?.let {
-            canvas.drawPath(it, roadPaint)
+            drawFaded(canvas, it, roadPaint)
             // Rain: the tarmac darker and glossier (the lamps' reflections come with the scene).
-            if (wet > 0.01f) { wetPaint.alpha = (wet * 0.38f * 255).toInt(); canvas.drawPath(it, wetPaint) }
+            if (wet > 0.01f) { wetPaint.alpha = (wet * 0.38f * 255).toInt(); drawFaded(canvas, it, wetPaint) }
         }
         // Coloured lanes (the road map's tags): red cycle lanes, softer suggestion lanes, darker bus lanes.
         if (skip and SKIP_MARKS == 0) {
@@ -437,7 +439,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             for (k in band.indices) band[k] /= DriveCar.METRES_PER_UNIT.toFloat()
             jamPaint.color = if (j.kind == com.daand.drivemusic.traffic.Jam.SLOW) Style.AMBER else Style.DANGER
             jamPaint.alpha = 85
-            groundPath(g, frame, dst, band)?.let { canvas.drawPath(it, jamPaint) }
+            groundPath(g, frame, dst, band)?.let { drawFaded(canvas, it, jamPaint) }
         }
         val rb = rainbowNow()
         edgePaint.color = rb ?: EDGE_COLOR; dashPaint.color = rb ?: DASH_COLOR
@@ -446,7 +448,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         linesPath.reset()
         for (e in geo.edges) lineInto(dst, g, frame, e, linesPath)
         for (e in geo.ringEdges) lineInto(dst, g, frame, e, linesPath)
-        if (!linesPath.isEmpty) canvas.drawPath(linesPath, edgePaint)
+        if (!linesPath.isEmpty) drawFaded(canvas, linesPath, edgePaint)
         dashPaint.strokeWidth = 3f * d; dashPaint.style = Paint.Style.STROKE
         linesPath.reset()
         for (sl in geo.solid) lineInto(dst, g, frame, sl, linesPath)
@@ -458,7 +460,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                 lineInto(dst, g, frame, dash, linesPath)
             }
         }
-        if (!linesPath.isEmpty) canvas.drawPath(linesPath, dashPaint)
+        if (!linesPath.isEmpty) drawFaded(canvas, linesPath, dashPaint)
         // White paint the map knows: lane arrows, zebras, shark's teeth, stop lines.
         markPaint.color = rb ?: MARK_COLOR
         if (skip and SKIP_MARKS == 0) fillGround(canvas, g, frame, dst, geo.marks.white, markPaint)
@@ -470,22 +472,40 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                 if (a <= 0.01f) continue
                 for (k in 0 until 8) stopTmp[k] = s.stopLine[k] / u      // moved on by the ground shift
                 stopPaint.alpha = (a * 235).toInt()
-                groundPath(g, frame, dst, stopTmp)?.let { canvas.drawPath(it, stopPaint) }
+                groundPath(g, frame, dst, stopTmp)?.let { drawFaded(canvas, it, stopPaint) }
             }
         }
-        // Fade out towards the view's edges: an oval around where the car stands.
-        if (skip and SKIP_FADE == 0) {
-            canvas.save()
-            canvas.translate(ocx, ocy)
-            canvas.scale(orx, ory)
-            canvas.drawRect(-20f, -20f, 20f, 20f, roadMaskPaint)
-            canvas.restore()
-        }
-        canvas.restoreToCount(layer)
     }
-    private val roadMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
-        shader = RadialGradient(0f, 0f, 1f, intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0), floatArrayOf(0f, ROAD_FADE_SOLID, 1f), Shader.TileMode.CLAMP)
+
+    private var fadeOn = true
+    private var fadeAlpha = 1f
+    private val fadeM = android.graphics.Matrix()
+    private class Fade { var color = 0; var stop = -1f; var shader: RadialGradient? = null }
+    private val fades = HashMap<Paint, Fade>()
+
+    /**
+     * [path] in [paint], fading out towards the oval set in [fadeM] (solid to [solid] of the way out): the paint gets
+     * an oval gradient of its own colour for this draw, its alpha times [fadeAlpha] (the road coming and going).
+     */
+    private fun drawFaded(canvas: Canvas, path: android.graphics.Path, paint: Paint, solid: Float = ROAD_FADE_SOLID) {
+        val a0 = paint.alpha
+        paint.alpha = (a0 * fadeAlpha).toInt()
+        if (fadeOn) paint.shader = fadeShader(paint, paint.color, solid)
+        canvas.drawPath(path, paint)
+        paint.shader = null
+        paint.alpha = a0
+    }
+
+    /** [paint]'s oval gradient: [color] solid to [solid] of the way out to the oval in [fadeM], then clear. */
+    private fun fadeShader(paint: Paint, color: Int, solid: Float): Shader {
+        val f = fades.getOrPut(paint) { Fade() }
+        val c = color or 0xFF000000.toInt()
+        if (f.shader == null || f.color != c || f.stop != solid) {
+            f.shader = RadialGradient(0f, 0f, 1f, intArrayOf(c, c, c and 0x00FFFFFF), floatArrayOf(0f, solid, 1f), Shader.TileMode.CLAMP)
+            f.color = c; f.stop = solid
+        }
+        f.shader!!.setLocalMatrix(fadeM)
+        return f.shader!!
     }
     private val stopPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFEDEDED.toInt() }
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = MARK_COLOR }
@@ -500,7 +520,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (list.isEmpty()) return
         marksPath.reset()
         for (pts in list) addGround(g, frame, dst, pts, marksPath)
-        if (!marksPath.isEmpty) canvas.drawPath(marksPath, paint)
+        if (!marksPath.isEmpty) drawFaded(canvas, marksPath, paint)
     }
     private val unionPath = android.graphics.Path()
 
@@ -776,6 +796,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private val buildingMesh = com.daand.drivemusic.drive.Buildings3D.Mesh()
     private val buildingPaint = Paint()
     private val buildingLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x40D8DEE6 }
+    private val BUILDING_LINE_ALPHA = 0x40
     private var buildingVerts = FloatArray(0)
     private var buildingLines = FloatArray(0)
     /** Buildings shown (0..1): they rise out of the ground when the map has them, and sink when it doesn't. */
@@ -816,9 +837,16 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // Their own fade oval: higher and wider than the road's (buildings stand up above the car).
         val ocx = dst.centerX(); val ocy = dst.top + dst.height() * BUILDING_OVAL_Y
         val orx = dst.width() * BUILDING_OVAL_RX / zoom; val ory = dst.height() * BUILDING_OVAL_RY / zoom
-        val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
-            minOf(height.toFloat(), ocy + ory), (alpha * buildingsShown * 255).toInt())
-        canvas.drawVertices(Canvas.VertexMode.TRIANGLES, n * 2, buildingVerts, 0, null, 0, buildingMesh.colors, 0, null, 0, 0, buildingPaint)
+        // Faded by a white oval gradient the vertex colours are multiplied with (texture coordinates = the points
+        // themselves), not by an offscreen layer masked afterwards - that was a whole extra pass per frame.
+        fadeM.setScale(orx, ory); fadeM.postTranslate(ocx, ocy)
+        val ba = (alpha * buildingsShown * 255).toInt().coerceIn(0, 255)
+        val faded = benchSkip and SKIP_FADE == 0
+        buildingPaint.alpha = ba
+        buildingPaint.shader = if (faded) fadeShader(buildingPaint, 0xFFFFFFFF.toInt(), 0.4f) else null
+        canvas.drawVertices(Canvas.VertexMode.TRIANGLES, n * 2, buildingVerts, 0, if (faded) buildingVerts else null, 0,
+            buildingMesh.colors, 0, null, 0, 0, buildingPaint)
+        buildingPaint.shader = null
         val ln = buildingMesh.lineCount
         if (ln > 0) {
             if (buildingLines.size < ln) buildingLines = FloatArray(buildingMesh.lines.size)
@@ -828,14 +856,11 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                 buildingLines[2 * i + 1] = dst.top + sl[2 * i + 1] * dst.height()
             }
             buildingLine.strokeWidth = 1f * d
+            buildingLine.alpha = (BUILDING_LINE_ALPHA * ba / 255)
+            if (faded) buildingLine.shader = fadeShader(buildingLine, buildingLine.color, 0.4f)
             canvas.drawLines(buildingLines, 0, ln, buildingLine)
+            buildingLine.shader = null
         }
-        canvas.save()
-        canvas.translate(ocx, ocy)
-        canvas.scale(orx, ory)
-        canvas.drawRect(-20f, -20f, 20f, 20f, maskPaint)
-        canvas.restore()
-        canvas.restoreToCount(layer)
     }
 
     private val bayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BAY_LINE_COLOR }
@@ -953,8 +978,11 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (sceneA < 0.01f || (lowS < 0.01f && high < 0.01f && fogGround < 0.01f && rev < 0.01f && wetK < 0.01f && hint < 0.01f)) return
         val ocx = dst.centerX(); val ocy = dst.bottom - dst.height() * 0.15f
         val orx = dst.width() * 0.62f / zoom; val ory = dst.height() * 0.75f / zoom
-        val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
-            minOf(height.toFloat(), ocy + ory), (sceneA * 255).toInt())
+        // An offscreen layer only while the scene fades in or out (its alpha over everything at once); fully shown,
+        // the light pools and streaks fade on their own gradients near the car and need no extra pass per frame.
+        val layered = sceneA < 0.99f
+        val layer = if (!layered) canvas.save() else canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory),
+            minOf(width.toFloat(), ocx + orx), minOf(height.toFloat(), ocy + ory), (sceneA * 255).toInt())
         // Headlights.
         if (lowS > 0.01f) for (q in lowQ) cone(canvas, dst, g, frame, q, 0xFFFFD9A0.toInt(), lowS)
         if (high > 0.01f) for (q in highQ) cone(canvas, dst, g, frame, q, 0xFFEAF1FF.toInt(), high * 0.9f)
@@ -978,11 +1006,13 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             drawGuides(canvas, dst, g, frame, rev)
         }
         if (hint > 0.01f) drawHint(canvas, dst, g, frame, hint)
-        canvas.save()
-        canvas.translate(ocx, ocy)
-        canvas.scale(orx, ory)
-        canvas.drawRect(-20f, -20f, 20f, 20f, maskPaint)
-        canvas.restore()
+        if (layered) {
+            canvas.save()
+            canvas.translate(ocx, ocy)
+            canvas.scale(orx, ory)
+            canvas.drawRect(-20f, -20f, 20f, 20f, maskPaint)
+            canvas.restore()
+        }
         canvas.restoreToCount(layer)
     }
 
