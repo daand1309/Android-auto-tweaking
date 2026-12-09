@@ -195,4 +195,15 @@ class RoadPackTest {
         }
         return best
     }
+
+    @Test fun everyPackThisAppReadsCountsAsInstalled() {
+        // The store's "is a map on the phone?" check must take every version the reader takes.
+        fun res(name: String) = java.io.File(RoadPackTest::class.java.getResource("/$name")!!.toURI())
+        for (name in listOf("roads-test-v1.bin", "roads-test-v2.bin", "roads-test.bin"))
+            org.junit.Assert.assertNotNull(name, RoadPack.peek(res(name)))
+        org.junit.Assert.assertNotNull(RoadPack.peek(res("cycle-test.bin"), RoadPack.CYCLE_MAGIC))
+        org.junit.Assert.assertNotNull(SignalPack.peek(res("signals-test.bin")))
+        org.junit.Assert.assertNotNull(RoadMarks.peek(res("markings-test.bin")))
+        org.junit.Assert.assertNotNull(SignPack.peek(res("signs-test.bin")))
+    }
 }

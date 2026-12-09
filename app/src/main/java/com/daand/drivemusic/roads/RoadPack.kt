@@ -216,7 +216,7 @@ class RoadPack private constructor(private val buf: ByteBuffer, private val cach
         buf.order(ByteOrder.LITTLE_ENDIAN)
         require((0 until 4).all { buf.get(it) == magic[it].code.toByte() }) { "not a $magic pack" }
         version = buf.getInt(4)
-        require(version in 1..3) { "unsupported road pack version $version" }
+        require(version in 1..MAX_VERSION) { "unsupported road pack version $version" }
         buildDate = buf.getInt(8)
         minLat = buf.getInt(12); minLon = buf.getInt(16); maxLat = buf.getInt(20); maxLon = buf.getInt(24)
         tileLat = buf.getInt(28); tileLon = buf.getInt(32)
@@ -394,12 +394,19 @@ class RoadPack private constructor(private val buf: ByteBuffer, private val cach
         }
 
         /** Build date and size of a pack file without mapping it, or null if it is not a pack. */
+        /**
+         * The newest pack version this app reads. [peek] (is a map on the phone?) and the reader both use it: 1.452
+         * read v3 but its peek still said 1..2, so a downloaded v3 map counted as none (settings hidden, the demo
+         * button asking for a download, the road bench timing out).
+         */
+        const val MAX_VERSION = 3
+
         fun peek(file: File, magic: String = MAGIC): Pair<Int, Long>? = try {
             file.inputStream().use { input ->
                 val h = ByteArray(HEADER_SIZE)
                 if (input.read(h) != HEADER_SIZE) return null
                 val b = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN)
-                if (String(h, 0, 4, Charsets.ISO_8859_1) != magic || b.getInt(4) !in 1..2) null else b.getInt(8) to file.length()
+                if (String(h, 0, 4, Charsets.ISO_8859_1) != magic || b.getInt(4) !in 1..MAX_VERSION) null else b.getInt(8) to file.length()
             }
         } catch (e: Exception) {
             null

@@ -442,6 +442,10 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   `PARKING_DRAW_M` 120; roads stay 160). **PERF line** in the drive log once a minute while Drive Mode shows (FrameMetrics:
   frames, Hz, p50/p90/p99, % slow; main-thread drawing per frame: road / buildings / all, `DriveCar3DView.takePerf`) -
   read it in the owner's next log before more speed work. RoadBench now also fetches cycle paths + signs ("signs" column).
+  **v3 map counted as none (1.452)**: `RoadPack.peek` (the store's "is a map on the phone?") still took versions 1..2
+  while the reader took 1..3, so a downloaded v3 road / cycle map showed as not installed (map settings hidden, the demo
+  button asking for a download, RoadBench timing out). Both now use `RoadPack.MAX_VERSION`; `RoadPackTest.everyPack...`
+  pins every test pack through its peek. **When a pack format goes up, raise the peek with the reader.**
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that
