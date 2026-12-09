@@ -367,6 +367,12 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   the other road; teeth on every roundabout entry; <= 5000 points), drawn in `DriveCar3DView` via `Posed` +
   `fillGround` (one path per paint). Setting "Road markings" (`Prefs.roadMarkings`, default on). Solid/dashed lines
   aren't in open data (told the owner). Tests `MarkingsTest`; RoadBench "marks" column.
+- **Demo re-run (9 Dec 2026, 1.441 film)**: the emulator's film showed the route swinging into a side road for 2 s in a
+  plain bend (drawn as a road across the car - looks like a parking bay). Fixed: the gyro's "turning" only counts when
+  the car's heading is already >= 10 deg off the road's own way that side (`RoadAhead.TURN_LEAVE_DEG`; a road's bend or
+  the swing onto a ring no longer counts); the right indicator still on just after leaving a roundabout is ignored for
+  up to 4 fixes (`RoadTracker.EXIT_SIGNAL_FIXES`). DemoFilmTest: route changes > 15 m 10 -> 8 (left: indicator news,
+  going round a ring past the exit straight on).
 - **Cycle paths (9 Dec 2026)**: owner: "there are also bike lanes". `build_roads.py --cycleways` -> `cycleways-nl.bin`
   (road-pack layout, magic "DMCP", class 9 CYCLE; cycleway + paths with bicycle=designated, private dropped) in the
   `roads` prerelease, `CyclePackStore` (autoInstall), `RoadAhead.cyclePathsAround` -> `MarksAround.cyclePath` (strips at

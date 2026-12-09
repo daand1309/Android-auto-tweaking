@@ -108,7 +108,10 @@ class DemoFilmTest {
         // pulling away, sweeps through the side at every new route): the road is always there, moves only with the
         // car, and changes only where the route ahead changes (a turn signalled, a junction passed).
         org.junit.Assert.assertEquals("frames with almost no road ahead", 0, shortFrames)
-        org.junit.Assert.assertTrue("route changes ${jumps.count { it.first > 15f }}", jumps.count { it.first > 15f } <= 15)
+        org.junit.Assert.assertTrue("route changes ${jumps.count { it.first > 15f }}", jumps.count { it.first > 15f } <= 9)
+        // Each left is news the app couldn't have had: the indicator going on (4x), or the car going on round a
+        // roundabout past the exit straight on (4x). A bend of the road read as turning off (117 s) or the exit
+        // indicator still on after a roundabout taking the next road right (151 s) used to add to them.
         org.junit.Assert.assertTrue("jumps of 1-15 m: ${jumps.count { it.first in 1f..15f }}", jumps.count { it.first in 1f..15f } <= 20)
         org.junit.Assert.assertTrue("slide $worstSlide", worstSlide < 2.5f)
     }

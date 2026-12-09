@@ -80,11 +80,15 @@ class RoutePredictTest {
     }
 
     @Test fun aTurnAlreadyStartingIsTakenAtTheJunctionJustAhead() {
-        fun turning(x: Double, t: Int): Pair<Double, Double> {
+        // The car's heading already 15 deg off the road that way: it is leaving it (the road here runs east, 90).
+        fun turning(x: Double, t: Int, carHeading: Double = 90.0 + 15.0 * t): Pair<Double, Double> {
             val m = MapMatcher(TestScene.pack).update(fix(x, 0.0, 90.0))!!
-            val r = RoadAhead.compute(TestScene.pack, m, 90.0, turning = t)
+            val r = RoadAhead.compute(TestScene.pack, m, carHeading, turning = t)
+            // The route's end, east/north (the picture is turned to the car's heading, now off the road's).
             val p = r.centre.last()
-            return (x - p.y) to (p.x - r.carOffsetM).toDouble()
+            val th = Math.toRadians(r.headingDeg); val sn = Math.sin(th); val cs = Math.cos(th)
+            val px = (p.x - r.carOffsetM).toDouble(); val py = p.y.toDouble()
+            return (x + (-cs * px - sn * py)) to (sn * px - cs * py)
         }
         // 15 m before the side road, the car already turning left: up it.
         assertTrue(turning(-215.0, -1).second > 60.0)
@@ -92,5 +96,7 @@ class RoutePredictTest {
         assertTrue(Math.abs(turning(-260.0, -1).second) < 2.0)
         // Turning right: nothing goes off right there.
         assertTrue(Math.abs(turning(-215.0, 1).second) < 2.0)
+        // Turning just as much but still along the road (its own bend, the car's heading on it): not up the side road.
+        assertTrue(Math.abs(turning(-215.0, -1, carHeading = 90.0).second) < 2.0)
     }
 }

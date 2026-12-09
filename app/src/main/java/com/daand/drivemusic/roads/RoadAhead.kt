@@ -327,7 +327,15 @@ object RoadAhead {
 
         val used = HashSet<Long>()   // edges (way, lower vertex) the centreline runs along
         used += edge(start, match.segment)
-        val plan = Plan(hint.coerceIn(-1, 1), entryHeadingDeg, turning.coerceIn(-1, 1), memory, slowing)
+        // The gyroscope's "turning" only counts when the car is leaving the road it is on: its heading already off the
+        // road's own direction that way. A tight bend of the road itself (or the swing onto a roundabout, which the
+        // ring follows) turns the car just as much and used to swing the route into a side road or out at the next
+        // exit for a second or two (the demo film: 34 km/h through a bend, the route jumped 47 m and back).
+        val turnSide = turning.coerceIn(-1, 1).let { t ->
+            if (t == 0 || carHeadingDeg == null) t
+            else if (signed(carHeadingDeg - match.bearingDeg) * t >= TURN_LEAVE_DEG) t else 0
+        }
+        val plan = Plan(hint.coerceIn(-1, 1), entryHeadingDeg, turnSide, memory, slowing)
         // Walked further than drawn: what is coming (slower roads, bends, a roundabout) is planned for from further off.
         val planned = net.walk(start, match.segment, match.forward, max(aheadM, PLAN_AHEAD_M), against = false, used = used, recordJunctions = true, plan = plan)
         val ahead = clip(planned, aheadM)
@@ -771,6 +779,9 @@ object RoadAhead {
     }
 
     /** -180..180: positive = to the right. */
+    /** How far the car's heading must already be off the road's direction for "turning" to mean turning off it. */
+    internal const val TURN_LEAVE_DEG = 10.0
+
     private fun signed(deg: Double): Double { var a = deg % 360.0; if (a > 180.0) a -= 360.0; if (a <= -180.0) a += 360.0; return a }
     private class Junction(val key: Long, val dist: Double)
 

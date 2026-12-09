@@ -41,6 +41,12 @@ class RoadTracker(
         if (memory != null) learn(m)
         // Remember the heading the car drives onto a roundabout with: its exit straight on is the likeliest.
         if (!m.way.roundabout) beforeRing = m.bearingDeg
+        // Leaving a roundabout the right indicator is still on (it signalled the exit) until the wheel straightens:
+        // that is not "the next road right". Ignored while it stays on, for up to [EXIT_SIGNAL_FIXES] fixes.
+        if (m.way.roundabout) { onRing = true; exitSignal = 0 }
+        else if (onRing) { onRing = false; exitSignal = if (hint > 0) EXIT_SIGNAL_FIXES else 0 }
+        else if (exitSignal > 0) exitSignal = if (hint > 0) exitSignal - 1 else 0
+        val hint = if (exitSignal > 0 && hint > 0) 0 else hint
         val r = RoadAhead.compute(source, m, carHeadingDeg, buildings = buildings, signals = signals, parking = parking, marks = marks, markings = markings, cycleways = cycleways, hint = hint,
             entryHeadingDeg = if (m.way.roundabout) beforeRing else null, turning = turning, memory = memory,
             slowing = slowing)
@@ -70,6 +76,9 @@ class RoadTracker(
     private var shown: RoadAhead.Result? = null
     private var shownHint = 0
     private var held = 0
+
+    private var onRing = false
+    private var exitSignal = 0
 
     /** The car's heading on the road before the roundabout it is on (memory only: a direction, not a place). */
     private var beforeRing: Double? = null
@@ -131,5 +140,7 @@ class RoadTracker(
         const val MAX_FIXES = 30
         /** Fixes a picture is kept over one whose route parts right at the car (about 2 s). */
         const val MAX_HOLD = 2
+        /** Fixes (about a second each) the exit indicator is ignored after leaving a roundabout. */
+        const val EXIT_SIGNAL_FIXES = 4
     }
 }
