@@ -74,6 +74,8 @@ cd /home/user/Android-auto-tweaking
 ./gradlew -q --offline -Dorg.gradle.jvmargs=-Xmx2g compileDebugKotlin compileDebugAndroidTestKotlin testDebugUnitTest lintDebug
 ```
 
+- CI emulator draws with `-gpu swangle_indirect` (9 Dec 2026): the old `swiftshader_indirect` took ~2 s per frame of the
+  3D car scene and froze the whole emulator once Drive Mode had live (demo) data. The job keeps `logcat.txt` in screenshots.
 - CI jobs: **build, unit-tests, emulator-tests** (ScreenshotTour → "screenshots" artifact), **release**.
 - Poll a run by head SHA:
   `gh api "repos/daand1309/Android-auto-tweaking/actions/runs?head_sha=$sha" --jq '.workflow_runs[0]|"\(.id) \(.run_number) \(.status) \(.conclusion)"'`
