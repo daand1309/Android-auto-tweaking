@@ -10,6 +10,10 @@ in app/src/main/java/com/daand/drivemusic/roads/BuildingPack.kt.
 
 Only public OpenStreetMap footprints and a height (from `height`, `building:levels`, or a guess from the
 building type) are kept: no names, no addresses, nothing personal.
+
+With --parking it builds the car parks pack instead (`parking-nl.bin`, the same format): the outlines of
+amenity=parking areas at ground level (not underground, multi-storey or rooftop ones), height 0. Drive Mode
+draws them as flat car-park surface, including the many car parks whose aisles aren't mapped.
 """
 import argparse
 import datetime
@@ -33,6 +37,8 @@ M_PER_UDEG = 0.111195
 MIN_AREA_M2 = 30.0   # garden sheds and the like: not worth the bytes
 SIMPLIFY_M = 0.5
 MAX_POINTS = 60
+
+PARKING_SKIP = {"underground", "multi-storey", "rooftop"}
 
 SKIP = {"no", "roof", "carport", "ruins", "construction", "proposed", "demolished", "bunker", "canopy"}
 LOW = {"garage", "garages", "shed", "hut", "cabin", "kiosk", "toilets", "bicycle_shed", "boathouse", "allotment_house"}
@@ -179,8 +185,15 @@ class Tiles:
         self.bbox = [1 << 31, 1 << 31, -(1 << 31), -(1 << 31)]
         self.sample = []
 
+    parking = False   # True: car parks (amenity=parking areas at ground level), height 0
+
     def add(self, tags, nodes):
-        if tags.get("building", "no") in SKIP or tags.get("location") in ("underground", "underwater"):
+        if self.parking:
+            if tags.get("amenity") != "parking" or tags.get("parking") in PARKING_SKIP \
+                    or tags.get("location") in ("underground", "underwater", "rooftop") or "building" in tags:
+                self.dropped_other += 1
+                return
+        elif tags.get("building", "no") in SKIP or tags.get("location") in ("underground", "underwater"):
             self.dropped_other += 1
             return
         try:
@@ -223,8 +236,7 @@ class Tiles:
         if len(pts) < 3:
             self.dropped_other += 1
             return
-        h = height_m(tags, area)
-        hh = max(1, min(255, int(round(h * 2))))
+        hh = 0 if self.parking else max(1, min(255, int(round(height_m(tags, area) * 2))))
         cla = sum(p[0] for p in pts) * STEP / len(pts)
         clo = sum(p[1] for p in pts) * STEP / len(pts)
         key = (int(cla // TILE_LAT), int(clo // TILE_LON))
@@ -250,11 +262,12 @@ class Tiles:
                 self.sample.append((key, pts, hh))
 
 
-def read_buildings(path, index):
+def read_buildings(path, index, parking=False):
     t = Tiles()
+    t.parking = parking
     fp = (osmium.FileProcessor(path, osmium.osm.NODE | osmium.osm.WAY)
           .with_locations(index)
-          .with_filter(osmium.filter.KeyFilter("building")))
+          .with_filter(osmium.filter.TagFilter(("amenity", "parking")) if parking else osmium.filter.KeyFilter("building")))
     seen = 0
     for w in fp:
         if not isinstance(w, osmium.osm.Way):
@@ -263,7 +276,8 @@ def read_buildings(path, index):
         t.add({x.k: x.v for x in w.tags}, w.nodes)
         if seen % 1000000 == 0:
             print(f"  ... {seen} building ways read, {t.count} kept", file=sys.stderr, flush=True)
-    print(f"read {seen} building ways: kept {t.count} ({t.points} points), "
+    what = "car park" if parking else "building"
+    print(f"read {seen} {what} ways: kept {t.count} ({t.points} points), "
           f"{t.dropped_small} under {MIN_AREA_M2:.0f} m2, {t.dropped_other} other (no walls, underground, broken)")
     return t
 
@@ -367,11 +381,12 @@ def main():
     ap.add_argument("--verify", action="store_true")
     ap.add_argument("--date", help="build date yyyymmdd (default: today, UTC)")
     ap.add_argument("--index", default="sparse_file_array")
+    ap.add_argument("--parking", action="store_true", help="build the car parks pack (amenity=parking areas) instead")
     args = ap.parse_args()
     date = int(args.date) if args.date else int(datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d"))
-    t = read_buildings(args.input, args.index)
+    t = read_buildings(args.input, args.index, args.parking)
     if not t.count:
-        raise SystemExit("no buildings found")
+        raise SystemExit("no car parks found" if args.parking else "no buildings found")
     size, biggest = write_pack(args.output, t, date)
     print(f"{t.count} buildings in {len(t.tiles)} tiles, {size / 1e6:.3f} MB (largest tile {biggest / 1e3:.1f} kB compressed)")
     with open(args.output, "rb") as f:

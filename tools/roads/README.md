@@ -134,3 +134,21 @@ Little-endian: `"DMTL"`, u32 version 1, u32 build date (yyyymmdd), u32 count, u3
 u8 facing (1.5 degree steps clockwise from north, 0..239; 255 = any). The Kotlin reader is `SignalPack.kt`.
 Test scene: `test/make_signals_test_osm.py` -> `test/signals-test.osm` -> `app/src/test/resources/signals-test.bin`
 (CI checks the committed one matches).
+
+## Car parks (`parking-nl.bin`, the buildings pack's "DMRB" v1)
+
+`build_buildings.py --parking` keeps the outlines of `amenity=parking` areas at ground level (not
+`parking=underground|multi-storey|rooftop`, not ones that are also a `building`, not `layer` < 0), height 0, in exactly
+the buildings pack's format, so the app reads it with `BuildingPack`. Drive Mode draws them flat under the roads.
+
+## Garages with live free spaces (`garages-nl.txt`, "DMGA" v1)
+
+`build_garages.py` reads the RDW's open parking data (SPDP v2, `https://npropendata.rdw.nl/parkingdata/v2/`) and keeps
+the public garages / P+R sites that publish live free spaces and updated them in the last 14 days. UTF-8 text:
+
+    DMGA<TAB>1<TAB>yyyymmdd<TAB>count
+    id<TAB>latE6<TAB>lonE6<TAB>capacity<TAB>name
+
+The car entrance's position, the capacity and a short name only (no operator, address or contact details). The app
+asks `.../v2/dynamic/<id>` for the (at most 3) garages within 1.5 km, every 2 minutes. `--self-test` checks the
+parsing offline.

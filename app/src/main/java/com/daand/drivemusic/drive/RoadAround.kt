@@ -21,6 +21,10 @@ class RoadAround(
     val step: MapRoad.Pose = MapRoad.Pose.NONE,
     /** Every road round the car ([MapRoad.network]): road-surface outlines as placed at the last GPS fix, drawn moved on by [pose]. */
     val network: List<FloatArray> = emptyList(),
+    /** Car park areas round the car (closed outlines, x y pairs, as placed at the last GPS fix), drawn moved on by [pose]. */
+    val parking: List<FloatArray> = emptyList(),
+    /** The nearest garage with live free spaces (RDW), or null. */
+    val garage: com.daand.drivemusic.traffic.GarageNear? = null,
 ) {
     /** The nearest traffic light still ahead (or just passed), or null. */
     val nextSignal: Signal? get() = signals.firstOrNull()

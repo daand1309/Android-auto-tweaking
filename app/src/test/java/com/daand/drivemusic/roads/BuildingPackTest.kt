@@ -93,4 +93,16 @@ class BuildingPackTest {
         assertEquals(8.5f, b.heightM, 0.01f)
         assertTrue(RoadAhead.compute(TestScene.pack, m, null).buildings.isEmpty())   // no buildings map: none
     }
+
+    @Test fun carParksComeOutFlatOnTheGroundRoundTheCar() {
+        // The car parks map is the same format, height 0: a car park 20-50 m north, 40-70 m ahead.
+        val parks = BuildingPack.fromBytes(pack(listOf(square(-260.0, 20.0, 30.0) to 0)))!!
+        val m = MapMatcher(TestScene.pack).update(fix(-300.0, 0.4, 90.0))!!
+        val r = RoadAhead.compute(TestScene.pack, m, null, parking = parks)
+        assertEquals(1, r.parking.size)
+        assertTrue("no buildings from a car parks map", r.buildings.isEmpty())
+        val xs = (0 until r.parking[0].size / 2).map { r.parking[0][2 * it] }
+        assertTrue("left of the car: $xs", xs.all { it > 20f && it < 53f })
+        assertTrue(RoadAhead.compute(TestScene.pack, m, null).parking.isEmpty())   // no car parks map: none
+    }
 }

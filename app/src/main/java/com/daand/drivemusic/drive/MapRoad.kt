@@ -370,6 +370,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     @Volatile private var generation = 0
     /** Live traffic jams on ("Traffic jams on the road ahead"). */
     @Volatile private var jams = false
+    /** The garages list ("Car parks and garage spaces"), null when off or not downloaded. */
+    @Volatile private var garages: com.daand.drivemusic.roads.GaragePack? = null
 
     /**
      * The road around the car from one GPS fix: [result], when (elapsed realtime) the fix was taken, and the GPS
@@ -378,7 +380,9 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
      */
     class Fixed(val result: RoadAhead.Result, val atMs: Long, val speedMs: Float?,
                 /** A live traffic jam on the road ahead (NDW), or null. */
-                val jam: com.daand.drivemusic.traffic.JamAhead? = null)
+                val jam: com.daand.drivemusic.traffic.JamAhead? = null,
+                /** The nearest garage with live free spaces (RDW), or null. */
+                val garage: com.daand.drivemusic.traffic.GarageNear? = null)
 
     @Volatile private var latest: Fixed? = null
 
@@ -390,7 +394,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     @Volatile private var ringsAhead = 0
     @Volatile private var lightsAhead = 0
     @Volatile private var jamsAhead = 0
-    private var hadRing = false; private var hadLight = false; private var hadJam = false
+    @Volatile private var garagesNear = 0
+    private var hadRing = false; private var hadLight = false; private var hadJam = false; private var hadGarage = false
 
     private val listener = LocationFeed.Listener { lat, lon, bearing, speed, accuracy, atMs ->
         val gen = generation
@@ -424,11 +429,21 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             val jam = if (r == null || !jams) null else com.daand.drivemusic.quietly("finding jams ahead") {
                 com.daand.drivemusic.traffic.TrafficJams.ahead(com.daand.drivemusic.traffic.TrafficFeed.current(), r)
             }
+            // Garages near the car with live free spaces: asked for in the background, the nearest known one shown
+            // (not at speed: passing a P+R on the motorway is no news).
+            val garage = garages?.let { gp ->
+                com.daand.drivemusic.quietly("finding garages near") {
+                    val near = gp.near(lat, lon, GARAGE_NEAR_M, com.daand.drivemusic.traffic.GarageFeed.MAX_GARAGES)
+                    com.daand.drivemusic.traffic.GarageFeed.want(near.map { it.first })
+                    if (nowSpeed != null && nowSpeed > GARAGE_MAX_KMH) null
+                    else com.daand.drivemusic.traffic.GarageNear.pick(near) { com.daand.drivemusic.traffic.GarageFeed.live(it) }
+                }
+            }
             // The same picture kept over a fix at a junction (RoadTracker): it stays dated from its own fix, so it is
             // moved on from there and still counts as old after a few seconds.
             val was = latest
-            latest = r?.let { if (was != null && was.result === it) Fixed(it, was.atMs, was.speedMs, jam)
-                else Fixed(it, if (atMs > 0) atMs else SystemClock.elapsedRealtime(), speed, jam) }
+            latest = r?.let { if (was != null && was.result === it) Fixed(it, was.atMs, was.speedMs, jam, garage)
+                else Fixed(it, if (atMs > 0) atMs else SystemClock.elapsedRealtime(), speed, jam, garage) }
             fixes++
             if (r != null) onMap++
             else if ((speed ?: 0f) >= OFF_MAP_MOVING_MS) offMapMoving++   // not parked in a car park: a road missing or lost
@@ -437,6 +452,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             val ring = r != null && r.rings.isNotEmpty(); if (ring && !hadRing) ringsAhead++; hadRing = ring
             val light = r != null && r.signals.isNotEmpty(); if (light && !hadLight) lightsAhead++; hadLight = light
             val j = jam != null; if (j && !hadJam) jamsAhead++; hadJam = j
+            val gn = garage != null; if (gn && !hadGarage) garagesNear++; hadGarage = gn
         }
     }
 
@@ -452,11 +468,18 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         jams = prefs.trafficJams
         if (jams) com.daand.drivemusic.traffic.TrafficFeed.start()
         memory = if (prefs.learnRoutes) com.daand.drivemusic.roads.RouteMemory.get(ctx) else null
+        val parking = if (prefs.parking) com.daand.drivemusic.roads.ParkingPackStore.also {
+            com.daand.drivemusic.quietly("updating the car parks map") { it.maybeUpdate(ctx) }
+        }.open(ctx) else null
+        garages = if (prefs.parking) com.daand.drivemusic.roads.GaragePackStore.also {
+            com.daand.drivemusic.quietly("updating the garages list") { it.maybeUpdate(ctx) }
+        }.open(ctx) else null
+        if (garages != null) com.daand.drivemusic.traffic.GarageFeed.start()
         tracker = RoadTracker(pack, if (prefs.buildings3d) com.daand.drivemusic.roads.BuildingPackStore.open(ctx) else null,
-            if (prefs.trafficLights) signals.open(ctx) else null, memory)
+            if (prefs.trafficLights) signals.open(ctx) else null, memory, parking)
         thread = HandlerThread("road-map").also { it.start(); worker = Handler(it.looper) }
         startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; offMapMoving = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0
-        hadRing = false; hadLight = false; hadJam = false
+        garagesNear = 0; hadRing = false; hadLight = false; hadJam = false; hadGarage = false
         feed.addListener(listener)
         val noGps = feed.start()
         why(if (noGps != null) "no GPS - $noGps" else "on - waiting for GPS")
@@ -473,7 +496,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     fun stop() {
         if (thread != null && fixes > 0) com.daand.drivemusic.DriveLog.log("MAP: $fixes GPS fixes, ${onMap * 100 / fixes}% on the map" +
             (if (fixes > onMap) " (off it while driving: ${offMapMoving}x)" else "") + "; " +
-            "roundabouts ahead ${ringsAhead}x, traffic lights ahead ${lightsAhead}x, jams ahead ${jamsAhead}x")
+            "roundabouts ahead ${ringsAhead}x, traffic lights ahead ${lightsAhead}x, jams ahead ${jamsAhead}x" +
+            (if (garages != null) ", garage spaces shown ${garagesNear}x" else ""))
         else if (thread != null) com.daand.drivemusic.DriveLog.log("MAP: no GPS fix at all while Drive Mode showed")
         generation++
         tracker = null
@@ -483,6 +507,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         feed.stop()
         feed.removeListener(listener)
         com.daand.drivemusic.traffic.TrafficFeed.stop()
+        com.daand.drivemusic.traffic.GarageFeed.stop(); garages = null
         thread?.quitSafely()
         thread = null; worker = null; tracker = null
         latest = null
@@ -493,6 +518,10 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
 
     companion object {
         const val FRESH_MS = 3_000L
+        /** Garages this near (their car entrance) are asked for their free spaces. */
+        const val GARAGE_NEAR_M = 1500.0
+        /** Faster than this, no garage chip (on the motorway past a P+R). */
+        const val GARAGE_MAX_KMH = 70f
         /** Off the map at this speed (m/s, ~11 km/h) counts as driving, not standing in a car park or driveway. */
         const val OFF_MAP_MOVING_MS = 3f
         @Volatile private var lastWhy: String? = null

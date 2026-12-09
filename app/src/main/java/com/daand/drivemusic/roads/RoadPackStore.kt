@@ -282,3 +282,23 @@ object SignalPackStore : MapPackStore<SignalPack>("signals-nl.bin", "traffic-lig
     override fun setCheckedAt(p: Prefs, at: Long) { p.signalsCheckedAt = at }
     override val autoInstall = true
 }
+
+/** The car parks map (`parking-nl.bin`, the buildings pack's format, height 0): car park areas drawn on the ground. */
+object ParkingPackStore : MapPackStore<BuildingPack>("parking-nl.bin", "car parks map") {
+    override fun peek(f: File) = BuildingPack.peek(f)
+    override fun openPack(f: File) = BuildingPack.open(f)
+    override fun wanted(p: Prefs) = p.realRoad && p.parking
+    override fun checkedAt(p: Prefs) = p.parkingCheckedAt
+    override fun setCheckedAt(p: Prefs, at: Long) { p.parkingCheckedAt = at }
+    override val autoInstall = true
+}
+
+/** The garages list (`garages-nl.txt`, small): which garages publish live free spaces, and where. */
+object GaragePackStore : MapPackStore<GaragePack>("garages-nl.txt", "garages list") {
+    override fun peek(f: File) = GaragePack.peek(f)
+    override fun openPack(f: File) = GaragePack.open(f)
+    override fun wanted(p: Prefs) = p.realRoad && p.parking
+    override fun checkedAt(p: Prefs) = p.garagesCheckedAt
+    override fun setCheckedAt(p: Prefs, at: Long) { p.garagesCheckedAt = at }
+    override val autoInstall = true
+}

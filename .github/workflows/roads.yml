@@ -47,6 +47,9 @@ jobs:
           python tools/roads/build_signals.py tools/roads/test/signals-test.osm "$RUNNER_TEMP/signals-test.bin" \
             --date 20261208 --verify
           cmp "$RUNNER_TEMP/signals-test.bin" app/src/test/resources/signals-test.bin
+          python tools/roads/build_buildings.py tools/roads/test/buildings-test.osm "$RUNNER_TEMP/parking-test.bin" \
+            --date 20261209 --index flex_mem --verify --parking
+          python tools/roads/build_garages.py --self-test
           python tools/roads/test/test_wkd.py
 
       - name: Download the Netherlands extract
@@ -97,12 +100,27 @@ jobs:
           python tools/roads/build_signals.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/signals-nl.bin --verify
           (cd dist && sha256sum signals-nl.bin > signals-nl.bin.sha256 && cat signals-nl.bin.sha256 && ls -l signals-nl.bin)
 
+      - name: Build parking-nl.bin
+        # Car park areas (amenity=parking at ground level), drawn flat round the car; the buildings pack's format.
+        run: |
+          python tools/roads/build_buildings.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/parking-nl.bin --verify --parking
+          (cd dist && sha256sum parking-nl.bin > parking-nl.bin.sha256 && cat parking-nl.bin.sha256 && ls -l parking-nl.bin)
+
       - name: Build buildings-nl.bin
         # Footprints + heights for Drive Mode's 3D buildings; the same extract, its own node index.
         run: |
           python tools/roads/build_buildings.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/buildings-nl.bin --verify
           rm -f "$RUNNER_TEMP/netherlands-latest.osm.pbf"
           (cd dist && sha256sum buildings-nl.bin > buildings-nl.bin.sha256 && cat buildings-nl.bin.sha256 && ls -l buildings-nl.bin)
+
+      - name: Build garages-nl.txt
+        # Garages and P+R sites with live free spaces (the RDW's open parking data). If the RDW doesn't answer, the
+        # last published list stays.
+        continue-on-error: true
+        run: |
+          python tools/roads/build_garages.py dist/garages-nl.txt.new --verify
+          mv dist/garages-nl.txt.new dist/garages-nl.txt
+          (cd dist && sha256sum garages-nl.txt > garages-nl.txt.sha256 && cat garages-nl.txt.sha256 && ls -l garages-nl.txt)
 
       - name: Upload as an artifact
         uses: actions/upload-artifact@v4
@@ -116,12 +134,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           DATE=$(date -u +%Y-%m-%d)
-          NOTES="Offline road, traffic-light and building map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL; speed limits, road widths and lanes where OSM has none from Rijkswaterstaat's Wegkenmerkendatabase, CC-0). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, signals-nl.bin and buildings-nl.bin from here by itself."
+          NOTES="Offline road, traffic-light, building and car park map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL; speed limits, road widths and lanes where OSM has none from Rijkswaterstaat's Wegkenmerkendatabase, CC-0; the garages with live free spaces from the RDW's open parking data). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, signals-nl.bin, buildings-nl.bin, parking-nl.bin and garages-nl.txt from here by itself."
+          FILES=(dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/signals-nl.bin dist/signals-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 dist/parking-nl.bin dist/parking-nl.bin.sha256)
+          [ -s dist/garages-nl.txt ] && FILES+=(dist/garages-nl.txt dist/garages-nl.txt.sha256)
           if ! gh release view roads --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create roads dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/signals-nl.bin dist/signals-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 \
+            gh release create roads "${FILES[@]}" \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
               --title "Road map (Netherlands)" --notes "$NOTES"
           else
-            gh release upload roads dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/signals-nl.bin dist/signals-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload roads "${FILES[@]}" --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit roads --repo "$GITHUB_REPOSITORY" --prerelease --notes "$NOTES"
           fi

@@ -324,6 +324,19 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   bounding circle once per fix and only those within `DriveCar3DView.NETWORK_DRAW_M` 160 m (after the pose) are moved
   and drawn (the 300 m stay in the data, so a wrong guess at a junction still has its road); `RoadAhead` works out
   each way's distance once instead of inside the sort's comparator.
+- **Car park areas + live garage spaces (after 1.429)**: owner suggested the ANWB routeplanner's data (told them: no
+  public API, licensed data - not usable) and picked both open alternatives. (1) `build_buildings.py --parking` ->
+  `parking-nl.bin` (DMRB format, height 0; `amenity=parking` areas at ground level) in the `roads` prerelease,
+  `ParkingPackStore` (autoInstall), `RoadAhead.compute(..., parking)` -> `Result.parking` (<= 250 m, max 80),
+  `RoadAround.parking`, drawn first in `drawRoad` (`PARKING_COLOR`, a faint edge) via `DriveCar3DView.Posed` (the
+  network's pose/cull code, shared). (2) `tools/roads/build_garages.py` -> `garages-nl.txt` (RDW SPDP v2: public garages
+  with live data updated in the last 14 days, ~220; id, entrance, capacity, short name), `GaragePack` +
+  `GaragePackStore`; `traffic/GarageFeed` asks `npropendata.rdw.nl/parkingdata/v2/dynamic/<id>` for the <= 3 garages
+  within 1.5 km (`MapRoadFeed.GARAGE_NEAR_M`) every 2 min (stale 10 min; the garage's own stamp > 1 h = stuck);
+  `GarageNear` -> `Fixed.garage` -> chip under the jam chip "P+R Noord · 230 free" (green / amber under 10% or 10
+  spaces / red full or closed), not above 70 km/h. **Privacy note**: asking for nearby garages tells the RDW the town
+  (said in the setting's text); the drive log only counts ("garage spaces shown Nx"), never names. Setting "Car parks and
+  garage spaces" (`Prefs.parking`, default on). Tests `GaragePackTest`, `BuildingPackTest.carParks...`.
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

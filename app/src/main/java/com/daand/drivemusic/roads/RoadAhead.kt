@@ -110,6 +110,9 @@ object RoadAhead {
     /** Buildings this far round the car are looked up (the drawing fades out well before). */
     const val BUILDINGS_RADIUS_M = 190.0
     const val MAX_BUILDINGS = 220
+    /** Car parks (the car parks map) this near are drawn on the ground; at most [MAX_PARKING]. */
+    const val PARKING_RADIUS_M = 250.0
+    const val MAX_PARKING = 80
 
     class Result(
         /** Centreline, rear to front. */
@@ -153,6 +156,8 @@ object RoadAhead {
         val coming: RoadEvents.Coming = RoadEvents.Coming.NONE,
         /** Every mapped road within [NETWORK_M] (car frame, pieces of ways, with their widths), the route's included. */
         val network: List<Ring> = emptyList(),
+        /** Car park areas round the car (car frame, metres, x y pairs, not closed), nearest first. */
+        val parking: List<FloatArray> = emptyList(),
     )
 
     /** A junction point (1e-6 deg), how far ahead it is and the heading the road arrives at it with. */
@@ -291,6 +296,8 @@ object RoadAhead {
         backM: Double = BACK_M,
         buildings: BuildingSource? = null,
         signals: SignalSource? = null,
+        /** The car parks map (the buildings pack's format, height 0); null = none drawn. */
+        parking: BuildingSource? = null,
         /** The indicator for the route prediction: -1 left, 1 right, 0 none (or both: hazards). */
         hint: Int = 0,
         /** On a roundabout: the car's heading before it drove onto it (so the exit straight on is predicted). */
@@ -366,6 +373,19 @@ object RoadAhead {
             }
         }
 
+        val parks = ArrayList<FloatArray>()
+        if (parking != null) {
+            for (b in runCatching { parking.buildingsNear(match.lat, match.lon, PARKING_RADIUS_M) }.getOrDefault(emptyList())) {
+                parks += FloatArray(b.size * 2).also { a ->
+                    for (i in 0 until b.size) {
+                        val p = car(frame.eastE6(b.lonE6[i]), frame.northE6(b.latE6[i]))
+                        a[2 * i] = p.x; a[2 * i + 1] = p.y
+                    }
+                }
+                if (parks.size >= MAX_PARKING) break
+            }
+        }
+
         // Junctions on the road ahead (three or more ways out of one point) and how far before each a stop line
         // stands: clear of the widest road there. Lights mapped on the junction point itself are drawn there.
         val next = ahead.junctions.firstOrNull { j ->
@@ -434,6 +454,7 @@ object RoadAhead {
             centre, carIndex, w.cls, w.link, w.roundabout, w.bridge, w.tunnel, w.isOneway,
             p.lanesTotal, p.lanesPerDirection, p.laneWidthM.toFloat(), p.widthM.toFloat(), p.carOffsetM.toFloat(),
             w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon, lights, rings, next, coming, network,
+            parks,
         )
     }
 

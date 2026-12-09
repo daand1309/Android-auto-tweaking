@@ -236,7 +236,9 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                           val ringEdges: List<FloatArray> = emptyList(),
                           val pose: com.daand.drivemusic.drive.MapRoad.Pose = com.daand.drivemusic.drive.MapRoad.Pose.NONE,
                           /** Every road round the car (model units, moved on to now), drawn under the rest. */
-                          val network: List<FloatArray> = emptyList())
+                          val network: List<FloatArray> = emptyList(),
+                          /** Car park areas round the car (model units, moved on to now), drawn under the roads. */
+                          val parking: List<FloatArray> = emptyList())
 
     private fun roadGeometry(now: Long): RoadGeo {
         roadGeo?.let { if (now - roadGeoAt < ROAD_EVERY_MS) return it }
@@ -279,39 +281,52 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // Every road round the car: its outlines (fixed per GPS fix) moved on by the pose, into buffers kept while the
         // fix's picture lasts (rebuilt 30 times a second: no new arrays each time).
         // Only the pieces that can show: the 300 m are there so the road is never missing, but past ~160 m (the
-        // drawn route ends at 120 m) nothing is visible - a bounding circle per piece, checked after the pose.
-        val src = r?.network.orEmpty()
-        if (src !== networkSrc) {
-            networkSrc = src; networkBuf = src.map { FloatArray(it.size) }
-            networkBounds = FloatArray(src.size * 3).also { b ->
-                for (k in src.indices) {
-                    val a = src[k]; var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
-                    for (i in 0 until a.size / 2) { minX = minOf(minX, a[2 * i]); maxX = maxOf(maxX, a[2 * i]); minY = minOf(minY, a[2 * i + 1]); maxY = maxOf(maxY, a[2 * i + 1]) }
-                    b[3 * k] = (minX + maxX) / 2; b[3 * k + 1] = (minY + maxY) / 2
-                    b[3 * k + 2] = kotlin.math.hypot(maxX - minX, maxY - minY) / 2
-                }
-            }
-        }
+        // drawn route ends at 120 m) nothing is visible.
         val pose = r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE
-        networkShown.clear()
-        for (k in src.indices) {
-            val bx = networkBounds[3 * k]; val by = networkBounds[3 * k + 1]
-            if (kotlin.math.hypot(pose.x(bx, by), pose.y(bx, by)) - networkBounds[3 * k + 2] > NETWORK_DRAW_M) continue
-            val a = src[k]; val b = networkBuf[k]
-            for (i in 0 until a.size / 2) {
-                b[2 * i] = pose.x(a[2 * i], a[2 * i + 1]) / u; b[2 * i + 1] = pose.y(a[2 * i], a[2 * i + 1]) / u
-            }
-            networkShown += b
-        }
         return RoadGeo(centre, lay, surface, listOf(left, right), solid, sides, r?.buildings.orEmpty(), ringEdges,
-            pose, networkShown)
+            pose, networkPosed.update(r?.network.orEmpty(), pose, u), parkingPosed.update(r?.parking.orEmpty(), pose, u))
             .also { roadGeo = it; roadGeoAt = now }
     }
     private val straightRoad by lazy { com.daand.drivemusic.drive.RoadShape.build(null) }
-    private var networkSrc: List<FloatArray>? = null
-    private var networkBuf: List<FloatArray> = emptyList()
-    private var networkBounds = FloatArray(0)
-    private val networkShown = ArrayList<FloatArray>()
+    private val networkPosed = Posed()
+    private val parkingPosed = Posed()
+
+    /**
+     * Outlines placed once per GPS fix (x y pairs, metres, the picture's frame), moved on by the pose every time the road
+     * is asked (30 times a second) into buffers kept while the fix's picture lasts: no new arrays each time. Only those
+     * within [NETWORK_DRAW_M] (a bounding circle per outline, checked after the pose).
+     */
+    private class Posed {
+        private var src: List<FloatArray>? = null
+        private var buf: List<FloatArray> = emptyList()
+        private var bounds = FloatArray(0)
+        private val shown = ArrayList<FloatArray>()
+
+        fun update(from: List<FloatArray>, pose: com.daand.drivemusic.drive.MapRoad.Pose, u: Float): List<FloatArray> {
+            if (from !== src) {
+                src = from; buf = from.map { FloatArray(it.size) }
+                bounds = FloatArray(from.size * 3).also { b ->
+                    for (k in from.indices) {
+                        val a = from[k]; var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+                        for (i in 0 until a.size / 2) { minX = minOf(minX, a[2 * i]); maxX = maxOf(maxX, a[2 * i]); minY = minOf(minY, a[2 * i + 1]); maxY = maxOf(maxY, a[2 * i + 1]) }
+                        b[3 * k] = (minX + maxX) / 2; b[3 * k + 1] = (minY + maxY) / 2
+                        b[3 * k + 2] = kotlin.math.hypot(maxX - minX, maxY - minY) / 2
+                    }
+                }
+            }
+            shown.clear()
+            for (k in from.indices) {
+                val bx = bounds[3 * k]; val by = bounds[3 * k + 1]
+                if (kotlin.math.hypot(pose.x(bx, by), pose.y(bx, by)) - bounds[3 * k + 2] > NETWORK_DRAW_M) continue
+                val a = from[k]; val b = buf[k]
+                for (i in 0 until a.size / 2) {
+                    b[2 * i] = pose.x(a[2 * i], a[2 * i + 1]) / u; b[2 * i + 1] = pose.y(a[2 * i], a[2 * i + 1]) / u
+                }
+                shown += b
+            }
+            return shown
+        }
+    }
 
     /** A polyline on the ground (model units, x y pairs) in [frame]'s perspective, broken where it passes the camera. */
     private fun strokeGround(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, pts: FloatArray, paint: Paint) {
@@ -337,6 +352,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val orx = dst.width() * 0.62f / zoom; val ory = dst.height() * 0.75f / zoom
         val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
             minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
+        // Car parks first (under everything): a slightly lighter, flat tarmac with a faint edge.
+        for (pk in geo.parking) groundPath(g, frame, dst, pk)?.let { canvas.drawPath(it, parkingPaint); canvas.drawPath(it, parkingEdge) }
         for (n in geo.network) groundPath(g, frame, dst, n)?.let { canvas.drawPath(it, roadPaint) }
         for (side in geo.sides) groundPath(g, frame, dst, side)?.let { canvas.drawPath(it, roadPaint) }
         groundPath(g, frame, dst, geo.surface)?.let {
@@ -388,6 +405,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.restoreToCount(layer)
     }
     private val stopPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFEDEDED.toInt() }
+    private val parkingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PARKING_COLOR }
+    private val parkingEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PARKING_EDGE_COLOR; style = Paint.Style.STROKE; strokeWidth = 1.5f * d }
     private val jamPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stopTmp = FloatArray(8)
 
@@ -934,6 +953,43 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.drawText(jamLabel, ix + 10f * d + 8f * d, top + h / 2 - (chipText.ascent() + chipText.descent()) / 2, chipText)
     }
 
+    // ---- A garage near with live free spaces (RDW): a chip under the others, "P Forum · 11 free" ----
+    private var garageShown = 0f
+    private var garageLabel = ""
+    private var garageColor = Style.GREEN
+    private val garageSign = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val garageP = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Ui.MEDIUM }
+
+    private fun drawGarageChip(canvas: Canvas) {
+        val gn = roadNowCached?.garage?.takeIf { roadShown > 0.5f }
+        if (gn != null) {
+            garageLabel = gn.label(dutch)
+            garageColor = when { gn.noRoom -> Style.DANGER; gn.nearlyFull -> Style.AMBER; else -> Style.GREEN }
+        }
+        val target = if (gn != null) 1f else 0f
+        garageShown = if (Motion.enabled) (garageShown + (target - garageShown) * fk(0.12f)).let { if (Math.abs(it - target) < 0.02f) target else it } else target
+        if (garageShown != target) invalidate()
+        if (garageShown <= 0.01f) return
+        val a = (garageShown * 255).toInt()
+        // Under the speed sign, the traffic-light chip and the jam chip, moving up as they go.
+        val top = 16f * d + 52f * d * limitShown + 40f * d * chipShown + 40f * d * jamShown
+        chipText.textSize = 15f * resources.displayMetrics.scaledDensity
+        val h = 32f * d
+        val w = 12f * d + 16f * d + 8f * d + chipText.measureText(garageLabel) + 12f * d
+        chipRect.set(16f * d, top, 16f * d + w, top + h)
+        chipBg.alpha = (garageShown * 0xE6).toInt()
+        canvas.drawRoundRect(chipRect, h / 2, h / 2, chipBg)
+        // The icon: a small parking sign, "P" in a rounded square in the status colour (green room, amber nearly full, red full).
+        val ix = chipRect.left + 12f * d; val cy = top + h / 2
+        garageSign.color = garageColor; garageSign.alpha = a
+        chipRect.set(ix, cy - 8f * d, ix + 16f * d, cy + 8f * d)
+        canvas.drawRoundRect(chipRect, 3f * d, 3f * d, garageSign)
+        garageP.color = Style.BG; garageP.alpha = a; garageP.textSize = 12f * resources.displayMetrics.scaledDensity
+        canvas.drawText("P", ix + 8f * d, cy - (garageP.ascent() + garageP.descent()) / 2, garageP)
+        chipText.alpha = a
+        canvas.drawText(garageLabel, ix + 16f * d + 8f * d, cy - (chipText.ascent() + chipText.descent()) / 2, chipText)
+    }
+
     // ---- The easter eggs ([EasterEggs]): snow / fireworks by the date, rainbow road, Turbo's warp. Standing still only ----
     private var scene = EasterEggs.Scene.NONE
     private var sceneAt = 0L
@@ -1031,7 +1087,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
 
     override fun drawOver(canvas: Canvas, dst: RectF, pos: Float) {
         drawSnow(canvas)
-        if (showRoad) { drawSpeedLimit(canvas); drawSignalChip(canvas); drawJamChip(canvas) }
+        if (showRoad) { drawSpeedLimit(canvas); drawSignalChip(canvas); drawJamChip(canvas); drawGarageChip(canvas) }
         if (anchors.isEmpty()) return
         var settling = false
         // Lamps first (under the labels). Power on: taillights, then the headlights sweep up after them.
@@ -1170,6 +1226,9 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     companion object {
         /** Roads round the car further than this (metres) are not drawn: they would sit past the fade, the route ends at 120 m. */
         const val NETWORK_DRAW_M = 160f
+        /** Car parks: a touch lighter than the road (0xFF24282E), so the roads through them still read. */
+        private const val PARKING_COLOR = 0xFF2A2E35.toInt()
+        private const val PARKING_EDGE_COLOR = 0x55D8DCE2
         private const val CHEVRONS = 4
         /** The painted lines' colours (the rainbow road borrows them for a while). */
         private const val BAY_LINE_COLOR = 0xFFD8DCE2.toInt()

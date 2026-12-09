@@ -1487,6 +1487,19 @@ class MainActivity : Activity() {
                 "De hele landelijke lijst wordt opgehaald, je positie wordt niet verstuurd. Ongeveer 10 MB per uur rijden."
              else "Live from NDW (the Dutch national road data office), every 2 minutes: how far the jam is and the delay, and the road red where it stands. " +
                 "The whole country's list is fetched, your position is never sent. About 10 MB per hour of driving.")
+        switch(if (dutch) "Parkeerplaatsen en vrije plekken" else "Car parks and garage spaces", prefs.parking) { prefs.parking = it; render() }
+        if (prefs.parking) {
+            mapPackRows(com.daand.drivemusic.roads.ParkingPackStore, if (dutch) "Parkeerkaart" else "Car parks map",
+                if (dutch) "Download de parkeerkaart" else "Download the car parks map", dutch)
+            mapPackRows(com.daand.drivemusic.roads.GaragePackStore, if (dutch) "Garagelijst" else "Garages list",
+                if (dutch) "Download de garagelijst" else "Download the garages list", dutch)
+            text(if (dutch) "Parkeerterreinen uit OpenStreetMap op de grond rond de auto. Rij je bij een garage of P+R die zijn vrije plekken " +
+                    "deelt (open data van de RDW), dan zie je hoeveel er vrij zijn. Alleen de garages in de buurt worden gevraagd, " +
+                    "dus de RDW ziet in welke plaats je bent; verder wordt niets verstuurd."
+                 else "Car parks from OpenStreetMap on the ground round the car. Near a garage or P+R that shares its free spaces " +
+                    "(the RDW's open data) you see how many are free. Only the garages near you are asked, so the RDW can tell " +
+                    "which town you are in; nothing else is sent.")
+        }
         switch(if (dutch) "Leer mijn vaste routes" else "Learn my usual routes", prefs.learnRoutes) { prefs.learnRoutes = it; render() }
         if (prefs.learnRoutes) {
             val learned = com.daand.drivemusic.roads.RouteMemory.get(this).size
