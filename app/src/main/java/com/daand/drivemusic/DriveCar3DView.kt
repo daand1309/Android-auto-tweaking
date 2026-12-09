@@ -231,11 +231,11 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                 if (Math.abs(speedShown - speedKmh) > 0.2f) postInvalidateOnAnimation()
                 if (roadShown * (1f - bay) > 0.01f) { val t0 = System.nanoTime(); drawRoad(canvas, dst, gr, frame, roadShown * (1f - bay)); perfNs[0] += System.nanoTime() - t0 }
             }
-            if (roadShown * (1f - bay) > 0.01f) drawSignals(canvas, dst, frame, roadShown * (1f - bay))
-            if (roadShown * (1f - bay) > 0.01f) drawSigns(canvas, dst, frame, roadShown * (1f - bay))
+            if (roadShown * (1f - bay) > 0.01f && benchSkip and SKIP_SIGNS == 0) drawSignals(canvas, dst, frame, roadShown * (1f - bay))
+            if (roadShown * (1f - bay) > 0.01f && benchSkip and SKIP_SIGNS == 0) drawSigns(canvas, dst, frame, roadShown * (1f - bay))
             // The town round the car: on the road, and parked in the bay too.
             val town = maxOf(roadShown * (1f - bay), parkShown)
-            if (town > 0.01f) { val t0 = System.nanoTime(); drawBuildings(canvas, dst, frame, town); perfNs[1] += System.nanoTime() - t0 }
+            if (town > 0.01f && benchSkip and SKIP_BUILDINGS == 0) { val t0 = System.nanoTime(); drawBuildings(canvas, dst, frame, town); perfNs[1] += System.nanoTime() - t0 }
             if (bay > 0.01f) drawBay(canvas, dst, gr, frame, bay)
             drawScene(canvas, dst, gr, frame, roadShown * (1f - bay), parkShown)
         }
@@ -384,6 +384,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
      * surface and side roads, edges, lane lines (dashes moving with the car), darker when wet; fading out away
      * from the car.
      */
+    private val groundPaints by lazy { arrayOf(roadPaint, parkingPaint, parkingEdge, cyclePathPaint, markPaint, cyclePaint, cycleSharedPaint, busPaint) }
+
     private fun drawRoad(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, alpha: Float) {
         val geo = roadGeometry(android.os.SystemClock.uptimeMillis())
         // The road is worked out 30 times a second; in between it moves on with the car every frame (a 120 Hz screen
@@ -399,25 +401,30 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // ahead does not render much").
         val ocx = dst.centerX(); val ocy = dst.bottom - dst.height() * 0.15f
         val orx = dst.width() * 0.62f / zoom; val ory = dst.height() * ROAD_FADE_RY / zoom
-        val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
+        val skip = benchSkip
+        val aa = skip and SKIP_AA == 0
+        if (groundPaints[0].isAntiAlias != aa) for (pt in groundPaints) pt.isAntiAlias = aa
+        val layer = if (skip and SKIP_FADE != 0) canvas.save() else canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
             minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
         // Car parks first (under everything): a slightly lighter, flat tarmac with a faint edge. One path for all of
         // them, filled and outlined: with the roads within 300 m drawn, a draw per piece came to 100+ a frame - and the
         // phone's GPU work grows with them (owner, 9 Dec 2026: "major performance issue" in the view from behind).
-        if (unionGround(g, frame, dst, geo.parking)) { canvas.drawPath(unionPath, parkingPaint); canvas.drawPath(unionPath, parkingEdge) }
+        if (skip and SKIP_PARKING == 0 && unionGround(g, frame, dst, geo.parking)) { canvas.drawPath(unionPath, parkingPaint); canvas.drawPath(unionPath, parkingEdge) }
         // Cycle paths beside the roads (the cycle-path map), under the roads where they cross.
-        fillGround(canvas, g, frame, dst, geo.marks.cyclePath, cyclePathPaint)
+        if (skip and SKIP_CYCLE == 0) fillGround(canvas, g, frame, dst, geo.marks.cyclePath, cyclePathPaint)
         // The roads around, the side roads and hard shoulders: all plain tarmac, so one path and one draw.
-        if (unionGround(g, frame, dst, geo.network, geo.sides, geo.marks.shoulder)) canvas.drawPath(unionPath, roadPaint)
+        if (skip and SKIP_AROUND == 0 && unionGround(g, frame, dst, geo.network, geo.sides, geo.marks.shoulder)) canvas.drawPath(unionPath, roadPaint)
         groundPath(g, frame, dst, geo.surface)?.let {
             canvas.drawPath(it, roadPaint)
             // Rain: the tarmac darker and glossier (the lamps' reflections come with the scene).
             if (wet > 0.01f) { wetPaint.alpha = (wet * 0.38f * 255).toInt(); canvas.drawPath(it, wetPaint) }
         }
         // Coloured lanes (the road map's tags): red cycle lanes, softer suggestion lanes, darker bus lanes.
-        fillGround(canvas, g, frame, dst, geo.marks.bus, busPaint)
-        fillGround(canvas, g, frame, dst, geo.marks.cycle, cyclePaint)
-        fillGround(canvas, g, frame, dst, geo.marks.cycleShared, cycleSharedPaint)
+        if (skip and SKIP_MARKS == 0) {
+            fillGround(canvas, g, frame, dst, geo.marks.bus, busPaint)
+            fillGround(canvas, g, frame, dst, geo.marks.cycle, cyclePaint)
+            fillGround(canvas, g, frame, dst, geo.marks.cycleShared, cycleSharedPaint)
+        }
         // A live traffic jam on the road ahead: the car's half of the road tinted where the queue stands.
         roadNowCached?.jam?.let { j ->
             if (j.fromM.isNaN()) return@let
@@ -445,7 +452,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         }
         // White paint the map knows: lane arrows, zebras, shark's teeth, stop lines.
         markPaint.color = rb ?: MARK_COLOR
-        fillGround(canvas, g, frame, dst, geo.marks.white, markPaint)
+        if (skip and SKIP_MARKS == 0) fillGround(canvas, g, frame, dst, geo.marks.white, markPaint)
         // Traffic lights ahead (the traffic-lights map): the painted stop line across the car's half of the road.
         roadNowCached?.signals?.let { list ->
             val on = signalMoved()
@@ -458,11 +465,13 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             }
         }
         // Fade out towards the view's edges: an oval around where the car stands.
-        canvas.save()
-        canvas.translate(ocx, ocy)
-        canvas.scale(orx, ory)
-        canvas.drawRect(-20f, -20f, 20f, 20f, roadMaskPaint)
-        canvas.restore()
+        if (skip and SKIP_FADE == 0) {
+            canvas.save()
+            canvas.translate(ocx, ocy)
+            canvas.scale(orx, ory)
+            canvas.drawRect(-20f, -20f, 20f, 20f, roadMaskPaint)
+            canvas.restore()
+        }
         canvas.restoreToCount(layer)
     }
     private val roadMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1508,6 +1517,22 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     companion object {
         /** Roads round the car further than this (metres) are not drawn: they would sit past the fade, the route ends at 120 m. */
         const val NETWORK_DRAW_M = 160f
+
+        /**
+         * For the road bench only (androidTest): layers left out, to time what each costs on the device. Never set by
+         * the app itself. Bits: [SKIP_PARKING] .. [SKIP_AA].
+         */
+        @Volatile @JvmStatic var benchSkip = 0
+        const val SKIP_PARKING = 1
+        const val SKIP_CYCLE = 2
+        const val SKIP_AROUND = 4
+        const val SKIP_MARKS = 8
+        const val SKIP_BUILDINGS = 16
+        const val SKIP_SIGNS = 32
+        /** No fade oval: no offscreen layer for the road. */
+        const val SKIP_FADE = 64
+        /** The ground's fills without anti-aliasing. */
+        const val SKIP_AA = 128
         /** Car parks, road paint and cycle paths are drawn this near (smaller things: far off they are specks in the fade). */
         const val PARKING_DRAW_M = 120f
         const val MARKS_DRAW_M = 90f

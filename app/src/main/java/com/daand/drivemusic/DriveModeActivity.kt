@@ -341,6 +341,8 @@ class DriveModeActivity : Activity() {
     // ---- How smoothly Drive Mode draws on the owner's phone: one PERF line a minute in the drive log ----
     private val frameMs = IntArray(4000)
     private var frameN = 0
+    private var frameIssueNs = 0L
+    private var frameGpuNs = 0L
     private var frameListener: android.view.Window.OnFrameMetricsAvailableListener? = null
     private val frameReport = object : Runnable {
         override fun run() {
@@ -354,6 +356,9 @@ class DriveModeActivity : Activity() {
             if (m.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
             synchronized(frameMs) {
                 if (frameN < frameMs.size) frameMs[frameN++] = (m.getMetric(android.view.FrameMetrics.TOTAL_DURATION) / 100_000L).toInt()
+                // Where it went: the render thread turning the drawing into GPU work, and the GPU itself.
+                frameIssueNs += m.getMetric(android.view.FrameMetrics.SYNC_DURATION) + m.getMetric(android.view.FrameMetrics.COMMAND_ISSUE_DURATION)
+                if (android.os.Build.VERSION.SDK_INT >= 31) frameGpuNs += m.getMetric(android.view.FrameMetrics.GPU_DURATION)
             }
         }
         window.addOnFrameMetricsAvailableListener(l, handler)
@@ -369,7 +374,11 @@ class DriveModeActivity : Activity() {
 
     /** The last minute's frames: how many, how long they took (tenths of ms), and where the main thread's time went. */
     private fun reportFrames() {
-        val times = synchronized(frameMs) { frameMs.copyOf(frameN).also { frameN = 0 } }
+        var issue = 0L; var gpu = 0L
+        val times = synchronized(frameMs) {
+            issue = frameIssueNs; gpu = frameGpuNs; frameIssueNs = 0L; frameGpuNs = 0L
+            frameMs.copyOf(frameN).also { frameN = 0 }
+        }
         val parts = car3d?.takePerf()
         if (times.size < 30) return
         times.sort()
@@ -382,8 +391,9 @@ class DriveModeActivity : Activity() {
             String.format(java.util.Locale.ROOT, "; drawing per frame: road %.1f ms, buildings %.1f ms, all %.1f ms",
                 p[0] / 1e6 / n, p[1] / 1e6 / n, p[2] / 1e6 / n)
         } ?: ""
-        DriveLog.log(String.format(java.util.Locale.ROOT, "PERF: Drive Mode %d frames in the last minute at %d Hz - p50 %.1f ms, p90 %.1f ms, p99 %.1f ms, %d%% slow%s",
-            times.size, hz, pct(50), pct(90), pct(99), slow, draw))
+        val rt = String.format(java.util.Locale.ROOT, "; render thread %.1f ms, GPU %.1f ms per frame", issue / 1e6 / times.size, gpu / 1e6 / times.size)
+        DriveLog.log(String.format(java.util.Locale.ROOT, "PERF: Drive Mode %d frames in the last minute at %d Hz - p50 %.1f ms, p90 %.1f ms, p99 %.1f ms, %d%% slow%s%s",
+            times.size, hz, pct(50), pct(90), pct(99), slow, draw, rt))
     }
     /** The tile rows: hidden while the adapter isn't set up (eight empty "—" tiles said nothing). */
     private val tileRows = mutableListOf<View>()

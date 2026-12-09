@@ -129,6 +129,30 @@ class RoadBench {
             out.appendLine()
             out.appendLine("on the map at $onMap of ${stations.size} moments")
 
+            // What each layer costs (9 Dec 2026, owner: "terrible performance again"): park at a busy junction and time
+            // 4 s with one layer left out at a time, then with all of them left out. The difference to "all on" is
+            // that layer's share; on the emulator only the comparison between rows means anything.
+            out.appendLine()
+            out.appendLine("cost at 04_junction   frames(4s) p50 p90")
+            val variants = listOf("all on" to 0, "no car parks" to DriveCar3DView.SKIP_PARKING,
+                "no cycle paths" to DriveCar3DView.SKIP_CYCLE, "no roads around" to DriveCar3DView.SKIP_AROUND,
+                "no paint" to DriveCar3DView.SKIP_MARKS, "no buildings" to DriveCar3DView.SKIP_BUILDINGS,
+                "no signs/lights" to DriveCar3DView.SKIP_SIGNS, "no fade layer" to DriveCar3DView.SKIP_FADE,
+                "no antialias" to DriveCar3DView.SKIP_AA, "all left out" to 255)
+            try {
+                for ((name, bits) in variants) {
+                    DemoDrive.jumpTo(69_000L - 6_000L)
+                    DriveCar3DView.benchSkip = bits
+                    SystemClock.sleep(2_000)
+                    shell("dumpsys gfxinfo ${ctx.packageName} reset")
+                    SystemClock.sleep(4_000)
+                    val gfx = String(shell("dumpsys gfxinfo ${ctx.packageName}")).lines().map { it.trim() }
+                    fun stat(n: String) = gfx.firstOrNull { it.startsWith(n) }?.substringAfter(":")?.trim()?.substringBefore(" ") ?: "-"
+                    out.appendLine(String.format(java.util.Locale.ROOT, "%-21s %6s %4s %4s", name,
+                        stat("Total frames rendered"), stat("50th percentile"), stat("90th percentile")))
+                }
+            } finally { DriveCar3DView.benchSkip = 0 }
+
             // The whole demo on film (owner, 9 Dec 2026: "are you able to watch all of the frames from the drive?"):
             // screen recordings of the drive from the start (demo_film_1..3.mp4, 160 s each) and what the road was
             // every half second (film.txt).

@@ -441,7 +441,10 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   `preferredDisplayModeId`). Paint / cycle paths / car parks drawn nearer (`MARKS_DRAW_M` 90, `CYCLE_DRAW_M` 110,
   `PARKING_DRAW_M` 120; roads stay 160). **PERF line** in the drive log once a minute while Drive Mode shows (FrameMetrics:
   frames, Hz, p50/p90/p99, % slow; main-thread drawing per frame: road / buildings / all, `DriveCar3DView.takePerf`) -
-  read it in the owner's next log before more speed work. RoadBench now also fetches cycle paths + signs ("signs" column).
+  read it in the owner's next log before more speed work. The PERF line also gives render thread and GPU ms per frame (on the emulator the app's own drawing was 2-5 ms of
+  60-80 ms frames: the cost is rasterising, not Kotlin). RoadBench's "cost at 04_junction" table times the demo with
+  one layer left out at a time (`DriveCar3DView.benchSkip`, `SKIP_*` bits: car parks, cycle paths, roads around, paint,
+  buildings, signs/lights, fade layer, antialias) - read it before choosing what to cut. RoadBench now also fetches cycle paths + signs ("signs" column).
   **v3 map counted as none (1.452)**: `RoadPack.peek` (the store's "is a map on the phone?") still took versions 1..2
   while the reader took 1..3, so a downloaded v3 road / cycle map showed as not installed (map settings hidden, the demo
   button asking for a download, RoadBench timing out). Both now use `RoadPack.MAX_VERSION`; `RoadPackTest.everyPack...`
