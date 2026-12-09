@@ -13,7 +13,7 @@ import kotlin.math.hypot
 class RoadPackTest {
     @Test fun headerSaysWhatTheBuilderWrote() {
         val p = TestScene.pack
-        assertEquals(2, p.version)
+        assertEquals(3, p.version)
         assertEquals(20261203, p.buildDate)
         assertEquals(11, p.wayCount)   // 10 roads + the car park aisle
         assertEquals(10000, p.tileLat)
@@ -34,6 +34,24 @@ class RoadPackTest {
         assertEquals(listOf(LaneMarks.TURN_THROUGH, LaneMarks.TURN_THROUGH or LaneMarks.TURN_RIGHT), motorway.marks.turnForward!!.map { it.toInt() })
         // A road without any: the shared empty value.
         assertTrue(near(-200.0, 75.0, 3.0).single().marks.isEmpty)
+    }
+
+    @Test fun streetNamesComeBackFromVersionThree() {
+        assertEquals("Curve", near(-300.0, 0.0, 10.0).single().name)
+        // No name: the road number.
+        assertEquals("A99", near(1000.0, 0.0, 3.0).first { it.cls == RoadWay.CLASS_MOTORWAY }.name)
+        // Neither: none.
+        assertEquals(null, near(-200.0, 75.0, 3.0).single().name)
+    }
+
+    @Test fun aVersionTwoPackStillReads() {
+        val bytes = javaClass.classLoader!!.getResourceAsStream("roads-test-v2.bin")!!.readBytes()
+        val p = RoadPack.fromBytes(bytes)!!
+        assertEquals(2, p.version)
+        val curve = p.waysNear(TestScene.lat(0.0), TestScene.lon(-300.0), 10.0)
+        assertTrue(curve.isNotEmpty())
+        assertTrue(curve.all { it.name == null })
+        assertFalse(curve.first().marks.isEmpty)
     }
 
     @Test fun aVersionOnePackStillReads() {

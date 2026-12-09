@@ -54,7 +54,7 @@ Kotlin reader, `RoadPack.kt`.
 ```
 Header, 48 bytes
    0  char[4] magic "DMRP"
-   4  u32     version = 2 (version 1: no u8 X / u8 Y and arrows; the app reads both)
+   4  u32     version = 3 (2: no street names; 1: also no u8 X / u8 Y and arrows; the app reads all three)
    8  u32     build date, yyyymmdd
   12  i32     bbox min lat   (1e-6 deg)
   16  i32     bbox min lon
@@ -70,6 +70,8 @@ Tile index: tileCount x 12 bytes, sorted ascending by key
   u32 offset of the tile blob from the start of the file
   u32 length of the tile blob
 Tile blob
+  varint nNames                        (version 3) the tile's street names, each once:
+  nNames x (varint byteLength, UTF-8)  the name, else the road number (ref); 48 characters at most
   varint nWays
   nWays x:
     varint idDelta     way id minus the previous way's id in this tile (the first: the id itself)
@@ -89,6 +91,7 @@ Tile blob
     [u8 n, n x u8]     if X bit 0: turn:lanes forward, lanes left to right in the direction of travel; each
                        1 left, 2 through, 4 right, 8 reverse, 16 merge left, 32 merge right
     [u8 n, n x u8]     if X bit 1: the same backward
+    varint name        (version 3) 1-based index into the tile's names, 0 = no name
     varint nPoints     (>= 2)
     varint zigzag(lat0 - row * tileLat), varint zigzag(lon0 - col * tileLon)        first point
     (nPoints - 1) x ( varint zigzag(dLat), varint zigzag(dLon) )                    from the previous point

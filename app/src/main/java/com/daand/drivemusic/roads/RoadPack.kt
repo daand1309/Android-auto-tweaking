@@ -41,6 +41,8 @@ class RoadWay(
     val lonE6: IntArray,
     /** The painted lanes (road pack version 2; none from a version 1 pack). */
     val marks: LaneMarks = LaneMarks.NONE,
+    /** The street's name, else its road number (road pack version 3); null when it has none or the pack is older. */
+    val name: String? = null,
 ) {
     val size get() = latE6.size
     val minLat: Int
@@ -144,7 +146,7 @@ class LocalFrame(val lat0: Double, val lon0: Double) {
  * ```
  * Header, 48 bytes
  *    0  char[4] magic "DMRP"
- *    4  u32     version = 1 or 2 (2 adds the painted lanes)
+ *    4  u32     version = 1, 2 or 3 (2 adds the painted lanes, 3 the street names)
  *    8  u32     build date, yyyymmdd
  *   12  i32     bbox min lat   (1e-6 deg)
  *   16  i32     bbox min lon
@@ -160,6 +162,7 @@ class LocalFrame(val lat0: Double, val lon0: Double) {
  *   u32 offset of the tile blob from the start of the file
  *   u32 length of the tile blob in bytes
  * Tile blob (varint = LEB128 unsigned, zigzag(n) = (n << 1) xor (n >> 63))
+ *   -- version 3 only: varint nNames, nNames x (varint byte length, UTF-8): the tile's street names --
  *   varint nWays
  *   nWays x
  *     varint idDelta            way id minus the previous way's id in this tile (first: the id itself)
@@ -180,6 +183,7 @@ class LocalFrame(val lat0: Double, val lon0: Double) {
  *     [u8 n, n x u8 arrows]     if X bit 0: turn lanes forward, left to right (bits: 1 left, 2 through, 4 right,
  *                               8 u-turn, 16 merge to the left, 32 merge to the right)
  *     [u8 n, n x u8 arrows]     if X bit 1: the same backward
+ *     [varint name]             version 3: 1-based index into the tile's names, 0 = none
  *     varint nPoints            >= 2
  *     varint zigzag(lat0 - row * tileLat), varint zigzag(lon0 - col * tileLon)    first point
  *     (nPoints - 1) x (varint zigzag(dLat), varint zigzag(dLon))                  deltas from the previous point
@@ -212,7 +216,7 @@ class RoadPack private constructor(private val buf: ByteBuffer, private val cach
         buf.order(ByteOrder.LITTLE_ENDIAN)
         require((0 until 4).all { buf.get(it) == magic[it].code.toByte() }) { "not a $magic pack" }
         version = buf.getInt(4)
-        require(version == 1 || version == 2) { "unsupported road pack version $version" }
+        require(version in 1..3) { "unsupported road pack version $version" }
         buildDate = buf.getInt(8)
         minLat = buf.getInt(12); minLon = buf.getInt(16); maxLat = buf.getInt(20); maxLon = buf.getInt(24)
         tileLat = buf.getInt(28); tileLon = buf.getInt(32)
@@ -294,6 +298,19 @@ class RoadPack private constructor(private val buf: ByteBuffer, private val cach
         require(off >= 0 && len >= 0 && off.toLong() + len <= buf.capacity())
         val end = off + len
         val r = Reader(off)
+        // Version 3: the tile's street names, each once.
+        val names = if (version >= 3) {
+            val nn = r.varint()
+            require(nn in 0..100_000)
+            Array(nn) {
+                val ln = r.varint()
+                require(ln in 0..1024 && r.pos + ln <= end)
+                val b = ByteArray(ln)
+                for (k in 0 until ln) b[k] = buf.get(r.pos + k)
+                r.pos += ln
+                String(b, Charsets.UTF_8)
+            }
+        } else emptyArray()
         val n = r.varint()
         val out = ArrayList<RoadWay>(n)
         var id = 0
@@ -312,6 +329,12 @@ class RoadPack private constructor(private val buf: ByteBuffer, private val cach
                 if (x != 0 || y != 0) marks = LaneMarks(fwd, bwd, (x shr 2) and 3, (x shr 4) and 3, x and 0x40 != 0,
                     x and 0x80 != 0, y and 1 != 0, y and 2 != 0)
             }
+            var name: String? = null
+            if (version >= 3) {
+                val ni = r.varint()
+                require(ni <= names.size)
+                if (ni > 0) name = names[ni - 1]
+            }
             val pts = r.varint()
             require(pts in 2..100_000)
             val lat = IntArray(pts); val lon = IntArray(pts)
@@ -322,7 +345,7 @@ class RoadPack private constructor(private val buf: ByteBuffer, private val cach
                 lon[i] = lon[i - 1] + unzigzag(r.varint())
             }
             out += RoadWay(id, a and 15, a and 0x10 != 0, a and 0x20 != 0, a and 0x40 != 0, a and 0x80 != 0,
-                b and 3, ((b shr 2) and 7) - 4, lanes, width, speed, lat, lon, marks)
+                b and 3, ((b shr 2) and 7) - 4, lanes, width, speed, lat, lon, marks, name)
         }
         require(r.pos <= end)
         return out.toTypedArray()

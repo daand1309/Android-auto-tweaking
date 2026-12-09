@@ -160,6 +160,8 @@ object RoadAhead {
         val parking: List<FloatArray> = emptyList(),
         /** Road markings round the car (lane arrows, cycle / bus lanes, shoulders, zebras, shark's teeth); none when off. */
         val marks: MarksAround = MarksAround.NONE,
+        /** The street the car is on (road pack v3: its name, else its road number), null when the map has none. */
+        val streetName: String? = null,
     )
 
     /** A junction point (1e-6 deg), how far ahead it is and the heading the road arrives at it with. */
@@ -470,6 +472,7 @@ object RoadAhead {
             p.lanesTotal, p.lanesPerDirection, p.laneWidthM.toFloat(), p.widthM.toFloat(), p.carOffsetM.toFloat(),
             w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon, lights, rings, next, coming, network,
             parks, if (marks || cycleways != null) marksAround(net, match, if (marks) markings else null, ::car, marks, cycleways) else MarksAround.NONE,
+            w.name,
         )
     }
 

@@ -23,7 +23,7 @@ import numpy as np
 import osmium
 
 MAGIC = b"DMRP"
-VERSION = 2   # 2: lane markings per way (turn lanes, cycle / bus lanes, hard shoulders); readers take 1 too
+VERSION = 3   # 2: lane markings per way; 3: street names (a name table per tile); readers take 1 and 2 too
 TILE_LAT = 10000   # 0.010 deg  (~1.1 km)
 TILE_LON = 15000   # 0.015 deg  (~1.0 km at 52 N)
 HEADER_SIZE = 48
@@ -196,7 +196,8 @@ def cycle_attrs(tags):
     tunnel = tags.get("tunnel", "no") not in ("no", "")
     layer = max(-4, min(3, _first_int(tags.get("layer"))))
     return CYCLE_CLASS, dict(link=False, oneway=oneway, roundabout=False, bridge=bridge, tunnel=tunnel, layer=layer,
-                             lanes=None, width_dm=parse_width_dm(tags.get("width")), speed=None, marks=None)
+                             lanes=None, width_dm=parse_width_dm(tags.get("width")), speed=None, marks=None,
+                             name=street_name(tags))
 
 
 def way_attrs(tags):
@@ -240,7 +241,17 @@ def way_attrs(tags):
     return CLASS_ID[base], dict(
         link=link, oneway=oneway, roundabout=roundabout, bridge=bridge, tunnel=tunnel, layer=layer,
         lanes=parse_lanes(tags.get("lanes")), width_dm=parse_width_dm(tags.get("width")),
-        speed=parse_maxspeed(tags.get("maxspeed")), marks=compact_marks(markings_of(tags, oneway)))
+        speed=parse_maxspeed(tags.get("maxspeed")), marks=compact_marks(markings_of(tags, oneway)),
+        name=street_name(tags))
+
+
+def street_name(tags):
+    """The name Drive Mode shows under the car: the street's name, else its road number (N206, A44); None without."""
+    n = (tags.get("name") or tags.get("ref") or "").strip()
+    if not n:
+        return None
+    n = n.split(";")[0].strip()
+    return sys.intern(n[:48]) if n else None
 
 
 # ------------------------------------------------------------------ varints
@@ -471,7 +482,7 @@ def attr_bytes(cls, f):
 
 
 class Way:
-    __slots__ = ("cls", "attr", "lat", "lon", "tiles", "raw")
+    __slots__ = ("cls", "attr", "lat", "lon", "tiles", "raw", "name")
 
 
 def simplify_all(col, tol, keep_raw=False):
@@ -510,6 +521,7 @@ def simplify_all(col, tol, keep_raw=False):
         w = Way()
         w.cls = col.attrs[wi][0]
         w.attr = attr_bytes(*col.attrs[wi])
+        w.name = col.attrs[wi][1].get("name")
         w.lat = [la[i] for i in idx]
         w.lon = [lo[i] for i in idx]
         w.tiles = tiles_of_polyline(w.lat, w.lon)
@@ -539,6 +551,14 @@ def build_tiles(ways):
         row, col = key
         out = bytearray()
         ids = per_tile[key]       # ascending: ways are visited in index order
+        # Version 3: the tile's street names first (a street is split into many ways, so each name once per tile).
+        names = sorted({ways[wi].name for wi in ids if ways[wi].name})
+        name_ix = {n: i + 1 for i, n in enumerate(names)}
+        put_varint(out, len(names))
+        for n in names:
+            b = n.encode("utf-8")
+            put_varint(out, len(b))
+            out += b
         put_varint(out, len(ids))
         prev = 0
         for wi in ids:
@@ -550,6 +570,7 @@ def build_tiles(ways):
             put_varint(out, wi - prev)
             prev = wi
             out += w.attr
+            put_varint(out, name_ix.get(w.name, 0))
             put_varint(out, len(w.lat))
             put_varint(out, zigzag(w.lat[0] - row * TILE_LAT))
             put_varint(out, zigzag(w.lon[0] - col * TILE_LON))
@@ -594,7 +615,7 @@ def read_pack(path):
         raise ValueError("not a DMRP / DMCP file")
     (version, date, min_lat, min_lon, max_lat, max_lon, tile_lat, tile_lon, tiles, way_count, _res) = \
         struct.unpack_from("<IIiiiiIIIII", buf, 4)
-    if version not in (1, 2):
+    if version not in (1, 2, 3):
         raise ValueError(f"unsupported version {version}")
     hdr = dict(version=version, date=date, bbox=(min_lat, min_lon, max_lat, max_lon),
                tile_lat=tile_lat, tile_lon=tile_lon, tiles=tiles, ways=way_count)
@@ -609,6 +630,13 @@ def read_pack(path):
             raise ValueError("tile outside the file")
         row, col = key >> 16, key & 0xFFFF
         pos = off
+        names = []
+        if version >= 3:
+            nn, pos = get_varint(buf, pos)
+            for _ in range(nn):
+                ln_, pos = get_varint(buf, pos)
+                names.append(buf[pos:pos + ln_].decode("utf-8"))
+                pos += ln_
         n, pos = get_varint(buf, pos)
         wid = 0
         lst = []
@@ -637,6 +665,12 @@ def read_pack(path):
                         n = buf[pos]
                         marks[k] = list(buf[pos + 1:pos + 1 + n])
                         pos += 1 + n
+            name = None
+            if version >= 3:
+                ni, pos = get_varint(buf, pos)
+                if ni > len(names):
+                    raise ValueError("name index outside the tile's names")
+                name = names[ni - 1] if ni else None
             npts, pos = get_varint(buf, pos)
             z, pos = get_varint(buf, pos)
             lat = row * tile_lat + unzigzag(z)
@@ -652,7 +686,7 @@ def read_pack(path):
                 lo.append(lon)
             lst.append(dict(id=wid, cls=a & 15, link=bool(a & 0x10), roundabout=bool(a & 0x20), bridge=bool(a & 0x40),
                             tunnel=bool(a & 0x80), oneway=b & 3, layer=((b >> 2) & 7) - 4, lanes=lanes,
-                            width_dm=width, speed=speed, marks=marks, lat=la, lon=lo))
+                            width_dm=width, speed=speed, marks=marks, name=name, lat=la, lon=lo))
         if pos != off + ln:
             raise ValueError(f"tile {key} has {off + ln - pos} stray bytes")
         out[(row, col)] = lst

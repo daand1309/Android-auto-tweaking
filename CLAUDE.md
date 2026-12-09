@@ -406,6 +406,12 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   windings in one path leave holes where roads overlap). (3) The road's fade oval is taller and solid to 60%
   (`ROAD_FADE_RY` 1.0, `ROAD_FADE_SOLID`), so 40-120 m ahead shows. RoadBench now times 4 s at each moment (gfxinfo
   frames/p50/p90 in bench.txt; emulator = software GPU, compare runs only).
+- **Street names (9 Dec 2026, after 1.448)**: owner: "a small street name, so you can get the actual data against what
+  we simulated". Road pack **v3** (`build_roads.py` VERSION 3: per tile a name table, per way a 1-based index; `name`,
+  else `ref`, 48 chars; readers take v1-v3, an older app rejects v3 and keeps its map) -> `RoadWay.name` ->
+  `RoadAhead.Result.streetName` (the matched way's) -> `RoadAround.streetName` -> `DriveCar3DView.drawStreetName`
+  (small grey, bottom centre of the car's picture, fades out/in on a change). Shown only, never logged (positions are
+  never logged). Tests `RoadPackTest.streetNames...` / `aVersionTwoPackStillReads` (`roads-test-v2.bin`).
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

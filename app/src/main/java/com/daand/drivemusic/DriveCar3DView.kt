@@ -938,6 +938,40 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** Lamp gradients drawn once on a unit circle per colour pair and brightness step, then scaled into place. */
     private val lampShaders = HashMap<Triple<Int, Int, Int>, Shader>()
 
+    // ---- The street the car is on, small and grey under the car (owner, 9 Dec 2026: to compare real drives) ----
+    private var streetShown = 0f
+    private var streetLabel = ""
+    private val streetText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Style.TEXT2; textAlign = Paint.Align.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setShadowLayer(4f * resources.displayMetrics.density, 0f, 0f, Style.BG)
+    }
+
+    /**
+     * The map's name for the street under the car, centred at the bottom of the car's picture. A new name fades the
+     * old one out first, then in (no flicker of a junction's side road: it is the matched road's own name).
+     */
+    private fun drawStreetName(canvas: Canvas, dst: RectF) {
+        val name = roadNowCached?.takeIf { it.fromMap && roadShown > 0.5f }?.streetName
+        val target = if (name != null && name == streetLabel) 1f else 0f
+        if (name != null && name != streetLabel && streetShown <= 0.02f) streetLabel = name
+        streetShown = if (Motion.enabled) (streetShown + (target - streetShown) * fk(0.15f)).let { if (Math.abs(it - target) < 0.02f) target else it }
+            else { if (name != null) streetLabel = name; if (name != null) 1f else 0f }
+        if (streetShown != target || (name != null && name != streetLabel)) invalidate()
+        if (streetShown <= 0.01f || streetLabel.isEmpty()) return
+        streetText.textSize = 13f * resources.displayMetrics.scaledDensity
+        streetText.alpha = (streetShown * 230).toInt()
+        val maxW = dst.width() * 0.8f
+        if (streetFitFor != streetLabel || streetFitW != maxW) {
+            streetFit = android.text.TextUtils.ellipsize(streetLabel, android.text.TextPaint(streetText), maxW,
+                android.text.TextUtils.TruncateAt.END).toString()
+            streetFitFor = streetLabel; streetFitW = maxW
+        }
+        canvas.drawText(streetFit, dst.centerX(), minOf(dst.bottom, height.toFloat()) - 10f * d, streetText)
+    }
+    private var streetFit = ""
+    private var streetFitFor = ""
+    private var streetFitW = 0f
+
     // ---- The speed limit from the road map: a round Dutch road sign in the corner ----
     private var limitShown = 0f
     private var limitKmh = 0
@@ -1187,7 +1221,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
 
     override fun drawOver(canvas: Canvas, dst: RectF, pos: Float) {
         drawSnow(canvas)
-        if (showRoad) { drawSpeedLimit(canvas); drawSignalChip(canvas); drawJamChip(canvas); drawGarageChip(canvas) }
+        if (showRoad) { drawSpeedLimit(canvas); drawSignalChip(canvas); drawJamChip(canvas); drawGarageChip(canvas); drawStreetName(canvas, dst) }
         if (anchors.isEmpty()) return
         var settling = false
         // Lamps first (under the labels). Power on: taillights, then the headlights sweep up after them.

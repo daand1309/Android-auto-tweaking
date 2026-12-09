@@ -68,7 +68,7 @@ way(line((-200, 0), (-200, 150), 10), {"highway": "residential", "maxspeed": "30
 # PARALLEL service road
 way(line((-380, 15), (-50, 15), 10), {"highway": "service"})
 # Motorway dual carriageway
-way(line((1000, -700), (1000, 500), 25), {"highway": "motorway", "lanes": "2", "maxspeed": "100", "shoulder": "right",
+way(line((1000, -700), (1000, 500), 25), {"highway": "motorway", "ref": "A99", "lanes": "2", "maxspeed": "100", "shoulder": "right",
                                           "turn:lanes": "through|through;right"})
 way(line((988, 500), (988, -700), 25), {"highway": "motorway", "lanes": "2", "maxspeed": "100", "oneway": "yes"})
 # Roundabout

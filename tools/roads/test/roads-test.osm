@@ -582,6 +582,7 @@
     <nd ref="181"/>
     <nd ref="182"/>
     <tag k="highway" v="motorway"/>
+    <tag k="ref" v="A99"/>
     <tag k="lanes" v="2"/>
     <tag k="maxspeed" v="100"/>
     <tag k="shoulder" v="right"/>

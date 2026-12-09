@@ -27,6 +27,8 @@ class RoadAround(
     val marks: com.daand.drivemusic.roads.MarksAround = com.daand.drivemusic.roads.MarksAround.NONE,
     /** The nearest garage with live free spaces (RDW), or null. */
     val garage: com.daand.drivemusic.traffic.GarageNear? = null,
+    /** The street the car is on, from the road map (shown small under the car); null without a name. */
+    val streetName: String? = null,
 ) {
     /** The nearest traffic light still ahead (or just passed), or null. */
     val nextSignal: Signal? get() = signals.firstOrNull()
