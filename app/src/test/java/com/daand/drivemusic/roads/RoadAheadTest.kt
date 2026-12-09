@@ -151,6 +151,21 @@ class RoadAheadTest {
         assertEquals(1, link.lanesTotal); assertEquals(4.0, link.widthM, 1e-9); assertEquals(0.0, link.carOffsetM, 1e-9)
     }
 
+    @Test fun standingOnAWaysEndPointTheRoadStillGoesOn() {
+        // On the ring's east arm, exactly at its end on the ring (-980, 0), heading west onto the roundabout: the walk
+        // had walked nothing yet, so it had no direction and gave up - no road ahead for a whole second.
+        val r = ahead(-980.0, 0.0, 270.0, 270.0)
+        assertTrue("road ahead: ${r.centre.size - r.carIndex} points", length(r.centre.drop(r.carIndex)) > 30.0)
+    }
+
+    @Test fun theGyrosHeadingCountsStandingStill() {
+        // Standing on CURVE (drawn eastwards) facing west: a GPS bearing means nothing at 0 km/h, the gyro's does.
+        val trusted = MapMatcher(TestScene.pack).update(MapMatcher.Fix(TestScene.lat(0.0), TestScene.lon(-300.0), 270.0, 0.0, 5.0, headingTrusted = true))!!
+        assertFalse("drawn the right way round", trusted.forward)
+        val gps = MapMatcher(TestScene.pack).update(MapMatcher.Fix(TestScene.lat(0.0), TestScene.lon(-300.0), 270.0, 0.0, 5.0))!!
+        assertFalse("a GPS bearing at 0 km/h is still not trusted", gps.directionKnown)
+    }
+
     @Test fun everyRoadWithin300mIsThereNotOnlyTheRoute() {
         // Driving east on CURVE 100 m before the T junction: the side road north and the parallel service road are
         // drawn whole (as far as 300 m), the motorway 1.3 km away is not.

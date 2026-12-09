@@ -367,6 +367,17 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   the other road; teeth on every roundabout entry; <= 5000 points), drawn in `DriveCar3DView` via `Posed` +
   `fillGround` (one path per paint). Setting "Road markings" (`Prefs.roadMarkings`, default on). Solid/dashed lines
   aren't in open data (told the owner). Tests `MarkingsTest`; RoadBench "marks" column.
+- **Demo film + road fixes (9 Dec 2026)**: owner watched the demo: "roads jump all over the place, the car slides,
+  the road only appears very close, the car goes in parking mode and the hazards go on". `DemoFilmTest` (unit test,
+  needs roads-nl.bin at -Ddemo.roads or the scratch path, else skipped) plays the whole demo at 30 fps through the
+  road pipeline and pins it. Found + fixed (real drives too): (1) a fix on a way's end point walked nothing, had no
+  heading and drew **no road ahead** for a second (`Net.endHeading`) - 1759 frames; (2) below 7 km/h the matcher
+  ignored the heading, so parked / pulling away the road was drawn **backwards** - now the gyro heading is trusted at
+  any speed (`MapMatcher.Fix.headingTrusted`, set by `MapRoadFeed` when `CarMotion.hasHeading()`); (3) a new route
+  (wrong guess corrected) was eased through the side for ~1 s - now snapped when > 15 m apart (`RoadShape.ease`);
+  (4) the indicator's last blink after a turn read as 4 s of **hazards** (`Body.Blinkers` STALK_GRACE_MS); (5) the
+  demo indicated right 25 m before a ring exit (often before the previous exit) - `plan_route.py` now as a Dutch
+  driver does. RoadBench also films the demo (`demo_film_1..3.mp4` + `film.txt` in the screenshots artifact).
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

@@ -254,10 +254,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // only smooths real changes (a new route ahead, the map coming or going) and never trails the car in a bend.
         val eased = easedCentre?.takeIf { it.size == target.size }
             ?.let { prev -> r?.step?.let { com.daand.drivemusic.drive.RoadShape.follow(prev, it) } ?: prev }
-        val centre = if (eased == null || !moving()) target.copyOf() else {
-            for (i in eased.indices) eased[i] += (target[i] - eased[i]) * share
-            eased
-        }
+        val centre = if (eased == null || !moving()) target.copyOf() else com.daand.drivemusic.drive.RoadShape.ease(eased, target, share)
         easedCentre = centre
         val lay = r?.layout ?: com.daand.drivemusic.drive.RoadLayout.TWO_WAY
         val rs = com.daand.drivemusic.drive.RoadShape

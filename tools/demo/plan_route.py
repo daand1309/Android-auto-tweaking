@@ -6,8 +6,9 @@ Plans the demo drive (app/src/main/assets/demo/noordwijk.txt): a loop through No
 
 Routes through the waypoints (six roundabouts) on car roads (residential and up), then gives every 2 m a speed a calm
 driver would do: the road's limit (28 km/h on a roundabout), no more than 2 m/s2 sideways in bends, pulling away at
-1.3 m/s2 and braking at 1.6 m/s2, standing still at both ends; and the indicator: right ~25 m before each roundabout
-exit, and the way of each turn of more than 50 degrees at a junction (from 60 m before). Format:
+1.3 m/s2 and braking at 1.6 m/s2, standing still at both ends; and the indicator: right after passing the exit before
+each roundabout exit (at most ~25 m before it), and the way of each turn of more than 50 degrees at a junction (from
+60 m before, but not before an earlier junction). Format:
     DMDR<TAB>1<TAB>step in dm<TAB>count, then per point: lat e6, lon e6, speed km/h x10, indicator (-1 / 0 / 1).
 Read by the app's drive/DemoDrive.kt. Map data (c) OpenStreetMap contributors, ODbL.
 """
@@ -152,17 +153,43 @@ def near_junction(i):
 # indicators: turns at junction-ish places: cumulative heading change over 30 m > 40 deg, and leaving a roundabout = right
 ind = [0] * n
 ring = [bool(ways.get(w) and ways[w]['roundabout']) for _, _, w in res]
+def junction_at(i, r):
+    x, y, _ = res[i]
+    return any(abs(a - x) < r and abs(b - y) < r and math.hypot(a - x, b - y) < r for a, b in jx)
 for i in range(1, n):
     if ring[i - 1] and not ring[i]:
-        for k in range(max(0, i - 12), min(n, i + 4)): ind[k] = 1   # right, ~25 m before the exit
+        # Right from just after the exit before this one (as a Dutch driver does: the app takes a right indicator on a
+        # roundabout as "the next exit"), at most ~25 m before it, never before driving onto the ring.
+        start = max(0, i - 12)
+        for k in range(i - 4, start - 1, -1):
+            if not ring[k]: start = k + 1; break
+            if junction_at(k, 3.0): start = k + 2; break
+        for k in range(start, min(n, i + 4)): ind[k] = 1
+turn = [0] * n
 for i in range(15, n - 15):
     if ring[i]: continue
     a = hd(i - 8, i); b = hd(i, i + 8)
     d = math.degrees((b - a + math.pi) % (2 * math.pi) - math.pi)
     if abs(d) > 50 and not any(ring[i - 15:i + 15]) and near_junction(i):
-        side = 1 if d > 0 else -1
-        for k in range(max(0, i - 30), min(n, i + 6)):
-            if ind[k] == 0: ind[k] = side
+        turn[i] = 1 if d > 0 else -1
+i = 0
+while i < n:
+    if turn[i] == 0: i += 1; continue
+    g0 = i
+    while i < n and turn[i] == turn[g0]: i += 1
+    g1 = i - 1; side = turn[g0]
+    # The turn's own junction: the route point nearest a junction inside the turn.
+    cands = [k for k in range(max(0, g0 - 6), min(n, g1 + 7)) if junction_at(k, 4.0)]
+    j = min(cands, key=lambda k: abs(k - (g0 + g1) // 2)) if cands else (g0 + g1) // 2
+    # From ~60 m before it, but not before passing an earlier junction (the app takes the first road off that side).
+    start = max(0, j - 30)
+    k = j - 1
+    while k >= start and junction_at(k, 4.0): k -= 1   # the own junction's points
+    while k >= start:
+        if junction_at(k, 4.0): start = k + 3; break
+        k -= 1
+    for k in range(start, min(n, g1 + 6)):
+        if ind[k] == 0: ind[k] = side
 # write
 HEAD = ['# Bijrijder demo drive: a loop through Noordwijk on OpenStreetMap roads ((c) OpenStreetMap contributors, ODbL).',
         '# Made by tools/demo/plan_route.py from the road map. Columns: lat e6, lon e6, speed km/h x10, indicator (-1 left, 1 right).']

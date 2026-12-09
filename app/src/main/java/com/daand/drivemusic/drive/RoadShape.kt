@@ -178,6 +178,23 @@ object RoadShape {
     }
 
     /**
+     * The drawing's next shape: [eased] (last frame's, already carried along by [follow]) moved [share] of the way to
+     * [target], in place. When the two differ by more than [SNAP_M] anywhere in the first 60 m ahead (a new route
+     * after a wrong guess at a junction) it takes [target] at once: easing that far swung the road round through the
+     * side for most of a second (the demo drive, 9 Dec 2026: "the roads jump all over the place, the car slides").
+     */
+    fun ease(eased: FloatArray, target: FloatArray, share: Float): FloatArray {
+        if (eased.size != target.size) return target.copyOf()
+        var worst = 0f
+        val last = minOf(target.size / 2 - 1, CAR_INDEX + (60f / STEP).toInt())
+        for (i in CAR_INDEX..last) worst = maxOf(worst, kotlin.math.hypot(eased[2 * i] - target[2 * i], eased[2 * i + 1] - target[2 * i + 1]))
+        if (worst > SNAP_M) { System.arraycopy(target, 0, eased, 0, target.size); return eased }
+        for (i in eased.indices) eased[i] += (target[i] - eased[i]) * share
+        return eased
+    }
+    const val SNAP_M = 15f
+
+    /**
      * [shape] (as [build] makes it) carried along by what moved under the car since it was made ([step], see
      * [MapRoad.Glide.step]) and laid out again from the car: point [CAR_INDEX] the one nearest the car, the others
      * [STEP] apart along it. The drawing eases from this rather than from where the road was last frame, so in a

@@ -408,7 +408,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             // The road is picked with that heading too: the GPS bearing lags about a second behind the car, so turning
             // onto a roundabout or into a side road it kept the car on the road it had just left - the route jumped
             // 39-57 m and back (simulated with a 1 s lag; owner, 9 Dec: "still off around intersections and roundabouts").
-            val fix = MapMatcher.Fix(lat, lon, heading, (speed ?: 0f).toDouble(), (accuracy ?: 25f).toDouble())
+            val fix = MapMatcher.Fix(lat, lon, heading, (speed ?: 0f).toDouble(), (accuracy ?: 25f).toDouble(), headingTrusted = motion.hasHeading())
             // The indicator stalk (steady bits, not the blinking lamps; hazards = both or neither): the route ahead turns that way.
             val body = com.daand.drivemusic.obd.ObdManager.body()
             val hint = when { body?.indicatorLeft == true && body.indicatorRight != true -> -1

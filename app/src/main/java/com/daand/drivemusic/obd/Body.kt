@@ -72,16 +72,20 @@ data class Body(
      * blinks, so it counts for [HOLD_MS] after it was last seen lit (readings come every couple of seconds).
      */
     class Blinkers {
-        private var flasherSeenAt = 0L
+        private var hazardsSeenAt = Long.MIN_VALUE / 2
+        private var stalkSeenAt = Long.MIN_VALUE / 2
         var left = false; private set
         var right = false; private set
         fun update(b: Body?, now: Long) {
             if (b == null || now - b.at > STALE_MS) { left = false; right = false; return }
-            if (b.flasher == true) flasherSeenAt = b.at
             val l = b.indicatorLeft == true; val r = b.indicatorRight == true
-            val hazards = !l && !r && now - flasherSeenAt < HOLD_MS
+            if (l || r) stalkSeenAt = b.at
+            // A lamp lit with the stalk off is the hazards - unless the stalk was on just before: that is the
+            // indicator's last blink after a turn (it showed as 4 s of hazards after every turn).
+            if (b.flasher == true && !l && !r && b.at - stalkSeenAt > STALK_GRACE_MS) hazardsSeenAt = b.at
+            val hazards = !l && !r && now - hazardsSeenAt < HOLD_MS
             left = l || hazards; right = r || hazards
         }
-        companion object { const val HOLD_MS = 4_000L }
+        companion object { const val HOLD_MS = 4_000L; const val STALK_GRACE_MS = 2_000L }
     }
 }

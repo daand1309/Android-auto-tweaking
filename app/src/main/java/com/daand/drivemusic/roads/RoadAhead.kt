@@ -811,7 +811,9 @@ object RoadAhead {
                     val endV = next - step
                     val k = key(w.latE6[endV], w.lonE6[endV])
                     if (++hops > MAX_HOPS) break
-                    val heading = recentHeading(px, py) ?: break
+                    // The way's own last stretch when nothing has been walked yet: the car stands on the way's end
+                    // point (a fix right on a junction). Giving up there left no road ahead for a whole second.
+                    val heading = recentHeading(px, py) ?: endHeading(way, endV, step) ?: break
                     val c = (if (plan != null) decide(way, endV, step, heading, travelled, plan, atEnd = true, used = used) else choose(k, way, endV, heading, against)) ?: break
                     way = c.way; step = c.dir; next = c.vertex + c.dir
                     plan?.visited?.add(way)
@@ -835,7 +837,7 @@ object RoadAhead {
                 val after = next + step
                 // A junction on the way: which way will the car go? (Only with a plan, and only where roads meet.)
                 if (plan != null && after in 0 until w.size && refsAt(key(w.latE6[next], w.lonE6[next])).size > 1) {
-                    val heading = recentHeading(px, py)
+                    val heading = recentHeading(px, py) ?: endHeading(way, next, step)
                     val c = if (heading == null) null else decide(way, next, step, heading, travelled, plan, atEnd = false, used = used)
                     if (c != null && ++hops <= MAX_HOPS) {
                         way = c.way; step = c.dir; next = c.vertex + c.dir
@@ -993,6 +995,14 @@ object RoadAhead {
                 for (v in intArrayOf(0, w.size - 1)) for (r in refsAt(key(w.latE6[v], w.lonE6[v]))) if (ways[r.way].roundabout && r.way !in out) todo += r.way
             }
             return out
+        }
+
+        /** The direction way [wi] arrives at vertex [v] in, travelling along [step] (degrees), or null. */
+        private fun endHeading(wi: Int, v: Int, step: Int): Double? {
+            var u = v - step
+            while (u in 0 until ways[wi].size && hypot(xs[wi][v] - xs[wi][u], ys[wi][v] - ys[wi][u]) < 0.5) u -= step
+            if (u !in 0 until ways[wi].size) return null
+            return MapMatcher.bearing(xs[wi][v] - xs[wi][u], ys[wi][v] - ys[wi][u])
         }
 
         /** Direction of the last ~15 m of the path so far (degrees), or null if there is none. */

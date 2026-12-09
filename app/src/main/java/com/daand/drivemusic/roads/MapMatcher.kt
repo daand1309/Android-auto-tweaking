@@ -29,6 +29,12 @@ class MapMatcher(private val source: RoadSource) {
         val bearingDeg: Double?,
         val speedMps: Double,
         val accuracyM: Double,
+        /**
+         * [bearingDeg] is the car's own heading (the gyro's, [com.daand.drivemusic.drive.CarMotion]), good at any
+         * speed - not a GPS bearing, which means nothing standing still. Without this the road was drawn the wrong
+         * way round when parked or pulling away, until 7 km/h.
+         */
+        val headingTrusted: Boolean = false,
     )
 
     class Match(
@@ -62,7 +68,7 @@ class MapMatcher(private val source: RoadSource) {
         val radius = max(MIN_RADIUS_M, 2 * fix.accuracyM)
         val frame = LocalFrame(fix.lat, fix.lon)
         val prev = last
-        val usable = fix.bearingDeg != null && fix.speedMps >= MIN_SPEED_FOR_HEADING
+        val usable = fix.bearingDeg != null && (fix.headingTrusted || fix.speedMps >= MIN_SPEED_FOR_HEADING)
         val best = HashMap<Int, Match>()
         for (way in source.waysNear(fix.lat, fix.lon, radius)) {
             val m = scoreWay(way, frame, fix, usable, prev, radius) ?: continue

@@ -73,6 +73,16 @@ class BodyTest {
         bl.update(right, 7_000L + Body.STALE_MS + 1); assertFalse("an old reading shows nothing", bl.right)
     }
 
+    @Test fun theIndicatorsLastBlinkIsNotTheHazards() {
+        // Right indicator on (stalk + lamp), then the stalk back with the lamp still caught lit: no hazards.
+        val bl = Body.Blinkers()
+        val on = Body(indicatorRight = true, flasher = true, at = 1_000L)
+        bl.update(on, 1_000L); assertTrue(bl.right); assertFalse(bl.left)
+        val after = Body(indicatorRight = false, indicatorLeft = false, flasher = true, at = 1_500L)
+        bl.update(after, 1_600L); assertFalse("no hazards after a turn", bl.left || bl.right)
+        bl.update(Body(flasher = false, at = 2_500L), 2_600L); assertFalse(bl.left || bl.right)
+    }
+
     @Test fun theCarShowsWhatsOpen() {
         val car = CarSnapshot(at = 1L, rpm = 0, coolantC = 80, ambientC = 7, fuelPct = 50)
         val tailgate = Body.decode(with(0x7E, 0, 5, false), 1L)

@@ -117,6 +117,34 @@ class RoadBench {
             }
             out.appendLine()
             out.appendLine("on the map at $onMap of ${stations.size} moments")
+
+            // The whole demo on film (owner, 9 Dec 2026: "are you able to watch all of the frames from the drive?"):
+            // screen recordings of the drive from the start (demo_film_1..3.mp4, 160 s each) and what the road was
+            // every half second (film.txt).
+            DemoDrive.jumpTo(0)
+            val film = StringBuilder("ms_into_demo km/h rpm map mid(m) sides marks ind_left ind_right\n")
+            val filming = java.util.concurrent.atomic.AtomicBoolean(true)
+            val logger = Thread {
+                val t0 = SystemClock.elapsedRealtime()
+                while (filming.get()) {
+                    val r = dm!!.lastRoad
+                    val live = com.daand.drivemusic.obd.ObdManager.live()
+                    val b = com.daand.drivemusic.obd.ObdManager.body()
+                    film.append(String.format(java.util.Locale.ROOT, "%6d %3d %4d %3s %6s %3d %4d %s %s\n", SystemClock.elapsedRealtime() - t0,
+                        live?.speedKmh ?: -1, live?.rpm ?: -1, if (r?.fromMap == true) "yes" else "no",
+                        r?.let { "%.1f".format(java.util.Locale.ROOT, middleFromCar(it.centre)) } ?: "-",
+                        r?.sideRoads?.size ?: 0, r?.marks?.count ?: 0, b?.indicatorLeft == true, b?.indicatorRight == true))
+                    SystemClock.sleep(500)
+                }
+            }.apply { start() }
+            for (part in 1..3) shell("screenrecord --time-limit 160 --bit-rate 2000000 /data/local/tmp/screens/demo_film_$part.mp4")
+            filming.set(false)
+            logger.join(2_000)
+            runCatching {
+                val f = java.io.File(ctx.getExternalFilesDir(null), "film.txt")
+                f.writeText(film.toString())
+                shell("cp ${f.absolutePath} /data/local/tmp/screens/film.txt")
+            }
             instr.runOnMainSync { dm!!.finish() }
             SystemClock.sleep(1_500)
             assertTrue("the demo's road comes from the map (at $onMap of ${stations.size})", onMap >= stations.size / 2)

@@ -122,7 +122,7 @@ class RoadDriveSimTest {
             if (map != null && ahead == null) empty++
             val target = RoadShape.build(k, null, ahead)
             val share = 1f - Math.pow(0.7, frameMs / 100.0).toFloat()
-            val e = eased?.let { RoadShape.follow(it, glide.step) }?.also { for (i in it.indices) it[i] += (target[i] - it[i]) * share }
+            val e = eased?.let { RoadShape.ease(RoadShape.follow(it, glide.step), target, share) }
                 ?: target.copyOf()
             eased = e
             val i60 = RoadShape.CAR_INDEX + 30
