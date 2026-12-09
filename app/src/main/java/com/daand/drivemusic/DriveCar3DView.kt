@@ -368,16 +368,16 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     }
 
     /** A polyline on the ground (model units, x y pairs) in [frame]'s perspective, broken where it passes the camera. */
-    private fun strokeGround(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, pts: FloatArray, paint: Paint) {
-        roadPath.reset()
+    /** A ground polyline appended to [into] (many lines, one draw: the edges, the lane lines' dashes). */
+    private fun lineInto(dst: RectF, g: DriveCar.Ground, frame: Int, pts: FloatArray, into: android.graphics.Path) {
         var open = false
         for (i in 0 until pts.size / 2) {
             if (!g.project(frame, pts[2 * i], pts[2 * i + 1], gp)) { open = false; continue }
             val x = dst.left + gp.x * dst.width(); val y = dst.top + gp.y * dst.height()
-            if (open) roadPath.lineTo(x, y) else { roadPath.moveTo(x, y); open = true }
+            if (open) into.lineTo(x, y) else { into.moveTo(x, y); open = true }
         }
-        canvas.drawPath(roadPath, paint)
     }
+    private val linesPath = android.graphics.Path()
 
     /**
      * The road in [frame]'s perspective: where it goes (straight, or bending with the car and the map), its
@@ -442,18 +442,23 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val rb = rainbowNow()
         edgePaint.color = rb ?: EDGE_COLOR; dashPaint.color = rb ?: DASH_COLOR
         edgePaint.strokeWidth = 2f * d
-        for (e in geo.edges) strokeGround(canvas, dst, g, frame, e, edgePaint)
-        for (e in geo.ringEdges) strokeGround(canvas, dst, g, frame, e, edgePaint)
+        // Every edge in one path, every lane line and dash in another: one draw each instead of dozens.
+        linesPath.reset()
+        for (e in geo.edges) lineInto(dst, g, frame, e, linesPath)
+        for (e in geo.ringEdges) lineInto(dst, g, frame, e, linesPath)
+        if (!linesPath.isEmpty) canvas.drawPath(linesPath, edgePaint)
         dashPaint.strokeWidth = 3f * d; dashPaint.style = Paint.Style.STROKE
-        for (sl in geo.solid) strokeGround(canvas, dst, g, frame, sl, dashPaint)
+        linesPath.reset()
+        for (sl in geo.solid) lineInto(dst, g, frame, sl, linesPath)
         val u = DriveCar.METRES_PER_UNIT.toFloat()
         for (ln in geo.layout.lines) if (ln.dashed) {
             // The dashes' phase as of when the road was worked out: the ground shift moves them on from there.
             for (dash in com.daand.drivemusic.drive.RoadShape.dashes(geo.centreM, travelledAtGeo * u, offsetX = ln.offset)) {
                 for (k in dash.indices) dash[k] /= u
-                strokeGround(canvas, dst, g, frame, dash, dashPaint)
+                lineInto(dst, g, frame, dash, linesPath)
             }
         }
+        if (!linesPath.isEmpty) canvas.drawPath(linesPath, dashPaint)
         // White paint the map knows: lane arrows, zebras, shark's teeth, stop lines.
         markPaint.color = rb ?: MARK_COLOR
         if (skip and SKIP_MARKS == 0) fillGround(canvas, g, frame, dst, geo.marks.white, markPaint)
