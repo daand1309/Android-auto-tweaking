@@ -444,7 +444,11 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   read it in the owner's next log before more speed work. The PERF line also gives render thread and GPU ms per frame (on the emulator the app's own drawing was 2-5 ms of
   60-80 ms frames: the cost is rasterising, not Kotlin). RoadBench's "cost at 04_junction" table times the demo with
   one layer left out at a time (`DriveCar3DView.benchSkip`, `SKIP_*` bits: car parks, cycle paths, roads around, paint,
-  buildings, signs/lights, fade layer, antialias) - read it before choosing what to cut. RoadBench now also fetches cycle paths + signs ("signs" column).
+  buildings, signs/lights, fade layer, antialias) - read it before choosing what to cut.
+  **Second bench area, Leiden** (owner, 9 Dec): `RoadBench.theRoadThroughLeiden` drives androidTest asset
+  `demo/leiden.txt` (`plan_route.py roads-nl.bin <out> leiden`, 11 km ring + centre, waypoints snapped by street name;
+  `DemoDrive.useRoute`) -> `leiden_*.png` + `leiden.txt` (a moment every 100 s + the cost table at the busiest).
+  Drive Mode also skips ground pieces wholly outside the fade's oval (`DriveCar3DView.mayShow`). RoadBench now also fetches cycle paths + signs ("signs" column).
   **v3 map counted as none (1.452)**: `RoadPack.peek` (the store's "is a map on the phone?") still took versions 1..2
   while the reader took 1..3, so a downloaded v3 road / cycle map showed as not installed (map settings hidden, the demo
   button asking for a download, RoadBench timing out). Both now use `RoadPack.MAX_VERSION`; `RoadPackTest.everyPack...`

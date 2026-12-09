@@ -129,29 +129,7 @@ class RoadBench {
             out.appendLine()
             out.appendLine("on the map at $onMap of ${stations.size} moments")
 
-            // What each layer costs (9 Dec 2026, owner: "terrible performance again"): park at a busy junction and time
-            // 4 s with one layer left out at a time, then with all of them left out. The difference to "all on" is
-            // that layer's share; on the emulator only the comparison between rows means anything.
-            out.appendLine()
-            out.appendLine("cost at 04_junction   frames(4s) p50 p90")
-            val variants = listOf("all on" to 0, "no car parks" to DriveCar3DView.SKIP_PARKING,
-                "no cycle paths" to DriveCar3DView.SKIP_CYCLE, "no roads around" to DriveCar3DView.SKIP_AROUND,
-                "no paint" to DriveCar3DView.SKIP_MARKS, "no buildings" to DriveCar3DView.SKIP_BUILDINGS,
-                "no signs/lights" to DriveCar3DView.SKIP_SIGNS, "no fade layer" to DriveCar3DView.SKIP_FADE,
-                "no antialias" to DriveCar3DView.SKIP_AA, "all left out" to 255)
-            try {
-                for ((name, bits) in variants) {
-                    DemoDrive.jumpTo(69_000L - 6_000L)
-                    DriveCar3DView.benchSkip = bits
-                    SystemClock.sleep(2_000)
-                    shell("dumpsys gfxinfo ${ctx.packageName} reset")
-                    SystemClock.sleep(4_000)
-                    val gfx = String(shell("dumpsys gfxinfo ${ctx.packageName}")).lines().map { it.trim() }
-                    fun stat(n: String) = gfx.firstOrNull { it.startsWith(n) }?.substringAfter(":")?.trim()?.substringBefore(" ") ?: "-"
-                    out.appendLine(String.format(java.util.Locale.ROOT, "%-21s %6s %4s %4s", name,
-                        stat("Total frames rendered"), stat("50th percentile"), stat("90th percentile")))
-                }
-            } finally { DriveCar3DView.benchSkip = 0 }
+            costTable(out, "04_junction", 69_000L)
 
             // The whole demo on film (owner, 9 Dec 2026: "are you able to watch all of the frames from the drive?"):
             // screen recordings of the drive from the start (demo_film_1..3.mp4, 160 s each) and what the road was
@@ -191,6 +169,107 @@ class RoadBench {
                 val f = java.io.File(ctx.getExternalFilesDir(null), "bench.txt")
                 f.writeText(text)
                 shell("cp ${f.absolutePath} /data/local/tmp/screens/bench.txt")
+            }
+        }
+    }
+
+    /** Frames, p50 and p90 of the last [ms] (Android's own frame statistics). */
+    private fun timed(ms: Long): String {
+        shell("dumpsys gfxinfo ${ctx.packageName} reset")
+        SystemClock.sleep(ms)
+        val gfx = String(shell("dumpsys gfxinfo ${ctx.packageName}")).lines().map { it.trim() }
+        fun stat(n: String) = gfx.firstOrNull { it.startsWith(n) }?.substringAfter(":")?.trim()?.substringBefore(" ") ?: "-"
+        return "%6s %4s %4s".format(java.util.Locale.ROOT, stat("Total frames rendered"), stat("50th percentile"), stat("90th percentile"))
+    }
+
+    /**
+     * What each layer costs (9 Dec 2026, owner: "terrible performance again"): stand at [atMs] of the demo and time
+     * 4 s with one layer left out at a time, then all of them. The difference to "all on" is that layer's share; on
+     * the emulator only the comparison between rows means anything.
+     */
+    private fun costTable(out: StringBuilder, where: String, atMs: Long) {
+        out.appendLine()
+        out.appendLine(String.format(java.util.Locale.ROOT, "cost at %-12s frames(4s) p50 p90", where))
+        val variants = listOf("all on" to 0, "no car parks" to DriveCar3DView.SKIP_PARKING,
+            "no cycle paths" to DriveCar3DView.SKIP_CYCLE, "no roads around" to DriveCar3DView.SKIP_AROUND,
+            "no paint" to DriveCar3DView.SKIP_MARKS, "no buildings" to DriveCar3DView.SKIP_BUILDINGS,
+            "no signs/lights" to DriveCar3DView.SKIP_SIGNS, "no fade layer" to DriveCar3DView.SKIP_FADE,
+            "no antialias" to DriveCar3DView.SKIP_AA, "all left out" to 255)
+        try {
+            for ((name, bits) in variants) {
+                DemoDrive.jumpTo(atMs - 6_000L)
+                DriveCar3DView.benchSkip = bits
+                SystemClock.sleep(2_000)
+                out.appendLine(String.format(java.util.Locale.ROOT, "%-21s %s", name, timed(4_000)))
+            }
+        } finally { DriveCar3DView.benchSkip = 0 }
+    }
+
+    /**
+     * The second area (owner, 9 Dec 2026: "run a new test in a new area"): a loop through Leiden's ring and centre
+     * (androidTest assets demo/leiden.txt, tools/demo/plan_route.py ... leiden) - far busier than Noordwijk: more
+     * roads, lights, signs and buildings. Photographs and times a moment every 100 s (leiden_*.png, leiden.txt) and
+     * the cost table at the busiest one. Fails only if the map can't be had or the road isn't from it at half of them.
+     */
+    @Test fun theRoadThroughLeiden() {
+        shell("mkdir -p /data/local/tmp/screens"); shell("settings put secure immersive_mode_confirmations confirmed")
+        val out = StringBuilder()
+        out.appendLine("Bijrijder road bench - Leiden (${android.os.Build.MODEL}, API ${android.os.Build.VERSION.SDK_INT})")
+        val route = instr.context.assets.open("demo/leiden.txt").bufferedReader().use { com.daand.drivemusic.drive.DemoRoute.parse(it.readText()) }
+        assertNotNull("the Leiden route reads", route)
+        val p = Prefs(ctx)
+        val before = listOf(p.realRoad, p.buildings3d, p.trafficLights, p.parking, p.roadMarkings, p.cyclePaths, p.roadSigns)
+        try {
+            p.autoOpenDriveMode = false; p.showSplash = false
+            p.realRoad = true; p.buildings3d = true; p.trafficLights = true; p.parking = true; p.roadMarkings = true
+            p.cyclePaths = true; p.roadSigns = true
+            for ((what, store) in listOf("road map" to RoadPackStore, "traffic lights" to SignalPackStore, "buildings" to BuildingPackStore,
+                    "car parks" to ParkingPackStore, "road markings" to MarkingPackStore, "cycle paths" to CyclePackStore, "traffic signs" to SignPackStore))
+                out.appendLine("$what: ${fetch(store)}")
+            assertTrue("the road map downloaded", RoadPackStore.installed(ctx) != null)
+            DemoDrive.useRoute(route)
+            ctx.startActivity(Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            var tries = 0
+            while (driveMode() == null && tries++ < 50) SystemClock.sleep(200)
+            val dm = driveMode()
+            assertNotNull("Drive Mode opened", dm)
+            out.appendLine()
+            out.appendLine("moment   km/h  map  mid(m) sides around blds lights parks marks signs limit  frames(4s) p50 p90")
+            var onMap = 0; var n = 0; var busiest = 30_000L; var most = -1
+            var at = 30_000L
+            while (at < route!!.totalMs - 10_000L) {
+                DemoDrive.jumpTo(at - 8_000L)
+                SystemClock.sleep(4_000)
+                val timing = timed(4_000)
+                val name = "leiden_%04d".format(java.util.Locale.ROOT, at / 1000)
+                snap(name)
+                val r = dm!!.lastRoad
+                val live = com.daand.drivemusic.obd.ObdManager.live()
+                n++; if (r?.fromMap == true) onMap++
+                val load = (r?.network?.size ?: 0) + (r?.buildings?.size ?: 0) + (r?.marks?.count ?: 0)
+                if (load > most) { most = load; busiest = at }
+                out.appendLine(String.format(java.util.Locale.ROOT, "%-8s %4d %4s %7s %5d %6d %4d %6d %5d %5d %5d %5s",
+                    "${at / 1000} s", live?.speedKmh ?: -1, if (r?.fromMap == true) "yes" else "no",
+                    r?.let { "%.1f".format(java.util.Locale.ROOT, middleFromCar(it.centre)) } ?: "-",
+                    r?.sideRoads?.size ?: 0, r?.network?.size ?: 0, r?.buildings?.size ?: 0, r?.signals?.size ?: 0,
+                    r?.parking?.size ?: 0, r?.marks?.count ?: 0, r?.signs?.size ?: 0, r?.speedLimitKmh?.takeIf { it > 0 }?.toString() ?: "-") + "  " + timing)
+                at += 100_000L
+            }
+            out.appendLine()
+            out.appendLine("on the map at $onMap of $n moments")
+            costTable(out, "${busiest / 1000} s", busiest)
+            instr.runOnMainSync { dm!!.finish() }
+            SystemClock.sleep(1_500)
+            assertTrue("Leiden's road comes from the map (at $onMap of $n)", onMap >= n / 2)
+        } finally {
+            DemoDrive.useRoute(null)
+            p.realRoad = before[0]; p.buildings3d = before[1]; p.trafficLights = before[2]; p.parking = before[3]; p.roadMarkings = before[4]; p.cyclePaths = before[5]; p.roadSigns = before[6]
+            val text = out.toString()
+            println("----- Leiden bench -----\n$text")
+            runCatching {
+                val f = java.io.File(ctx.getExternalFilesDir(null), "leiden.txt")
+                f.writeText(text)
+                shell("cp ${f.absolutePath} /data/local/tmp/screens/leiden.txt")
             }
         }
     }

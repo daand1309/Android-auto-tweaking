@@ -190,6 +190,9 @@ object DemoDrive {
     private val feeds = java.util.concurrent.CopyOnWriteArrayList<LocationFeed>()
     private val main = Handler(Looper.getMainLooper())
 
+    /** The test bench's other area (Leiden): drive [r] instead of the Noordwijk loop; null = back to Noordwijk. */
+    fun useRoute(r: DemoRoute?) { route = r }
+
     /** Starts (or restarts) the demo from the beginning; false if the route couldn't be read. */
     fun start(ctx: Context): Boolean {
         val r = route ?: runCatching { ctx.assets.open(ASSET).bufferedReader().use { DemoRoute.parse(it.readText()) } }.getOrNull()
