@@ -421,6 +421,18 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   part-move settles back (8 s). `RoadAhead.compute(laneLeftM)` -> `Result.carOffsetM` (shift) + `laneLeftM` ->
   `MapRoad.layout` -> `RoadLayout.of(..., carLeftM)`. Drive log MAP line: "lane changes followed Nx". Tests
   `LaneTrackerTest` (3-lane motorway, 1 deg heading error, a 1.7 deg/s bend, 10 min: no false change).
+- **Traffic signs + municipality borders (9 Dec 2026)**: owner: "municipality borders with a Dutch sign, also general
+  traffic signs if the data exist". `tools/roads/build_signs.py` -> `signs-nl.bin` ("DMTS" v1: 12-byte records lat/lon/
+  code/facing (1.5 deg)/value + a name table) from NDW's traffic-sign API v4 (whole NL, ~250 MB gz, CC-BY 4.0; `bearing`
+  = the direction of travel the sign is for, mostly a compass quarter) and PDOK Gemeentegebied (CC-BY 4.0): kept A1 (km/h
+  from the road map's maxspeed 15 m on), B1, B2, B6, B7, C2, E1, E4, H1/H2 (townName), and a BORDER sign each way where a
+  car road crosses a municipality border (named after the one ahead). Streams with ijson (json.load of 1.2 GB OOMs);
+  shapely 2.2.0 / ijson 3.6.0 pinned (the self-test `cmp`s signs-test.bin). `roads.yml` step continue-on-error.
+  App: `roads/SignPack` + `SignPackStore` (autoInstall), `RoadAhead.compute(signs)` -> `Result.signs` (`signsAhead`:
+  <= 150 m, within half-width + 7 m, facing +-60 deg, not past the road's end, repeats within 20 m once, max 8),
+  `MapRoad.signs` (pole 0.9 m beyond the right edge, signs within 6 m share a pole, `level`), `DriveCar3DView.drawSigns`
+  (face-on Dutch sign art; "Gemeente" + name on blue). Setting "Traffic signs and municipality borders"
+  (`Prefs.roadSigns`, default on). Tests `SignPackTest` (`tools/roads/test/make_signs_test.py`).
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

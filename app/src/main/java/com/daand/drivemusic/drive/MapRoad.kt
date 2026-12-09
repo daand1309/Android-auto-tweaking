@@ -308,6 +308,35 @@ object MapRoad {
         }
         return out
     }
+    /**
+     * The road signs by the road ahead ([RoadAhead.Result.signs]), moved on like [signals]: each on a pole just off
+     * the road's right edge (Dutch signs stand on the right). Signs within [SIGN_STACK_M] of the one before share its
+     * pole, one above the other ([RoadAround.Sign.level]). Passed signs are left out.
+     */
+    fun signs(r: RoadAhead.Result, pose: Pose, drivenM: Float): List<RoadAround.Sign> {
+        if (r.signs.isEmpty()) return emptyList()
+        val rightM = layout(r).rightEdge
+        val out = ArrayList<RoadAround.Sign>(r.signs.size)
+        var lastAhead = Float.NEGATIVE_INFINITY; var level = 0
+        var lastX = 0f; var lastY = 0f
+        for (s in r.signs) {
+            val ahead = s.aheadM - drivenM
+            if (ahead < -SIGNAL_PASSED_M) continue
+            val stacked = out.isNotEmpty() && s.aheadM - lastAhead < SIGN_STACK_M && level < 2
+            if (stacked) { level++; out += RoadAround.Sign(lastX, lastY, out.last().aheadM, s.code, s.value, s.text, level); continue }
+            val lx = -s.dy; val ly = s.dx
+            val across = rightM - SIGN_OUT_M - r.carOffsetM
+            val px = s.x + lx * across; val py = s.y + ly * across
+            lastX = pose.x(px, py); lastY = pose.y(px, py); lastAhead = s.aheadM; level = 0
+            out += RoadAround.Sign(lastX, lastY, ahead, s.code, s.value, s.text, 0)
+        }
+        return out
+    }
+    /** Signs closer together than this along the road share one pole. */
+    const val SIGN_STACK_M = 6f
+    /** A sign's pole stands this far beyond the road's right edge. */
+    const val SIGN_OUT_M = 0.9f
+
     /** A light passed this long ago is no longer drawn. */
     const val SIGNAL_PASSED_M = 4f
     /** The painted stop line's width along the road (CROW: 0.3 m; a touch wider reads better at a distance). */
@@ -497,6 +526,9 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             }.open(ctx) else null,
             if (prefs.cyclePaths || DemoDrive.active) com.daand.drivemusic.roads.CyclePackStore.also {
                 com.daand.drivemusic.quietly("updating the cycle-path map") { it.maybeUpdate(ctx) }
+            }.open(ctx) else null,
+            if (prefs.roadSigns || DemoDrive.active) com.daand.drivemusic.roads.SignPackStore.also {
+                com.daand.drivemusic.quietly("updating the traffic-signs map") { it.maybeUpdate(ctx) }
             }.open(ctx) else null)
         thread = HandlerThread("road-map").also { it.start(); worker = Handler(it.looper) }
         startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; offMapMoving = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0

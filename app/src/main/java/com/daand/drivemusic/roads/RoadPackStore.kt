@@ -313,6 +313,16 @@ object MarkingPackStore : MapPackStore<SignalPack>("markings-nl.bin", "road-mark
     override val autoInstall = true
 }
 
+/** Road signs and municipality borders (`signs-nl.bin`: NDW's traffic-sign database, PDOK's borders). */
+object SignPackStore : MapPackStore<SignPack>("signs-nl.bin", "traffic-signs map") {
+    override fun peek(f: File) = SignPack.peek(f)
+    override fun openPack(f: File) = SignPack.open(f)
+    override fun wanted(p: Prefs) = p.realRoad && p.roadSigns
+    override fun checkedAt(p: Prefs) = p.signsCheckedAt
+    override fun setCheckedAt(p: Prefs, at: Long) { p.signsCheckedAt = at }
+    override val autoInstall = true
+}
+
 /** The garages list (`garages-nl.txt`, small): which garages publish live free spaces, and where. */
 object GaragePackStore : MapPackStore<GaragePack>("garages-nl.txt", "garages list") {
     override fun peek(f: File) = GaragePack.peek(f)

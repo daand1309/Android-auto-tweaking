@@ -36,7 +36,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install pyosmium
-        run: pip install osmium numpy scipy
+        run: pip install osmium numpy scipy shapely==2.2.0 ijson==3.6.0
 
       - name: Self-test on the synthetic scene
         run: |
@@ -56,6 +56,9 @@ jobs:
           python tools/roads/build_roads.py tools/roads/test/roads-test.osm "$RUNNER_TEMP/cycle-test.bin" \
             --date 20261209 --index flex_mem --verify --cycleways
           cmp "$RUNNER_TEMP/cycle-test.bin" app/src/test/resources/cycle-test.bin
+          python tools/roads/build_signs.py tools/roads/test/signs-test.json tools/roads/test/gemeenten-test.json \
+            app/src/test/resources/roads-test.bin "$RUNNER_TEMP/signs-test.bin" --date 20261209 --verify
+          cmp "$RUNNER_TEMP/signs-test.bin" app/src/test/resources/signs-test.bin
           python tools/roads/build_garages.py --self-test
           python tools/roads/test/test_wkd.py
 
@@ -100,6 +103,23 @@ jobs:
           python tools/roads/build_roads.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/roads-nl.bin --verify "${WKD[@]}"
           rm -rf "$RUNNER_TEMP/wkd"
           (cd dist && sha256sum roads-nl.bin > roads-nl.bin.sha256 && cat roads-nl.bin.sha256 && ls -l roads-nl.bin)
+
+      - name: Build signs-nl.bin
+        # Traffic signs (NDW's national sign database, CC-BY 4.0) + municipality border signs where roads cross a
+        # border (PDOK / Kadaster Bestuurlijke Gebieden, CC-BY 4.0). If either can't be had, the last published stays.
+        continue-on-error: true
+        run: |
+          curl -fL --retry 6 --retry-delay 20 --retry-all-errors --connect-timeout 30 --max-time 1800 \
+            -H "Accept-Encoding: gzip" -o "$RUNNER_TEMP/ndw-signs.json.gz" \
+            "https://data.ndw.nu/api/rest/static-road-data/traffic-signs/v4/current-state"
+          curl -fL --retry 6 --retry-delay 20 --retry-all-errors --connect-timeout 30 -o "$RUNNER_TEMP/gemeenten.json" \
+            "https://service.pdok.nl/kadaster/bestuurlijkegebieden/wfs/v1_0?request=GetFeature&service=WFS&version=2.0.0&typeName=bestuurlijkegebieden:Gemeentegebied&outputFormat=json&srsName=EPSG:4326"
+          ls -l "$RUNNER_TEMP/ndw-signs.json.gz" "$RUNNER_TEMP/gemeenten.json"
+          python tools/roads/build_signs.py "$RUNNER_TEMP/ndw-signs.json.gz" "$RUNNER_TEMP/gemeenten.json" dist/roads-nl.bin \
+            dist/signs-nl.bin.new --verify
+          mv dist/signs-nl.bin.new dist/signs-nl.bin
+          rm -f "$RUNNER_TEMP/ndw-signs.json.gz" "$RUNNER_TEMP/gemeenten.json"
+          (cd dist && sha256sum signs-nl.bin > signs-nl.bin.sha256 && cat signs-nl.bin.sha256 && ls -l signs-nl.bin)
 
       - name: Build signals-nl.bin
         # Where the traffic lights on car roads stand (not their live state: that isn't public).
@@ -153,9 +173,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           DATE=$(date -u +%Y-%m-%d)
-          NOTES="Offline road, cycle-path, road-marking, traffic-light, building and car park map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL; speed limits, road widths and lanes where OSM has none from Rijkswaterstaat's Wegkenmerkendatabase, CC-0; the garages with live free spaces from the RDW's open parking data). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, cycleways-nl.bin, signals-nl.bin, markings-nl.bin, buildings-nl.bin, parking-nl.bin and garages-nl.txt from here by itself."
+          NOTES="Offline road, cycle-path, road-marking, traffic-light, building and car park map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL; speed limits, road widths and lanes where OSM has none from Rijkswaterstaat's Wegkenmerkendatabase, CC-0; the garages with live free spaces from the RDW's open parking data; traffic signs from NDW's traffic-sign database, CC-BY 4.0; municipality borders from PDOK / Kadaster Bestuurlijke Gebieden, CC-BY 4.0). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, cycleways-nl.bin, signals-nl.bin, markings-nl.bin, buildings-nl.bin, parking-nl.bin, signs-nl.bin and garages-nl.txt from here by itself."
           FILES=(dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/signals-nl.bin dist/signals-nl.bin.sha256 dist/markings-nl.bin dist/markings-nl.bin.sha256 dist/cycleways-nl.bin dist/cycleways-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 dist/parking-nl.bin dist/parking-nl.bin.sha256)
           [ -s dist/garages-nl.txt ] && FILES+=(dist/garages-nl.txt dist/garages-nl.txt.sha256)
+          [ -s dist/signs-nl.bin ] && FILES+=(dist/signs-nl.bin dist/signs-nl.bin.sha256)
           if ! gh release view roads --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create roads "${FILES[@]}" \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \

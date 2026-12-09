@@ -1506,6 +1506,17 @@ class MainActivity : Activity() {
             text(if (dutch) "De vrijliggende fietspaden uit OpenStreetMap, roodbruin naast de weg (fietsstroken op de weg zelf horen bij de wegmarkering)."
                  else "Separate cycle paths from OpenStreetMap, red-brown beside the road (cycle lanes on the road itself are part of the road markings).")
         }
+        switch(if (dutch) "Verkeersborden en gemeentegrenzen" else "Traffic signs and municipality borders", prefs.roadSigns) { prefs.roadSigns = it; render() }
+        if (prefs.roadSigns) {
+            mapPackRows(com.daand.drivemusic.roads.SignPackStore, if (dutch) "Verkeersbordenkaart" else "Traffic-signs map",
+                if (dutch) "Download de verkeersbordenkaart" else "Download the traffic-signs map", dutch)
+            text(if (dutch) "Borden naast de weg vooruit, uit de landelijke verkeersbordendatabase van de NDW: maximumsnelheid, voorrang, stop, " +
+                    "eenrichtingsverkeer, parkeren en de plaatsnaamborden. Waar de weg een andere gemeente in gaat een blauw gemeentebord " +
+                    "(grenzen van PDOK / Kadaster). Niet elk bord is even recent opgenomen. Gegevens: NDW en PDOK / Kadaster, CC-BY 4.0."
+                 else "Signs beside the road ahead, from NDW's national traffic-sign database: speed limits, priority, give way, stop, " +
+                    "no entry, parking and the place-name signs. Where the road enters another municipality, a blue municipality sign " +
+                    "(borders from PDOK / Kadaster). Not every sign was recorded equally recently. Data: NDW and PDOK / Kadaster, CC-BY 4.0.")
+        }
         switch(if (dutch) "Files op de weg vooruit" else "Traffic jams on the road ahead", prefs.trafficJams) { prefs.trafficJams = it; render() }
         if (prefs.trafficJams) text(if (dutch) "Live van de NDW (de Nationale Databank Wegverkeersgegevens), elke 2 minuten: hoe ver de file is en hoeveel vertraging, en de weg rood waar hij staat. " +
                 "De hele landelijke lijst wordt opgehaald, je positie wordt niet verstuurd. Ongeveer 10 MB per uur rijden."

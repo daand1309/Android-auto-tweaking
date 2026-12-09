@@ -1,0 +1,125 @@
+{
+"type": "FeatureCollection",
+"features": [
+{
+"type": "Feature",
+"geometry": {
+"type": "Point",
+"coordinates": [
+5.0027173,
+52.004955
+]
+},
+"properties": {
+"rvvCode": "A1",
+"status": "PLACED",
+"bearing": 90
+}
+},
+{
+"type": "Feature",
+"geometry": {
+"type": "Point",
+"coordinates": [
+5.0027173,
+52.005045
+]
+},
+"properties": {
+"rvvCode": "A1",
+"status": "PLACED",
+"bearing": 270
+}
+},
+{
+"type": "Feature",
+"geometry": {
+"type": "Point",
+"coordinates": [
+5.0034477,
+52.004955
+]
+},
+"properties": {
+"rvvCode": "H1",
+"status": "PLACED",
+"bearing": 90,
+"townName": "Testdorp"
+}
+},
+{
+"type": "Feature",
+"geometry": {
+"type": "Point",
+"coordinates": [
+5.0049086,
+52.004955
+]
+},
+"properties": {
+"rvvCode": "B6",
+"status": "PLACED",
+"bearing": 90
+}
+},
+{
+"type": "Feature",
+"geometry": {
+"type": "Point",
+"coordinates": [
+5.0053469,
+52.004955
+]
+},
+"properties": {
+"rvvCode": "C2",
+"status": "PLACED",
+"bearing": 0
+}
+},
+{
+"type": "Feature",
+"geometry": {
+"type": "Point",
+"coordinates": [
+5.0063695,
+52.004955
+]
+},
+"properties": {
+"rvvCode": "L2",
+"status": "PLACED",
+"bearing": 90
+}
+},
+{
+"type": "Feature",
+"geometry": {
+"type": "Point",
+"coordinates": [
+5.0062235,
+52.004955
+]
+},
+"properties": {
+"rvvCode": "B7",
+"status": "PLACED"
+}
+},
+{
+"type": "Feature",
+"geometry": {
+"type": "Point",
+"coordinates": [
+5.0065156,
+52.004955
+]
+},
+"properties": {
+"rvvCode": "E4",
+"status": "REMOVED",
+"bearing": 90
+}
+}
+]
+}

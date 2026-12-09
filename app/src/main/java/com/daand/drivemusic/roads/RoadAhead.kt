@@ -92,6 +92,25 @@ object RoadAhead {
      */
     class Signal(val x: Float, val y: Float, val dx: Float, val dy: Float, val aheadM: Float, val kind: Int)
 
+    /**
+     * A road sign by the road ahead ([RoadSign]): where it is on the road (car frame, metres), the road's direction
+     * there, how far ahead along it, and what it says ([RoadSign.code], an A1's km/h, a place's name).
+     */
+    class Sign(val x: Float, val y: Float, val dx: Float, val dy: Float, val aheadM: Float, val code: Int, val value: Int, val text: String?)
+
+    /** Signs at most this far ahead along the road. */
+    const val SIGNS_AHEAD_M = 150.0
+    /** A sign this far beyond the road's edge stands by something else (a cycle path, a side road's approach). */
+    private const val SIGN_OFF_ROAD_M = 7.0
+    /**
+     * A sign facing more than this away from the car's way is for the other direction (or a crossing road). NDW gives
+     * most signs only a compass quarter (0 / 90 / 180 / 270), so up to 45 degrees off is the right one.
+     */
+    private const val SIGN_FACING_DEG = 60.0
+    /** The same sign again within this distance along the road (both sides of the road, a repeat) is shown once. */
+    private const val SIGN_REPEAT_M = 20.0
+    private const val MAX_SIGNS = 8
+
     /** Lights at most this far ahead along the road (the road ahead is [AHEAD_M]: the picture ends there). */
     const val SIGNALS_AHEAD_M = 150.0
     /** Lights within this much of one another along the road are one junction: only the first is kept. */
@@ -165,6 +184,8 @@ object RoadAhead {
         val streetName: String? = null,
         /** The car sits this far left of the rightmost lane's middle (a lane change on a multi-lane road), metres. */
         val laneLeftM: Float = 0f,
+        /** Road signs by the road ahead, nearest first (empty without a traffic-signs map). */
+        val signs: List<Sign> = emptyList(),
     )
 
     /** A junction point (1e-6 deg), how far ahead it is and the heading the road arrives at it with. */
@@ -322,6 +343,8 @@ object RoadAhead {
         cycleways: RoadSource? = null,
         /** How far the car sits left of the rightmost lane's middle ([LaneTracker]): 0 = in the rightmost lane. */
         laneLeftM: Double = 0.0,
+        /** The traffic-signs map (NDW signs + municipality borders); null = no signs. */
+        signs: SignSource? = null,
     ): Result {
         val frame = LocalFrame(match.lat, match.lon)
         val net = Net(source.waysNear(match.lat, match.lon, LOAD_RADIUS_M), frame)
@@ -480,6 +503,9 @@ object RoadAhead {
             w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon, lights, rings, next, coming, network,
             parks, if (marks || cycleways != null) marksAround(net, match, if (marks) markings else null, ::car, marks, cycleways) else MarksAround.NONE,
             w.name, laneLeft.toFloat(),
+            if (signs == null) emptyList() else signsAhead(
+                runCatching { signs.signsNear(match.lat, match.lon, min(aheadM, SIGNS_AHEAD_M) + 30.0) }.getOrDefault(emptyList()),
+                frame, ahead.xs, ahead.ys, p.widthM / 2 + SIGN_OFF_ROAD_M, min(aheadM, SIGNS_AHEAD_M), ::car, sn, cs),
         )
     }
 
@@ -733,6 +759,51 @@ object RoadAhead {
             val dx = -h.ux * cs + h.uy * sn; val dy = -(h.ux * sn + h.uy * cs)
             out += Signal(c.x, c.y, dx.toFloat(), dy.toFloat(), h.along.toFloat(), h.kind)
             if (out.size >= MAX_SIGNALS) break
+        }
+        return out
+    }
+
+    /**
+     * Of [all], the signs standing by the road ahead ([xs], [ys] as in [signalsAhead]): within [maxOffM] of it, at
+     * most [maxAheadM] along, for the car's direction. The same sign repeated close by (both sides of a wide road)
+     * once. Nearest first.
+     */
+    internal fun signsAhead(all: List<RoadSign>, frame: LocalFrame, xs: List<Double>, ys: List<Double>, maxOffM: Double,
+                            maxAheadM: Double, car: (Double, Double) -> Pt, sn: Double, cs: Double): List<Sign> {
+        if (all.isEmpty() || xs.size < 2) return emptyList()
+        class Hit(val along: Double, val e: Double, val n: Double, val ux: Double, val uy: Double, val s: RoadSign)
+        val hits = ArrayList<Hit>()
+        for (sg in all) {
+            val e = frame.eastE6(sg.lonE6); val n = frame.northE6(sg.latE6)
+            var best = Double.MAX_VALUE; var bestAlong = 0.0; var be = 0.0; var bn = 0.0; var bux = 0.0; var buy = 1.0
+            var s = 0.0
+            for (i in 1 until xs.size) {
+                val ax = xs[i - 1]; val ay = ys[i - 1]
+                val vx = xs[i] - ax; val vy = ys[i] - ay
+                val len = hypot(vx, vy)
+                if (len < 1e-6) continue
+                val ux = vx / len; val uy = vy / len
+                val raw = (e - ax) * ux + (n - ay) * uy
+                if (i == 1 && raw < -5.0) { s += len; continue }
+                if (i == xs.size - 1 && raw > len + 2.0) continue   // past the end of the road ahead: not on it (yet)
+                val t = raw.coerceIn(if (i == 1) -5.0 else 0.0, len)
+                val px = ax + ux * t; val py = ay + uy * t
+                val off = hypot(e - px, n - py)
+                if (off < best) { best = off; bestAlong = s + t; be = px; bn = py; bux = ux; buy = uy }
+                s += len
+            }
+            if (best > maxOffM || bestAlong > maxAheadM || bestAlong < -5.0) continue
+            if (MapMatcher.angleDiff(sg.facingDeg.toDouble(), MapMatcher.bearing(bux, buy)) > SIGN_FACING_DEG) continue
+            hits += Hit(bestAlong, be, bn, bux, buy, sg)
+        }
+        hits.sortBy { it.along }
+        val out = ArrayList<Sign>()
+        for (h in hits) {
+            if (out.any { it.code == h.s.code && it.value == h.s.value && it.text == h.s.text && h.along - it.aheadM < SIGN_REPEAT_M }) continue
+            val c = car(h.e, h.n)
+            val dx = -h.ux * cs + h.uy * sn; val dy = -(h.ux * sn + h.uy * cs)
+            out += Sign(c.x, c.y, dx.toFloat(), dy.toFloat(), h.along.toFloat(), h.s.code, h.s.value, h.s.text)
+            if (out.size >= MAX_SIGNS) break
         }
         return out
     }

@@ -29,6 +29,8 @@ class RoadAround(
     val garage: com.daand.drivemusic.traffic.GarageNear? = null,
     /** The street the car is on, from the road map (shown small under the car); null without a name. */
     val streetName: String? = null,
+    /** Road signs by the road ahead (NDW, municipality borders), nearest first, moved on to now. */
+    val signs: List<Sign> = emptyList(),
 ) {
     /** The nearest traffic light still ahead (or just passed), or null. */
     val nextSignal: Signal? get() = signals.firstOrNull()
@@ -53,6 +55,9 @@ class RoadAround(
      * whether it is red or green is not known (that data is not public).
      */
     class Signal(val stopLine: FloatArray, val poleX: Float, val poleY: Float, val aheadM: Float, val kind: Int)
+
+    /** A road sign: its pole's foot (car frame, metres), how far ahead, what it says, and its place on the pole (0 = lowest). */
+    class Sign(val poleX: Float, val poleY: Float, val aheadM: Float, val code: Int, val value: Int, val text: String?, val level: Int)
 
     /** A road branching off: its centre line (car frame, metres, from the junction outwards) and half its width. */
     class SideRoad(val centre: FloatArray, val halfWidth: Float, val ring: Boolean = false)
