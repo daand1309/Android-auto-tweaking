@@ -42,13 +42,14 @@ class DemoDriveTour {
         val dm = driveMode()
         assertNotNull("Drive Mode opened", dm)
         assertTrue("the demo runs", DemoDrive.active)
-        SystemClock.sleep(3_000)
+        // Set moments of the demo rather than wall-clock waits: a slow emulator can take seconds to open the screen.
+        DemoDrive.jumpTo(1_000); SystemClock.sleep(2_000)
         snap("demo_1parked")
         assertTrue("parked at first", (com.daand.drivemusic.obd.ObdManager.live()?.speedKmh ?: -1) == 0)
-        SystemClock.sleep(20_000)
+        DemoDrive.jumpTo(18_000); SystemClock.sleep(3_000)
         snap("demo_2driving")
         assertTrue("driving by now", (com.daand.drivemusic.obd.ObdManager.live()?.speedKmh ?: 0) > 5)
-        SystemClock.sleep(25_000)
+        DemoDrive.jumpTo(40_000); SystemClock.sleep(3_000)
         snap("demo_3driving")
         instr.runOnMainSync { dm!!.finish() }
         SystemClock.sleep(1_500)
