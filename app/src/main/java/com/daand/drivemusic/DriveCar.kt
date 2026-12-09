@@ -314,16 +314,19 @@ object DriveCar {
     /**
      * Drive Mode's camera, like a Tesla: parked, the car from the front in its bay; driving, the view swings
      * round behind it and zooms out to follow it. Stays behind at red lights and in queues while the engine runs;
-     * back to the front once the engine is off or it has stood still [PARKED_AFTER_MS]. No reading: parked.
+     * back to the front once the engine is off, the driver's door opens, or it has stood still [PARKED_AFTER_MS]. No reading: parked.
      * [chasing] is what it shows now.
      */
-    fun chase(chasing: Boolean, speedKmh: Int?, engineRunning: Boolean, stillForMs: Long): Boolean = when {
+    fun chase(chasing: Boolean, speedKmh: Int?, engineRunning: Boolean, stillForMs: Long, driverDoorOpen: Boolean = false): Boolean = when {
         speedKmh == null -> false
         speedKmh >= MOVING_KMH -> true
         !engineRunning -> false
+        // Standing still with the driver's door open: getting out, not waiting at a light.
+        driverDoorOpen -> false
         else -> chasing && stillForMs < PARKED_AFTER_MS
     }
-    const val PARKED_AFTER_MS = 90_000L
+    /** Standing still this long with the engine running (a long red light, a queue, a level crossing still counts). */
+    const val PARKED_AFTER_MS = 300_000L
     /** A speed or revs reading missing for this long means it's really gone (one gap is just a missed question). */
     const val READING_GONE_MS = 3_000L
     /** Parked: straight from the front. Driving: from behind (the turntable frames, 5 degrees apart). */

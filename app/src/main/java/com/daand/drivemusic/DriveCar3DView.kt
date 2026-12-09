@@ -141,7 +141,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (moving || stillSince == 0L) stillSince = now
         // The camera: from the front in the bay when parked, behind and zoomed out while driving. Never spins by
         // itself here; something open turns the car to show it (a finger can still turn it round).
-        chasing = DriveCar.chase(chasing, speedNow, newRpm != null, now - stillSince)
+        chasing = DriveCar.chase(chasing, speedNow, newRpm != null, now - stillSince, body?.driverOpen == true)
         autoSpin = false
         if (doorTarget.isEmpty()) glideTo(if (chasing) DriveCar.CHASE_FRAME else DriveCar.PARKED_FRAME, DriveCar.SWING_MS)
         // The bay: there when parked with the engine off, already gone if this screen opens on the move.

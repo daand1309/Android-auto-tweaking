@@ -173,7 +173,7 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   picture only when behind it; within 7 m of the car never.
 - **Tesla-style camera** (owner's wish, 4 Dec): parked = straight front view in the bay (`DriveCar.PARKED_FRAME` 0),
   driving = swings behind (`CHASE_FRAME` 36, 1.8 s) and zooms out (`CHASE_ZOOM`, `Car3DView.zoom`); stays behind at red
-  lights while the engine runs, back to the front when the engine is off or after 90 s still (`DriveCar.chase`). No
+  lights while the engine runs, back to the front when the engine is off, the driver's door opens, or after 5 min still (`DriveCar.chase`; was 90 s - owner: long red lights). No
   auto-spin in Drive Mode any more (open proposal 2 settled). Buildings also shown when parked.
 - **QoL / accuracy (7 Dec)**: between GPS fixes the map is driven *along the matched lane* (`MapRoad.Pose`: moved
   and turned by the road's own bend), GPS speed when no OBD; map picture turned to the gyro-fused heading
