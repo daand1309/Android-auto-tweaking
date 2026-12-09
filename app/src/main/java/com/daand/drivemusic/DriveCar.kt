@@ -324,6 +324,8 @@ object DriveCar {
         else -> chasing && stillForMs < PARKED_AFTER_MS
     }
     const val PARKED_AFTER_MS = 90_000L
+    /** A speed or revs reading missing for this long means it's really gone (one gap is just a missed question). */
+    const val READING_GONE_MS = 3_000L
     /** Parked: straight from the front. Driving: from behind (the turntable frames, 5 degrees apart). */
     const val PARKED_FRAME = 0
     const val CHASE_FRAME = 36

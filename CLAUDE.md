@@ -373,6 +373,9 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   the swing onto a ring no longer counts); the right indicator still on just after leaving a roundabout is ignored for
   up to 4 fixes (`RoadTracker.EXIT_SIGNAL_FIXES`). DemoFilmTest: route changes > 15 m 10 -> 8 (left: indicator news,
   going round a ring past the exit straight on).
+  Owner: "the parking seems to come up when the speed goes near zero". A reading without speed or revs (a missed
+  question) counted as engine off / no speed: camera to the front, road faded, bay back. Now the 3D view keeps the last
+  speed and revs for `DriveCar.READING_GONE_MS` 3 s. (The demo's own end - stop, engine off - parks by design.)
 - **Cycle paths (9 Dec 2026)**: owner: "there are also bike lanes". `build_roads.py --cycleways` -> `cycleways-nl.bin`
   (road-pack layout, magic "DMCP", class 9 CYCLE; cycleway + paths with bicycle=designated, private dropped) in the
   `roads` prerelease, `CyclePackStore` (autoInstall), `RoadAhead.cyclePathsAround` -> `MarksAround.cyclePath` (strips at

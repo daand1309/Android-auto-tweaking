@@ -72,6 +72,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** Shown opacity per spot (0..1), eased towards seen / hidden. */
     private val shown = HashMap<String, Float>()
     private var stillSince = 0L
+    private var lastSpeed: Int? = null
+    private var speedSeenAt = 0L
+    private var lastRpm: Int? = null
+    private var rpmSeenAt = 0L
     /** Live values pinned to the car (Drive Mode); the home screen shows the car clean (only what's open). */
     var showLabels = true
     /** Lamps: powered (target) and the shown level easing towards it; braking until [brakeUntil]. */
@@ -123,15 +127,21 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     fun update(s: CarSnapshot?, rangeKm: Int?, resting: Boolean, dutch: Boolean) {
         val now = System.currentTimeMillis()
         this.dutch = dutch
-        speedKmh = s?.speedKmh ?: 0
-        val newRpm = s?.rpm?.takeIf { s.engineRunning }
+        // A reading now and then comes without the speed or the revs (a question missed, the quick lane's answer):
+        // that is not the engine stopping. Only gone for [DriveCar.READING_GONE_MS] counts - else at a crawl or a red
+        // light one gap swung the camera to the front, faded the road and put the car back in its parking bay.
+        s?.speedKmh?.let { lastSpeed = it; speedSeenAt = now }
+        val speedNow = s?.speedKmh ?: lastSpeed?.takeIf { s != null && now - speedSeenAt < DriveCar.READING_GONE_MS }
+        s?.rpm?.takeIf { s.engineRunning }?.let { lastRpm = it; rpmSeenAt = now }
+        speedKmh = speedNow ?: 0
+        val newRpm = s?.rpm?.takeIf { s.engineRunning } ?: lastRpm?.takeIf { s != null && now - rpmSeenAt < DriveCar.READING_GONE_MS }
         if ((newRpm == null) != (rpm == null)) invalidate()
         rpm = newRpm
-        val moving = (s?.speedKmh ?: 0) >= DriveCar.MOVING_KMH
+        val moving = (speedNow ?: 0) >= DriveCar.MOVING_KMH
         if (moving || stillSince == 0L) stillSince = now
         // The camera: from the front in the bay when parked, behind and zoomed out while driving. Never spins by
         // itself here; something open turns the car to show it (a finger can still turn it round).
-        chasing = DriveCar.chase(chasing, s?.speedKmh, newRpm != null, now - stillSince)
+        chasing = DriveCar.chase(chasing, speedNow, newRpm != null, now - stillSince)
         autoSpin = false
         if (doorTarget.isEmpty()) glideTo(if (chasing) DriveCar.CHASE_FRAME else DriveCar.PARKED_FRAME, DriveCar.SWING_MS)
         // The bay: there when parked with the engine off, already gone if this screen opens on the move.
