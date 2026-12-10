@@ -200,7 +200,8 @@ object RoadAhead {
         val trees: FloatArray = NO_TREES,
     )
 
-    private val NO_TREES = FloatArray(0)
+    /** No trees (shared, never written). */
+    val NO_TREES = FloatArray(0)
 
     /** A junction point (1e-6 deg), how far ahead it is and the heading the road arrives at it with. */
     class NextJunction(val latE6: Int, val lonE6: Int, val aheadM: Float, val inDeg: Double)

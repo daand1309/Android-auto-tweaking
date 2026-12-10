@@ -657,6 +657,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private val sp0 = android.graphics.PointF()
     private val sp1 = android.graphics.PointF()
     private val sp2 = android.graphics.PointF()
+    private val sp3 = android.graphics.PointF()
 
     /** A point (model units, z up) through camera [cam] into [out] (0..1 of the frame); false when it is too near or behind it. */
     private fun project3(cam: FloatArray, x: Float, y: Float, z: Float, out: android.graphics.PointF): Boolean {
@@ -747,7 +748,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /**
      * The trees beside the road, far to near, standing upright through the camera: a thin trunk (1.2 m) and a round
      * crown (radius 2.2 m, centred 3.5 m up). All trunks are one path, all crowns another, so a forest is two draws.
-     * The crowns fade out by the buildings' oval. (No lighter top on the crowns: that would need a third path and
+     * Trunks and crowns fade out by the buildings' oval, in two bands far to near. (No lighter top on the crowns: that would need a third path and
      * draw; the crown is one flat dark green.)
      */
     private fun drawTrees(canvas: Canvas, dst: RectF, frame: Int, alpha: Float) {
@@ -757,32 +758,37 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val u = DriveCar.METRES_PER_UNIT.toFloat()
         val on = signalMoved()
         val w = dst.width(); val h = dst.height()
-        trunkPath.rewind(); crownPath.rewind()
-        var any = false
-        var i = 0
-        while (i < list.size) {
-            val x = list[i] / u; val y = list[i + 1] / u + on
-            i += 2
-            if (!project3(cam, x, y, 0f, sp0) || !project3(cam, x, y, TREE_CROWN_M / u, sp1) || !project3(cam, x, y, (TREE_CROWN_M + TREE_CROWN_R_M) / u, sp2)) continue
-            val bx = dst.left + sp0.x * w; val by = dst.top + sp0.y * h
-            val cx = dst.left + sp1.x * w; val cy = dst.top + sp1.y * h
-            val r = Math.abs(cy - (dst.top + sp2.y * h))              // the crown's radius in pixels
-            if (r < 2f * d) continue                                    // a speck on the horizon
-            val ppm = r / TREE_CROWN_R_M
-            val half = ppm * TREE_TRUNK_W_M / 2
-            val ty = by - ppm * TREE_TRUNK_M
-            trunkPath.moveTo(bx - half, by); trunkPath.lineTo(bx + half, by); trunkPath.lineTo(bx + half, ty); trunkPath.lineTo(bx - half, ty); trunkPath.close()
-            crownPath.addCircle(cx, cy, r, android.graphics.Path.Direction.CW)
-            any = true
-        }
-        if (!any) return
-        // The buildings' oval; the trunks are small enough to go plain, the crowns fade out with distance.
-        fadeM.setScale(dst.width() * BUILDING_OVAL_RX / zoom, dst.height() * BUILDING_OVAL_RY / zoom)
-        fadeM.postTranslate(dst.centerX(), dst.top + dst.height() * BUILDING_OVAL_Y)
+        // The buildings' oval: trunks and crowns both fade out with distance through it.
+        fadeM.setScale(w * BUILDING_OVAL_RX / zoom, h * BUILDING_OVAL_RY / zoom)
+        fadeM.postTranslate(dst.centerX(), dst.top + h * BUILDING_OVAL_Y)
         fadeOn = benchSkip and SKIP_FADE == 0; fadeAlpha = alpha
-        trunkPaint.alpha = (alpha * 255).toInt()
-        canvas.drawPath(trunkPath, trunkPaint)
-        drawFaded(canvas, crownPath, crownPaint, 0.4f)
+        // The list is far to near: two bands (far half, then near half), each trunks then crowns, so a near trunk
+        // is never under a far crown. Two reused paths, no layer.
+        val n = list.size / 2
+        val mid = n / 2
+        for (band in 0..1) {
+            val from = if (band == 0) 0 else mid
+            val to = if (band == 0) mid else n
+            trunkPath.rewind(); crownPath.rewind()
+            var any = false
+            for (k in from until to) {
+                val x = list[2 * k] / u; val y = list[2 * k + 1] / u + on
+                if (!project3(cam, x, y, 0f, sp0) || !project3(cam, x, y, TREE_TRUNK_M / u, sp3) ||
+                    !project3(cam, x, y, TREE_CROWN_M / u, sp1) || !project3(cam, x, y, (TREE_CROWN_M + TREE_CROWN_R_M) / u, sp2)) continue
+                val bx = dst.left + sp0.x * w; val by = dst.top + sp0.y * h
+                val ty = dst.top + sp3.y * h
+                val cx = dst.left + sp1.x * w; val cy = dst.top + sp1.y * h
+                val r = Math.abs(cy - (dst.top + sp2.y * h))              // the crown's radius in pixels
+                if (r < 2f * d || r > maxOf(w, h)) continue               // a speck on the horizon / right on the camera
+                val half = r / TREE_CROWN_R_M * TREE_TRUNK_W_M / 2
+                trunkPath.moveTo(bx - half, by); trunkPath.lineTo(bx + half, by); trunkPath.lineTo(bx + half, ty); trunkPath.lineTo(bx - half, ty); trunkPath.close()
+                crownPath.addCircle(cx, cy, r, android.graphics.Path.Direction.CW)
+                any = true
+            }
+            if (!any) continue
+            drawFaded(canvas, trunkPath, trunkPaint, 0.4f)
+            drawFaded(canvas, crownPath, crownPaint, 0.4f)
+        }
     }
 
     private fun signFade(aheadM: Float): Float =

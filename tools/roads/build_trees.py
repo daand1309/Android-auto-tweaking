@@ -36,23 +36,30 @@ ROW_STEP_M = 8.0
 M_LAT = 111195.0
 
 
-def sample_row(pts, step=ROW_STEP_M):
-    """Points every `step` metres along a polyline of (lat, lon) 1e-6 deg ints, starting at its first point."""
-    out = []
+def sample_row(pts, step=ROW_STEP_M, tol=0.5):
+    """Points every `step` metres along a polyline of (lat, lon) 1e-6 deg ints, starting at its first point. A sample
+    that would land within `tol` metres beyond the end is put on the end point (a 40 m row gives 0, 8, ..., 40)."""
     if not pts:
-        return out
-    out.append(pts[0])
-    carry = 0.0   # metres walked since the last sample
+        return []
+    segs = []   # (start distance, length, p0, p1)
+    total = 0.0
     for (la0, lo0), (la1, lo1) in zip(pts, pts[1:]):
         dy = (la1 - la0) * 1e-6 * M_LAT
         dx = (lo1 - lo0) * 1e-6 * M_LAT * math.cos(math.radians(la0 / 1e6))
         seg = math.hypot(dx, dy)
-        d = step - carry
-        while d <= seg:
-            f = d / seg
-            out.append((la0 + int(round((la1 - la0) * f)), lo0 + int(round((lo1 - lo0) * f))))
-            d += step
-        carry = seg - (d - step)
+        segs.append((total, seg, (la0, lo0), (la1, lo1)))
+        total += seg
+    out = [pts[0]]
+    k = 1
+    si = 0
+    while k * step <= total + tol and segs:
+        d = min(k * step, total)
+        while si < len(segs) - 1 and d > segs[si][0] + segs[si][1]:
+            si += 1
+        start, seg, (la0, lo0), (la1, lo1) = segs[si]
+        f = 0.0 if seg == 0 else min(1.0, max(0.0, (d - start) / seg))
+        out.append((la0 + int(round((la1 - la0) * f)), lo0 + int(round((lo1 - lo0) * f))))
+        k += 1
     return out
 
 

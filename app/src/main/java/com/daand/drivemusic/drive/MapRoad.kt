@@ -334,19 +334,17 @@ object MapRoad {
     }
     /**
      * The trees round the car ([RoadAhead.Result.trees], far to near) moved on by [pose], into one buffer reused
-     * between frames (a new one only when the picture's tree count changes): no allocation per frame. [drivenM] is
-     * unused: the pose already carries the car's move. Drawn by [DriveCar3DView.drawTrees].
+     * between frames (a new one only when the picture's tree count changes): no allocation per frame. Drawn by [DriveCar3DView.drawTrees].
      */
-    @Suppress("UNUSED_PARAMETER")
-    fun trees(r: RoadAhead.Result, pose: Pose, drivenM: Float): FloatArray {
+    fun trees(r: RoadAhead.Result, pose: Pose): FloatArray {
         val src = r.trees
-        if (src.isEmpty()) return RoadAround.NO_TREES
+        if (src.isEmpty()) return RoadAhead.NO_TREES
         val out = treeBuf.takeIf { it.size == src.size } ?: FloatArray(src.size).also { treeBuf = it }
         var i = 0
         while (i < src.size) { out[i] = pose.x(src[i], src[i + 1]); out[i + 1] = pose.y(src[i], src[i + 1]); i += 2 }
         return out
     }
-    private var treeBuf = RoadAround.NO_TREES
+    private var treeBuf = RoadAhead.NO_TREES
 
     /** Signs closer together than this along the road share one pole. */
     const val SIGN_STACK_M = 6f

@@ -48,15 +48,24 @@ class RoadAheadSurroundingsTest {
     private val trees = TreePack.fromBytes(javaClass.classLoader!!.getResourceAsStream("trees-test.bin")!!.readBytes())!!
 
     @Test fun treesNearestCappedAndClearOfTheCar() {
-        // On the road at x = -60: the tree 4 m off the road is within 6 m (dropped), the one on the centre line 40 m
-        // behind and the one 20 m off, 40 m ahead-ish, stay; the park (160+ m) and the row (110+ m) ... row end in reach.
+        // On the road at x = -60 heading east. In the fixture: a tree on the centre line 40 m behind, one 4 m off the
+        // road (within 6 m of the car: dropped), one at (-20, 20) (~44.7 m), two samples of the row at y = 10
+        // (x = 50 and 58: ~110 and ~118 m; the next, 66, is past 120 m) and the park (160+ m off, out of reach).
         val m = MapMatcher(TestScene.pack).update(fix(-60.0, 0.4, 90.0))!!
         val r = RoadAhead.compute(TestScene.pack, m, null, trees = trees)
-        assertTrue("size ${r.trees.size}", r.trees.size in 4..600)
-        val d = (0 until r.trees.size / 2).map { hypot(r.trees[2 * it], r.trees[2 * it + 1]) }
-        assertTrue("none within ${RoadAhead.TREE_CLEAR_M} m: ${d.min()}", d.all { it >= RoadAhead.TREE_CLEAR_M })
-        assertTrue("far to near: $d", d.zipWithNext().all { (a, b) -> a >= b })
-        assertTrue("the 40 m and 20 m trees are in: $d", d.any { Math.abs(it - 40.0) < 2.0 } && d.any { Math.abs(it - 40.0) < 8.0 })
+        val f = LocalFrame(m.lat, m.lon)
+        fun from(x: Double, y: Double) = hypot(f.east(TestScene.lon(x)), f.north(TestScene.lat(y)))
+        val expected = listOf(from(58.0, 10.0), from(50.0, 10.0), from(-20.0, 20.0), from(-100.0, 0.0))   // far to near
+        val d = (0 until r.trees.size / 2).map { hypot(r.trees[2 * it], r.trees[2 * it + 1]).toDouble() }
+        assertEquals("exactly four trees: $d", 4, d.size)
+        assertTrue("size within 600 floats", r.trees.size <= 600)
+        for ((got, want) in d.zip(expected)) assertEquals(want, got, 1.0)       // also: far to near (the car frame sits ~1 m off the road's middle, in its lane)
+        assertEquals(44.7, expected[2], 0.1)
+        // Without the clearance the tree 4 m off the road would be in the list: it is within 6 m of the car.
+        val inRange = trees.signalsNear(m.lat, m.lon, RoadAhead.TREES_M)
+        assertEquals(5, inRange.size)
+        assertTrue(inRange.any { hypot(f.eastE6(it.lonE6), f.northE6(it.latE6)) < RoadAhead.TREE_CLEAR_M })
+        assertTrue("none within ${RoadAhead.TREE_CLEAR_M} m", d.all { it >= RoadAhead.TREE_CLEAR_M })
         assertEquals(0, RoadAhead.compute(TestScene.pack, m, null).trees.size)   // no tree map: none
     }
 

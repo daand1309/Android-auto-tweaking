@@ -19,15 +19,15 @@ class TreePackTest {
         // 3 single trees + a 20 x 20 park + the sampled row.
         val all = pack.signalsNear(TestScene.LAT0, TestScene.LON0, 1000.0)
         assertEquals(pack.count, all.size)
-        assertTrue("trees: ${all.size}", all.size in 403 + 4..403 + 6)
+        assertTrue("trees: ${all.size}", all.size == 403 + 6)
         assertTrue(all.all { it.kind == 0 && it.facingDeg.isNaN() })
     }
 
     @Test fun rowsAreSampled() {
-        // The 40 m row at y = 10, x = 50..90, every 8 m: 6 points +- 1. (The park's trees are 20+ m off it.)
+        // The 40 m row at y = 10, x = 50..90, every 8 m: 6 points +- 1 (6 here: 0, 8, ..., 40). (The park's trees are 20+ m off it.)
         val row = pack.signalsNear(TestScene.lat(10.0), TestScene.lon(70.0), 24.0)
             .map { xy(it) }.filter { Math.abs(it.second - 10.0) < 2.0 && it.first in 49.0..91.0 }
-        assertTrue("row points: ${row.size}", row.size in 5..7)
+        assertTrue("row points: ${row.size}", row.size == 6)
         val xs = row.map { it.first }.sorted()
         for (k in 1 until xs.size) assertEquals(8.0, xs[k] - xs[k - 1], 0.5)
     }
