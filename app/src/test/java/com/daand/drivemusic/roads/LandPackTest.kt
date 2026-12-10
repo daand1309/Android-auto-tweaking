@@ -2,6 +2,7 @@ package com.daand.drivemusic.roads
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -40,5 +41,10 @@ class LandPackTest {
         assertNotNull(BuildingPack.open(f))
         val version = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(4)
         assertTrue(version in 1..1)
+        // A newer format than the reader knows: not installed (peek) and not readable, no crash.
+        val newer = bytes.copyOf().also { it[4] = (version + 1).toByte() }
+        val nf = File.createTempFile("land-newer", ".bin").also { it.writeBytes(newer); it.deleteOnExit() }
+        assertNull(BuildingPack.peek(nf))
+        assertNull(BuildingPack.fromBytes(newer))
     }
 }

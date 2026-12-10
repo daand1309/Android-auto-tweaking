@@ -539,6 +539,13 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     }
     private val unionPath = android.graphics.Path()
 
+    /** One list into [unionPath] (no vararg array per frame); false when none shows. */
+    private fun unionGround(g: DriveCar.Ground, frame: Int, dst: RectF, list: List<FloatArray>): Boolean {
+        unionPath.reset()
+        for (pts in list) addGround(g, frame, dst, pts, unionPath)
+        return !unionPath.isEmpty
+    }
+
     /** Every polygon of [lists] into [unionPath]; false when none shows. */
     private fun unionGround(g: DriveCar.Ground, frame: Int, dst: RectF, vararg lists: List<FloatArray>): Boolean {
         unionPath.reset()

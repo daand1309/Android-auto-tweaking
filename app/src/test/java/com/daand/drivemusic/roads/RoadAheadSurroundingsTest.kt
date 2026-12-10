@@ -28,4 +28,23 @@ class RoadAheadSurroundingsTest {
         assertTrue(r.land.water[0].let { w -> (0 until w.size / 2).all { w[2 * it + 1] < 0f } })
         assertEquals(0, RoadAhead.compute(TestScene.pack, m, null).land.count)   // no land map: none
     }
+
+    @Test fun landIsCappedAndTheNearestPiecesStay() {
+        // 200 water pieces at 1 m steps east of the car's position, nearest first as the real pack returns them.
+        val m = MapMatcher(TestScene.pack).update(fix(-100.0, 0.4, 90.0))!!
+        val many = BuildingSource { _, _, _ ->
+            (0 until 200).map { k ->
+                val x = -100.0 + 5.0 + k   // 5 .. 204 m east of the car
+                Building(intArrayOf(la(1.0), la(1.0), la(3.0)), intArrayOf(lo(x), lo(x + 1.0), lo(x)), 0.5f)
+            }
+        }
+        val r = RoadAhead.compute(TestScene.pack, m, null, land = many)
+        assertEquals(RoadAhead.MAX_LAND, r.land.count)
+        val xs = r.land.water.map { a -> -a[1] }   // metres ahead of the car
+        assertTrue("nearest kept: ${xs.min()}", xs.min() < 7f)
+        assertTrue("farthest dropped: ${xs.max()}", xs.max() < 160f)
+    }
+
+    private fun la(y: Double) = Math.round(TestScene.lat(y) * 1e6).toInt()
+    private fun lo(x: Double) = Math.round(TestScene.lon(x) * 1e6).toInt()
 }
