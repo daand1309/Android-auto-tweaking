@@ -466,7 +466,7 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   `land-nl.bin` (`build_buildings.py --land --near roads-nl.bin`, DMRB v1, height byte = kind 1 water / 2 green /
   3 wood, clipped per tile, line water buffered: ditch 2 m, stream 3, canal 12, river 25, culverts dropped; `LandPackStore`,
   `Result.land: LandAround` <= 200 m max 150, `LAND_DRAW_M` 150), `trees-nl.bin` (`build_trees.py`, "DMTR" point pack,
-  rows every 8 m; `TreePack`/`TreePackStore`, `Result.trees` nearest 300 <= 120 m, none within 6 m, far -> near;
+  rows every 8 m; `TreePack`/`TreePackStore`, `Result.trees` nearest 100 <= 80 m (was 300 / 120: crowns were the costliest layer on the bench), none within 6 m, far -> near;
   `drawTrees`: trunk 1.2 m, crown r 2.2 m at 3.5 m, two bands far/near, faded by the buildings' oval), `sidewalks-nl.bin`
   (`build_roads.py --sidewalks`, "DMSW" class 10, `footway=sidewalk`; `highway=sidewalk` kept OUT of the car pack -
   fixture pins it; `MarksAround.sidewalk`, <= 140 m, width or 1.8 m, `SIDEWALK_DRAW_M` 90). Draw order: water, green,

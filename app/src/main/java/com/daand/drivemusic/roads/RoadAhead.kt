@@ -137,8 +137,8 @@ object RoadAhead {
     const val LAND_RADIUS_M = 200.0
     const val MAX_LAND = 150
     /** Trees (the tree map) this near are drawn, at most [MAX_TREES] (the nearest), none within [TREE_CLEAR_M] of the car. */
-    const val TREES_M = 120.0
-    const val MAX_TREES = 300
+    const val TREES_M = 80.0      // was 120 m / 300: crowns cost the most per frame of all the layers (bench, 10 Dec)
+    const val MAX_TREES = 100
     const val TREE_CLEAR_M = 6.0
 
     class Result(
