@@ -1789,7 +1789,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         const val TREE_CROWN_M = 3.5f
         const val TREE_CROWN_R_M = 2.2f
         /** A crown bigger than this share of the picture's height is left out: a tree right by the camera (bench, 10 Dec: the big near crowns were most of the trees' cost and hid the road). */
-        const val TREE_MAX_CROWN = 0.12f
+        const val TREE_MAX_CROWN = 0.25f   // 0.12 left almost every tree out of the small Drive Mode picture
         const val TREE_TRUNK_W_M = 0.3f
         private const val CROWN_COLOR = 0xFF1E3324.toInt()
         private const val TRUNK_COLOR = 0xFF2A2622.toInt()
