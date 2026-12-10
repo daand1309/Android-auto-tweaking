@@ -16,6 +16,9 @@ class Building(val latE6: IntArray, val lonE6: IntArray, val heightM: Float) {
     val centreLonE6: Int = lonE6.average().toInt()
 }
 
+/** In the land pack ("land-nl.bin", the same format) the height byte holds the kind: 1 water, 2 green, 3 wood. */
+val Building.kind: Int get() = Math.round(heightM * 2)
+
 /** Anything that can say which buildings are around a point (the real pack, or a fake in a test). */
 fun interface BuildingSource {
     /** Buildings whose middle is within [radiusM] metres of the point, nearest first. */

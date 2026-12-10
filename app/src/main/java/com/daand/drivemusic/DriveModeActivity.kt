@@ -1325,7 +1325,7 @@ class DriveModeActivity : Activity() {
                 com.daand.drivemusic.traffic.JamAhead(if (j.inJam) 0f else (j.aheadM - on).coerceAtLeast(0f),
                     if (j.inJam) (j.lengthM - on).toInt().coerceAtLeast(1) else j.lengthM, j.delayS, j.kind, j.fromM - on, j.toM - on)
             }, step = mapGlide.step, network = map?.let { mr.network(it) }.orEmpty(),
-                parking = map?.parking.orEmpty(), marks = map?.marks ?: com.daand.drivemusic.roads.MarksAround.NONE, garage = fixed?.garage,
+                parking = map?.parking.orEmpty(), land = map?.land ?: com.daand.drivemusic.roads.LandAround.NONE, marks = map?.marks ?: com.daand.drivemusic.roads.MarksAround.NONE, garage = fixed?.garage,
                 streetName = map?.streetName,
                 signs = map?.let { mr.signs(it, pose, com.daand.drivemusic.drive.MapRoad.Glide.moved(speedMs, android.os.SystemClock.elapsedRealtime() - (fixed?.atMs ?: 0L))) }.orEmpty())
     }

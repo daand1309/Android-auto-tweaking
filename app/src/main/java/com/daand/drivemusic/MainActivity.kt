@@ -1535,6 +1535,13 @@ class MainActivity : Activity() {
                     "(the RDW's open data) you see how many are free. Only the garages near you are asked, so the RDW can tell " +
                     "which town you are in; nothing else is sent.")
         }
+        switch(if (dutch) "Water en groen" else "Water and green areas", prefs.landAreas) { prefs.landAreas = it; render() }
+        if (prefs.landAreas) {
+            mapPackRows(com.daand.drivemusic.roads.LandPackStore, if (dutch) "Water- en groenkaart" else "Water and green map",
+                if (dutch) "Download de water- en groenkaart" else "Download the water and green map", dutch)
+            text(if (dutch) "Water, parken, weilanden en bossen uit OpenStreetMap plat op de grond rond de auto, onder de weg."
+                 else "Water, parks, meadows and woods from OpenStreetMap, flat on the ground round the car, under the road.")
+        }
         switch(if (dutch) "Leer mijn vaste routes" else "Learn my usual routes", prefs.learnRoutes) { prefs.learnRoutes = it; render() }
         if (prefs.learnRoutes) {
             val learned = com.daand.drivemusic.roads.RouteMemory.get(this).size

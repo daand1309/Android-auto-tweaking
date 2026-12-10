@@ -529,6 +529,9 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             }.open(ctx) else null,
             if (prefs.roadSigns || DemoDrive.active) com.daand.drivemusic.roads.SignPackStore.also {
                 com.daand.drivemusic.quietly("updating the traffic-signs map") { it.maybeUpdate(ctx) }
+            }.open(ctx) else null,
+            if (prefs.landAreas || DemoDrive.active) com.daand.drivemusic.roads.LandPackStore.also {
+                com.daand.drivemusic.quietly("updating the water and green map") { it.maybeUpdate(ctx) }
             }.open(ctx) else null)
         thread = HandlerThread("road-map").also { it.start(); worker = Handler(it.looper) }
         startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; offMapMoving = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0

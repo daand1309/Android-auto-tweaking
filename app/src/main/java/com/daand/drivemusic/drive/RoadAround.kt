@@ -23,6 +23,8 @@ class RoadAround(
     val network: List<FloatArray> = emptyList(),
     /** Car park areas round the car (closed outlines, x y pairs, as placed at the last GPS fix), drawn moved on by [pose]. */
     val parking: List<FloatArray> = emptyList(),
+    /** Water, green areas and woods round the car (as placed at the last GPS fix), drawn moved on by [pose]. */
+    val land: com.daand.drivemusic.roads.LandAround = com.daand.drivemusic.roads.LandAround.NONE,
     /** Road markings round the car (as placed at the last GPS fix, drawn moved on by [pose]). */
     val marks: com.daand.drivemusic.roads.MarksAround = com.daand.drivemusic.roads.MarksAround.NONE,
     /** The nearest garage with live free spaces (RDW), or null. */

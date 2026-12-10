@@ -293,6 +293,16 @@ object ParkingPackStore : MapPackStore<BuildingPack>("parking-nl.bin", "car park
     override val autoInstall = true
 }
 
+/** The water and green map (`land-nl.bin`, the buildings pack's format, height byte = kind): lakes, parks and woods on the ground. */
+object LandPackStore : MapPackStore<BuildingPack>("land-nl.bin", "water and green map") {
+    override fun peek(f: File) = BuildingPack.peek(f)
+    override fun openPack(f: File) = BuildingPack.open(f)
+    override fun wanted(p: Prefs) = p.realRoad && p.landAreas
+    override fun checkedAt(p: Prefs) = p.landCheckedAt
+    override fun setCheckedAt(p: Prefs, at: Long) { p.landCheckedAt = at }
+    override val autoInstall = true
+}
+
 /** The cycle-path map (`cycleways-nl.bin`, "DMCP": the road pack's layout): fietspaden drawn beside the roads. */
 object CyclePackStore : MapPackStore<RoadPack>("cycleways-nl.bin", "cycle-path map") {
     override fun peek(f: File) = RoadPack.peek(f, RoadPack.CYCLE_MAGIC)

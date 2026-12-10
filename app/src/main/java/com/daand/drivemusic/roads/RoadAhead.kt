@@ -133,6 +133,9 @@ object RoadAhead {
     /** Car parks (the car parks map) this near are drawn on the ground; at most [MAX_PARKING]. */
     const val PARKING_RADIUS_M = 250.0
     const val MAX_PARKING = 80
+    /** Water, green areas and woods this near are drawn on the ground; at most [MAX_LAND] pieces in all. */
+    const val LAND_RADIUS_M = 200.0
+    const val MAX_LAND = 150
 
     class Result(
         /** Centreline, rear to front. */
@@ -178,6 +181,8 @@ object RoadAhead {
         val network: List<Ring> = emptyList(),
         /** Car park areas round the car (car frame, metres, x y pairs, not closed), nearest first. */
         val parking: List<FloatArray> = emptyList(),
+        /** Water, green areas and woods round the car (car frame, metres), nearest first; none without the land map. */
+        val land: LandAround = LandAround.NONE,
         /** Road markings round the car (lane arrows, cycle / bus lanes, shoulders, zebras, shark's teeth); none when off. */
         val marks: MarksAround = MarksAround.NONE,
         /** The street the car is on (road pack v3: its name, else its road number), null when the map has none. */
@@ -326,6 +331,8 @@ object RoadAhead {
         signals: SignalSource? = null,
         /** The car parks map (the buildings pack's format, height 0); null = none drawn. */
         parking: BuildingSource? = null,
+        /** The water and green map (the buildings pack's format, height byte = kind: 1 water, 2 green, 3 wood); null = none. */
+        land: BuildingSource? = null,
         /** The indicator for the route prediction: -1 left, 1 right, 0 none (or both: hazards). */
         hint: Int = 0,
         /** On a roundabout: the car's heading before it drove onto it (so the exit straight on is predicted). */
@@ -433,6 +440,23 @@ object RoadAhead {
             }
         }
 
+        var landAround = LandAround.NONE
+        if (land != null) {
+            val water = ArrayList<FloatArray>(); val green = ArrayList<FloatArray>(); val wood = ArrayList<FloatArray>()
+            var n = 0
+            for (b in runCatching { land.buildingsNear(match.lat, match.lon, LAND_RADIUS_M) }.getOrDefault(emptyList())) {
+                val into = when (b.kind) { 1 -> water; 2 -> green; 3 -> wood; else -> continue }
+                into += FloatArray(b.size * 2).also { a ->
+                    for (i in 0 until b.size) {
+                        val p = car(frame.eastE6(b.lonE6[i]), frame.northE6(b.latE6[i]))
+                        a[2 * i] = p.x; a[2 * i + 1] = p.y
+                    }
+                }
+                if (++n >= MAX_LAND) break
+            }
+            if (n > 0) landAround = LandAround(water, green, wood)
+        }
+
         // Junctions on the road ahead (three or more ways out of one point) and how far before each a stop line
         // stands: clear of the widest road there. Lights mapped on the junction point itself are drawn there.
         val next = ahead.junctions.firstOrNull { j ->
@@ -501,7 +525,7 @@ object RoadAhead {
             centre, carIndex, w.cls, w.link, w.roundabout, w.bridge, w.tunnel, w.isOneway,
             p.lanesTotal, p.lanesPerDirection, p.laneWidthM.toFloat(), p.widthM.toFloat(), shift.toFloat(),
             w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon, lights, rings, next, coming, network,
-            parks, if (marks || cycleways != null) marksAround(net, match, if (marks) markings else null, ::car, marks, cycleways) else MarksAround.NONE,
+            parks, landAround, if (marks || cycleways != null) marksAround(net, match, if (marks) markings else null, ::car, marks, cycleways) else MarksAround.NONE,
             w.name, laneLeft.toFloat(),
             if (signs == null) emptyList() else signsAhead(
                 runCatching { signs.signsNear(match.lat, match.lon, min(aheadM, SIGNS_AHEAD_M) + 30.0) }.getOrDefault(emptyList()),
