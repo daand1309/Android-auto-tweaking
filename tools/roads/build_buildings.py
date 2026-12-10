@@ -414,7 +414,11 @@ def read_land(path, index, near=None):
     t = Tiles()
     t.dropped_far = 0
     areas = lines = 0
-    fp = osmium.FileProcessor(path, osmium.osm.NODE | osmium.osm.WAY | osmium.osm.RELATION).with_locations(index).with_areas()
+    # Only objects with a land-relevant key reach the Python loop (areas inherit their tags from the way / relation).
+    # Locations are still cached from every node, and the area assembler still sees the untagged member ways.
+    fp = (osmium.FileProcessor(path, osmium.osm.NODE | osmium.osm.WAY | osmium.osm.RELATION)
+          .with_locations(index).with_areas()
+          .with_filter(osmium.filter.KeyFilter("natural", "waterway", "landuse", "leisure")))
     for o in fp:
         if isinstance(o, osmium.osm.Area):
             tags = {x.k: x.v for x in o.tags}

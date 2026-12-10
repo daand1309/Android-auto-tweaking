@@ -149,6 +149,7 @@ jobs:
           (cd dist && sha256sum parking-nl.bin > parking-nl.bin.sha256 && cat parking-nl.bin.sha256 && ls -l parking-nl.bin)
 
       - name: Build land-nl.bin
+        timeout-minutes: 40
         # Water, green and wood areas (and ditches/canals mapped as lines), clipped to the map tiles and kept within
         # ~150 m of a car road; the buildings pack's format with the kind in the height byte. Not fatal if it fails.
         continue-on-error: true
