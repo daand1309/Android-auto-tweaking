@@ -806,7 +806,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                 val ty = dst.top + sp3.y * h
                 val cx = dst.left + sp1.x * w; val cy = dst.top + sp1.y * h
                 val r = Math.abs(cy - (dst.top + sp2.y * h))              // the crown's radius in pixels
-                if (r < 2f * d || r > maxOf(w, h)) continue               // a speck on the horizon / right on the camera
+                if (r < 2f * d || r > h * TREE_MAX_CROWN) continue        // a speck on the horizon / a big crown close to the camera (costly, hides the view)
+                if (cx + r < dst.left || cx - r > dst.right || cy + r < dst.top || by - r > dst.bottom) continue   // off the picture
                 val half = r / TREE_CROWN_R_M * TREE_TRUNK_W_M / 2
                 trunkPath.moveTo(bx - half, by); trunkPath.lineTo(bx + half, by); trunkPath.lineTo(bx + half, ty); trunkPath.lineTo(bx - half, ty); trunkPath.close()
                 crownPath.addCircle(cx, cy, r, android.graphics.Path.Direction.CW)
@@ -1787,6 +1788,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         const val TREE_TRUNK_M = 1.2f
         const val TREE_CROWN_M = 3.5f
         const val TREE_CROWN_R_M = 2.2f
+        /** A crown bigger than this share of the picture's height is left out: a tree right by the camera (bench, 10 Dec: the big near crowns were most of the trees' cost and hid the road). */
+        const val TREE_MAX_CROWN = 0.12f
         const val TREE_TRUNK_W_M = 0.3f
         private const val CROWN_COLOR = 0xFF1E3324.toInt()
         private const val TRUNK_COLOR = 0xFF2A2622.toInt()
