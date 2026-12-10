@@ -549,6 +549,9 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             }.open(ctx) else null,
             if (prefs.trees || DemoDrive.active) com.daand.drivemusic.roads.TreePackStore.also {
                 com.daand.drivemusic.quietly("updating the tree map") { it.maybeUpdate(ctx) }
+            }.open(ctx) else null,
+            if (prefs.sidewalks || DemoDrive.active) com.daand.drivemusic.roads.SidewalkPackStore.also {
+                com.daand.drivemusic.quietly("updating the sidewalk map") { it.maybeUpdate(ctx) }
             }.open(ctx) else null)
         thread = HandlerThread("road-map").also { it.start(); worker = Handler(it.looper) }
         startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; offMapMoving = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0

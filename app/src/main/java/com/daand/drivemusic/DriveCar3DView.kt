@@ -328,7 +328,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                 // Paint and cycle paths far off are a few pixels in the fade: drawn nearer than the roads (less to fill).
                 com.daand.drivemusic.roads.MarksAround(markPosed[0].update(m.white, pose, u, MARKS_DRAW_M), markPosed[1].update(m.cycle, pose, u, MARKS_DRAW_M),
                     markPosed[2].update(m.cycleShared, pose, u, MARKS_DRAW_M), markPosed[3].update(m.bus, pose, u, MARKS_DRAW_M), markPosed[4].update(m.shoulder, pose, u),
-                    markPosed[5].update(m.cyclePath, pose, u, CYCLE_DRAW_M))
+                    markPosed[5].update(m.cyclePath, pose, u, CYCLE_DRAW_M), markPosed[6].update(m.sidewalk, pose, u, SIDEWALK_DRAW_M))
             } ?: com.daand.drivemusic.roads.MarksAround.NONE)
             .also { roadGeo = it; roadGeoAt = now }
     }
@@ -336,7 +336,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private val networkPosed = Posed()
     private val parkingPosed = Posed()
     private val landPosed = Array(3) { Posed() }
-    private val markPosed = Array(6) { Posed() }
+    private val markPosed = Array(7) { Posed() }
 
     /**
      * Outlines placed once per GPS fix (x y pairs, metres, the picture's frame), moved on by the pose every time the road
@@ -392,7 +392,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
      * surface and side roads, edges, lane lines (dashes moving with the car), darker when wet; fading out away
      * from the car.
      */
-    private val groundPaints by lazy { arrayOf(roadPaint, parkingPaint, parkingEdge, waterPaint, waterEdge, greenPaint, woodPaint, cyclePathPaint, markPaint, cyclePaint, cycleSharedPaint, busPaint) }
+    private val groundPaints by lazy { arrayOf(roadPaint, parkingPaint, parkingEdge, waterPaint, waterEdge, greenPaint, woodPaint, cyclePathPaint, sidewalkPaint, markPaint, cyclePaint, cycleSharedPaint, busPaint) }
 
     private fun drawRoad(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, alpha: Float) {
         val geo = roadGeometry(android.os.SystemClock.uptimeMillis())
@@ -434,6 +434,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (skip and SKIP_PARKING == 0 && unionGround(g, frame, dst, geo.parking)) { drawFaded(canvas, unionPath, parkingPaint); drawFaded(canvas, unionPath, parkingEdge) }
         // Cycle paths beside the roads (the cycle-path map), under the roads where they cross.
         if (skip and SKIP_CYCLE == 0) fillGround(canvas, g, frame, dst, geo.marks.cyclePath, cyclePathPaint)
+        // Sidewalks (the sidewalk map): pale strips over the cycle paths, under the roads.
+        if (skip and SKIP_SIDEWALK == 0) fillGround(canvas, g, frame, dst, geo.marks.sidewalk, sidewalkPaint)
         // The roads around, the side roads and hard shoulders: all plain tarmac, so one path and one draw.
         if (skip and SKIP_AROUND == 0 && unionGround(g, frame, dst, geo.network, geo.sides, geo.marks.shoulder)) drawFaded(canvas, unionPath, roadPaint)
         groundPath(g, frame, dst, geo.surface)?.let {
@@ -529,6 +531,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private val cycleSharedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CYCLE_SHARED_COLOR }
     private val busPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BUS_COLOR }
     private val cyclePathPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CYCLE_PATH_COLOR }
+    private val sidewalkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SIDEWALK_COLOR }
     private val marksPath = android.graphics.Path()
 
     /** Many small ground polygons in one path, one draw (arrows and teeth come by the hundred). */
@@ -1691,7 +1694,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
 
         /**
          * For the road bench only (androidTest): layers left out, to time what each costs on the device. Never set by
-         * the app itself. Bits: [SKIP_PARKING] .. [SKIP_TREES].
+         * the app itself. Bits: [SKIP_PARKING] .. [SKIP_SIDEWALK].
          */
         @Volatile @JvmStatic var benchSkip = 0
         /** Test bench only: the camera stays in front while driving (as when you hold the car), zoom as driving. */
@@ -1710,6 +1713,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         const val SKIP_LAND = 256
         /** Trees beside the road. */
         const val SKIP_TREES = 512
+        /** Sidewalks. */
+        const val SKIP_SIDEWALK = 1024
         /** Every bit above (the bench's "all left out"). */
         const val SKIP_ALL = 0xFFFF
         /** Car parks, road paint and cycle paths are drawn this near (smaller things: far off they are specks in the fade). */
@@ -1718,6 +1723,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         /** Water, green and woods are big flat pieces: drawn this near. */
         const val LAND_DRAW_M = 150f
         const val CYCLE_DRAW_M = 110f
+        /** Sidewalks are drawn this near. */
+        const val SIDEWALK_DRAW_M = 90f
         /** The road's fade oval: its height (of the view, at zoom 1) and how much of it stays solid before fading. */
         const val ROAD_FADE_RY = 1.0f
         const val ROAD_FADE_SOLID = 0.6f
@@ -1735,6 +1742,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         private const val BUS_COLOR = 0xFF3E2D2C.toInt()
         /** Dutch fietspaden: red-brown asphalt, a little darker than a cycle lane painted on the road. */
         private const val CYCLE_PATH_COLOR = 0xFF55302C.toInt()
+        private const val SIDEWALK_COLOR = 0xFF2C3036.toInt()
         private const val PARKING_EDGE_COLOR = 0x55D8DCE2
         private const val CHEVRONS = 4
         /** The painted lines' colours (the rainbow road borrows them for a while). */

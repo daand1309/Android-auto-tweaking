@@ -29,6 +29,7 @@ class App : Application() {
         runCatching { com.daand.drivemusic.roads.GaragePackStore.maybeUpdate(this) }
         runCatching { com.daand.drivemusic.roads.MarkingPackStore.maybeUpdate(this) }
         runCatching { com.daand.drivemusic.roads.CyclePackStore.maybeUpdate(this) }
+        runCatching { com.daand.drivemusic.roads.SidewalkPackStore.maybeUpdate(this) }
         runCatching { com.daand.drivemusic.roads.SignPackStore.maybeUpdate(this) }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->

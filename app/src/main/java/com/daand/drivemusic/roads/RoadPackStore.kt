@@ -313,6 +313,16 @@ object CyclePackStore : MapPackStore<RoadPack>("cycleways-nl.bin", "cycle-path m
     override val autoInstall = true
 }
 
+/** The sidewalk map (`sidewalks-nl.bin`, "DMSW": the road pack's layout): stoepen drawn as pale strips beside the roads. */
+object SidewalkPackStore : MapPackStore<RoadPack>("sidewalks-nl.bin", "sidewalk map") {
+    override fun peek(f: File) = RoadPack.peek(f, RoadPack.SIDEWALK_MAGIC)
+    override fun openPack(f: File) = RoadPack.open(f, magic = RoadPack.SIDEWALK_MAGIC)
+    override fun wanted(p: Prefs) = p.realRoad && p.sidewalks
+    override fun checkedAt(p: Prefs) = p.sidewalksCheckedAt
+    override fun setCheckedAt(p: Prefs, at: Long) { p.sidewalksCheckedAt = at }
+    override val autoInstall = true
+}
+
 /** The road-markings map (`markings-nl.bin`, "DMMK"): zebra crossings, give-way and stop lines from OSM. */
 object MarkingPackStore : MapPackStore<SignalPack>("markings-nl.bin", "road-markings map") {
     override fun peek(f: File) = RoadMarks.peek(f)

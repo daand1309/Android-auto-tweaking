@@ -171,6 +171,17 @@ never has them (a car isn't matched to a fietspad). The app draws them as a dark
 python3 tools/roads/build_roads.py netherlands-latest.osm.pbf cycleways-nl.bin --verify --cycleways
 ```
 
+## Sidewalks (`sidewalks-nl.bin`, the road pack's layout with magic "DMSW")
+
+`build_roads.py --sidewalks` writes the mapped sidewalks (stoepen) in the road pack's format, magic `"DMSW"`:
+`highway=footway|path` with `footway=sidewalk`; `access=private|no` and areas dropped; every way class 10 (`sidewalk`),
+its width when mapped. The app draws them as pale strips (1.8 m without a width) beside the road
+(`RoadAhead.sidewalksAround`, within 140 m, drawn within 90 m), setting "Sidewalks".
+
+```
+python3 tools/roads/build_roads.py netherlands-latest.osm.pbf sidewalks-nl.bin --verify --sidewalks
+```
+
 ## Car parks (`parking-nl.bin`, the buildings pack's "DMRB" v1)
 
 `build_buildings.py --parking` keeps the outlines of `amenity=parking` areas at ground level (not

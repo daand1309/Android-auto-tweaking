@@ -364,6 +364,8 @@ object RoadAhead {
         signs: SignSource? = null,
         /** The tree map (points, the traffic-lights pack's layout); null = no trees. */
         trees: SignalSource? = null,
+        /** The sidewalk map (the road pack's layout; pale strips beside the roads); null = none. */
+        sidewalks: RoadSource? = null,
     ): Result {
         val frame = LocalFrame(match.lat, match.lon)
         val net = Net(source.waysNear(match.lat, match.lon, LOAD_RADIUS_M), frame)
@@ -540,7 +542,7 @@ object RoadAhead {
             centre, carIndex, w.cls, w.link, w.roundabout, w.bridge, w.tunnel, w.isOneway,
             p.lanesTotal, p.lanesPerDirection, p.laneWidthM.toFloat(), p.widthM.toFloat(), shift.toFloat(),
             w.maxSpeedKmh, heading, sides, blocks, match.lat, match.lon, lights, rings, next, coming, network,
-            parks, landAround, if (marks || cycleways != null) marksAround(net, match, if (marks) markings else null, ::car, marks, cycleways) else MarksAround.NONE,
+            parks, landAround, if (marks || cycleways != null || sidewalks != null) marksAround(net, match, if (marks) markings else null, ::car, marks, cycleways, sidewalks) else MarksAround.NONE,
             w.name, laneLeft.toFloat(),
             if (signs == null) emptyList() else signsAhead(
                 runCatching { signs.signsNear(match.lat, match.lon, min(aheadM, SIGNS_AHEAD_M) + 30.0) }.getOrDefault(emptyList()),
@@ -601,10 +603,11 @@ object RoadAhead {
      * points; Dutch roundabouts get shark's teeth on every way that enters them (always painted there).
      */
     private fun marksAround(net: Net, match: MapMatcher.Match, markings: SignalSource?, car: (Double, Double) -> Pt,
-                            lanes: Boolean = true, cycleways: RoadSource? = null): MarksAround {
+                            lanes: Boolean = true, cycleways: RoadSource? = null, sidewalks: RoadSource? = null): MarksAround {
         val b = MarkBuilder(car)
         val paths = cycleways?.let { cyclePathsAround(it, match, net.frame, car) }.orEmpty()
-        if (!lanes) return MarksAround(cyclePath = paths)
+        val walks = sidewalks?.let { sidewalksAround(it, match, net.frame, car) }.orEmpty()
+        if (!lanes) return MarksAround(cyclePath = paths, sidewalk = walks)
         // Each way's nearest point to the car (along its stretches: a long straight one can pass close by).
         val nearM = DoubleArray(net.ways.size) { wi -> nearestOn(net.xs[wi], net.ys[wi], 0, net.xs[wi].size - 1) }
         val order = net.ways.indices.filter { nearM[it] <= MARKS_M }.sortedBy { nearM[it] }
@@ -740,31 +743,46 @@ object RoadAhead {
                 }
             }
         }
-        return b.build().let { m -> MarksAround(m.white, m.cycle, m.cycleShared, m.bus, m.shoulder, paths) }
+        return b.build().let { m -> MarksAround(m.white, m.cycle, m.cycleShared, m.bus, m.shoulder, paths, walks) }
     }
 
     /** Cycle paths as flat strips (their own width, else 2.5 m) within [MARKS_M]; at most [MAX_CYCLE_PTS] points. */
     private fun cyclePathsAround(src: RoadSource, match: MapMatcher.Match, frame: LocalFrame, car: (Double, Double) -> Pt): List<FloatArray> {
         val b = MarkBuilder(car, MAX_CYCLE_PTS)
+        stripsAround(b, b.cyclePath, src, match, frame, CYCLE_PATH_M, 1.2, 4.5)
+        return b.cyclePath
+    }
+
+    /** Sidewalks as flat strips (their own width, else 1.8 m) within [MARKS_M]; at most [MAX_SIDEWALK_PTS] points. */
+    private fun sidewalksAround(src: RoadSource, match: MapMatcher.Match, frame: LocalFrame, car: (Double, Double) -> Pt): List<FloatArray> {
+        val b = MarkBuilder(car, MAX_SIDEWALK_PTS)
+        stripsAround(b, b.sidewalk, src, match, frame, SIDEWALK_M, 0.8, 3.0)
+        return b.sidewalk
+    }
+
+    /** The mapped ways of [src] within [MARKS_M] as strips into [into], each [defaultM] wide (or its width tag) clamped to [minM]..[maxM]. */
+    private fun stripsAround(b: MarkBuilder, into: MutableList<FloatArray>, src: RoadSource, match: MapMatcher.Match, frame: LocalFrame,
+                             defaultM: Double, minM: Double, maxM: Double) {
         val ways = runCatching { src.waysNear(match.lat, match.lon, MARKS_M) }.getOrDefault(emptyList())
         for (w in ways) {
             if (b.full) break
             val xs = DoubleArray(w.size) { frame.eastE6(w.lonE6[it]) }
             val ys = DoubleArray(w.size) { frame.northE6(w.latE6[it]) }
-            val half = ((w.widthDm.takeIf { it > 0 }?.div(10.0)) ?: CYCLE_PATH_M).coerceIn(1.2, 4.5) / 2
+            val half = ((w.widthDm.takeIf { it > 0 }?.div(10.0)) ?: defaultM).coerceIn(minM, maxM) / 2
             var v = 0
             while (v < xs.size - 1) {
                 if (nearestOn(xs, ys, v, v + 1) > MARKS_M + 20) { v++; continue }
                 var e = v + 1
                 while (e < xs.size - 1 && nearestOn(xs, ys, e, e + 1) <= MARKS_M + 20) e++
-                b.strip(b.cyclePath, xs, ys, v, e, -half, half)
+                b.strip(into, xs, ys, v, e, -half, half)
                 v = e
             }
         }
-        return b.cyclePath
     }
     private const val CYCLE_PATH_M = 2.5
     private const val MAX_CYCLE_PTS = 3000
+    private const val SIDEWALK_M = 1.8
+    private const val MAX_SIDEWALK_PTS = 3000
 
     /**
      * Of [all], the lights standing on the road ahead ([xs], [ys]: the path in metres east / north of the match,

@@ -1506,6 +1506,13 @@ class MainActivity : Activity() {
             text(if (dutch) "De vrijliggende fietspaden uit OpenStreetMap, roodbruin naast de weg (fietsstroken op de weg zelf horen bij de wegmarkering)."
                  else "Separate cycle paths from OpenStreetMap, red-brown beside the road (cycle lanes on the road itself are part of the road markings).")
         }
+        switch(if (dutch) "Stoepen" else "Sidewalks", prefs.sidewalks) { prefs.sidewalks = it; render() }
+        if (prefs.sidewalks) {
+            mapPackRows(com.daand.drivemusic.roads.SidewalkPackStore, if (dutch) "Stoepenkaart" else "Sidewalk map",
+                if (dutch) "Download de stoepenkaart" else "Download the sidewalk map", dutch)
+            text(if (dutch) "De stoepen uit OpenStreetMap, als lichte stroken naast de weg."
+                 else "Sidewalks from OpenStreetMap, as pale strips beside the road.")
+        }
         switch(if (dutch) "Verkeersborden en gemeentegrenzen" else "Traffic signs and municipality borders", prefs.roadSigns) { prefs.roadSigns = it; render() }
         if (prefs.roadSigns) {
             mapPackRows(com.daand.drivemusic.roads.SignPackStore, if (dutch) "Verkeersbordenkaart" else "Traffic-signs map",

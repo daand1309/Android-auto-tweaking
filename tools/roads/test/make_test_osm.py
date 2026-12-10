@@ -15,11 +15,13 @@ conversion (111195 m per degree of latitude, scaled by cos(lat) for longitude).
   REVERSE residential oneway=-1 road (300,-300) to (300,-200), lanes=1, width=4.5, maxspeed=30.
   PARKING  a parking aisle (500,0)-(500,60): kept (car parks are drawn).
   Not kept by the builder: a driveway, a private road, a footway, an area, a construction road, cycle paths.
+  WALK    (--sidewalks only) sidewalks beside CURVE (-380..-50) at y=+6 and y=-5 (width 2), a private one at y=12.
   CYCLE   (--cycleways only) a cycleway 8 m south of CURVE (-380..-50), a path with bicycle=designated at x=560.
 
 Run:  python3 make_test_osm.py > roads-test.osm
 Then: python3 ../build_roads.py roads-test.osm ../../../app/src/test/resources/roads-test.bin --date 20261203 --index flex_mem --verify
 And:  python3 ../build_roads.py roads-test.osm ../../../app/src/test/resources/cycle-test.bin --date 20261209 --index flex_mem --verify --cycleways
+And:  python3 ../build_roads.py roads-test.osm ../../../app/src/test/resources/sidewalk-test.bin --date 20261210 --index flex_mem --verify --sidewalks
 """
 import math
 
@@ -96,6 +98,10 @@ way(line((560, 0), (560, 60), 10), {"highway": "path", "bicycle": "designated", 
 way(line((580, 0), (580, 60), 10), {"highway": "cycleway", "access": "private"})
 way([(560, 0), (600, 0), (600, 40), (560, 40), (560, 0)], {"highway": "residential", "area": "yes"})
 way(line((580, 100), (580, 160), 10), {"highway": "construction"})
+# Sidewalks (only in the sidewalk pack, --sidewalks): one each side of CURVE, and a private one (dropped there too).
+way(line((-380, 6), (-50, 6), 10), {"highway": "footway", "footway": "sidewalk"})
+way(line((-380, -5), (-50, -5), 10), {"highway": "footway", "footway": "sidewalk", "width": "2"})
+way(line((-380, 12), (-50, 12), 10), {"highway": "footway", "footway": "sidewalk", "access": "private"})
 
 out = ['<?xml version="1.0" encoding="UTF-8"?>', '<osm version="0.6" generator="make_test_osm.py">']
 for k in order:

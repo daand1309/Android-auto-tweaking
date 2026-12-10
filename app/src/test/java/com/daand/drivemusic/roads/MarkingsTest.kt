@@ -117,6 +117,24 @@ class MarkingsTest {
         assertTrue(TestScene.pack.waysNear(TestScene.LAT0, TestScene.LON0, 2000.0).none { it.cls == RoadWay.CYCLE })
     }
 
+    @Test fun sidewalksBesideTheRoad() {
+        // sidewalk-test.bin: one 6 m north of CURVE (no width: 1.8 m strip), one 5 m south (width 2 m); a private one dropped.
+        val bytes = TestScene::class.java.getResourceAsStream("/sidewalk-test.bin")!!.use { it.readBytes() }
+        val walks = RoadPack.fromBytes(bytes, magic = RoadPack.SIDEWALK_MAGIC)!!
+        val m = MapMatcher(TestScene.pack).update(fix(-300.0, 0.0, 90.0))!!
+        val r = RoadAhead.compute(TestScene.pack, m, sidewalks = walks)
+        assertTrue(r.marks.white.isEmpty() && r.marks.cyclePath.isEmpty())
+        assertEquals(2, r.marks.sidewalk.size)
+        // (x left, width) of each strip, left one first; the car sits 1.5 m right of the road's middle.
+        val strips = r.marks.sidewalk.map { a -> (0 until a.size / 2).map { a[2 * it] }.let { xs -> (xs.min() + xs.max()) / 2 to xs.max() - xs.min() } }
+            .sortedByDescending { it.first }
+        assertEquals(7.5f, strips[0].first, 0.3f); assertEquals(1.8f, strips[0].second, 0.2f)
+        assertEquals(-3.5f, strips[1].first, 0.3f); assertEquals(2.0f, strips[1].second, 0.2f)
+        // No sidewalk map: none; and the road map never holds them.
+        assertTrue(RoadAhead.compute(TestScene.pack, m).marks.sidewalk.isEmpty())
+        assertTrue(TestScene.pack.waysNear(TestScene.LAT0, TestScene.LON0, 2000.0).none { it.cls == RoadWay.SIDEWALK })
+    }
+
     @Test fun theMarkingsPackReads() {
         val bytes = TestScene::class.java.getResourceAsStream("/markings-test.bin")!!.use { it.readBytes() }
         val p = RoadMarks.fromBytes(bytes)

@@ -30,11 +30,15 @@ HEADER_SIZE = 48
 INDEX_ENTRY = 12
 
 CLASSES = ["motorway", "trunk", "primary", "secondary", "tertiary",
-           "unclassified", "residential", "living_street", "service", "cycleway"]
+           "unclassified", "residential", "living_street", "service", "cycleway", "sidewalk"]
 CYCLE_CLASS = 9
+SIDEWALK_CLASS = 10
 # --cycleways: the cycle-path pack ("DMCP", same layout, class 9 only) instead of the car roads.
 CYCLE_MAGIC = b"DMCP"
 CYCLE_MODE = False
+# --sidewalks: the sidewalk pack ("DMSW", same layout, class 10 only): highway=footway|path + footway=sidewalk.
+SIDEWALK_MAGIC = b"DMSW"
+SIDEWALK_MODE = False
 CLASS_ID = {n: i for i, n in enumerate(CLASSES)}
 LINKS = {n + "_link": n for n in ("motorway", "trunk", "primary", "secondary", "tertiary")}
 
@@ -200,8 +204,24 @@ def cycle_attrs(tags):
                              name=street_name(tags))
 
 
+def sidewalk_attrs(tags):
+    """Returns (SIDEWALK_CLASS, flags dict) for a mapped sidewalk (stoep), or None."""
+    if tags.get("highway") not in ("footway", "path") or tags.get("footway") != "sidewalk":
+        return None
+    if tags.get("area") == "yes" or tags.get("access") in ("no", "private"):
+        return None
+    bridge = tags.get("bridge", "no") not in ("no", "")
+    tunnel = tags.get("tunnel", "no") not in ("no", "")
+    layer = max(-4, min(3, _first_int(tags.get("layer"))))
+    return SIDEWALK_CLASS, dict(link=False, oneway=0, roundabout=False, bridge=bridge, tunnel=tunnel, layer=layer,
+                                lanes=None, width_dm=parse_width_dm(tags.get("width")), speed=None, marks=None,
+                                name=None)
+
+
 def way_attrs(tags):
     """Returns (class_id, flags dict) for a car road, or None if the way is not kept."""
+    if SIDEWALK_MODE:
+        return sidewalk_attrs(tags)
     if CYCLE_MODE:
         return cycle_attrs(tags)
     hw = tags.get("highway")
@@ -588,7 +608,7 @@ def write_pack(path, ways, blobs, date):
     keys = sorted(blobs, key=lambda k: (k[0] << 16) | k[1])
     lats = [v for w in ways for v in w.lat]
     lons = [v for w in ways for v in w.lon]
-    header = bytearray(CYCLE_MAGIC if CYCLE_MODE else MAGIC)
+    header = bytearray(SIDEWALK_MAGIC if SIDEWALK_MODE else CYCLE_MAGIC if CYCLE_MODE else MAGIC)
     header += struct.pack("<IIiiiiIIIII", VERSION, date, min(lats), min(lons), max(lats), max(lons),
                           TILE_LAT, TILE_LON, len(keys), len(ways), 0)
     assert len(header) == HEADER_SIZE
@@ -611,8 +631,8 @@ def read_pack(path):
     """Decodes a pack: (header dict, {(row, col): [way dict, ...]})."""
     with open(path, "rb") as f:
         buf = f.read()
-    if buf[:4] not in (MAGIC, CYCLE_MAGIC):
-        raise ValueError("not a DMRP / DMCP file")
+    if buf[:4] not in (MAGIC, CYCLE_MAGIC, SIDEWALK_MAGIC):
+        raise ValueError("not a DMRP / DMCP / DMSW file")
     (version, date, min_lat, min_lon, max_lat, max_lon, tile_lat, tile_lon, tiles, way_count, _res) = \
         struct.unpack_from("<IIiiiiIIIII", buf, 4)
     if version not in (1, 2, 3):
@@ -755,11 +775,14 @@ def main():
     ap.add_argument("--lanes", help="WKD lanes (WKD_RIJ_DG_STR.gpkg): fills in roads without a lane count")
     ap.add_argument("--cycleways", action="store_true",
                     help="build the cycle-path pack (DMCP: highway=cycleway, paths with bicycle=designated) instead")
+    ap.add_argument("--sidewalks", action="store_true",
+                    help="build the sidewalk pack (DMSW: footway=sidewalk on highway=footway|path) instead")
     ap.add_argument("--index", default="sparse_file_array",
                     help="osmium node location index (sparse_file_array is on-disk; flex_mem is fine for tiny files)")
     args = ap.parse_args()
-    global CYCLE_MODE
+    global CYCLE_MODE, SIDEWALK_MODE
     CYCLE_MODE = args.cycleways
+    SIDEWALK_MODE = args.sidewalks
 
     date = int(args.date) if args.date else int(datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d"))
     col = read_roads(args.input, args.index)

@@ -196,12 +196,28 @@ class RoadPackTest {
         return best
     }
 
+    @Test fun sidewalkPackReads() {
+        // sidewalk-test.bin (the road scene, --sidewalks): two public sidewalks kept, the private one dropped.
+        val bytes = javaClass.classLoader!!.getResourceAsStream("sidewalk-test.bin")!!.readBytes()
+        assertNull("a road-pack reader doesn't take it", RoadPack.fromBytes(bytes))
+        assertNull("nor the cycle-path reader", RoadPack.fromBytes(bytes, magic = RoadPack.CYCLE_MAGIC))
+        assertEquals("DMSW", String(bytes, 0, 4, Charsets.ISO_8859_1))
+        val walks = RoadPack.fromBytes(bytes, magic = RoadPack.SIDEWALK_MAGIC)!!
+        val ways = walks.waysNear(TestScene.LAT0, TestScene.LON0, 2000.0)
+        assertEquals(2, ways.size)
+        assertTrue(ways.all { it.cls == RoadWay.SIDEWALK })
+        // One of the two has its width mapped (2 m), the other not.
+        assertEquals(listOf(0, 20), ways.map { it.widthDm }.sorted())
+    }
+
     @Test fun everyPackThisAppReadsCountsAsInstalled() {
         // The store's "is a map on the phone?" check must take every version the reader takes.
         fun res(name: String) = java.io.File(RoadPackTest::class.java.getResource("/$name")!!.toURI())
         for (name in listOf("roads-test-v1.bin", "roads-test-v2.bin", "roads-test.bin"))
             org.junit.Assert.assertNotNull(name, RoadPack.peek(res(name)))
         org.junit.Assert.assertNotNull(RoadPack.peek(res("cycle-test.bin"), RoadPack.CYCLE_MAGIC))
+        org.junit.Assert.assertNotNull(RoadPack.peek(res("sidewalk-test.bin"), RoadPack.SIDEWALK_MAGIC))
+        org.junit.Assert.assertNull("the cycle reader doesn't take a sidewalk pack", RoadPack.peek(res("sidewalk-test.bin"), RoadPack.CYCLE_MAGIC))
         org.junit.Assert.assertNotNull(SignalPack.peek(res("signals-test.bin")))
         org.junit.Assert.assertNotNull(RoadMarks.peek(res("markings-test.bin")))
         org.junit.Assert.assertNotNull(SignPack.peek(res("signs-test.bin")))

@@ -19,9 +19,11 @@ class MarksAround(
     val shoulder: List<FloatArray> = emptyList(),
     /** Separate cycle paths beside the roads (the cycle-path map), drawn under the roads. */
     val cyclePath: List<FloatArray> = emptyList(),
+    /** Sidewalks beside the roads (the sidewalk map), drawn over the cycle paths and under the roads. */
+    val sidewalk: List<FloatArray> = emptyList(),
 ) {
-    val isEmpty get() = white.isEmpty() && cycle.isEmpty() && cycleShared.isEmpty() && bus.isEmpty() && shoulder.isEmpty() && cyclePath.isEmpty()
-    val count get() = white.size + cycle.size + cycleShared.size + bus.size + shoulder.size + cyclePath.size
+    val isEmpty get() = white.isEmpty() && cycle.isEmpty() && cycleShared.isEmpty() && bus.isEmpty() && shoulder.isEmpty() && cyclePath.isEmpty() && sidewalk.isEmpty()
+    val count get() = white.size + cycle.size + cycleShared.size + bus.size + shoulder.size + cyclePath.size + sidewalk.size
 
     companion object { val NONE = MarksAround() }
 }
@@ -38,6 +40,7 @@ internal class MarkBuilder(private val car: (Double, Double) -> RoadAhead.Pt, pr
     val bus = ArrayList<FloatArray>()
     val shoulder = ArrayList<FloatArray>()
     val cyclePath = ArrayList<FloatArray>()
+    val sidewalk = ArrayList<FloatArray>()
     private var points = 0
     val full get() = points >= maxPoints
 

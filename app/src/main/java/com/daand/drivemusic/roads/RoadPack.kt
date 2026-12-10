@@ -76,6 +76,8 @@ class RoadWay(
         const val CLASS_SERVICE = 8
         /** Only in the cycle-path pack ([RoadPack.CYCLE_MAGIC]): a separate cycle path, drawn, never driven. */
         const val CYCLE = 9
+        /** Only in the sidewalk pack ([RoadPack.SIDEWALK_MAGIC]): a mapped sidewalk, drawn, never driven. */
+        const val SIDEWALK = 10
 
         const val ONEWAY_NO = 0
         const val ONEWAY_FORWARD = 1
@@ -377,6 +379,8 @@ class RoadPack private constructor(private val buf: ByteBuffer, private val cach
         /** The road pack's magic; the cycle-path pack ([CYCLE_MAGIC], same layout, class [RoadWay.CYCLE]) has its own. */
         const val MAGIC = "DMRP"
         const val CYCLE_MAGIC = "DMCP"
+        /** The sidewalk pack (same layout, class [RoadWay.SIDEWALK]). */
+        const val SIDEWALK_MAGIC = "DMSW"
 
         fun open(file: File, cacheTiles: Int = DEFAULT_CACHE_TILES, magic: String = MAGIC): RoadPack? = try {
             RandomAccessFile(file, "r").use { raf ->

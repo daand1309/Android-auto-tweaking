@@ -62,6 +62,9 @@ jobs:
           python tools/roads/build_roads.py tools/roads/test/roads-test.osm "$RUNNER_TEMP/cycle-test.bin" \
             --date 20261209 --index flex_mem --verify --cycleways
           cmp "$RUNNER_TEMP/cycle-test.bin" app/src/test/resources/cycle-test.bin
+          python tools/roads/build_roads.py tools/roads/test/roads-test.osm "$RUNNER_TEMP/sidewalk-test.bin" \
+            --date 20261210 --index flex_mem --verify --sidewalks
+          cmp "$RUNNER_TEMP/sidewalk-test.bin" app/src/test/resources/sidewalk-test.bin
           python tools/roads/build_signs.py tools/roads/test/signs-test.json tools/roads/test/gemeenten-test.json \
             app/src/test/resources/roads-test.bin "$RUNNER_TEMP/signs-test.bin" --date 20261209 --verify
           cmp "$RUNNER_TEMP/signs-test.bin" app/src/test/resources/signs-test.bin
@@ -139,6 +142,15 @@ jobs:
           python tools/roads/build_roads.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/cycleways-nl.bin --verify --cycleways
           (cd dist && sha256sum cycleways-nl.bin > cycleways-nl.bin.sha256 && cat cycleways-nl.bin.sha256 && ls -l cycleways-nl.bin)
 
+      - name: Build sidewalks-nl.bin
+        timeout-minutes: 40
+        # Mapped sidewalks (footway=sidewalk), drawn as pale strips beside the road. Not fatal if it fails.
+        continue-on-error: true
+        run: |
+          python tools/roads/build_roads.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/sidewalks-nl.bin.new --verify --sidewalks
+          mv dist/sidewalks-nl.bin.new dist/sidewalks-nl.bin
+          (cd dist && sha256sum sidewalks-nl.bin > sidewalks-nl.bin.sha256 && cat sidewalks-nl.bin.sha256 && ls -l sidewalks-nl.bin)
+
       - name: Build markings-nl.bin
         # Zebra crossings, give-way and stop lines (points); the lanes' paint travels in roads-nl.bin (v2).
         run: |
@@ -198,11 +210,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           DATE=$(date -u +%Y-%m-%d)
-          NOTES="Offline road, cycle-path, road-marking, traffic-light, building, car park, water, green and tree map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL; speed limits, road widths and lanes where OSM has none from Rijkswaterstaat's Wegkenmerkendatabase, CC-0; the garages with live free spaces from the RDW's open parking data; traffic signs from NDW's traffic-sign database, CC-BY 4.0; municipality borders from PDOK / Kadaster Bestuurlijke Gebieden, CC-BY 4.0). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, cycleways-nl.bin, signals-nl.bin, markings-nl.bin, buildings-nl.bin, parking-nl.bin, land-nl.bin, trees-nl.bin, signs-nl.bin and garages-nl.txt from here by itself."
+          NOTES="Offline road, cycle-path, road-marking, sidewalk, traffic-light, building, car park, water, green and tree map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL; speed limits, road widths and lanes where OSM has none from Rijkswaterstaat's Wegkenmerkendatabase, CC-0; the garages with live free spaces from the RDW's open parking data; traffic signs from NDW's traffic-sign database, CC-BY 4.0; municipality borders from PDOK / Kadaster Bestuurlijke Gebieden, CC-BY 4.0). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, cycleways-nl.bin, signals-nl.bin, markings-nl.bin, buildings-nl.bin, parking-nl.bin, land-nl.bin, trees-nl.bin, sidewalks-nl.bin, signs-nl.bin and garages-nl.txt from here by itself."
           FILES=(dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/signals-nl.bin dist/signals-nl.bin.sha256 dist/markings-nl.bin dist/markings-nl.bin.sha256 dist/cycleways-nl.bin dist/cycleways-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 dist/parking-nl.bin dist/parking-nl.bin.sha256)
           [ -s dist/garages-nl.txt ] && FILES+=(dist/garages-nl.txt dist/garages-nl.txt.sha256)
           [ -s dist/land-nl.bin ] && FILES+=(dist/land-nl.bin dist/land-nl.bin.sha256)
           [ -s dist/trees-nl.bin ] && FILES+=(dist/trees-nl.bin dist/trees-nl.bin.sha256)
+          [ -s dist/sidewalks-nl.bin ] && FILES+=(dist/sidewalks-nl.bin dist/sidewalks-nl.bin.sha256)
           [ -s dist/signs-nl.bin ] && FILES+=(dist/signs-nl.bin dist/signs-nl.bin.sha256)
           if ! gh release view roads --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create roads "${FILES[@]}" \
