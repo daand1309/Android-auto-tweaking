@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="make_land_test_osm.py">
+  <node id="1" version="1" lat="52.0050000" lon="5.0027173"/>
+  <node id="2" version="1" lat="52.0050000" lon="5.0071000"/>
+  <node id="3" version="1" lat="52.0050000" lon="5.0114827"/>
+  <node id="4" version="1" lat="52.0051799" lon="5.0073922"/>
+  <node id="5" version="1" lat="52.0051799" lon="5.0077574"/>
+  <node id="6" version="1" lat="52.0053148" lon="5.0077574"/>
+  <node id="7" version="1" lat="52.0053148" lon="5.0073922"/>
+  <node id="8" version="1" lat="52.0052698" lon="5.0053469"/>
+  <node id="9" version="1" lat="52.0052698" lon="5.0062235"/>
+  <node id="10" version="1" lat="52.0056295" lon="5.0062235"/>
+  <node id="11" version="1" lat="52.0056295" lon="5.0053469"/>
+  <node id="12" version="1" lat="52.0039208" lon="5.0034477"/>
+  <node id="13" version="1" lat="52.0039208" lon="5.0049086"/>
+  <node id="14" version="1" lat="52.0046403" lon="5.0049086"/>
+  <node id="15" version="1" lat="52.0046403" lon="5.0034477"/>
+  <node id="16" version="1" lat="52.0041007" lon="5.0038860"/>
+  <node id="17" version="1" lat="52.0041007" lon="5.0044704"/>
+  <node id="18" version="1" lat="52.0044604" lon="5.0044704"/>
+  <node id="19" version="1" lat="52.0044604" lon="5.0038860"/>
+  <node id="20" version="1" lat="52.0055396" lon="5.0092914"/>
+  <node id="21" version="1" lat="52.0055396" lon="5.0108983"/>
+  <node id="22" version="1" lat="52.0064389" lon="5.0108983"/>
+  <node id="23" version="1" lat="52.0064389" lon="5.0092914"/>
+  <node id="24" version="1" lat="52.0042805" lon="5.0056391"/>
+  <node id="25" version="1" lat="52.0042805" lon="5.0067348"/>
+  <node id="26" version="1" lat="52.0042805" lon="5.0078305"/>
+  <node id="27" version="1" lat="52.0036510" lon="5.0079765"/>
+  <node id="28" version="1" lat="52.0036510" lon="5.0089992"/>
+  <node id="29" version="1" lat="52.0036510" lon="5.0100218"/>
+  <node id="30" version="1" lat="52.0032014" lon="5.0056391"/>
+  <node id="31" version="1" lat="52.0032014" lon="5.0063695"/>
+  <node id="32" version="1" lat="52.0032014" lon="5.0071000"/>
+  <node id="33" version="1" lat="52.0094966" lon="5.0041782"/>
+  <node id="34" version="1" lat="52.0094966" lon="5.0050547"/>
+  <node id="35" version="1" lat="52.0098563" lon="5.0050547"/>
+  <node id="36" version="1" lat="52.0098563" lon="5.0041782"/>
+  <node id="37" version="1" lat="52.0067986" lon="5.0065156"/>
+  <node id="38" version="1" lat="52.0067986" lon="5.0071000"/>
+  <node id="39" version="1" lat="52.0070684" lon="5.0071000"/>
+  <node id="40" version="1" lat="52.0070684" lon="5.0065156"/>
+  <way id="1" version="1">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <nd ref="3"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="2" version="1">
+    <nd ref="4"/>
+    <nd ref="5"/>
+    <nd ref="6"/>
+    <nd ref="7"/>
+    <nd ref="4"/>
+    <tag k="natural" v="water"/>
+  </way>
+  <way id="3" version="1">
+    <nd ref="8"/>
+    <nd ref="9"/>
+    <nd ref="10"/>
+    <nd ref="11"/>
+    <nd ref="8"/>
+    <tag k="leisure" v="park"/>
+  </way>
+  <way id="4" version="1">
+    <nd ref="12"/>
+    <nd ref="13"/>
+    <nd ref="14"/>
+    <nd ref="15"/>
+    <nd ref="12"/>
+  </way>
+  <way id="5" version="1">
+    <nd ref="16"/>
+    <nd ref="17"/>
+    <nd ref="18"/>
+    <nd ref="19"/>
+    <nd ref="16"/>
+  </way>
+  <way id="6" version="1">
+    <nd ref="20"/>
+    <nd ref="21"/>
+    <nd ref="22"/>
+    <nd ref="23"/>
+    <nd ref="20"/>
+    <tag k="natural" v="water"/>
+  </way>
+  <way id="7" version="1">
+    <nd ref="24"/>
+    <nd ref="25"/>
+    <nd ref="26"/>
+    <tag k="waterway" v="ditch"/>
+  </way>
+  <way id="8" version="1">
+    <nd ref="27"/>
+    <nd ref="28"/>
+    <nd ref="29"/>
+    <tag k="waterway" v="canal"/>
+    <tag k="width" v="8"/>
+  </way>
+  <way id="9" version="1">
+    <nd ref="30"/>
+    <nd ref="31"/>
+    <nd ref="32"/>
+    <tag k="waterway" v="ditch"/>
+    <tag k="tunnel" v="culvert"/>
+  </way>
+  <way id="10" version="1">
+    <nd ref="33"/>
+    <nd ref="34"/>
+    <nd ref="35"/>
+    <nd ref="36"/>
+    <nd ref="33"/>
+    <tag k="landuse" v="meadow"/>
+  </way>
+  <way id="11" version="1">
+    <nd ref="37"/>
+    <nd ref="38"/>
+    <nd ref="39"/>
+    <nd ref="40"/>
+    <nd ref="37"/>
+    <tag k="leisure" v="garden"/>
+  </way>
+  <relation id="1" version="1">
+    <member type="way" ref="4" role="outer"/>
+    <member type="way" ref="5" role="inner"/>
+    <tag k="type" v="multipolygon"/>
+    <tag k="landuse" v="forest"/>
+  </relation>
+</osm>

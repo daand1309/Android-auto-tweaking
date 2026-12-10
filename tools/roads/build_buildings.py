@@ -14,6 +14,15 @@ building type) are kept: no names, no addresses, nothing personal.
 With --parking it builds the car parks pack instead (`parking-nl.bin`, the same format): the outlines of
 amenity=parking areas at ground level (not underground, multi-storey or rooftop ones), height 0. Drive Mode
 draws them as flat car-park surface, including the many car parks whose aisles aren't mapped.
+
+With --land it builds the land pack instead (`land-nl.bin`, the same format): water, green and wood areas at ground
+level. The height byte holds the kind (1 water, 2 green, 3 wood). Areas come from closed ways and multipolygon
+relations (outer rings only, holes dropped); ditches, streams, canals and rivers mapped only as lines become strips
+of water. Every piece is clipped to the map tile it lies in. With --near roads-nl.bin only pieces within about
+150 m of a car road are kept (the file stays small).
+
+    pip install osmium numpy shapely==2.2.0
+    python3 build_buildings.py netherlands-latest.osm.pbf land-nl.bin --land --near roads-nl.bin --verify
 """
 import argparse
 import datetime
@@ -37,6 +46,14 @@ M_PER_UDEG = 0.111195
 MIN_AREA_M2 = 30.0   # garden sheds and the like: not worth the bytes
 SIMPLIFY_M = 0.5
 MAX_POINTS = 60
+
+LAND_WATER, LAND_GREEN, LAND_WOOD = 1, 2, 3
+LAND_NAMES = {LAND_WATER: "water", LAND_GREEN: "green", LAND_WOOD: "wood"}
+LINE_WATER_M = {"ditch": 2.0, "drain": 2.0, "stream": 3.0, "canal": 12.0, "river": 25.0}   # width when `width` is missing
+LINE_PIECE_M = 200.0   # lines are cut into pieces this long before they get their width
+NEAR_CELL_M = 150.0    # --near: a piece is kept when it touches a cell with a car road, or one next to it
+NEAR_LAT = int(NEAR_CELL_M / M_PER_UDEG)
+NEAR_LON = int(NEAR_CELL_M / (M_PER_UDEG * math.cos(math.radians(52.2))))
 
 PARKING_SKIP = {"underground", "multi-storey", "rooftop"}
 
@@ -64,6 +81,40 @@ def parse_m(v):
     except ValueError:
         return None
     return x if 0.5 <= x <= 300 else None
+
+
+def land_kind(tags):
+    """1 water, 2 green, 3 wood for an area's tags, else None."""
+    if tags.get("location") in ("underground", "underwater") or tags.get("tunnel") in ("yes", "culvert", "building_passage"):
+        return None
+    if tags.get("natural") == "water" or tags.get("waterway") == "riverbank" or tags.get("landuse") in ("basin", "reservoir"):
+        return LAND_WATER
+    if tags.get("landuse") == "forest" or tags.get("natural") == "wood":
+        return LAND_WOOD
+    if tags.get("landuse") in ("grass", "meadow", "village_green", "recreation_ground") \
+            or tags.get("leisure") == "park" or tags.get("natural") == "grassland":
+        return LAND_GREEN
+    if tags.get("leisure") == "garden" and tags.get("access") in ("yes", "permissive"):
+        return LAND_GREEN   # only gardens open to the public
+    return None
+
+
+LAND_KINDS = land_kind
+
+
+def line_water_width(tags):
+    """Width in metres of a waterway mapped as a line, or None when it should not be drawn (tunnel, culvert, unknown)."""
+    kind = tags.get("waterway")
+    if kind not in LINE_WATER_M:
+        return None
+    if tags.get("tunnel") not in (None, "no") or tags.get("covered") == "yes" or tags.get("location") == "underground":
+        return None
+    try:
+        if int(str(tags.get("layer", "0")).split(";")[0]) < 0:
+            return None
+    except ValueError:
+        pass
+    return parse_m(tags.get("width")) or LINE_WATER_M[kind]
 
 
 def height_m(tags, area):
@@ -184,6 +235,7 @@ class Tiles:
         self.dropped_other = 0
         self.bbox = [1 << 31, 1 << 31, -(1 << 31), -(1 << 31)]
         self.sample = []
+        self.kinds = {}   # height byte -> pieces (land mode: the kinds)
 
     parking = False   # True: car parks (amenity=parking areas at ground level), height 0
 
@@ -211,6 +263,10 @@ class Tiles:
             lo.append(loc.x / 10.0)
         if len(la) >= 2 and la[0] == la[-1] and lo[0] == lo[-1]:
             la.pop(); lo.pop()
+        self.put(la, lo, tags, None)
+
+    def put(self, la, lo, tags, kind):
+        """Stores one ring (no repeated last point; 1e-6 deg). `kind` is the land kind (land mode) or None."""
         if len(la) < 3:
             self.dropped_other += 1
             return
@@ -236,7 +292,10 @@ class Tiles:
         if len(pts) < 3:
             self.dropped_other += 1
             return
-        hh = 0 if self.parking else max(1, min(255, int(round(height_m(tags, area) * 2))))
+        if kind is not None:
+            hh = kind
+        else:
+            hh = 0 if self.parking else max(1, min(255, int(round(height_m(tags, area) * 2))))
         cla = sum(p[0] for p in pts) * STEP / len(pts)
         clo = sum(p[1] for p in pts) * STEP / len(pts)
         key = (int(cla // TILE_LAT), int(clo // TILE_LON))
@@ -252,6 +311,7 @@ class Tiles:
         buf += struct.pack("<iiH", pts[0][0], pts[0][1], len(rec))
         buf += rec
         self.count += 1
+        self.kinds[hh] = self.kinds.get(hh, 0) + 1
         self.points += len(pts)
         b = self.bbox
         b[0] = min(b[0], int(cla)); b[1] = min(b[1], int(clo)); b[2] = max(b[2], int(cla)); b[3] = max(b[3], int(clo))
@@ -280,6 +340,159 @@ def read_buildings(path, index, parking=False):
     print(f"read {seen} {what} ways: kept {t.count} ({t.points} points), "
           f"{t.dropped_small} under {MIN_AREA_M2:.0f} m2, {t.dropped_other} other (no walls, underground, broken)")
     return t
+
+
+def near_cells(roads_path):
+    """--near: the set of grid cells (NEAR_CELL_M) that have a car road in them, from a road pack (DMRP).
+    Segments are walked every <= 75 m so a long straight piece of road marks the cells under it too."""
+    sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+    import build_roads
+    _hdr, tiles = build_roads.read_pack(roads_path)
+    cells = set()
+    for ways in tiles.values():
+        for w in ways:
+            la, lo = w["lat"], w["lon"]
+            for i in range(len(la)):
+                steps = 1
+                if i + 1 < len(la):
+                    dm = max(abs(la[i + 1] - la[i]) * M_PER_UDEG, abs(lo[i + 1] - lo[i]) * M_PER_UDEG * 0.62)
+                    steps = max(1, int(dm / 75.0) + 1)
+                for k in range(steps if i + 1 < len(la) else 1):
+                    f = k / steps
+                    a = la[i] + (la[i + 1] - la[i]) * f if i + 1 < len(la) else la[i]
+                    b = lo[i] + (lo[i + 1] - lo[i]) * f if i + 1 < len(la) else lo[i]
+                    cells.add((int(a // NEAR_LAT), int(b // NEAR_LON)))
+    return cells
+
+
+def near_road(cells, la0, lo0, la1, lo1):
+    """True if the box (1e-6 deg) touches a road cell or one next to it."""
+    for r in range(int(la0 // NEAR_LAT) - 1, int(la1 // NEAR_LAT) + 2):
+        for c in range(int(lo0 // NEAR_LON) - 1, int(lo1 // NEAR_LON) + 2):
+            if (r, c) in cells:
+                return True
+    return False
+
+
+def add_land_geometry(t, geom, frame, kind, near):
+    """Clips a shapely geometry (metres in `frame` = (lat0, lon0, kx)) to every map tile it touches and stores the pieces."""
+    import shapely
+    from shapely.geometry import box
+    la0, lo0, kx = frame
+    if geom.is_empty:
+        return
+    if not geom.is_valid:
+        geom = geom.buffer(0)
+    minx, miny, maxx, maxy = geom.bounds
+    # tile rows / columns the bounds cover (frame metres -> 1e-6 deg)
+    r0, r1 = int((la0 + miny / M_PER_UDEG) // TILE_LAT), int((la0 + maxy / M_PER_UDEG) // TILE_LAT)
+    c0, c1 = int((lo0 + minx / kx) // TILE_LON), int((lo0 + maxx / kx) // TILE_LON)
+    for row in range(r0, r1 + 1):
+        for col in range(c0, c1 + 1):
+            b = box((col * TILE_LON - lo0) * kx, (row * TILE_LAT - la0) * M_PER_UDEG,
+                    ((col + 1) * TILE_LON - lo0) * kx, ((row + 1) * TILE_LAT - la0) * M_PER_UDEG)
+            if not geom.intersects(b):
+                continue
+            piece = geom.intersection(b)
+            for poly in getattr(piece, "geoms", [piece]):
+                if poly.geom_type != "Polygon" or poly.is_empty:
+                    continue
+                coords = list(poly.exterior.coords)[:-1]   # outer ring only
+                la = [la0 + y / M_PER_UDEG for _x, y in coords]
+                lo = [lo0 + x / kx for x, _y in coords]
+                if len(la) < 3:
+                    continue
+                if near is not None and not near_road(near, min(la), min(lo), max(la), max(lo)):
+                    t.dropped_far += 1
+                    continue
+                t.put(la, lo, None, kind)
+
+
+def read_land(path, index, near=None):
+    """The land pack's pieces: water / green / wood areas (closed ways + multipolygons) and line water as strips."""
+    from shapely.geometry import LineString, Polygon
+    t = Tiles()
+    t.dropped_far = 0
+    areas = lines = 0
+    fp = osmium.FileProcessor(path, osmium.osm.NODE | osmium.osm.WAY | osmium.osm.RELATION).with_locations(index).with_areas()
+    for o in fp:
+        if isinstance(o, osmium.osm.Area):
+            tags = {x.k: x.v for x in o.tags}
+            kind = land_kind(tags)
+            if kind is None:
+                continue
+            try:
+                if int(str(tags.get("layer", "0")).split(";")[0]) < 0:
+                    continue
+            except ValueError:
+                pass
+            for ring in o.outer_rings():
+                la = [n.location.y / 10.0 for n in ring if n.location.valid()]
+                lo = [n.location.x / 10.0 for n in ring if n.location.valid()]
+                if len(la) >= 2 and la[0] == la[-1] and lo[0] == lo[-1]:
+                    la.pop(); lo.pop()
+                if len(la) < 3:
+                    t.dropped_other += 1
+                    continue
+                kx = M_PER_UDEG * math.cos(math.radians(la[0] / 1e6))
+                frame = (la[0], lo[0], kx)
+                poly = Polygon([((v - lo[0]) * kx, (u - la[0]) * M_PER_UDEG) for u, v in zip(la, lo)])
+                areas += 1
+                add_land_geometry(t, poly, frame, kind, near)
+        elif isinstance(o, osmium.osm.Way) and "waterway" in o.tags:
+            tags = {x.k: x.v for x in o.tags}
+            w = line_water_width(tags)
+            if w is None:
+                continue
+            la = [n.location.y / 10.0 for n in o.nodes if n.location.valid()]
+            lo = [n.location.x / 10.0 for n in o.nodes if n.location.valid()]
+            if len(la) < 2:
+                continue
+            kx = M_PER_UDEG * math.cos(math.radians(la[0] / 1e6))
+            frame = (la[0], lo[0], kx)
+            pts = [((v - lo[0]) * kx, (u - la[0]) * M_PER_UDEG) for u, v in zip(la, lo)]
+            lines += 1
+            for piece in cut_line(pts, LINE_PIECE_M):
+                strip = LineString(piece).buffer(w / 2, cap_style="flat")
+                add_land_geometry(t, strip, frame, LAND_WATER, near)
+    print(f"read {areas} land areas and {lines} water lines: kept {t.count} pieces ({t.points} points), "
+          f"{t.dropped_small} under {MIN_AREA_M2:.0f} m2, {t.dropped_far} too far from a car road, {t.dropped_other} other")
+    print("kinds: " + ", ".join(f"{LAND_NAMES[k]} {t.kinds.get(k, 0)}" for k in sorted(LAND_NAMES)))
+    return t
+
+
+def cut_line(pts, max_len):
+    """Cuts a polyline (metres) into runs of at most max_len, each sharing its end point with the next."""
+    out, cur, run = [], [pts[0]], 0.0
+    for p in pts[1:]:
+        q = cur[-1]
+        seg = math.hypot(p[0] - q[0], p[1] - q[1])
+        while run + seg > max_len and seg > 0:
+            f = (max_len - run) / seg
+            mid = (q[0] + (p[0] - q[0]) * f, q[1] + (p[1] - q[1]) * f)
+            cur.append(mid)
+            out.append(cur)
+            cur, run = [mid], 0.0
+            q = mid
+            seg = math.hypot(p[0] - q[0], p[1] - q[1])
+        if seg > 0:
+            cur.append(p)
+            run += seg
+    if len(cur) >= 2:
+        out.append(cur)
+    return out
+
+
+def parse_expect(text):
+    """--expect "water>=4,green=2,wood=1" -> [(kind, op, n)]."""
+    names = {v: k for k, v in LAND_NAMES.items()}
+    out = []
+    for part in text.split(","):
+        part = part.strip()
+        op = ">=" if ">=" in part else "="
+        name, n = part.split(op)
+        out.append((names[name.strip()], op, int(n)))
+    return out
 
 
 def encode_tile(row, col, buf):
@@ -371,7 +584,13 @@ def verify(path, t):
         off, ln = index[key]
         got = decode_tile(key[0], key[1], data[off:off + ln])
         assert (pts, hh) in got, "a sampled building did not come back"
+    kinds = {}
+    for key, (off, ln) in index.items():
+        for _pts, hh in decode_tile(key[0], key[1], data[off:off + ln]):
+            kinds[hh] = kinds.get(hh, 0) + 1
+    assert kinds == t.kinds, (kinds, t.kinds)
     print(f"verify: {n} tiles, {total} buildings decoded, {len(t.sample)} samples found exactly")
+    return kinds
 
 
 def main():
@@ -382,17 +601,35 @@ def main():
     ap.add_argument("--date", help="build date yyyymmdd (default: today, UTC)")
     ap.add_argument("--index", default="sparse_file_array")
     ap.add_argument("--parking", action="store_true", help="build the car parks pack (amenity=parking areas) instead")
+    ap.add_argument("--land", action="store_true", help="build the land pack (water, green, wood; height byte = kind) instead")
+    ap.add_argument("--near", metavar="ROADS_BIN", help="with --land: keep only pieces within ~150 m of a car road in this road pack")
+    ap.add_argument("--expect", help='with --land --verify: assert the pieces per kind, e.g. "water>=4,green=2,wood=1"')
     args = ap.parse_args()
+    if args.land and args.parking:
+        ap.error("--land and --parking exclude each other")
+    if (args.near or args.expect) and not args.land:
+        ap.error("--near and --expect go with --land")
     date = int(args.date) if args.date else int(datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d"))
-    t = read_buildings(args.input, args.index, args.parking)
+    if args.land:
+        t = read_land(args.input, args.index, near_cells(args.near) if args.near else None)
+    else:
+        t = read_buildings(args.input, args.index, args.parking)
     if not t.count:
-        raise SystemExit("no car parks found" if args.parking else "no buildings found")
+        raise SystemExit("no land found" if args.land else "no car parks found" if args.parking else "no buildings found")
     size, biggest = write_pack(args.output, t, date)
     print(f"{t.count} buildings in {len(t.tiles)} tiles, {size / 1e6:.3f} MB (largest tile {biggest / 1e3:.1f} kB compressed)")
     with open(args.output, "rb") as f:
         print("sha256", hashlib.sha256(f.read()).hexdigest())
     if args.verify:
-        verify(args.output, t)
+        kinds = verify(args.output, t)
+        if args.land:
+            print("verify kinds: " + ", ".join(f"{LAND_NAMES[k]} {kinds.get(k, 0)}" for k in sorted(LAND_NAMES)))
+            assert set(kinds) <= set(LAND_NAMES), kinds
+            for k, op, n in parse_expect(args.expect) if args.expect else []:
+                got = kinds.get(k, 0)
+                assert got >= n if op == ">=" else got == n, f"{LAND_NAMES[k]}: expected {op}{n}, got {got}"
+            if args.expect:
+                print("verify: kind counts as expected")
 
 
 if __name__ == "__main__":

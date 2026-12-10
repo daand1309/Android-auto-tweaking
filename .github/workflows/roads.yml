@@ -49,6 +49,9 @@ jobs:
           cmp "$RUNNER_TEMP/signals-test.bin" app/src/test/resources/signals-test.bin
           python tools/roads/build_buildings.py tools/roads/test/buildings-test.osm "$RUNNER_TEMP/parking-test.bin" \
             --date 20261209 --index flex_mem --verify --parking
+          python tools/roads/build_buildings.py tools/roads/test/land-test.osm "$RUNNER_TEMP/land-test.bin" \
+            --date 20261210 --index flex_mem --verify --land --expect "water>=4,green=2,wood=1"
+          cmp "$RUNNER_TEMP/land-test.bin" app/src/test/resources/land-test.bin
           python tools/roads/build_markings.py tools/roads/test/markings-test.osm "$RUNNER_TEMP/markings-test.bin" \
             --date 20261209 --verify
           cmp "$RUNNER_TEMP/markings-test.bin" app/src/test/resources/markings-test.bin
@@ -145,6 +148,15 @@ jobs:
           python tools/roads/build_buildings.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/parking-nl.bin --verify --parking
           (cd dist && sha256sum parking-nl.bin > parking-nl.bin.sha256 && cat parking-nl.bin.sha256 && ls -l parking-nl.bin)
 
+      - name: Build land-nl.bin
+        # Water, green and wood areas (and ditches/canals mapped as lines), clipped to the map tiles and kept within
+        # ~150 m of a car road; the buildings pack's format with the kind in the height byte. Not fatal if it fails.
+        continue-on-error: true
+        run: |
+          python tools/roads/build_buildings.py "$RUNNER_TEMP/netherlands-latest.osm.pbf" dist/land-nl.bin.new --verify --land --near dist/roads-nl.bin
+          mv dist/land-nl.bin.new dist/land-nl.bin
+          (cd dist && sha256sum land-nl.bin > land-nl.bin.sha256 && cat land-nl.bin.sha256 && ls -l land-nl.bin)
+
       - name: Build buildings-nl.bin
         # Footprints + heights for Drive Mode's 3D buildings; the same extract, its own node index.
         run: |
@@ -173,9 +185,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           DATE=$(date -u +%Y-%m-%d)
-          NOTES="Offline road, cycle-path, road-marking, traffic-light, building and car park map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL; speed limits, road widths and lanes where OSM has none from Rijkswaterstaat's Wegkenmerkendatabase, CC-0; the garages with live free spaces from the RDW's open parking data; traffic signs from NDW's traffic-sign database, CC-BY 4.0; municipality borders from PDOK / Kadaster Bestuurlijke Gebieden, CC-BY 4.0). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, cycleways-nl.bin, signals-nl.bin, markings-nl.bin, buildings-nl.bin, parking-nl.bin, signs-nl.bin and garages-nl.txt from here by itself."
+          NOTES="Offline road, cycle-path, road-marking, traffic-light, building, car park, water and green map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL; speed limits, road widths and lanes where OSM has none from Rijkswaterstaat's Wegkenmerkendatabase, CC-0; the garages with live free spaces from the RDW's open parking data; traffic signs from NDW's traffic-sign database, CC-BY 4.0; municipality borders from PDOK / Kadaster Bestuurlijke Gebieden, CC-BY 4.0). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, cycleways-nl.bin, signals-nl.bin, markings-nl.bin, buildings-nl.bin, parking-nl.bin, land-nl.bin, signs-nl.bin and garages-nl.txt from here by itself."
           FILES=(dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/signals-nl.bin dist/signals-nl.bin.sha256 dist/markings-nl.bin dist/markings-nl.bin.sha256 dist/cycleways-nl.bin dist/cycleways-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 dist/parking-nl.bin dist/parking-nl.bin.sha256)
           [ -s dist/garages-nl.txt ] && FILES+=(dist/garages-nl.txt dist/garages-nl.txt.sha256)
+          [ -s dist/land-nl.bin ] && FILES+=(dist/land-nl.bin dist/land-nl.bin.sha256)
           [ -s dist/signs-nl.bin ] && FILES+=(dist/signs-nl.bin dist/signs-nl.bin.sha256)
           if ! gh release view roads --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create roads "${FILES[@]}" \
