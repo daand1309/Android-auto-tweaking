@@ -473,6 +473,16 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   wood, car parks, cycle paths, sidewalks, roads around. Switches `Prefs.landAreas` / `trees` / `sidewalks` (default on).
   Bench: `SKIP_LAND` 256, `SKIP_TREES` 512, `SKIP_SIDEWALK` 1024 (all = 0xFFFF), columns land / trees / walk.
   Next (owner's order): zoom -> bird's-eye map, then shops/places from OSM (not Google: licence + MicroG).
+
+- **Lanes on the roads around (10 Dec 2026)**: owner: "I'm missing lanes from the opposite direction" (dual carriageways
+  showed as blank grey). `RoadAhead.Ring` now carries `lanesTotal` / `lanesPerDirection` / `oneway` for network pieces
+  (same `profile` rules as the route). `MapRoad.networkArt` (memoised per picture, `network`/`networkEdges` read from it):
+  outlines, the same `AROUND_EDGE_M` 0.15 m wider (drawn first in the route's edge colour, so the tarmac on top leaves an
+  outline only round the outer boundary of all roads, never across junctions), and lane lines for pieces with >1 lane by
+  `RoadLayout.of`'s rules (dashed between lanes of one direction, middle dashed on 2 lanes / solid wider; dashes from
+  `RoadShape.dashes`, fixed to the road, not moving with the car), only for pieces within 130 m of the fix, max 2500
+  dashes. Order: edge underlay -> network tarmac -> network lane lines (faint, <= `MARKS_DRAW_M`) -> route surface and its
+  own lines, so the route covers its own road's lines. All behind `SKIP_AROUND`. Lines run through junctions (not clipped).
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that

@@ -21,6 +21,12 @@ class RoadAround(
     val step: MapRoad.Pose = MapRoad.Pose.NONE,
     /** Every road round the car ([MapRoad.network]): road-surface outlines as placed at the last GPS fix, drawn moved on by [pose]. */
     val network: List<FloatArray> = emptyList(),
+    /** The roads around's outlines made wider by an edge line's width, drawn under [network] so only the outer boundary shows (same order as [network]). */
+    val networkEdges: List<FloatArray> = emptyList(),
+    /** The roads around's solid lane lines (middle of wide two-way roads), polylines in the same frame as [network]. */
+    val networkSolid: List<FloatArray> = emptyList(),
+    /** The roads around's dashed lane lines, one polyline per dash, in the same frame as [network]. */
+    val networkDashes: List<FloatArray> = emptyList(),
     /** Car park areas round the car (closed outlines, x y pairs, as placed at the last GPS fix), drawn moved on by [pose]. */
     val parking: List<FloatArray> = emptyList(),
     /** Water, green areas and woods round the car (as placed at the last GPS fix), drawn moved on by [pose]. */

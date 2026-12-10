@@ -245,6 +245,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
 
     private val roadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF24282E.toInt() }
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = EDGE_COLOR }
+    /** The edge line of the roads around: drawn as a wider fill under their tarmac. */
+    private val aroundEdgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = EDGE_COLOR }
+    /** Lane lines of the roads around: the route's dash colour, fainter. */
+    private val aroundLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.BUTT; color = DASH_COLOR; alpha = 120; strokeWidth = 2.5f * d }
     private val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.BUTT; color = DASH_COLOR }
     private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
@@ -271,7 +275,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                           /** Water, green areas and woods (model units, moved on to now), drawn under everything. */
                           val land: com.daand.drivemusic.roads.LandAround = com.daand.drivemusic.roads.LandAround.NONE,
                           /** Road markings (model units, moved on to now), by paint. */
-                          val marks: com.daand.drivemusic.roads.MarksAround = com.daand.drivemusic.roads.MarksAround.NONE)
+                          val marks: com.daand.drivemusic.roads.MarksAround = com.daand.drivemusic.roads.MarksAround.NONE,
+                          /** The roads around made wider by an edge line (drawn under them), their solid lane lines and their dashes. */
+                          val aroundEdges: List<FloatArray> = emptyList(), val aroundSolid: List<FloatArray> = emptyList(),
+                          val aroundDashes: List<FloatArray> = emptyList())
 
     private fun roadGeometry(now: Long): RoadGeo {
         roadGeo?.let { if (now - roadGeoAt < ROAD_EVERY_MS) return it }
@@ -329,11 +336,17 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                 com.daand.drivemusic.roads.MarksAround(markPosed[0].update(m.white, pose, u, MARKS_DRAW_M), markPosed[1].update(m.cycle, pose, u, MARKS_DRAW_M),
                     markPosed[2].update(m.cycleShared, pose, u, MARKS_DRAW_M), markPosed[3].update(m.bus, pose, u, MARKS_DRAW_M), markPosed[4].update(m.shoulder, pose, u),
                     markPosed[5].update(m.cyclePath, pose, u, CYCLE_DRAW_M), markPosed[6].update(m.sidewalk, pose, u, SIDEWALK_DRAW_M))
-            } ?: com.daand.drivemusic.roads.MarksAround.NONE)
+            } ?: com.daand.drivemusic.roads.MarksAround.NONE,
+            aroundEdges = aroundEdgePosed.update(r?.networkEdges.orEmpty(), pose, u),
+            aroundSolid = aroundSolidPosed.update(r?.networkSolid.orEmpty(), pose, u, MARKS_DRAW_M),
+            aroundDashes = aroundDashPosed.update(r?.networkDashes.orEmpty(), pose, u, MARKS_DRAW_M))
             .also { roadGeo = it; roadGeoAt = now }
     }
     private val straightRoad by lazy { com.daand.drivemusic.drive.RoadShape.build(null) }
     private val networkPosed = Posed()
+    private val aroundEdgePosed = Posed()
+    private val aroundSolidPosed = Posed()
+    private val aroundDashPosed = Posed()
     private val parkingPosed = Posed()
     private val landPosed = Array(3) { Posed() }
     private val markPosed = Array(7) { Posed() }
@@ -392,7 +405,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
      * surface and side roads, edges, lane lines (dashes moving with the car), darker when wet; fading out away
      * from the car.
      */
-    private val groundPaints by lazy { arrayOf(roadPaint, parkingPaint, parkingEdge, waterPaint, waterEdge, greenPaint, woodPaint, cyclePathPaint, sidewalkPaint, markPaint, cyclePaint, cycleSharedPaint, busPaint) }
+    private val groundPaints by lazy { arrayOf(roadPaint, aroundEdgePaint, aroundLinePaint, parkingPaint, parkingEdge, waterPaint, waterEdge, greenPaint, woodPaint, cyclePathPaint, sidewalkPaint, markPaint, cyclePaint, cycleSharedPaint, busPaint) }
 
     private fun drawRoad(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, alpha: Float) {
         val geo = roadGeometry(android.os.SystemClock.uptimeMillis())
@@ -437,7 +450,18 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // Sidewalks (the sidewalk map): pale strips over the cycle paths, under the roads.
         if (skip and SKIP_SIDEWALK == 0) fillGround(canvas, g, frame, dst, geo.marks.sidewalk, sidewalkPaint)
         // The roads around, the side roads and hard shoulders: all plain tarmac, so one path and one draw.
+        // First the same roads a touch wider in the edge colour: the tarmac on top then leaves an outline only round the
+        // outside of all of them together (an edge line never runs across a junction or between two carriageways that touch).
+        if (skip and SKIP_AROUND == 0 && unionGround(g, frame, dst, geo.aroundEdges)) drawFaded(canvas, unionPath, aroundEdgePaint)
         if (skip and SKIP_AROUND == 0 && unionGround(g, frame, dst, geo.network, geo.sides, geo.marks.shoulder)) drawFaded(canvas, unionPath, roadPaint)
+        // Lane lines of the roads around (the opposite carriageway, crossing roads): faint, under the route's tarmac,
+        // so the route's own surface covers them wherever it runs over the same road. One path, one draw.
+        if (skip and SKIP_AROUND == 0 && (geo.aroundSolid.isNotEmpty() || geo.aroundDashes.isNotEmpty())) {
+            linesPath.reset()
+            for (sl in geo.aroundSolid) lineInto(dst, g, frame, sl, linesPath)
+            for (dash in geo.aroundDashes) lineInto(dst, g, frame, dash, linesPath)
+            if (!linesPath.isEmpty) drawFaded(canvas, linesPath, aroundLinePaint)
+        }
         groundPath(g, frame, dst, geo.surface)?.let {
             drawFaded(canvas, it, roadPaint)
             // Rain: the tarmac darker and glossier (the lamps' reflections come with the scene).

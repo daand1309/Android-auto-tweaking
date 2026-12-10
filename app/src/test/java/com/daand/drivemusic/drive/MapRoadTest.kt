@@ -61,4 +61,31 @@ class MapRoadTest {
         // Sliding straight back (the old way) would have put the lane ~12 m off to the side.
         assertTrue(Math.abs(MapRoad.aheadLine(bend(100f), MapRoad.Pose(0f, -50f, 0f))[1].x) > 8f)
     }
+
+    @Test fun roadsAroundGetAnEdgeLineAndLaneLines() {
+        fun piece(lanes: Int, perDir: Int, oneway: Boolean) = RoadAhead.Ring(
+            (0..10).map { RoadAhead.Pt(30f, 20f - it * 10f) }, lanes * 3.5f, lanes, perDir, oneway)
+        fun res(vararg p: RoadAhead.Ring) = road().let { b ->
+            RoadAhead.Result(b.centre, 5, 3, false, false, false, false, false, 2, 1, 3.5f, 7f, 1.75f, 80, 0.0, emptyList(), network = p.toList())
+        }
+        val r = res(piece(2, 1, false), piece(4, 2, false), piece(3, 3, true), piece(1, 1, false))
+        val art = MapRoad.networkArt(r)
+        assertTrue(art === MapRoad.networkArt(r))                         // made once per picture
+        assertEquals(4, art.surface.size); assertEquals(4, art.edges.size)
+        // Outlines: the edge ribbon is wider than the surface by the edge line each side (x: the road runs along y).
+        for (k in art.surface.indices) {
+            val s = art.surface[k]; val e = art.edges[k]
+            assertEquals(s.size, e.size)
+            fun width(a: FloatArray): Float { var lo = Float.MAX_VALUE; var hi = -Float.MAX_VALUE; for (i in 0 until a.size / 2) { lo = minOf(lo, a[2 * i]); hi = maxOf(hi, a[2 * i]) }; return hi - lo }
+            assertEquals(2 * MapRoad.AROUND_EDGE_M, width(e) - width(s), 1e-3f)
+        }
+        assertEquals(art.edges, MapRoad.networkEdges(r))
+        // Lane lines: the 4-lane two-way road has a solid middle line; dashed lines on the 2-lane road (the middle),
+        // the 4-lane (one each side of the middle) and the 3-lane one-way road (two); none on the single lane.
+        assertEquals(1, art.solid.size)
+        assertTrue(art.dashes.isNotEmpty())
+        assertTrue(art.dashes.all { it.size >= 4 })
+        // The solid middle line is the road's centre (x = 30), two-way.
+        assertTrue(art.solid[0].toList().chunked(2).all { Math.abs(it[0] - 30f) < 0.05f })
+    }
 }

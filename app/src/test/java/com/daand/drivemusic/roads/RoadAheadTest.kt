@@ -179,4 +179,17 @@ class RoadAheadTest {
         // The motorway (x = 988 / 1000) is 1.3 km east: not there.
         assertTrue(pts.none { it.y < -1000f })
     }
+
+    @Test fun roadsAroundCarryTheirLanesAndDirection() {
+        val r = ahead(-300.0, 0.0, 90.0)
+        assertTrue(r.network.isNotEmpty())
+        // Every piece has the lanes the route's own rules give its way (profile): the figures are known, never left at 0.
+        val expected = TestScene.near(-300.0, 0.0, RoadAhead.NETWORK_M + 60.0).map { RoadAhead.profile(it).let { p -> Triple(p.lanesTotal, p.lanesPerDirection, it.isOneway) } }.toSet()
+        for (w in r.network) {
+            assertTrue("lanes known", w.lanesTotal >= 1 && w.lanesPerDirection >= 1)
+            assertTrue("${w.lanesTotal}/${w.lanesPerDirection}/${w.oneway} is a way's profile", Triple(w.lanesTotal, w.lanesPerDirection, w.oneway) in expected)
+        }
+        // The route's own road (CURVE: secondary, lanes=2, two-way) is among them with its two lanes.
+        assertTrue(r.network.any { it.lanesTotal == 2 && it.lanesPerDirection == 1 && !it.oneway })
+    }
 }

@@ -225,7 +225,9 @@ object RoadAhead {
     }
 
     /** A roundabout (one way of it: rings are often split), its centreline in the car frame and its width. */
-    class Ring(val points: List<Pt>, val widthM: Float)
+    class Ring(val points: List<Pt>, val widthM: Float,
+               /** Lanes across and per direction, and one-way (network pieces only; 0 = not known), as the route's [profile] has them. */
+               val lanesTotal: Int = 0, val lanesPerDirection: Int = 0, val oneway: Boolean = false)
 
     /** Lane/width figures for a road: from its tags where known, from [Defaults] where not. */
     class Profile(val lanesTotal: Int, val lanesPerDirection: Int, val laneWidthM: Double, val widthM: Double, val carOffsetM: Double)
@@ -515,17 +517,19 @@ object RoadAhead {
             for (wi in order) {
                 if (points >= MAX_NETWORK_PTS) break
                 val xs = net.xs[wi]; val ys = net.ys[wi]
-                val width = profile(net.ways[wi]).widthM.toFloat()
+                val prof = profile(net.ways[wi])
+                val width = prof.widthM.toFloat()
+                val oneway = net.ways[wi].isOneway
                 var run = ArrayList<Pt>()
                 for (v in 0 until xs.size - 1) {
                     if (min(hypot(xs[v], ys[v]), hypot(xs[v + 1], ys[v + 1])) > NETWORK_M) {
-                        if (run.size >= 2) { network += Ring(run, width); points += run.size }
+                        if (run.size >= 2) { network += Ring(run, width, prof.lanesTotal, prof.lanesPerDirection, oneway); points += run.size }
                         run = ArrayList(); continue
                     }
                     if (run.isEmpty()) run += car(xs[v], ys[v])
                     run += car(xs[v + 1], ys[v + 1])
                 }
-                if (run.size >= 2) { network += Ring(run, width); points += run.size }
+                if (run.size >= 2) { network += Ring(run, width, prof.lanesTotal, prof.lanesPerDirection, oneway); points += run.size }
             }
         }
 

@@ -360,28 +360,79 @@ object MapRoad {
     /** ... and this far past its stop line (Dutch lights stand just beyond the line, where the driver sees them). */
     const val POLE_PAST_M = 2f
 
+    /** An edge line's width: the roads around are first drawn this much wider each side, in the edge colour. */
+    const val AROUND_EDGE_M = 0.15f
+    /** Lane lines are only made for road pieces this near the car at the time of the fix (the drawing shows them within ~90 m). */
+    const val AROUND_LINES_M = 130f
+    /** At most this many dashes per picture (a motorway junction can have thousands of lane lines). */
+    const val MAX_AROUND_DASHES = 2500
+
+    /** What the roads around are made of, per map picture (all in the picture's own frame; the drawing moves them on by the pose). */
+    class NetworkArt(
+        /** Road-surface outlines (closed, x y pairs). */
+        val surface: List<FloatArray>,
+        /** The same outlines wider by [AROUND_EDGE_M] each side (drawn first, in the edge colour). */
+        val edges: List<FloatArray>,
+        /** Solid lane lines (polylines). */
+        val solid: List<FloatArray>,
+        /** Dashed lane lines, one polyline per dash. */
+        val dashes: List<FloatArray>,
+    )
+
+    private fun outline(line: FloatArray, half: Float): FloatArray {
+        val rib = RoadShape.ribbon(line, half, half)
+        val o = FloatArray(rib.left.size + rib.right.size)
+        System.arraycopy(rib.left, 0, o, 0, rib.left.size)
+        val n = rib.right.size / 2
+        for (k in 0 until n) { o[rib.left.size + 2 * k] = rib.right[2 * (n - 1 - k)]; o[rib.left.size + 2 * k + 1] = rib.right[2 * (n - 1 - k) + 1] }
+        return o
+    }
+
     /**
-     * Every road round the car ([RoadAhead.Result.network]) as road-surface outlines (closed, x y pairs) in the map
-     * picture's own frame: made once per picture (it comes once a second), the drawing moves them on by the pose.
+     * Every road round the car ([RoadAhead.Result.network]), made once per picture (it comes once a second): the
+     * surface outlines, the same wider by an edge line (so drawn underneath they leave an outline only round the
+     * outside of all the roads together, not across junctions), and the lane lines of pieces with more than one lane,
+     * by the route's own rules ([RoadLayout.of]): lines between lanes of one direction dashed, the middle between the
+     * two directions dashed on a road of two lanes and solid on wider roads.
      */
-    fun network(r: RoadAhead.Result): List<FloatArray> {
+    fun networkArt(r: RoadAhead.Result): NetworkArt {
         networkMemo?.let { if (it.first === r) return it.second }
-        val out = ArrayList<FloatArray>(r.network.size)
+        val surface = ArrayList<FloatArray>(r.network.size)
+        val edges = ArrayList<FloatArray>(r.network.size)
+        val solid = ArrayList<FloatArray>()
+        val dashes = ArrayList<FloatArray>()
         for (w in r.network) {
             if (w.points.size < 2) continue
             val line = FloatArray(w.points.size * 2) { i -> val p = w.points[i / 2]; if (i % 2 == 0) p.x else p.y }
             val half = (w.widthM / 2).coerceIn(2f, 8f)
-            val rib = RoadShape.ribbon(line, half, half)
-            val o = FloatArray(rib.left.size + rib.right.size)
-            System.arraycopy(rib.left, 0, o, 0, rib.left.size)
-            val n = rib.right.size / 2
-            for (k in 0 until n) { o[rib.left.size + 2 * k] = rib.right[2 * (n - 1 - k)]; o[rib.left.size + 2 * k + 1] = rib.right[2 * (n - 1 - k) + 1] }
-            out += o
+            surface += outline(line, half)
+            edges += outline(line, half + AROUND_EDGE_M)
+            val lanes = w.lanesTotal
+            if (lanes < 2 || dashes.size >= MAX_AROUND_DASHES || !nearCar(w.points)) continue
+            val mine = if (w.oneway) lanes else w.lanesPerDirection.coerceIn(1, lanes - 1)
+            val lane = 2 * half / lanes
+            // From the right edge (looking along the way) as RoadLayout.of does: line i is i lanes in.
+            for (i in 1 until lanes) {
+                val offset = -half + i * lane        // positive = to the left of the way's direction
+                if (i == mine && !w.oneway && lanes > 2) solid += RoadShape.ribbon(line, offset, 0f).left
+                else dashes += RoadShape.dashes(line, 0f, offsetX = offset)
+            }
         }
-        networkMemo = r to out
-        return out
+        val art = NetworkArt(surface, edges, solid, dashes)
+        networkMemo = r to art
+        return art
     }
-    @Volatile private var networkMemo: Pair<RoadAhead.Result, List<FloatArray>>? = null
+
+    private fun nearCar(points: List<RoadAhead.Pt>): Boolean {
+        for (p in points) if (kotlin.math.hypot(p.x, p.y) <= AROUND_LINES_M) return true
+        return false
+    }
+
+    /** Every road round the car as road-surface outlines (closed, x y pairs) in the map picture's own frame. */
+    fun network(r: RoadAhead.Result): List<FloatArray> = networkArt(r).surface
+    /** The roads' outlines wider by an edge line, in the same order as [network]. */
+    fun networkEdges(r: RoadAhead.Result): List<FloatArray> = networkArt(r).edges
+    @Volatile private var networkMemo: Pair<RoadAhead.Result, NetworkArt>? = null
 
     /** The side roads at junctions just ahead, and the roundabouts on the road ahead whole, moved on like [aheadLine]. */
     fun sideRoads(r: RoadAhead.Result, pose: Pose): List<RoadAround.SideRoad> {
