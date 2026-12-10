@@ -785,6 +785,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val u = DriveCar.METRES_PER_UNIT.toFloat()
         val on = signalMoved()
         val w = dst.width(); val h = dst.height()
+        val viewW = width.toFloat(); val viewH = height.toFloat()
         // The buildings' oval: trunks and crowns both fade out with distance through it.
         fadeM.setScale(w * BUILDING_OVAL_RX / zoom, h * BUILDING_OVAL_RY / zoom)
         fadeM.postTranslate(dst.centerX(), dst.top + h * BUILDING_OVAL_Y)
@@ -806,8 +807,9 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                 val ty = dst.top + sp3.y * h
                 val cx = dst.left + sp1.x * w; val cy = dst.top + sp1.y * h
                 val r = Math.abs(cy - (dst.top + sp2.y * h))              // the crown's radius in pixels
-                if (r < 2f * d || r > h * TREE_MAX_CROWN) continue        // a speck on the horizon / a big crown close to the camera (costly, hides the view)
-                if (cx + r < dst.left || cx - r > dst.right || cy + r < dst.top || by - r > dst.bottom) continue   // off the picture
+                // The view's own size, not [dst] (the car's picture, smaller than the view when zoomed out behind the car).
+                if (r < 2f * d || r > viewH * TREE_MAX_CROWN) continue    // a speck on the horizon / a big crown close to the camera (costly, hides the view)
+                if (cx + r < 0f || cx - r > viewW || cy + r < 0f || by - r > viewH) continue   // off the view
                 val half = r / TREE_CROWN_R_M * TREE_TRUNK_W_M / 2
                 trunkPath.moveTo(bx - half, by); trunkPath.lineTo(bx + half, by); trunkPath.lineTo(bx + half, ty); trunkPath.lineTo(bx - half, ty); trunkPath.close()
                 crownPath.addCircle(cx, cy, r, android.graphics.Path.Direction.CW)
@@ -1789,7 +1791,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         const val TREE_CROWN_M = 3.5f
         const val TREE_CROWN_R_M = 2.2f
         /** A crown bigger than this share of the picture's height is left out: a tree right by the camera (bench, 10 Dec: the big near crowns were most of the trees' cost and hid the road). */
-        const val TREE_MAX_CROWN = 0.25f   // 0.12 left almost every tree out of the small Drive Mode picture
+        const val TREE_MAX_CROWN = 0.25f   // of the view's height
         const val TREE_TRUNK_W_M = 0.3f
         private const val CROWN_COLOR = 0xFF1E3324.toInt()
         private const val TRUNK_COLOR = 0xFF2A2622.toInt()
