@@ -310,6 +310,9 @@ take - *Learn my usual routes*, kept on the phone only). On top: the speed limit
 Rijkswaterstaat's road database, which also gives road widths and lanes), traffic lights ahead (where they stand -
 whether they're red or green isn't public in the Netherlands), and live traffic jams from NDW's open feed ("Jam in
 2.4 km · +14 min"; the whole country's feed is fetched every 2 minutes, nothing about the car is sent).
+Around the road, as landmarks for a quick glance: water (canals, ditches, ponds) in dark blue, grass and parks
+in dark green, woods a shade darker, trees standing beside the road, and mapped sidewalks as pale strips - each from
+its own OpenStreetMap download, each with its own switch (*Water and green areas*, *Trees along the road*, *Sidewalks*).
 
 **Drive modes and gear advice** (Car tab: the button under the speed; also on the app's car data page). Eco ·
 Normal · Performance change the *advice*, not the engine - the app never writes to the car. Each mode has a rev

@@ -461,6 +461,18 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   while the reader took 1..3, so a downloaded v3 road / cycle map showed as not installed (map settings hidden, the demo
   button asking for a download, RoadBench timing out). Both now use `RoadPack.MAX_VERSION`; `RoadPackTest.everyPack...`
   pins every test pack through its peek. **When a pack format goes up, raise the peek with the reader.**
+- **Surroundings (10 Dec 2026)**: owner: "missing reference points ... trees? sidewalks?" + water/green. Spec/plan in
+  `docs/superpowers/{specs,plans}/2026-12-10-surroundings*.md`. Three packs in the `roads` prerelease (autoInstall):
+  `land-nl.bin` (`build_buildings.py --land --near roads-nl.bin`, DMRB v1, height byte = kind 1 water / 2 green /
+  3 wood, clipped per tile, line water buffered: ditch 2 m, stream 3, canal 12, river 25, culverts dropped; `LandPackStore`,
+  `Result.land: LandAround` <= 200 m max 150, `LAND_DRAW_M` 150), `trees-nl.bin` (`build_trees.py`, "DMTR" point pack,
+  rows every 8 m; `TreePack`/`TreePackStore`, `Result.trees` nearest 300 <= 120 m, none within 6 m, far -> near;
+  `drawTrees`: trunk 1.2 m, crown r 2.2 m at 3.5 m, two bands far/near, faded by the buildings' oval), `sidewalks-nl.bin`
+  (`build_roads.py --sidewalks`, "DMSW" class 10, `footway=sidewalk`; `highway=sidewalk` kept OUT of the car pack -
+  fixture pins it; `MarksAround.sidewalk`, <= 140 m, width or 1.8 m, `SIDEWALK_DRAW_M` 90). Draw order: water, green,
+  wood, car parks, cycle paths, sidewalks, roads around. Switches `Prefs.landAreas` / `trees` / `sidewalks` (default on).
+  Bench: `SKIP_LAND` 256, `SKIP_TREES` 512, `SKIP_SIDEWALK` 1024 (all = 0xFFFF), columns land / trees / walk.
+  Next (owner's order): zoom -> bird's-eye map, then shops/places from OSM (not Google: licence + MicroG).
 - **Foundations plan (8 Dec 2026)**: `docs/FOUNDATIONS_PLAN.md` — rebuild the base in place (no Rust, no Compose):
   0 safety net, 1 split the screens, 2 drive brain state machine, 3 coroutines + flows, 4 settings/data, 5 perf by
   measurement, 6 `:core` module. **Owner said wait: start only on "go phase N"**, then follow the Runbook section in that
