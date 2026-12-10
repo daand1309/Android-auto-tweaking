@@ -133,6 +133,7 @@ class RoadBench {
             out.appendLine("on the map at $onMap of ${stations.size} moments")
 
             costTable(out, "04_junction", 69_000L)
+            costTable(out, "07_roundabout_ahead", 246_000L)   // the most water, green and trees in view
 
             // The whole demo on film (owner, 9 Dec 2026: "are you able to watch all of the frames from the drive?"):
             // screen recordings of the drive from the start (demo_film_1..3.mp4, 160 s each) and what the road was
