@@ -25,6 +25,8 @@ class RoadTracker(
     private val signs: SignSource? = null,
     /** The water and green map (the buildings pack's format, height byte = kind); null = none drawn. */
     private val land: BuildingSource? = null,
+    /** The tree map (points, the traffic-lights pack's layout); null = none drawn. */
+    private val trees: SignalSource? = null,
 ) {
     private val matcher = MapMatcher(source)
 
@@ -59,7 +61,7 @@ class RoadTracker(
         val hint = if (exitSignal > 0 && hint > 0) 0 else hint
         val r = RoadAhead.compute(source, m, carHeadingDeg, buildings = buildings, signals = signals, parking = parking, marks = marks, markings = markings, cycleways = cycleways, hint = hint,
             entryHeadingDeg = if (m.way.roundabout) beforeRing else null, turning = turning, memory = memory,
-            slowing = slowing, laneLeftM = laneLeft.toDouble(), signs = signs, land = land)
+            slowing = slowing, laneLeftM = laneLeft.toDouble(), signs = signs, land = land, trees = trees)
         if (memory != null) {
             // The junction watched until now is no longer the next one: the car is at it or past it.
             val w = watching

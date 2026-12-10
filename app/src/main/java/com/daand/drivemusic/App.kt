@@ -25,6 +25,7 @@ class App : Application() {
         runCatching { com.daand.drivemusic.roads.SignalPackStore.maybeUpdate(this) }
         runCatching { com.daand.drivemusic.roads.ParkingPackStore.maybeUpdate(this) }
         runCatching { com.daand.drivemusic.roads.LandPackStore.maybeUpdate(this) }
+        runCatching { com.daand.drivemusic.roads.TreePackStore.maybeUpdate(this) }
         runCatching { com.daand.drivemusic.roads.GaragePackStore.maybeUpdate(this) }
         runCatching { com.daand.drivemusic.roads.MarkingPackStore.maybeUpdate(this) }
         runCatching { com.daand.drivemusic.roads.CyclePackStore.maybeUpdate(this) }

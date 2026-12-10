@@ -130,3 +130,15 @@ object RoadMarks {
     fun fromBytes(bytes: ByteArray): SignalPack? = SignalPack.fromBytes(bytes, MAGIC)
     fun peek(file: File): Pair<Int, Long>? = SignalPack.peek(file, MAGIC)
 }
+
+/**
+ * The tree pack ("DMTR" v1, tools/roads/build_trees.py): the traffic-lights pack's format with its own magic. Each
+ * point is one tree (kind 0, no facing); tree rows are already sampled every 8 m by the builder.
+ */
+object TreePack {
+    const val MAGIC = "DMTR"
+
+    fun open(file: File): SignalPack? = SignalPack.open(file, MAGIC)
+    fun fromBytes(bytes: ByteArray): SignalPack? = SignalPack.fromBytes(bytes, MAGIC)
+    fun peek(file: File): Pair<Int, Long>? = SignalPack.peek(file, MAGIC)
+}

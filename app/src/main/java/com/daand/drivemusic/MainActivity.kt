@@ -1542,6 +1542,13 @@ class MainActivity : Activity() {
             text(if (dutch) "Water, parken, weilanden en bossen uit OpenStreetMap plat op de grond rond de auto, onder de weg."
                  else "Water, parks, meadows and woods from OpenStreetMap, flat on the ground round the car, under the road.")
         }
+        switch(if (dutch) "Bomen langs de weg" else "Trees along the road", prefs.trees) { prefs.trees = it; render() }
+        if (prefs.trees) {
+            mapPackRows(com.daand.drivemusic.roads.TreePackStore, if (dutch) "Bomenkaart" else "Tree map",
+                if (dutch) "Download de bomenkaart" else "Download the tree map", dutch)
+            text(if (dutch) "Bomen en bomenrijen uit OpenStreetMap, rechtop naast de weg getekend."
+                 else "Trees and tree rows from OpenStreetMap, drawn upright beside the road.")
+        }
         switch(if (dutch) "Leer mijn vaste routes" else "Learn my usual routes", prefs.learnRoutes) { prefs.learnRoutes = it; render() }
         if (prefs.learnRoutes) {
             val learned = com.daand.drivemusic.roads.RouteMemory.get(this).size

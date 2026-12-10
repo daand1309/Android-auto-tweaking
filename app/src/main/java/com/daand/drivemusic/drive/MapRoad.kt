@@ -332,6 +332,22 @@ object MapRoad {
         }
         return out
     }
+    /**
+     * The trees round the car ([RoadAhead.Result.trees], far to near) moved on by [pose], into one buffer reused
+     * between frames (a new one only when the picture's tree count changes): no allocation per frame. [drivenM] is
+     * unused: the pose already carries the car's move. Drawn by [DriveCar3DView.drawTrees].
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun trees(r: RoadAhead.Result, pose: Pose, drivenM: Float): FloatArray {
+        val src = r.trees
+        if (src.isEmpty()) return RoadAround.NO_TREES
+        val out = treeBuf.takeIf { it.size == src.size } ?: FloatArray(src.size).also { treeBuf = it }
+        var i = 0
+        while (i < src.size) { out[i] = pose.x(src[i], src[i + 1]); out[i + 1] = pose.y(src[i], src[i + 1]); i += 2 }
+        return out
+    }
+    private var treeBuf = RoadAround.NO_TREES
+
     /** Signs closer together than this along the road share one pole. */
     const val SIGN_STACK_M = 6f
     /** A sign's pole stands this far beyond the road's right edge. */
@@ -532,6 +548,9 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             }.open(ctx) else null,
             if (prefs.landAreas || DemoDrive.active) com.daand.drivemusic.roads.LandPackStore.also {
                 com.daand.drivemusic.quietly("updating the water and green map") { it.maybeUpdate(ctx) }
+            }.open(ctx) else null,
+            if (prefs.trees || DemoDrive.active) com.daand.drivemusic.roads.TreePackStore.also {
+                com.daand.drivemusic.quietly("updating the tree map") { it.maybeUpdate(ctx) }
             }.open(ctx) else null)
         thread = HandlerThread("road-map").also { it.start(); worker = Handler(it.looper) }
         startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; offMapMoving = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0

@@ -1,0 +1,1227 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="make_trees_test_osm.py">
+  <node id="1" version="1" lat="52.0050000" lon="5.0027173"/>
+  <node id="2" version="1" lat="52.0050000" lon="5.0114827"/>
+  <node id="3" version="1" lat="52.0050000" lon="5.0056391">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="4" version="1" lat="52.0050360" lon="5.0062235">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="5" version="1" lat="52.0051799" lon="5.0068078">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="6" version="1" lat="52.0050899" lon="5.0078305"/>
+  <node id="7" version="1" lat="52.0050899" lon="5.0084148"/>
+  <node id="8" version="1" lat="52.0052698" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="9" version="1" lat="52.0053148" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="10" version="1" lat="52.0053597" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="11" version="1" lat="52.0054047" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="12" version="1" lat="52.0054497" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="13" version="1" lat="52.0054946" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="14" version="1" lat="52.0055396" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="15" version="1" lat="52.0055846" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="16" version="1" lat="52.0056295" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="17" version="1" lat="52.0056745" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="18" version="1" lat="52.0057195" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="19" version="1" lat="52.0057644" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="20" version="1" lat="52.0058094" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="21" version="1" lat="52.0058544" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="22" version="1" lat="52.0058993" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="23" version="1" lat="52.0059443" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="24" version="1" lat="52.0059893" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="25" version="1" lat="52.0060342" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="26" version="1" lat="52.0060792" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="27" version="1" lat="52.0061242" lon="5.0085609">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="28" version="1" lat="52.0052698" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="29" version="1" lat="52.0053148" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="30" version="1" lat="52.0053597" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="31" version="1" lat="52.0054047" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="32" version="1" lat="52.0054497" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="33" version="1" lat="52.0054946" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="34" version="1" lat="52.0055396" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="35" version="1" lat="52.0055846" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="36" version="1" lat="52.0056295" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="37" version="1" lat="52.0056745" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="38" version="1" lat="52.0057195" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="39" version="1" lat="52.0057644" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="40" version="1" lat="52.0058094" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="41" version="1" lat="52.0058544" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="42" version="1" lat="52.0058993" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="43" version="1" lat="52.0059443" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="44" version="1" lat="52.0059893" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="45" version="1" lat="52.0060342" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="46" version="1" lat="52.0060792" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="47" version="1" lat="52.0061242" lon="5.0086339">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="48" version="1" lat="52.0052698" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="49" version="1" lat="52.0053148" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="50" version="1" lat="52.0053597" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="51" version="1" lat="52.0054047" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="52" version="1" lat="52.0054497" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="53" version="1" lat="52.0054946" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="54" version="1" lat="52.0055396" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="55" version="1" lat="52.0055846" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="56" version="1" lat="52.0056295" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="57" version="1" lat="52.0056745" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="58" version="1" lat="52.0057195" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="59" version="1" lat="52.0057644" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="60" version="1" lat="52.0058094" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="61" version="1" lat="52.0058544" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="62" version="1" lat="52.0058993" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="63" version="1" lat="52.0059443" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="64" version="1" lat="52.0059893" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="65" version="1" lat="52.0060342" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="66" version="1" lat="52.0060792" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="67" version="1" lat="52.0061242" lon="5.0087070">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="68" version="1" lat="52.0052698" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="69" version="1" lat="52.0053148" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="70" version="1" lat="52.0053597" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="71" version="1" lat="52.0054047" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="72" version="1" lat="52.0054497" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="73" version="1" lat="52.0054946" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="74" version="1" lat="52.0055396" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="75" version="1" lat="52.0055846" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="76" version="1" lat="52.0056295" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="77" version="1" lat="52.0056745" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="78" version="1" lat="52.0057195" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="79" version="1" lat="52.0057644" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="80" version="1" lat="52.0058094" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="81" version="1" lat="52.0058544" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="82" version="1" lat="52.0058993" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="83" version="1" lat="52.0059443" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="84" version="1" lat="52.0059893" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="85" version="1" lat="52.0060342" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="86" version="1" lat="52.0060792" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="87" version="1" lat="52.0061242" lon="5.0087800">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="88" version="1" lat="52.0052698" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="89" version="1" lat="52.0053148" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="90" version="1" lat="52.0053597" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="91" version="1" lat="52.0054047" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="92" version="1" lat="52.0054497" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="93" version="1" lat="52.0054946" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="94" version="1" lat="52.0055396" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="95" version="1" lat="52.0055846" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="96" version="1" lat="52.0056295" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="97" version="1" lat="52.0056745" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="98" version="1" lat="52.0057195" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="99" version="1" lat="52.0057644" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="100" version="1" lat="52.0058094" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="101" version="1" lat="52.0058544" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="102" version="1" lat="52.0058993" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="103" version="1" lat="52.0059443" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="104" version="1" lat="52.0059893" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="105" version="1" lat="52.0060342" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="106" version="1" lat="52.0060792" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="107" version="1" lat="52.0061242" lon="5.0088531">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="108" version="1" lat="52.0052698" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="109" version="1" lat="52.0053148" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="110" version="1" lat="52.0053597" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="111" version="1" lat="52.0054047" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="112" version="1" lat="52.0054497" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="113" version="1" lat="52.0054946" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="114" version="1" lat="52.0055396" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="115" version="1" lat="52.0055846" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="116" version="1" lat="52.0056295" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="117" version="1" lat="52.0056745" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="118" version="1" lat="52.0057195" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="119" version="1" lat="52.0057644" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="120" version="1" lat="52.0058094" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="121" version="1" lat="52.0058544" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="122" version="1" lat="52.0058993" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="123" version="1" lat="52.0059443" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="124" version="1" lat="52.0059893" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="125" version="1" lat="52.0060342" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="126" version="1" lat="52.0060792" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="127" version="1" lat="52.0061242" lon="5.0089261">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="128" version="1" lat="52.0052698" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="129" version="1" lat="52.0053148" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="130" version="1" lat="52.0053597" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="131" version="1" lat="52.0054047" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="132" version="1" lat="52.0054497" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="133" version="1" lat="52.0054946" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="134" version="1" lat="52.0055396" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="135" version="1" lat="52.0055846" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="136" version="1" lat="52.0056295" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="137" version="1" lat="52.0056745" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="138" version="1" lat="52.0057195" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="139" version="1" lat="52.0057644" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="140" version="1" lat="52.0058094" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="141" version="1" lat="52.0058544" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="142" version="1" lat="52.0058993" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="143" version="1" lat="52.0059443" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="144" version="1" lat="52.0059893" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="145" version="1" lat="52.0060342" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="146" version="1" lat="52.0060792" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="147" version="1" lat="52.0061242" lon="5.0089992">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="148" version="1" lat="52.0052698" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="149" version="1" lat="52.0053148" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="150" version="1" lat="52.0053597" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="151" version="1" lat="52.0054047" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="152" version="1" lat="52.0054497" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="153" version="1" lat="52.0054946" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="154" version="1" lat="52.0055396" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="155" version="1" lat="52.0055846" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="156" version="1" lat="52.0056295" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="157" version="1" lat="52.0056745" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="158" version="1" lat="52.0057195" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="159" version="1" lat="52.0057644" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="160" version="1" lat="52.0058094" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="161" version="1" lat="52.0058544" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="162" version="1" lat="52.0058993" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="163" version="1" lat="52.0059443" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="164" version="1" lat="52.0059893" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="165" version="1" lat="52.0060342" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="166" version="1" lat="52.0060792" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="167" version="1" lat="52.0061242" lon="5.0090722">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="168" version="1" lat="52.0052698" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="169" version="1" lat="52.0053148" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="170" version="1" lat="52.0053597" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="171" version="1" lat="52.0054047" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="172" version="1" lat="52.0054497" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="173" version="1" lat="52.0054946" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="174" version="1" lat="52.0055396" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="175" version="1" lat="52.0055846" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="176" version="1" lat="52.0056295" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="177" version="1" lat="52.0056745" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="178" version="1" lat="52.0057195" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="179" version="1" lat="52.0057644" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="180" version="1" lat="52.0058094" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="181" version="1" lat="52.0058544" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="182" version="1" lat="52.0058993" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="183" version="1" lat="52.0059443" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="184" version="1" lat="52.0059893" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="185" version="1" lat="52.0060342" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="186" version="1" lat="52.0060792" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="187" version="1" lat="52.0061242" lon="5.0091453">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="188" version="1" lat="52.0052698" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="189" version="1" lat="52.0053148" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="190" version="1" lat="52.0053597" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="191" version="1" lat="52.0054047" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="192" version="1" lat="52.0054497" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="193" version="1" lat="52.0054946" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="194" version="1" lat="52.0055396" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="195" version="1" lat="52.0055846" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="196" version="1" lat="52.0056295" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="197" version="1" lat="52.0056745" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="198" version="1" lat="52.0057195" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="199" version="1" lat="52.0057644" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="200" version="1" lat="52.0058094" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="201" version="1" lat="52.0058544" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="202" version="1" lat="52.0058993" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="203" version="1" lat="52.0059443" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="204" version="1" lat="52.0059893" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="205" version="1" lat="52.0060342" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="206" version="1" lat="52.0060792" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="207" version="1" lat="52.0061242" lon="5.0092183">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="208" version="1" lat="52.0052698" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="209" version="1" lat="52.0053148" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="210" version="1" lat="52.0053597" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="211" version="1" lat="52.0054047" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="212" version="1" lat="52.0054497" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="213" version="1" lat="52.0054946" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="214" version="1" lat="52.0055396" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="215" version="1" lat="52.0055846" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="216" version="1" lat="52.0056295" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="217" version="1" lat="52.0056745" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="218" version="1" lat="52.0057195" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="219" version="1" lat="52.0057644" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="220" version="1" lat="52.0058094" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="221" version="1" lat="52.0058544" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="222" version="1" lat="52.0058993" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="223" version="1" lat="52.0059443" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="224" version="1" lat="52.0059893" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="225" version="1" lat="52.0060342" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="226" version="1" lat="52.0060792" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="227" version="1" lat="52.0061242" lon="5.0092914">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="228" version="1" lat="52.0052698" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="229" version="1" lat="52.0053148" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="230" version="1" lat="52.0053597" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="231" version="1" lat="52.0054047" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="232" version="1" lat="52.0054497" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="233" version="1" lat="52.0054946" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="234" version="1" lat="52.0055396" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="235" version="1" lat="52.0055846" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="236" version="1" lat="52.0056295" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="237" version="1" lat="52.0056745" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="238" version="1" lat="52.0057195" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="239" version="1" lat="52.0057644" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="240" version="1" lat="52.0058094" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="241" version="1" lat="52.0058544" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="242" version="1" lat="52.0058993" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="243" version="1" lat="52.0059443" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="244" version="1" lat="52.0059893" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="245" version="1" lat="52.0060342" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="246" version="1" lat="52.0060792" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="247" version="1" lat="52.0061242" lon="5.0093644">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="248" version="1" lat="52.0052698" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="249" version="1" lat="52.0053148" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="250" version="1" lat="52.0053597" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="251" version="1" lat="52.0054047" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="252" version="1" lat="52.0054497" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="253" version="1" lat="52.0054946" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="254" version="1" lat="52.0055396" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="255" version="1" lat="52.0055846" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="256" version="1" lat="52.0056295" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="257" version="1" lat="52.0056745" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="258" version="1" lat="52.0057195" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="259" version="1" lat="52.0057644" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="260" version="1" lat="52.0058094" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="261" version="1" lat="52.0058544" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="262" version="1" lat="52.0058993" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="263" version="1" lat="52.0059443" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="264" version="1" lat="52.0059893" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="265" version="1" lat="52.0060342" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="266" version="1" lat="52.0060792" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="267" version="1" lat="52.0061242" lon="5.0094374">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="268" version="1" lat="52.0052698" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="269" version="1" lat="52.0053148" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="270" version="1" lat="52.0053597" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="271" version="1" lat="52.0054047" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="272" version="1" lat="52.0054497" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="273" version="1" lat="52.0054946" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="274" version="1" lat="52.0055396" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="275" version="1" lat="52.0055846" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="276" version="1" lat="52.0056295" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="277" version="1" lat="52.0056745" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="278" version="1" lat="52.0057195" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="279" version="1" lat="52.0057644" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="280" version="1" lat="52.0058094" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="281" version="1" lat="52.0058544" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="282" version="1" lat="52.0058993" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="283" version="1" lat="52.0059443" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="284" version="1" lat="52.0059893" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="285" version="1" lat="52.0060342" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="286" version="1" lat="52.0060792" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="287" version="1" lat="52.0061242" lon="5.0095105">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="288" version="1" lat="52.0052698" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="289" version="1" lat="52.0053148" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="290" version="1" lat="52.0053597" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="291" version="1" lat="52.0054047" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="292" version="1" lat="52.0054497" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="293" version="1" lat="52.0054946" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="294" version="1" lat="52.0055396" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="295" version="1" lat="52.0055846" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="296" version="1" lat="52.0056295" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="297" version="1" lat="52.0056745" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="298" version="1" lat="52.0057195" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="299" version="1" lat="52.0057644" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="300" version="1" lat="52.0058094" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="301" version="1" lat="52.0058544" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="302" version="1" lat="52.0058993" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="303" version="1" lat="52.0059443" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="304" version="1" lat="52.0059893" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="305" version="1" lat="52.0060342" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="306" version="1" lat="52.0060792" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="307" version="1" lat="52.0061242" lon="5.0095835">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="308" version="1" lat="52.0052698" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="309" version="1" lat="52.0053148" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="310" version="1" lat="52.0053597" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="311" version="1" lat="52.0054047" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="312" version="1" lat="52.0054497" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="313" version="1" lat="52.0054946" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="314" version="1" lat="52.0055396" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="315" version="1" lat="52.0055846" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="316" version="1" lat="52.0056295" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="317" version="1" lat="52.0056745" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="318" version="1" lat="52.0057195" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="319" version="1" lat="52.0057644" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="320" version="1" lat="52.0058094" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="321" version="1" lat="52.0058544" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="322" version="1" lat="52.0058993" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="323" version="1" lat="52.0059443" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="324" version="1" lat="52.0059893" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="325" version="1" lat="52.0060342" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="326" version="1" lat="52.0060792" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="327" version="1" lat="52.0061242" lon="5.0096566">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="328" version="1" lat="52.0052698" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="329" version="1" lat="52.0053148" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="330" version="1" lat="52.0053597" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="331" version="1" lat="52.0054047" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="332" version="1" lat="52.0054497" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="333" version="1" lat="52.0054946" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="334" version="1" lat="52.0055396" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="335" version="1" lat="52.0055846" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="336" version="1" lat="52.0056295" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="337" version="1" lat="52.0056745" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="338" version="1" lat="52.0057195" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="339" version="1" lat="52.0057644" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="340" version="1" lat="52.0058094" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="341" version="1" lat="52.0058544" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="342" version="1" lat="52.0058993" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="343" version="1" lat="52.0059443" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="344" version="1" lat="52.0059893" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="345" version="1" lat="52.0060342" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="346" version="1" lat="52.0060792" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="347" version="1" lat="52.0061242" lon="5.0097296">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="348" version="1" lat="52.0052698" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="349" version="1" lat="52.0053148" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="350" version="1" lat="52.0053597" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="351" version="1" lat="52.0054047" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="352" version="1" lat="52.0054497" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="353" version="1" lat="52.0054946" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="354" version="1" lat="52.0055396" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="355" version="1" lat="52.0055846" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="356" version="1" lat="52.0056295" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="357" version="1" lat="52.0056745" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="358" version="1" lat="52.0057195" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="359" version="1" lat="52.0057644" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="360" version="1" lat="52.0058094" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="361" version="1" lat="52.0058544" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="362" version="1" lat="52.0058993" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="363" version="1" lat="52.0059443" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="364" version="1" lat="52.0059893" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="365" version="1" lat="52.0060342" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="366" version="1" lat="52.0060792" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="367" version="1" lat="52.0061242" lon="5.0098027">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="368" version="1" lat="52.0052698" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="369" version="1" lat="52.0053148" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="370" version="1" lat="52.0053597" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="371" version="1" lat="52.0054047" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="372" version="1" lat="52.0054497" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="373" version="1" lat="52.0054946" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="374" version="1" lat="52.0055396" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="375" version="1" lat="52.0055846" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="376" version="1" lat="52.0056295" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="377" version="1" lat="52.0056745" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="378" version="1" lat="52.0057195" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="379" version="1" lat="52.0057644" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="380" version="1" lat="52.0058094" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="381" version="1" lat="52.0058544" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="382" version="1" lat="52.0058993" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="383" version="1" lat="52.0059443" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="384" version="1" lat="52.0059893" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="385" version="1" lat="52.0060342" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="386" version="1" lat="52.0060792" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="387" version="1" lat="52.0061242" lon="5.0098757">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="388" version="1" lat="52.0052698" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="389" version="1" lat="52.0053148" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="390" version="1" lat="52.0053597" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="391" version="1" lat="52.0054047" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="392" version="1" lat="52.0054497" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="393" version="1" lat="52.0054946" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="394" version="1" lat="52.0055396" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="395" version="1" lat="52.0055846" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="396" version="1" lat="52.0056295" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="397" version="1" lat="52.0056745" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="398" version="1" lat="52.0057195" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="399" version="1" lat="52.0057644" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="400" version="1" lat="52.0058094" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="401" version="1" lat="52.0058544" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="402" version="1" lat="52.0058993" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="403" version="1" lat="52.0059443" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="404" version="1" lat="52.0059893" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="405" version="1" lat="52.0060342" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="406" version="1" lat="52.0060792" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="407" version="1" lat="52.0061242" lon="5.0099488">
+    <tag k="natural" v="tree"/>
+  </node>
+  <way id="1" version="1">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Main"/>
+  </way>
+  <way id="2" version="1">
+    <nd ref="6"/>
+    <nd ref="7"/>
+    <tag k="natural" v="tree_row"/>
+  </way>
+</osm>

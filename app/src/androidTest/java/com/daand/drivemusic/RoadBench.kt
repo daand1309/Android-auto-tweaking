@@ -12,6 +12,7 @@ import com.daand.drivemusic.roads.CyclePackStore
 import com.daand.drivemusic.roads.SignPackStore
 import com.daand.drivemusic.roads.MapPackStore
 import com.daand.drivemusic.roads.MarkingPackStore
+import com.daand.drivemusic.roads.TreePackStore
 import com.daand.drivemusic.roads.LandPackStore
 import com.daand.drivemusic.roads.ParkingPackStore
 import com.daand.drivemusic.roads.RoadPackStore
@@ -83,15 +84,15 @@ class RoadBench {
         val out = StringBuilder()
         out.appendLine("Bijrijder road bench - demo drive through Noordwijk (${android.os.Build.MODEL}, API ${android.os.Build.VERSION.SDK_INT})")
         val p = Prefs(ctx)
-        val before = listOf(p.realRoad, p.buildings3d, p.trafficLights, p.parking, p.roadMarkings, p.cyclePaths, p.roadSigns, p.landAreas)
+        val before = listOf(p.realRoad, p.buildings3d, p.trafficLights, p.parking, p.roadMarkings, p.cyclePaths, p.roadSigns, p.landAreas, p.trees)
         try {
             p.autoOpenDriveMode = false; p.showSplash = false
             p.realRoad = true; p.buildings3d = true; p.trafficLights = true; p.parking = true; p.roadMarkings = true
-            p.cyclePaths = true; p.roadSigns = true; p.landAreas = true
+            p.cyclePaths = true; p.roadSigns = true; p.landAreas = true; p.trees = true
             val roads = fetch(RoadPackStore)
             out.appendLine("road map: $roads")
             for ((what, store) in listOf("traffic lights" to SignalPackStore, "buildings" to BuildingPackStore, "car parks" to ParkingPackStore, "road markings" to MarkingPackStore,
-                    "cycle paths" to CyclePackStore, "traffic signs" to SignPackStore, "water and green" to LandPackStore))
+                    "cycle paths" to CyclePackStore, "traffic signs" to SignPackStore, "water and green" to LandPackStore, "trees" to TreePackStore))
                 out.appendLine("$what: ${fetch(store)}")
             assertTrue("the road map downloaded ($roads)", RoadPackStore.installed(ctx) != null)
 
@@ -103,7 +104,7 @@ class RoadBench {
             assertTrue("the demo runs", DemoDrive.active)
 
             out.appendLine()
-            out.appendLine("station               km/h  rpm  map  mid(m) sides around blds lights parks marks signs land limit  frames(4s) p50 p90")
+            out.appendLine("station               km/h  rpm  map  mid(m) sides around blds lights parks marks signs land trees limit  frames(4s) p50 p90")
             var onMap = 0
             for (st in stations) {
                 // Arrive with 8 s of driving behind it: the map, the glide and the gyro trail have settled by then.
@@ -121,11 +122,11 @@ class RoadBench {
                 val r = dm!!.lastRoad
                 val live = com.daand.drivemusic.obd.ObdManager.live()
                 if (r?.fromMap == true) onMap++
-                out.appendLine(String.format(java.util.Locale.ROOT, "%-21s %4d %4d %4s %7s %5d %6d %4d %6d %5d %5d %5d %4d %5s",
+                out.appendLine(String.format(java.util.Locale.ROOT, "%-21s %4d %4d %4s %7s %5d %6d %4d %6d %5d %5d %5d %4d %5d %5s",
                     st.name, live?.speedKmh ?: -1, live?.rpm ?: -1, if (r?.fromMap == true) "yes" else "no",
                     r?.let { "%.1f".format(java.util.Locale.ROOT, middleFromCar(it.centre)) } ?: "-",
                     r?.sideRoads?.size ?: 0, r?.network?.size ?: 0, r?.buildings?.size ?: 0, r?.signals?.size ?: 0,
-                    r?.parking?.size ?: 0, r?.marks?.count ?: 0, r?.signs?.size ?: 0, r?.land?.count ?: 0, r?.speedLimitKmh?.takeIf { it > 0 }?.toString() ?: "-") + "  " + timing)
+                    r?.parking?.size ?: 0, r?.marks?.count ?: 0, r?.signs?.size ?: 0, r?.land?.count ?: 0, (r?.trees?.size ?: 0) / 2, r?.speedLimitKmh?.takeIf { it > 0 }?.toString() ?: "-") + "  " + timing)
             }
             out.appendLine()
             out.appendLine("on the map at $onMap of ${stations.size} moments")
@@ -163,7 +164,7 @@ class RoadBench {
             SystemClock.sleep(1_500)
             assertTrue("the demo's road comes from the map (at $onMap of ${stations.size})", onMap >= stations.size / 2)
         } finally {
-            p.realRoad = before[0]; p.buildings3d = before[1]; p.trafficLights = before[2]; p.parking = before[3]; p.roadMarkings = before[4]; p.cyclePaths = before[5]; p.roadSigns = before[6]; p.landAreas = before[7]
+            p.realRoad = before[0]; p.buildings3d = before[1]; p.trafficLights = before[2]; p.parking = before[3]; p.roadMarkings = before[4]; p.cyclePaths = before[5]; p.roadSigns = before[6]; p.landAreas = before[7]; p.trees = before[8]
             val text = out.toString()
             println("----- road bench -----\n$text")
             runCatching {
@@ -194,7 +195,7 @@ class RoadBench {
         val variants = listOf("all on" to 0, "no car parks" to DriveCar3DView.SKIP_PARKING,
             "no cycle paths" to DriveCar3DView.SKIP_CYCLE, "no roads around" to DriveCar3DView.SKIP_AROUND,
             "no paint" to DriveCar3DView.SKIP_MARKS, "no buildings" to DriveCar3DView.SKIP_BUILDINGS,
-            "no signs/lights" to DriveCar3DView.SKIP_SIGNS, "no water/green" to DriveCar3DView.SKIP_LAND, "no fade layer" to DriveCar3DView.SKIP_FADE,
+            "no signs/lights" to DriveCar3DView.SKIP_SIGNS, "no water/green" to DriveCar3DView.SKIP_LAND, "no trees" to DriveCar3DView.SKIP_TREES, "no fade layer" to DriveCar3DView.SKIP_FADE,
             "no antialias" to DriveCar3DView.SKIP_AA, "all left out" to DriveCar3DView.SKIP_ALL,
             // Owner, 9 Dec 2026: "if i hold the car while its driving and still looking front smooth frames, let go
             // it laggy again" - the same moment from the front, all on and all left out.
@@ -223,13 +224,13 @@ class RoadBench {
         val route = instr.context.assets.open("demo/leiden.txt").bufferedReader().use { com.daand.drivemusic.drive.DemoRoute.parse(it.readText()) }
         assertNotNull("the Leiden route reads", route)
         val p = Prefs(ctx)
-        val before = listOf(p.realRoad, p.buildings3d, p.trafficLights, p.parking, p.roadMarkings, p.cyclePaths, p.roadSigns, p.landAreas)
+        val before = listOf(p.realRoad, p.buildings3d, p.trafficLights, p.parking, p.roadMarkings, p.cyclePaths, p.roadSigns, p.landAreas, p.trees)
         try {
             p.autoOpenDriveMode = false; p.showSplash = false
             p.realRoad = true; p.buildings3d = true; p.trafficLights = true; p.parking = true; p.roadMarkings = true
-            p.cyclePaths = true; p.roadSigns = true; p.landAreas = true
+            p.cyclePaths = true; p.roadSigns = true; p.landAreas = true; p.trees = true
             for ((what, store) in listOf("road map" to RoadPackStore, "traffic lights" to SignalPackStore, "buildings" to BuildingPackStore,
-                    "car parks" to ParkingPackStore, "road markings" to MarkingPackStore, "cycle paths" to CyclePackStore, "traffic signs" to SignPackStore, "water and green" to LandPackStore))
+                    "car parks" to ParkingPackStore, "road markings" to MarkingPackStore, "cycle paths" to CyclePackStore, "traffic signs" to SignPackStore, "water and green" to LandPackStore, "trees" to TreePackStore))
                 out.appendLine("$what: ${fetch(store)}")
             assertTrue("the road map downloaded", RoadPackStore.installed(ctx) != null)
             DemoDrive.useRoute(route)
@@ -268,7 +269,7 @@ class RoadBench {
             assertTrue("Leiden's road comes from the map (at $onMap of $n)", onMap >= n / 2)
         } finally {
             DemoDrive.useRoute(null)
-            p.realRoad = before[0]; p.buildings3d = before[1]; p.trafficLights = before[2]; p.parking = before[3]; p.roadMarkings = before[4]; p.cyclePaths = before[5]; p.roadSigns = before[6]; p.landAreas = before[7]
+            p.realRoad = before[0]; p.buildings3d = before[1]; p.trafficLights = before[2]; p.parking = before[3]; p.roadMarkings = before[4]; p.cyclePaths = before[5]; p.roadSigns = before[6]; p.landAreas = before[7]; p.trees = before[8]
             val text = out.toString()
             println("----- Leiden bench -----\n$text")
             runCatching {

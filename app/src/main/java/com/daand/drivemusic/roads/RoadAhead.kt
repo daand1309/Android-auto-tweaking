@@ -136,6 +136,10 @@ object RoadAhead {
     /** Water, green areas and woods this near are drawn on the ground; at most [MAX_LAND] pieces in all. */
     const val LAND_RADIUS_M = 200.0
     const val MAX_LAND = 150
+    /** Trees (the tree map) this near are drawn, at most [MAX_TREES] (the nearest), none within [TREE_CLEAR_M] of the car. */
+    const val TREES_M = 120.0
+    const val MAX_TREES = 300
+    const val TREE_CLEAR_M = 6.0
 
     class Result(
         /** Centreline, rear to front. */
@@ -191,7 +195,12 @@ object RoadAhead {
         val laneLeftM: Float = 0f,
         /** Road signs by the road ahead, nearest first (empty without a traffic-signs map). */
         val signs: List<Sign> = emptyList(),
+        /** Trees round the car (car frame, metres, x y pairs): the nearest [MAX_TREES] within [TREES_M], none within
+         *  [TREE_CLEAR_M] of the car, sorted far to near (the drawing order). Empty without the tree map. */
+        val trees: FloatArray = NO_TREES,
     )
+
+    private val NO_TREES = FloatArray(0)
 
     /** A junction point (1e-6 deg), how far ahead it is and the heading the road arrives at it with. */
     class NextJunction(val latE6: Int, val lonE6: Int, val aheadM: Float, val inDeg: Double)
@@ -352,6 +361,8 @@ object RoadAhead {
         laneLeftM: Double = 0.0,
         /** The traffic-signs map (NDW signs + municipality borders); null = no signs. */
         signs: SignSource? = null,
+        /** The tree map (points, the traffic-lights pack's layout); null = no trees. */
+        trees: SignalSource? = null,
     ): Result {
         val frame = LocalFrame(match.lat, match.lon)
         val net = Net(source.waysNear(match.lat, match.lon, LOAD_RADIUS_M), frame)
@@ -457,6 +468,9 @@ object RoadAhead {
             if (n > 0) landAround = LandAround(water, green, wood)
         }
 
+        val treesAround = if (trees == null) NO_TREES else treesAround(
+            runCatching { trees.signalsNear(match.lat, match.lon, TREES_M) }.getOrDefault(emptyList()), frame, ::car)
+
         // Junctions on the road ahead (three or more ways out of one point) and how far before each a stop line
         // stands: clear of the widest road there. Lights mapped on the junction point itself are drawn there.
         val next = ahead.junctions.firstOrNull { j ->
@@ -530,7 +544,28 @@ object RoadAhead {
             if (signs == null) emptyList() else signsAhead(
                 runCatching { signs.signsNear(match.lat, match.lon, min(aheadM, SIGNS_AHEAD_M) + 30.0) }.getOrDefault(emptyList()),
                 frame, ahead.xs, ahead.ys, p.widthM / 2 + SIGN_OFF_ROAD_M, min(aheadM, SIGNS_AHEAD_M), ::car, sn, cs),
+            treesAround,
         )
+    }
+
+    /**
+     * The trees as car-frame x y pairs: those 6 m or more from the car, the nearest [MAX_TREES] of them, sorted far to
+     * near. A tree has no facing: every one in range counts.
+     */
+    internal fun treesAround(all: List<TrafficSignal>, frame: LocalFrame, car: (Double, Double) -> Pt): FloatArray {
+        if (all.isEmpty()) return NO_TREES
+        val xs = FloatArray(all.size); val ys = FloatArray(all.size); val d = FloatArray(all.size)
+        var n = 0
+        for (t in all) {
+            val p = car(frame.eastE6(t.lonE6), frame.northE6(t.latE6))
+            val dist = hypot(p.x.toDouble(), p.y.toDouble())
+            if (dist < TREE_CLEAR_M || dist > TREES_M) continue
+            xs[n] = p.x; ys[n] = p.y; d[n] = dist.toFloat(); n++
+        }
+        val order = (0 until n).sortedBy { d[it] }.take(MAX_TREES).reversed()   // nearest 300, drawn far -> near
+        val out = FloatArray(order.size * 2)
+        for ((k, i) in order.withIndex()) { out[2 * k] = xs[i]; out[2 * k + 1] = ys[i] }
+        return out
     }
 
     /** The nearest the polyline's vertices [from]..[to] come to the origin (metres). */

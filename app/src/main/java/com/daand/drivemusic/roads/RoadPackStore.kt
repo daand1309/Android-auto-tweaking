@@ -323,6 +323,16 @@ object MarkingPackStore : MapPackStore<SignalPack>("markings-nl.bin", "road-mark
     override val autoInstall = true
 }
 
+/** The tree map (`trees-nl.bin`, "DMTR"): single trees and tree rows from OSM, drawn upright beside the road. */
+object TreePackStore : MapPackStore<SignalPack>("trees-nl.bin", "tree map") {
+    override fun peek(f: File) = TreePack.peek(f)
+    override fun openPack(f: File) = TreePack.open(f)
+    override fun wanted(p: Prefs) = p.realRoad && p.trees
+    override fun checkedAt(p: Prefs) = p.treesCheckedAt
+    override fun setCheckedAt(p: Prefs, at: Long) { p.treesCheckedAt = at }
+    override val autoInstall = true
+}
+
 /** Road signs and municipality borders (`signs-nl.bin`: NDW's traffic-sign database, PDOK's borders). */
 object SignPackStore : MapPackStore<SignPack>("signs-nl.bin", "traffic-signs map") {
     override fun peek(f: File) = SignPack.peek(f)

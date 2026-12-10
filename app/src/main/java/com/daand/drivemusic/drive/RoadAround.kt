@@ -33,7 +33,13 @@ class RoadAround(
     val streetName: String? = null,
     /** Road signs by the road ahead (NDW, municipality borders), nearest first, moved on to now. */
     val signs: List<Sign> = emptyList(),
+    /** Trees round the car (x y pairs, moved on to now, far to near); the array is reused between frames. */
+    val trees: FloatArray = NO_TREES,
 ) {
+    companion object {
+        val NO_TREES = FloatArray(0)
+    }
+
     /** The nearest traffic light still ahead (or just passed), or null. */
     val nextSignal: Signal? get() = signals.firstOrNull()
 
