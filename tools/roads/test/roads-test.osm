@@ -482,6 +482,39 @@
   <node id="480" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051079" lon="5.0060774"/>
   <node id="481" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051079" lon="5.0062235"/>
   <node id="482" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051079" lon="5.0063695"/>
+  <node id="483" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0015486"/>
+  <node id="484" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0016947"/>
+  <node id="485" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0018408"/>
+  <node id="486" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0019868"/>
+  <node id="487" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0021329"/>
+  <node id="488" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0022790"/>
+  <node id="489" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0024251"/>
+  <node id="490" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0025712"/>
+  <node id="491" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0027173"/>
+  <node id="492" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0028634"/>
+  <node id="493" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0030095"/>
+  <node id="494" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0031556"/>
+  <node id="495" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0033017"/>
+  <node id="496" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0034477"/>
+  <node id="497" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0035938"/>
+  <node id="498" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0037399"/>
+  <node id="499" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0038860"/>
+  <node id="500" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0040321"/>
+  <node id="501" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0043243"/>
+  <node id="502" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0044704"/>
+  <node id="503" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0046165"/>
+  <node id="504" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0047626"/>
+  <node id="505" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0049086"/>
+  <node id="506" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0050547"/>
+  <node id="507" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0052008"/>
+  <node id="508" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0053469"/>
+  <node id="509" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0054930"/>
+  <node id="510" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0056391"/>
+  <node id="511" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0057852"/>
+  <node id="512" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0059313"/>
+  <node id="513" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0060774"/>
+  <node id="514" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0062235"/>
+  <node id="515" version="1" timestamp="2026-12-01T00:00:00Z" lat="52.0051799" lon="5.0063695"/>
   <way id="1" version="1" timestamp="2026-12-01T00:00:00Z">
     <nd ref="1"/>
     <nd ref="2"/>
@@ -1072,5 +1105,42 @@
     <tag k="highway" v="footway"/>
     <tag k="footway" v="sidewalk"/>
     <tag k="access" v="private"/>
+  </way>
+  <way id="23" version="1" timestamp="2026-12-01T00:00:00Z">
+    <nd ref="483"/>
+    <nd ref="484"/>
+    <nd ref="485"/>
+    <nd ref="486"/>
+    <nd ref="487"/>
+    <nd ref="488"/>
+    <nd ref="489"/>
+    <nd ref="490"/>
+    <nd ref="491"/>
+    <nd ref="492"/>
+    <nd ref="493"/>
+    <nd ref="494"/>
+    <nd ref="495"/>
+    <nd ref="496"/>
+    <nd ref="497"/>
+    <nd ref="498"/>
+    <nd ref="499"/>
+    <nd ref="500"/>
+    <nd ref="86"/>
+    <nd ref="501"/>
+    <nd ref="502"/>
+    <nd ref="503"/>
+    <nd ref="504"/>
+    <nd ref="505"/>
+    <nd ref="506"/>
+    <nd ref="507"/>
+    <nd ref="508"/>
+    <nd ref="509"/>
+    <nd ref="510"/>
+    <nd ref="511"/>
+    <nd ref="512"/>
+    <nd ref="513"/>
+    <nd ref="514"/>
+    <nd ref="515"/>
+    <tag k="highway" v="sidewalk"/>
   </way>
 </osm>

@@ -756,11 +756,12 @@ object RoadAhead {
     /** Sidewalks as flat strips (their own width, else 1.8 m) within [MARKS_M]; at most [MAX_SIDEWALK_PTS] points. */
     private fun sidewalksAround(src: RoadSource, match: MapMatcher.Match, frame: LocalFrame, car: (Double, Double) -> Pt): List<FloatArray> {
         val b = MarkBuilder(car, MAX_SIDEWALK_PTS)
-        stripsAround(b, b.sidewalk, src, match, frame, SIDEWALK_M, 0.8, 3.0)
+        // Upper bound 5 m only guards against an absurd mapped width (a plaza tagged as a sidewalk).
+        stripsAround(b, b.sidewalk, src, match, frame, SIDEWALK_M, 0.8, 5.0)
         return b.sidewalk
     }
 
-    /** The mapped ways of [src] within [MARKS_M] as strips into [into], each [defaultM] wide (or its width tag) clamped to [minM]..[maxM]. */
+    /** Shared by the cycle paths and the sidewalks on purpose: the same strip logic with different widths. The mapped ways of [src] within [MARKS_M] as strips into [into], each [defaultM] wide (or its width tag) clamped to [minM]..[maxM]. */
     private fun stripsAround(b: MarkBuilder, into: MutableList<FloatArray>, src: RoadSource, match: MapMatcher.Match, frame: LocalFrame,
                              defaultM: Double, minM: Double, maxM: Double) {
         val ways = runCatching { src.waysNear(match.lat, match.lon, MARKS_M) }.getOrDefault(emptyList())

@@ -102,6 +102,8 @@ way(line((580, 100), (580, 160), 10), {"highway": "construction"})
 way(line((-380, 6), (-50, 6), 10), {"highway": "footway", "footway": "sidewalk"})
 way(line((-380, -5), (-50, -5), 10), {"highway": "footway", "footway": "sidewalk", "width": "2"})
 way(line((-380, 12), (-50, 12), 10), {"highway": "footway", "footway": "sidewalk", "access": "private"})
+# Regression: a (non-standard) highway=sidewalk is in no pack - "sidewalk" is a pack class name, not a car road.
+way(line((-380, 20), (-50, 20), 10), {"highway": "sidewalk"})
 
 out = ['<?xml version="1.0" encoding="UTF-8"?>', '<osm version="0.6" generator="make_test_osm.py">']
 for k in order:

@@ -205,7 +205,7 @@ def cycle_attrs(tags):
 
 
 def sidewalk_attrs(tags):
-    """Returns (SIDEWALK_CLASS, flags dict) for a mapped sidewalk (stoep), or None."""
+    """Returns (SIDEWALK_CLASS, flags dict) for a mapped sidewalk (stoep), or None. Carries no street name on purpose (not drawn)."""
     if tags.get("highway") not in ("footway", "path") or tags.get("footway") != "sidewalk":
         return None
     if tags.get("area") == "yes" or tags.get("access") in ("no", "private"):
@@ -225,7 +225,7 @@ def way_attrs(tags):
     if CYCLE_MODE:
         return cycle_attrs(tags)
     hw = tags.get("highway")
-    if not hw or hw == "cycleway":
+    if not hw or hw in ("cycleway", "sidewalk"):   # "sidewalk" is a pack class here, not a car road tag
         return None
     link = hw in LINKS
     base = LINKS.get(hw, hw)
