@@ -58,6 +58,8 @@ abstract class MapPackStore<T : Any>(
         const val URL_BASE = "https://github.com/${Updater.REPO}/releases/download/roads/"
         private const val MAX_BYTES = 300L * 1024 * 1024
         private const val CHECK_EVERY_MS = 30L * 24 * 3600 * 1000
+        /** A first fetch that failed (not published yet, offline, server) is tried again after this long. */
+        const val RETRY_MS = 10L * 60 * 1000
 
         /** Is a monthly check due? (A clock that went backwards counts as due.) */
         fun due(lastCheckedAt: Long, now: Long): Boolean = lastCheckedAt <= 0 || now < lastCheckedAt || now - lastCheckedAt >= CHECK_EVERY_MS
@@ -78,6 +80,7 @@ abstract class MapPackStore<T : Any>(
     @Volatile var onChange: (() -> Unit)? = null
 
     @Volatile private var transient: Status? = null   // Downloading or Failed; null = look at the file
+    @Volatile private var failedAt = 0L
     private val running = AtomicBoolean(false)
     private var cached: T? = null
     private var cachedStamp = 0L
@@ -127,7 +130,9 @@ abstract class MapPackStore<T : Any>(
         val app = ctx.applicationContext
         val prefs = Prefs(app)
         if (!wanted(prefs)) return
-        if (installed(app) == null) { if (!autoInstall || transient is Status.Failed) return }
+        // A failed first fetch is tried again after RETRY_MS (it used to wait for the next app start: a map published
+        // after the app update, or a moment offline, then stayed missing all day).
+        if (installed(app) == null) { if (!autoInstall || (transient is Status.Failed && now - failedAt < RETRY_MS)) return }
         else if (!due(checkedAt(prefs), now)) return
         if (!isUnmetered(app) || !running.compareAndSet(false, true)) return
         Thread({
@@ -135,7 +140,7 @@ abstract class MapPackStore<T : Any>(
         }, "map-pack").start()
     }
 
-    private fun set(s: Status?) { transient = s; onChange?.invoke() }
+    private fun set(s: Status?) { transient = s; if (s is Status.Failed) failedAt = System.currentTimeMillis(); onChange?.invoke() }
 
     private fun run(ctx: Context, allowMetered: Boolean, onlyIfNewer: Boolean) {
         val prefs = Prefs(ctx)
