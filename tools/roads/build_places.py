@@ -17,7 +17,7 @@ Format, little-endian - the traffic-signs pack's layout (build_signs.py) without
    12  u32     count
    16  u32     names (string count)
    20  count x 12-byte records, sorted by latitude then longitude:
-         i32 lat (1e-6 deg), i32 lon (1e-6 deg), u8 category (CATEGORIES), u8 reserved = 0, u16 name index
+         i32 lat (1e-6 deg), i32 lon (1e-6 deg), u8 category (CATEGORIES), u8 name index bits 16-23, u16 name index bits 0-15
    then names x (u16 byte length, UTF-8)
 """
 import argparse
@@ -84,8 +84,8 @@ def read(path):
 def index_names(recs):
     names = sorted({r[3] for r in recs})
     index = {n: i for i, n in enumerate(names)}
-    assert len(names) < 65536
-    rows = [(la, lo, c, 0, index[n]) for la, lo, c, n in recs]
+    assert len(names) < 1 << 24   # the record's spare byte holds the index's top 8 bits (NL has > 65536 names)
+    rows = [(la, lo, c, index[n] >> 16, index[n] & 0xFFFF) for la, lo, c, n in recs]
     return rows, names
 
 
@@ -133,7 +133,7 @@ def main():
     if a.verify:
         d, back, bnames = read_pack(a.output)
         assert d == date and back == rows and bnames == names, "read back differs"
-        assert all(r[2] in CATEGORIES and len(bnames[r[4]]) <= NAME_MAX for r in back)
+        assert all(r[2] in CATEGORIES and len(bnames[r[3] << 16 | r[4]]) <= NAME_MAX for r in back)
         assert back == sorted(back)
         print(f"verified: {len(back)} places", file=sys.stderr)
 

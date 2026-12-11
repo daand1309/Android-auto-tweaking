@@ -50,4 +50,14 @@ class PlacePackTest {
         assertNull(PlacePack.fromBytes(newer))
         assertNull(PlacePack.fromBytes(bytes.copyOf().also { it[3] = 'X'.code.toByte() }))
     }
+
+    @Test fun aNameIndexPast65535Reads() {
+        val n = 70_001
+        val names = (0 until n).map { "n$it".toByteArray() }
+        val b = java.nio.ByteBuffer.allocate(20 + 12 + names.sumOf { 2 + it.size }).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        b.put("DMPL".toByteArray()).putInt(1).putInt(20261211).putInt(1).putInt(n)
+        b.putInt(52_250_000).putInt(4_430_000).put(1).put((70_000 shr 16).toByte()).putShort((70_000 and 0xFFFF).toShort())
+        names.forEach { b.putShort(it.size.toShort()).put(it) }
+        assertEquals("n70000", PlacePack.fromBytes(b.array())!!.at(0).name)
+    }
 }

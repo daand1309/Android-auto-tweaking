@@ -28,7 +28,7 @@ fun interface PlaceSource {
  *
  * ```
  * Header, 20 bytes, little-endian: char[4] "DMPL", u32 version = 1, u32 build date yyyymmdd, u32 count, u32 names
- * count x 12 bytes, sorted by latitude: i32 lat (1e-6 deg), i32 lon, u8 category, u8 reserved, u16 name index
+ * count x 12 bytes, sorted by latitude: i32 lat (1e-6 deg), i32 lon, u8 category, u8 name index bits 16-23, u16 name index bits 0-15
  * names x (u16 byte length, UTF-8)
  * ```
  * Read into memory whole (a few MB for the country).
@@ -39,7 +39,7 @@ class PlacePack private constructor(buf: ByteBuffer) : PlaceSource {
     private val lat: IntArray
     private val lon: IntArray
     private val category: ByteArray
-    private val nameAt: ShortArray
+    private val nameAt: IntArray
     private val names: Array<String>
 
     init {
@@ -51,10 +51,10 @@ class PlacePack private constructor(buf: ByteBuffer) : PlaceSource {
         count = buf.getInt(12)
         val nNames = buf.getInt(16)
         require(count in 0..MAX_COUNT && nNames in 0..MAX_NAMES && HEADER_SIZE.toLong() + RECORD.toLong() * count <= buf.capacity()) { "damaged places pack" }
-        lat = IntArray(count); lon = IntArray(count); category = ByteArray(count); nameAt = ShortArray(count)
+        lat = IntArray(count); lon = IntArray(count); category = ByteArray(count); nameAt = IntArray(count)
         for (i in 0 until count) {
             val at = HEADER_SIZE + RECORD * i
-            lat[i] = buf.getInt(at); lon[i] = buf.getInt(at + 4); category[i] = buf.get(at + 8); nameAt[i] = buf.getShort(at + 10)
+            lat[i] = buf.getInt(at); lon[i] = buf.getInt(at + 4); category[i] = buf.get(at + 8); nameAt[i] = (buf.get(at + 9).toInt() and 0xFF shl 16) or (buf.getShort(at + 10).toInt() and 0xFFFF)   // byte 9 = top 8 bits
             require(i == 0 || lat[i] >= lat[i - 1]) { "places pack not sorted" }
         }
         var pos = HEADER_SIZE + RECORD * count
@@ -70,7 +70,7 @@ class PlacePack private constructor(buf: ByteBuffer) : PlaceSource {
         require(pos == buf.capacity()) { "damaged places pack" }
     }
 
-    fun at(i: Int) = Place(lat[i], lon[i], category[i].toInt() and 0xFF, names.getOrNull(nameAt[i].toInt() and 0xFFFF) ?: "")
+    fun at(i: Int) = Place(lat[i], lon[i], category[i].toInt() and 0xFF, names.getOrNull(nameAt[i]) ?: "")
 
     override fun placesNear(latDeg: Double, lonDeg: Double, radiusM: Double): List<Place> {
         val la = latDeg * 1e6; val lo = lonDeg * 1e6
@@ -96,7 +96,7 @@ class PlacePack private constructor(buf: ByteBuffer) : PlaceSource {
         /** Raise with the reader and the builder: [peek] and the reader take the same versions. */
         const val MAX_VERSION = 1
         const val MAX_COUNT = 5_000_000
-        const val MAX_NAMES = 100_000
+        const val MAX_NAMES = 1 shl 24
 
         fun open(file: File): PlacePack? = try {
             if (file.length() > 200_000_000L) null else fromBytes(file.readBytes())
