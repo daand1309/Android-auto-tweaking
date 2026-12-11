@@ -211,6 +211,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             zoom = if (moving()) (zoom + (zoomWant - zoom) * fk(0.04f)).let { if (Math.abs(it - zoomWant) < 0.003f) zoomWant else it } else zoomWant
             postInvalidateOnAnimation()
         }
+        if (easePinch(fk(0.12f), roadNowCached?.fromMap == true)) postInvalidateOnAnimation()
         val gr = ground
         if (gr != null && showRoad) {
             // On the road while the engine runs or the car moves, at every angle. Parked, in a bay instead: it
@@ -243,7 +244,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         drawGlow(canvas, dst)
     }
 
-    private val roadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF24282E.toInt() }
+    private val roadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = com.daand.drivemusic.drive.DriveCar3DViewColors.ROAD }
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = EDGE_COLOR }
     /** The edge line of the roads around: drawn as a wider fill under their tarmac. */
     private val aroundEdgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = EDGE_COLOR }
@@ -421,7 +422,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // perspective 40-120 m ahead is a thin band under the horizon - it hardly showed (owner, 9 Dec 2026: "the road
         // ahead does not render much").
         val ocx = dst.centerX(); val ocy = dst.bottom - dst.height() * 0.15f
-        val orx = dst.width() * 0.62f / zoom; val ory = dst.height() * ROAD_FADE_RY / zoom
+        val orx = dst.width() * 0.62f / zoomNow; val ory = dst.height() * ROAD_FADE_RY / zoomNow
         val skip = benchSkip
         val aa = skip and SKIP_AA == 0
         if (groundPaints[0].isAntiAlias != aa) for (pt in groundPaints) pt.isAntiAlias = aa
@@ -787,7 +788,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val w = dst.width(); val h = dst.height()
         val viewW = width.toFloat(); val viewH = height.toFloat()
         // The buildings' oval: trunks and crowns both fade out with distance through it.
-        fadeM.setScale(w * BUILDING_OVAL_RX / zoom, h * BUILDING_OVAL_RY / zoom)
+        fadeM.setScale(w * BUILDING_OVAL_RX / zoomNow, h * BUILDING_OVAL_RY / zoomNow)
         fadeM.postTranslate(dst.centerX(), dst.top + h * BUILDING_OVAL_Y)
         fadeOn = benchSkip and SKIP_FADE == 0; fadeAlpha = alpha
         // The list is far to near: two bands (far half, then near half), each trunks then crowns, so a near trunk
@@ -955,7 +956,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         }
         // Their own fade oval: higher and wider than the road's (buildings stand up above the car).
         val ocx = dst.centerX(); val ocy = dst.top + dst.height() * BUILDING_OVAL_Y
-        val orx = dst.width() * BUILDING_OVAL_RX / zoom; val ory = dst.height() * BUILDING_OVAL_RY / zoom
+        val orx = dst.width() * BUILDING_OVAL_RX / zoomNow; val ory = dst.height() * BUILDING_OVAL_RY / zoomNow
         // Faded by a white oval gradient the vertex colours are multiplied with (texture coordinates = the points
         // themselves), not by an offscreen layer masked afterwards - that was a whole extra pass per frame.
         fadeM.setScale(orx, ory); fadeM.postTranslate(ocx, ocy)
@@ -993,7 +994,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
      */
     private fun drawBay(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, alpha: Float) {
         val ocx = dst.centerX(); val ocy = dst.bottom - dst.height() * 0.15f
-        val orx = dst.width() * 0.62f / zoom; val ory = dst.height() * 0.75f / zoom
+        val orx = dst.width() * 0.62f / zoomNow; val ory = dst.height() * 0.75f / zoomNow
         val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
             minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
         val off = bayOffset.coerceAtLeast(0f)
@@ -1096,7 +1097,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val hint = hintShown * roadK
         if (sceneA < 0.01f || (lowS < 0.01f && high < 0.01f && fogGround < 0.01f && rev < 0.01f && wetK < 0.01f && hint < 0.01f)) return
         val ocx = dst.centerX(); val ocy = dst.bottom - dst.height() * 0.15f
-        val orx = dst.width() * 0.62f / zoom; val ory = dst.height() * 0.75f / zoom
+        val orx = dst.width() * 0.62f / zoomNow; val ory = dst.height() * 0.75f / zoomNow
         // An offscreen layer only while the scene fades in or out (its alpha over everything at once); fully shown,
         // the light pools and streaks fade on their own gradients near the car and need no extra pass per frame.
         val layered = sceneA < 0.99f
@@ -1577,7 +1578,23 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         canvas.restore()
     }
 
+    override val pinchEnabled get() = showRoad
+    override val birdsAllowed get() = roadNowCached?.fromMap == true
+    private val birdsEye = com.daand.drivemusic.drive.BirdsEye()
+
     override fun drawOver(canvas: Canvas, dst: RectF, pos: Float) {
+        drawOverCar(canvas, dst, pos)
+        // Pinched past the 3D view's limit: the flat map fades in over the whole scene.
+        val b = birdsAmount
+        val r = roadNowCached
+        if (b > 0.01f && r != null) {
+            roadGeometry(android.os.SystemClock.uptimeMillis())
+            birdsEye.draw(canvas, width.toFloat(), height.toFloat(), b, Style.BG, Style.TEXT, roadNowCached ?: r,
+                signalMoved() * DriveCar.METRES_PER_UNIT.toFloat(), d, b)
+        }
+    }
+
+    private fun drawOverCar(canvas: Canvas, dst: RectF, pos: Float) {
         drawSnow(canvas)
         if (showRoad) { drawSpeedLimit(canvas); drawSignalChip(canvas); drawJamChip(canvas); drawGarageChip(canvas); drawStreetName(canvas, dst) }
         if (anchors.isEmpty()) return
@@ -1757,11 +1774,11 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         const val ROAD_FADE_SOLID = 0.6f
         /** Car parks: a touch lighter than the road (0xFF24282E), so the roads through them still read. */
         /** The land map's colours: dark and quiet, under the road's tarmac. Water has a faint lighter edge. */
-        private const val WATER_COLOR = 0xFF14222E.toInt()
+        private const val WATER_COLOR = com.daand.drivemusic.drive.DriveCar3DViewColors.WATER
         private const val WATER_EDGE_COLOR = 0xFF1C2E3C.toInt()
-        private const val GREEN_COLOR = 0xFF16221A.toInt()
-        private const val WOOD_COLOR = 0xFF132019.toInt()
-        private const val PARKING_COLOR = 0xFF2A2E35.toInt()
+        private const val GREEN_COLOR = com.daand.drivemusic.drive.DriveCar3DViewColors.GREEN
+        private const val WOOD_COLOR = com.daand.drivemusic.drive.DriveCar3DViewColors.WOOD
+        private const val PARKING_COLOR = com.daand.drivemusic.drive.DriveCar3DViewColors.PARKING
         /** Road paint: a little below the stop line's white, so it sits in the dark scene. */
         private const val MARK_COLOR = 0xFFCFD2D6.toInt()
         private const val CYCLE_COLOR = 0xFF6E2F2B.toInt()
@@ -1810,7 +1827,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         /** Share of the way to the new road shape per 100 ms (about half a second to settle), whatever the rate. */
         const val ROAD_EASE = 0.3f
         /** The buildings' colours: cool dark grey walls, lighter roofs (shaded per wall by the light). */
-        const val BUILDING_WALL = 0xFF5C6570.toInt()
+        const val BUILDING_WALL = com.daand.drivemusic.drive.DriveCar3DViewColors.BUILDING
         const val BUILDING_ROOF = 0xFF7A838E.toInt()
         const val BUILDING_OVAL_Y = 0.55f
         const val BUILDING_OVAL_RX = 0.95f

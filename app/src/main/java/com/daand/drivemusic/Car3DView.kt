@@ -10,9 +10,11 @@ import android.graphics.RectF
 import android.os.SystemClock
 import android.util.LruCache
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.VelocityTracker
 import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
+import com.daand.drivemusic.drive.PinchZoom
 import kotlin.math.abs
 
 /**
@@ -37,6 +39,39 @@ open class Car3DView(context: Context) : CarStage(context) {
         set(v) { field = v; invalidate() }
     /** How big the car is drawn against fitting the view (Drive Mode zooms out behind the car while driving). */
     protected var zoom = 1f
+    /** Pinch value (1 = as is, down to [PinchZoom.MIN_BIRDS]); see [PinchZoom]. Drive Mode only ([pinchEnabled]). */
+    private var pinch = 1f
+    private var resetting = false
+    private var touching = false
+    private var multi = false
+    private var lastTapAt = 0L
+    protected open val pinchEnabled get() = false
+    /** Is there a map to blend into (else the pinch stops at the 3D limit)? */
+    protected open val birdsAllowed get() = false
+    /** The user's zoom on top of [zoom] (1 = none), and how far the view has become the flat map (0..1). */
+    protected val userZoom get() = PinchZoom.userZoom(pinch)
+    protected val birdsAmount get() = if (pinchEnabled) PinchZoom.birdsEye(pinch) else 0f
+    protected val zoomNow get() = zoom * userZoom
+    private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScaleBegin(d: ScaleGestureDetector): Boolean { resetting = false; parent?.requestDisallowInterceptTouchEvent(true); return pinchEnabled }
+        override fun onScale(d: ScaleGestureDetector): Boolean {
+            pinch = (pinch * d.scaleFactor).coerceIn(PinchZoom.floor(birdsAllowed), 1f); invalidate(); return true
+        }
+    })
+
+    /**
+     * Eases the pinch back to 1 once double-tapped or [PinchZoom.IDLE_RESET_MS] after the last touch, by [share] of the
+     * way (already scaled by frame time); also pulls it up to the 3D limit when the map goes. True while it still moves.
+     */
+    protected fun easePinch(share: Float, mapShown: Boolean): Boolean {
+        if (pinch >= 1f) return false
+        if (!touching && !mapShown && pinch < PinchZoom.MIN_3D) pinch = PinchZoom.MIN_3D
+        if (!touching && System.currentTimeMillis() - touchedAt > PinchZoom.IDLE_RESET_MS) resetting = true
+        if (!resetting || touching) return false
+        pinch = if (!Motion.enabled) 1f else (pinch + (1f - pinch) * share).let { if (it > 0.995f) 1f else it }
+        if (pinch >= 1f) resetting = false
+        return pinch < 1f
+    }
     protected val frameCount get() = names.size
     private var touchedAt = 0L
     private var downX = 0f
@@ -105,27 +140,35 @@ open class Car3DView(context: Context) : CarStage(context) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         touchedAt = System.currentTimeMillis()
+        if (pinchEnabled) scaleDetector.onTouchEvent(e)
         when (e.actionMasked) {
+            MotionEvent.ACTION_POINTER_DOWN -> { multi = true; dragging = false }
             MotionEvent.ACTION_DOWN -> {
+                touching = true; multi = false
                 fling?.cancel(); downX = e.x; downPos = pos; dragging = false
                 velocity?.recycle(); velocity = VelocityTracker.obtain().also { it.addMovement(e) }
             }
             MotionEvent.ACTION_MOVE -> {
                 velocity?.addMovement(e)
                 val dx = e.x - downX
+                if (multi) return true   // two fingers pinch, they don't turn the car
                 if (!dragging && abs(dx) > slop) { dragging = true; parent?.requestDisallowInterceptTouchEvent(true) }
                 if (dragging) { pos = downPos + Car3D.dragToFrames(dx, width); invalidate() }
             }
             MotionEvent.ACTION_UP -> {
+                touching = false
                 velocity?.addMovement(e)
-                if (dragging) {
+                if (pinch < 1f) postInvalidateDelayed(PinchZoom.IDLE_RESET_MS + 100L)
+                if (multi) { /* the end of a pinch: no turn, no tap */ }
+                else if (dragging) {
                     velocity?.computeCurrentVelocity(1000)
                     val vx = velocity?.xVelocity ?: 0f
                     if (abs(vx) > 400 && Motion.enabled) spinBy(Car3D.dragToFrames(vx * 0.35f, width))
-                } else { onTap?.invoke(); performClick() }
+                } else if (pinch < 1f && touchedAt - lastTapAt < 300L) { resetting = true; lastTapAt = 0L; invalidate() }   // double tap: back to normal
+                else { lastTapAt = touchedAt; onTap?.invoke(); performClick() }
                 velocity?.recycle(); velocity = null; dragging = false
             }
-            MotionEvent.ACTION_CANCEL -> { velocity?.recycle(); velocity = null; dragging = false }
+            MotionEvent.ACTION_CANCEL -> { touching = false; velocity?.recycle(); velocity = null; dragging = false }
         }
         return true
     }
@@ -230,7 +273,7 @@ open class Car3DView(context: Context) : CarStage(context) {
     /** Where a [bw] x [bh] frame is drawn in this view (fitted, centred, standing on the bottom less [bottomRoom]). */
     private fun imageRect(bw: Int, bh: Int, out: RectF) {
         val area = RectF(0f, topInset.toFloat(), width.toFloat(), height * (1 - bottomRoom))
-        val scale = minOf(area.width() / bw, area.height() / bh) * zoom
+        val scale = minOf(area.width() / bw, area.height() / bh) * zoomNow
         val w = bw * scale; val h = bh * scale
         out.set(area.centerX() - w / 2, area.bottom - h, area.centerX() + w / 2, area.bottom)
     }
