@@ -1591,12 +1591,17 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             roadGeometry(android.os.SystemClock.uptimeMillis())
             birdsEye.draw(canvas, width.toFloat(), height.toFloat(), b, Style.BG, Style.TEXT, roadNowCached ?: r,
                 signalMoved() * DriveCar.METRES_PER_UNIT.toFloat(), d, b)
+            drawChips(canvas, dst)
         }
+    }
+
+    private fun drawChips(canvas: Canvas, dst: RectF) {
+        if (showRoad) { drawSpeedLimit(canvas); drawSignalChip(canvas); drawJamChip(canvas); drawGarageChip(canvas); drawStreetName(canvas, dst) }
     }
 
     private fun drawOverCar(canvas: Canvas, dst: RectF, pos: Float) {
         drawSnow(canvas)
-        if (showRoad) { drawSpeedLimit(canvas); drawSignalChip(canvas); drawJamChip(canvas); drawGarageChip(canvas); drawStreetName(canvas, dst) }
+        if (birdsAmount <= 0.01f || roadNowCached == null) drawChips(canvas, dst)   // else drawn over the bird's-eye map in drawOver
         if (anchors.isEmpty()) return
         var settling = false
         // Lamps first (under the labels). Power on: taillights, then the headlights sweep up after them.
