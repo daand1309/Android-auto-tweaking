@@ -859,7 +859,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         var shown = 0
         for (i in list.indices) {
             val x = r.placesNow[2 * i] / u; val y = r.placesNow[2 * i + 1] / u + on
-            if (Math.hypot(x.toDouble(), y.toDouble()) * u > PLACES_DRAW_M) continue
+            val distM = Math.hypot(x.toDouble(), y.toDouble()) * u
+            if (distM > PLACES_DRAW_M || distM < 7.0) continue   // never on top of the car
             if (!project3(cam, x, y, 0f, sp0) || !project3(cam, x, y, PLACE_CHIP_M / u, sp1)) continue
             val by = dst.top + sp0.y * h
             val cx = dst.left + sp1.x * w; val cy = dst.top + sp1.y * h
