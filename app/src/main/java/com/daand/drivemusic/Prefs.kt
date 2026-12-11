@@ -517,6 +517,15 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("trees", true)
         set(v) = sp.edit().putBoolean("trees", v).apply()
 
+    /** Named shops, fuel, charging, food and pharmacies as small labels beside the road. */
+    var places: Boolean
+        get() = sp.getBoolean("places", true)
+        set(v) = sp.edit().putBoolean("places", v).apply()
+
+    var placesCheckedAt: Long
+        get() = sp.getLong("places_checked_at", 0L)
+        set(v) = sp.edit().putLong("places_checked_at", v).apply()
+
     var treesCheckedAt: Long
         get() = sp.getLong("trees_checked_at", 0L)
         set(v) = sp.edit().putLong("trees_checked_at", v).apply()
@@ -776,7 +785,7 @@ class Prefs(context: Context) {
         "auto_update" to "bool", "greeting" to "bool", "greeting_dutch" to "bool", "pause_on_disconnect" to "bool",
         "remember_parking" to "bool", "road_conditions" to "bool", "set_volume" to "bool", "show_splash" to "bool",
         "weather" to "bool", "updates_weather" to "bool", "updates_news" to "bool", "ask_before_updates" to "bool",
-        "obd_enabled" to "bool", "service_reminder_on" to "bool", "cloud_voice_on" to "bool", "obd_unplug_reminder" to "bool", "animations" to "bool", "door_chime" to "bool", "real_road" to "bool", "buildings_3d" to "bool", "traffic_lights" to "bool", "traffic_jams" to "bool", "parking" to "bool", "land_areas" to "bool", "trees" to "bool", "road_markings" to "bool", "cycle_paths" to "bool", "sidewalks" to "bool", "road_signs" to "bool", "gear_advice" to "bool", "learn_routes" to "bool", "obd_warmup" to "bool", "obd_fuel" to "bool",
+        "obd_enabled" to "bool", "service_reminder_on" to "bool", "cloud_voice_on" to "bool", "obd_unplug_reminder" to "bool", "animations" to "bool", "door_chime" to "bool", "real_road" to "bool", "buildings_3d" to "bool", "traffic_lights" to "bool", "traffic_jams" to "bool", "parking" to "bool", "land_areas" to "bool", "trees" to "bool", "places" to "bool", "road_markings" to "bool", "cycle_paths" to "bool", "sidewalks" to "bool", "road_signs" to "bool", "gear_advice" to "bool", "learn_routes" to "bool", "obd_warmup" to "bool", "obd_fuel" to "bool",
         "resume_delay" to "int", "start_delay" to "int", "volume_pct" to "int", "obd_ready_s" to "int", "service_km" to "int", "service_months" to "int", "service_sync_km" to "int", "service_sync_days" to "int",
         "speech_pitch" to "float", "speech_rate" to "float", "obd_engine_l" to "float",
         "tank_l" to "float", "fuel_price" to "float", "service_date" to "long", "service_sync_at" to "long", "weather_lat" to "float", "weather_lon" to "float",

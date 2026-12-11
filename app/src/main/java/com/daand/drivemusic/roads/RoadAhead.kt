@@ -140,6 +140,13 @@ object RoadAhead {
     const val TREES_M = 80.0      // was 120 m / 300: crowns cost the most per frame of all the layers (bench, 10 Dec)
     const val MAX_TREES = 100
     const val TREE_CLEAR_M = 6.0
+    /** Places (the places map) this near are drawn as labels, at most [MAX_PLACES] (the nearest), none within [PLACE_CLEAR_M] of the car. */
+    const val PLACES_M = 150.0
+    const val MAX_PLACES = 40
+    const val PLACE_CLEAR_M = 7.0
+
+    /** A named place round the car: where it is (car frame, metres), its [Place] category and its name. */
+    class Spot(val x: Float, val y: Float, val category: Int, val name: String)
 
     class Result(
         /** Centreline, rear to front. */
@@ -198,6 +205,9 @@ object RoadAhead {
         /** Trees round the car (car frame, metres, x y pairs): the nearest [MAX_TREES] within [TREES_M], none within
          *  [TREE_CLEAR_M] of the car, sorted far to near (the drawing order). Empty without the tree map. */
         val trees: FloatArray = NO_TREES,
+        /** Places round the car (shops, fuel, ...): the nearest [MAX_PLACES] within [PLACES_M], none within [PLACE_CLEAR_M]
+         *  of the car, nearest first. Empty without the places map. */
+        val places: List<Spot> = emptyList(),
     )
 
     /** No trees (shared, never written). */
@@ -368,6 +378,8 @@ object RoadAhead {
         trees: SignalSource? = null,
         /** The sidewalk map (the road pack's layout; pale strips beside the roads); null = none. */
         sidewalks: RoadSource? = null,
+        /** The places map (shops, fuel, ...); null = none. */
+        places: PlaceSource? = null,
     ): Result {
         val frame = LocalFrame(match.lat, match.lon)
         val net = Net(source.waysNear(match.lat, match.lon, LOAD_RADIUS_M), frame)
@@ -476,6 +488,9 @@ object RoadAhead {
         val treesAround = if (trees == null) NO_TREES else treesAround(
             runCatching { trees.signalsNear(match.lat, match.lon, TREES_M) }.getOrDefault(emptyList()), frame, ::car)
 
+        val placesAround = if (places == null) emptyList() else placesAround(
+            runCatching { places.placesNear(match.lat, match.lon, PLACES_M) }.getOrDefault(emptyList()), frame, ::car)
+
         // Junctions on the road ahead (three or more ways out of one point) and how far before each a stop line
         // stands: clear of the widest road there. Lights mapped on the junction point itself are drawn there.
         val next = ahead.junctions.firstOrNull { j ->
@@ -551,9 +566,16 @@ object RoadAhead {
             if (signs == null) emptyList() else signsAhead(
                 runCatching { signs.signsNear(match.lat, match.lon, min(aheadM, SIGNS_AHEAD_M) + 30.0) }.getOrDefault(emptyList()),
                 frame, ahead.xs, ahead.ys, p.widthM / 2 + SIGN_OFF_ROAD_M, min(aheadM, SIGNS_AHEAD_M), ::car, sn, cs),
-            treesAround,
+            treesAround, placesAround,
         )
     }
+
+    /** The places as car-frame spots: those [PLACE_CLEAR_M]..[PLACES_M] from the car, the nearest [MAX_PLACES], nearest first. */
+    internal fun placesAround(all: List<Place>, frame: LocalFrame, car: (Double, Double) -> Pt): List<Spot> =
+        all.map { p ->
+            val c = car(frame.eastE6(p.lonE6), frame.northE6(p.latE6))
+            Spot(c.x, c.y, p.category, p.name) to hypot(c.x.toDouble(), c.y.toDouble())
+        }.filter { it.second in PLACE_CLEAR_M..PLACES_M }.sortedBy { it.second }.take(MAX_PLACES).map { it.first }
 
     /**
      * The trees as car-frame x y pairs: those 6 m or more from the car, the nearest [MAX_TREES] of them, sorted far to

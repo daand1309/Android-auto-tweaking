@@ -4,6 +4,10 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
+import com.daand.drivemusic.Style
+import com.daand.drivemusic.Ui
+import com.daand.drivemusic.roads.RoadAhead
 
 /** Pinch in Drive Mode's 3D view: how far the fingers have come together, as a 3D zoom and then a bird's-eye blend (pure, tested). */
 object PinchZoom {
@@ -76,6 +80,7 @@ class BirdsEye {
         fill(canvas, roads, alpha) { it.set(r.network) }
         fill(canvas, buildings, alpha) { it.setBlocks(r.buildings) }
         canvas.restore()
+        drawPlaces(canvas, r, alpha, unit)
         // The route's own centre line is already in the car's frame (no pose), a stroke as wide as the road.
         val c = r.centre
         if (c.size >= 4) {
@@ -93,6 +98,31 @@ class BirdsEye {
         canvas.drawPath(carArrow, carPaint)
     }
 
+    private val placeDot = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val placeText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Ui.MEDIUM }
+    private val placeBoxes = Array(RoadAhead.MAX_PLACES) { RectF() }
+
+    /** A dot and the name for each place of the picture ([a] is still the picture's affine); a name that would sit on an earlier one is left out. */
+    private fun drawPlaces(canvas: Canvas, r: RoadAround, alpha: Float, unit: Float) {
+        val list = r.places
+        if (list.isEmpty()) return
+        placeDot.color = Style.TEXT2; placeDot.alpha = (255 * alpha).toInt()
+        placeText.color = Style.TEXT2; placeText.alpha = (255 * alpha).toInt(); placeText.textSize = 10f * unit
+        var shown = 0
+        for (s in list) {
+            if (shown >= placeBoxes.size) break
+            val sx = a[0] * s.x + a[1] * s.y + a[2]; val sy = a[3] * s.x + a[4] * s.y + a[5]
+            val half = placeText.measureText(s.name) / 2
+            val box = placeBoxes[shown]
+            box.set(sx - half, sy - 3f * unit, sx + half, sy + 14f * unit)
+            var clash = false
+            for (k in 0 until shown) if (RectF.intersects(placeBoxes[k], box)) { clash = true; break }
+            if (clash) continue
+            canvas.drawCircle(sx, sy, 3f * unit, placeDot)
+            canvas.drawText(s.name, sx, sy + 12f * unit, placeText)
+            shown++
+        }
+    }
     private inline fun fill(canvas: Canvas, l: Layer, alpha: Float, set: (Layer) -> Unit) {
         set(l)
         l.paint.alpha = (255 * alpha).toInt()

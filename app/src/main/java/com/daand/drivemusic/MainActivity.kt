@@ -1556,6 +1556,13 @@ class MainActivity : Activity() {
             text(if (dutch) "Bomen en bomenrijen uit OpenStreetMap, rechtop naast de weg getekend."
                  else "Trees and tree rows from OpenStreetMap, drawn upright beside the road.")
         }
+        switch(if (dutch) "Winkels en plekken" else "Shops and places", prefs.places) { prefs.places = it; render() }
+        if (prefs.places) {
+            mapPackRows(com.daand.drivemusic.roads.PlacePackStore, if (dutch) "Plekkenkaart" else "Places map",
+                if (dutch) "Download de plekkenkaart" else "Download the places map", dutch)
+            text(if (dutch) "Winkels, tankstations, laadpunten, eten en apotheken uit OpenStreetMap, als klein bordje naast de weg."
+                 else "Shops, fuel, charging points, food and pharmacies from OpenStreetMap, as small labels beside the road.")
+        }
         switch(if (dutch) "Leer mijn vaste routes" else "Learn my usual routes", prefs.learnRoutes) { prefs.learnRoutes = it; render() }
         if (prefs.learnRoutes) {
             val learned = com.daand.drivemusic.roads.RouteMemory.get(this).size

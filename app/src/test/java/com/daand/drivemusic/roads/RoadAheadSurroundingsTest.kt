@@ -86,6 +86,25 @@ class RoadAheadSurroundingsTest {
         assertTrue("nearest kept: ${d.last()}", d.last() < 15.0)
     }
 
+    @Test fun placesAreCappedAtTheNearestWithinRange() {
+        // 400 places on a grid east of the car; one 3 m from it (inside the clear zone), some past 150 m: the nearest 40 stay, nearest first.
+        val m = MapMatcher(TestScene.pack).update(fix(-100.0, 0.4, 90.0))!!
+        val grid = PlaceSource { _, _, _ ->
+            (0 until 20).flatMap { i -> (0 until 20).map { j -> Place(la(8.0 + 9.0 * j), lo(-100.0 + 8.0 + 9.0 * i), Place.SHOP, "p$i-$j") } } +
+                Place(la(2.0), lo(-100.0), Place.FUEL, "too close")
+        }
+        val r = RoadAhead.compute(TestScene.pack, m, null, places = grid)
+        assertEquals(RoadAhead.MAX_PLACES, r.places.size)
+        val d = r.places.map { hypot(it.x, it.y).toDouble() }
+        assertTrue("nearest first: ${d.take(5)}", d.zipWithNext().all { (a, b) -> a <= b })
+        assertTrue(d.all { it in RoadAhead.PLACE_CLEAR_M..RoadAhead.PLACES_M })
+        assertTrue(r.places.none { it.name == "too close" })
+        // Fewer in reach than the cap: only those within 150 m.
+        val far = PlaceSource { _, _, _ -> listOf(Place(la(10.0), lo(-100.0 + 100.0), Place.SHOP, "in"), Place(la(10.0), lo(-100.0 + 400.0), Place.SHOP, "out")) }
+        assertEquals(listOf("in"), RoadAhead.compute(TestScene.pack, m, null, places = far).places.map { it.name })
+        assertTrue(RoadAhead.compute(TestScene.pack, m, null).places.isEmpty())   // no places map: none
+    }
+
     private fun la(y: Double) = Math.round(TestScene.lat(y) * 1e6).toInt()
     private fun lo(x: Double) = Math.round(TestScene.lon(x) * 1e6).toInt()
 }

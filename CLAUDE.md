@@ -474,6 +474,14 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   Bench: `SKIP_LAND` 256, `SKIP_TREES` 512, `SKIP_SIDEWALK` 1024 (all = 0xFFFF), columns land / trees / walk.
   Next (owner's order): zoom -> bird's-eye map, then shops/places from OSM (not Google: licence + MicroG).
 
+- **Shops and places (11 Dec 2026)**: owner: "integrate shops ... even more context". `tools/roads/build_places.py` -> `places-nl.bin`
+  ("DMPL" v1, the signs layout without facing: lat/lon/category/name index; named nodes + ways (middle of the nodes) only,
+  categories supermarket / fuel / charging / food / pharmacy / bakery / other shop; shop relations skipped), `roads.yml` step
+  continue-on-error; app: `roads/PlacePack` + `PlacePackStore` (autoInstall), `RoadAhead.Result.places` (`Spot`: nearest 40
+  within 150 m, none within 7 m), `MapRoad.places` (posed buffer), `DriveCar3DView.drawPlaces` (round dark chip with PIN / FUEL
+  / BOLT icon + small grey name, upright via `project3`, <= 90 m, <= 12 a frame, overlaps skipped, faded by the buildings' oval,
+  `SKIP_PLACES` 2048) and `BirdsEye` dot + name. Setting "Shops and places" (`Prefs.places`, default on). RoadBench "places"
+  column. Names and positions never logged. Tests `PlacePackTest`, `RoadAheadSurroundingsTest.placesAreCapped...`.
 - **Lanes on the roads around (10 Dec 2026)**: owner: "I'm missing lanes from the opposite direction" (dual carriageways
   showed as blank grey). `RoadAhead.Ring` now carries `lanesTotal` / `lanesPerDirection` / `oneway` for network pieces
   (same `profile` rules as the route). `MapRoad.networkArt` (memoised per picture, `network`/`networkEdges` read from it):

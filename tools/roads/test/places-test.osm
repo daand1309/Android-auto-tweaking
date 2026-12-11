@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="make_places_test_osm.py">
+  <node id="1" version="1" lat="52.0051799" lon="5.0075383">
+    <tag k="shop" v="supermarket"/>
+    <tag k="name" v="Test Market"/>
+  </node>
+  <node id="2" version="1" lat="52.0051349" lon="5.0065156">
+    <tag k="amenity" v="fuel"/>
+    <tag k="name" v="Test Fuel"/>
+  </node>
+  <node id="3" version="1" lat="52.0047752" lon="5.0079765">
+    <tag k="amenity" v="charging_station"/>
+    <tag k="name" v="Test Charge"/>
+  </node>
+  <node id="4" version="1" lat="52.0052698" lon="5.0059313">
+    <tag k="shop" v="bakery"/>
+    <tag k="name" v="Test Bakery"/>
+  </node>
+  <node id="5" version="1" lat="52.0047302" lon="5.0073922">
+    <tag k="amenity" v="restaurant"/>
+    <tag k="name" v="Test Food"/>
+  </node>
+  <node id="6" version="1" lat="52.0050000" lon="5.0092914">
+    <tag k="amenity" v="pharmacy"/>
+    <tag k="name" v="Test Pharmacy"/>
+  </node>
+  <node id="7" version="1" lat="52.0053597" lon="5.0071000">
+    <tag k="shop" v="clothes"/>
+  </node>
+  <node id="8" version="1" lat="52.0046403" lon="5.0071000">
+    <tag k="amenity" v="bench"/>
+    <tag k="name" v="Test Bench"/>
+  </node>
+  <node id="9" version="1" lat="52.0053148" lon="5.0084879"/>
+  <node id="10" version="1" lat="52.0053148" lon="5.0086339"/>
+  <node id="11" version="1" lat="52.0054047" lon="5.0086339"/>
+  <node id="12" version="1" lat="52.0054047" lon="5.0084879"/>
+  <way id="1" version="1">
+    <nd ref="9"/>
+    <nd ref="10"/>
+    <nd ref="11"/>
+    <nd ref="12"/>
+    <nd ref="9"/>
+    <tag k="shop" v="florist"/>
+    <tag k="brand" v="Test Flowers"/>
+  </way>
+</osm>

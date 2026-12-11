@@ -346,6 +346,16 @@ object MapRoad {
     }
     private var treeBuf = RoadAhead.NO_TREES
 
+    /** The places ([RoadAhead.Result.places]) moved on by [pose], x y pairs in the same order, one reused buffer. */
+    fun places(r: RoadAhead.Result, pose: Pose): FloatArray {
+        val src = r.places
+        if (src.isEmpty()) return RoadAhead.NO_TREES
+        val out = placeBuf.takeIf { it.size == src.size * 2 } ?: FloatArray(src.size * 2).also { placeBuf = it }
+        for (i in src.indices) { out[2 * i] = pose.x(src[i].x, src[i].y); out[2 * i + 1] = pose.y(src[i].x, src[i].y) }
+        return out
+    }
+    private var placeBuf = RoadAhead.NO_TREES
+
     /** Signs closer together than this along the road share one pole. */
     const val SIGN_STACK_M = 6f
     /** A sign's pole stands this far beyond the road's right edge. */
@@ -603,6 +613,9 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             }.open(ctx) else null,
             if (prefs.sidewalks || DemoDrive.active) com.daand.drivemusic.roads.SidewalkPackStore.also {
                 com.daand.drivemusic.quietly("updating the sidewalk map") { it.maybeUpdate(ctx) }
+            }.open(ctx) else null,
+            if (prefs.places || DemoDrive.active) com.daand.drivemusic.roads.PlacePackStore.also {
+                com.daand.drivemusic.quietly("updating the places map") { it.maybeUpdate(ctx) }
             }.open(ctx) else null)
         thread = HandlerThread("road-map").also { it.start(); worker = Handler(it.looper) }
         startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; offMapMoving = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0

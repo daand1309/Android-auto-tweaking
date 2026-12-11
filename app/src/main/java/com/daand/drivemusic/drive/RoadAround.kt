@@ -41,6 +41,10 @@ class RoadAround(
     val signs: List<Sign> = emptyList(),
     /** Trees round the car (x y pairs, moved on to now, far to near); the array is reused between frames. */
     val trees: FloatArray = com.daand.drivemusic.roads.RoadAhead.NO_TREES,
+    /** Places round the car (shops, fuel, ...), nearest first, in the picture's frame (the bird's-eye map moves them by [pose]). */
+    val places: List<com.daand.drivemusic.roads.RoadAhead.Spot> = emptyList(),
+    /** The same places' x y pairs moved on to now (reused between frames), for the 3D labels. */
+    val placesNow: FloatArray = com.daand.drivemusic.roads.RoadAhead.NO_TREES,
 ) {
     /** The nearest traffic light still ahead (or just passed), or null. */
     val nextSignal: Signal? get() = signals.firstOrNull()

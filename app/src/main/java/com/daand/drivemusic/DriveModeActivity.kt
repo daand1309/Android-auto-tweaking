@@ -1330,6 +1330,7 @@ class DriveModeActivity : Activity() {
                 parking = map?.parking.orEmpty(), land = map?.land ?: com.daand.drivemusic.roads.LandAround.NONE, marks = map?.marks ?: com.daand.drivemusic.roads.MarksAround.NONE, garage = fixed?.garage,
                 streetName = map?.streetName,
                 trees = map?.let { mr.trees(it, pose) } ?: com.daand.drivemusic.roads.RoadAhead.NO_TREES,
+                places = map?.places.orEmpty(), placesNow = map?.let { mr.places(it, pose) } ?: com.daand.drivemusic.roads.RoadAhead.NO_TREES,
                 signs = map?.let { mr.signs(it, pose, com.daand.drivemusic.drive.MapRoad.Glide.moved(speedMs, android.os.SystemClock.elapsedRealtime() - (fixed?.atMs ?: 0L))) }.orEmpty())
     }
 

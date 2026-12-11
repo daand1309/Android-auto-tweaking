@@ -348,6 +348,16 @@ object TreePackStore : MapPackStore<SignalPack>("trees-nl.bin", "tree map") {
     override val autoInstall = true
 }
 
+/** The places map (`places-nl.bin`, "DMPL"): named shops, fuel, charging, food and pharmacies from OSM, drawn as small labels. */
+object PlacePackStore : MapPackStore<PlacePack>("places-nl.bin", "places map") {
+    override fun peek(f: File) = PlacePack.peek(f)
+    override fun openPack(f: File) = PlacePack.open(f)
+    override fun wanted(p: Prefs) = p.realRoad && p.places
+    override fun checkedAt(p: Prefs) = p.placesCheckedAt
+    override fun setCheckedAt(p: Prefs, at: Long) { p.placesCheckedAt = at }
+    override val autoInstall = true
+}
+
 /** Road signs and municipality borders (`signs-nl.bin`: NDW's traffic-sign database, PDOK's borders). */
 object SignPackStore : MapPackStore<SignPack>("signs-nl.bin", "traffic-signs map") {
     override fun peek(f: File) = SignPack.peek(f)
