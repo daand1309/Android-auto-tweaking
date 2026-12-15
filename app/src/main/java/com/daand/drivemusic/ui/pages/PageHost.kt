@@ -1,0 +1,25 @@
+package com.daand.drivemusic.ui.pages
+
+import android.app.Activity
+import android.content.Intent
+import android.widget.LinearLayout
+import com.daand.drivemusic.Prefs
+
+/** What every settings page may use; implemented by MainActivity. */
+interface PageHost {
+    val activity: Activity
+    val prefs: Prefs
+    /** The column the current page is built into. */
+    val root: LinearLayout
+    /** The page being shown. */
+    val page: Page
+    /** Navigate (a new page glides in). */
+    fun go(page: Page, back: Boolean = false, section: String? = null)
+    /** Draw the current page again. */
+    fun refresh()
+    fun toast(text: String)
+    /** The one-line state under a feature's name (same line as on Home). */
+    fun featureState(id: String): String
+    fun askText(title: String, hint: String, initial: String, numeric: Boolean = false, onOk: (String) -> Unit)
+    fun pickDocument(intent: Intent, req: Int)
+}
