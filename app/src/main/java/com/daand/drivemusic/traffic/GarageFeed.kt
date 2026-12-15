@@ -1,10 +1,16 @@
 package com.daand.drivemusic.traffic
 
-import android.os.Handler
-import android.os.HandlerThread
 import android.os.SystemClock
 import com.daand.drivemusic.DriveLog
 import com.daand.drivemusic.roads.Garage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -34,8 +40,10 @@ object GarageFeed {
 
     private val got = java.util.concurrent.ConcurrentHashMap<String, Got>()
     @Volatile private var wanted: List<String> = emptyList()
-    private var thread: HandlerThread? = null
-    private var worker: Handler? = null
+    /** One scope for the feed: [start] makes it, [stop] cancels it. */
+    private var scope: CoroutineScope? = null
+    /** A new garage came near: fetch now (and restart the [EVERY_MS] rhythm from there). */
+    private val kick = Channel<Unit>(Channel.CONFLATED)
     private var logged = false
 
     /** The garage's live status, or null when unknown, too old, or the feed is off. */
@@ -51,30 +59,30 @@ object GarageFeed {
         if (ids == wanted) return
         val fresh = ids.any { it !in wanted }
         wanted = ids
-        if (fresh) worker?.let { w -> w.removeCallbacks(fetch); w.post(fetch) }
-    }
-
-    private val fetch = object : Runnable {
-        override fun run() {
-            for (id in wanted) {
-                runCatching { load(id) }.onFailure {
-                    if (!logged) { logged = true; DriveLog.log("PARKING: garage spaces fetch failed: ${it.javaClass.simpleName}") }
-                }
-            }
-            worker?.postDelayed(this, EVERY_MS)
-        }
+        if (fresh && scope != null) kick.trySend(Unit)
     }
 
     @Synchronized fun start() {
-        if (thread != null) return
+        if (scope != null) return
         logged = false
-        thread = HandlerThread("garages").also { it.start(); worker = Handler(it.looper) }
+        kick.tryReceive()
+        val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scope = it }
+        sc.launch {
+            kick.receive()   // nothing is fetched until a garage comes near
+            while (isActive) {
+                for (id in wanted) {
+                    runCatching { load(id) }.onFailure {
+                        if (!logged) { logged = true; DriveLog.log("PARKING: garage spaces fetch failed: ${it.javaClass.simpleName}") }
+                    }
+                }
+                withTimeoutOrNull(EVERY_MS) { kick.receive() }
+            }
+        }
     }
 
     @Synchronized fun stop() {
-        worker?.removeCallbacksAndMessages(null)
-        thread?.quitSafely()
-        thread = null; worker = null
+        scope?.cancel()
+        scope = null
         wanted = emptyList()
     }
 

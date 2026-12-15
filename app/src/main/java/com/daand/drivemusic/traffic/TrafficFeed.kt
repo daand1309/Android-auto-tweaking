@@ -1,9 +1,14 @@
 package com.daand.drivemusic.traffic
 
-import android.os.Handler
-import android.os.HandlerThread
 import android.os.SystemClock
 import com.daand.drivemusic.DriveLog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.GZIPInputStream
@@ -22,31 +27,28 @@ object TrafficFeed {
     @Volatile private var jams: List<Jam> = emptyList()
     @Volatile private var fetchedAt = 0L
     private var modifiedSince: String? = null
-    private var thread: HandlerThread? = null
-    private var worker: Handler? = null
+    /** One scope for the feed: [start] makes it, [stop] cancels it (the loop ends; a fetch already on the wire finishes and is dropped). */
+    private var scope: CoroutineScope? = null
     private var logged = false
 
     /** The queues now (empty when the feed is off, not fetched yet, or too old). */
     fun current(): List<Jam> = if (SystemClock.elapsedRealtime() - fetchedAt < STALE_MS) jams else emptyList()
 
-    private val fetch = object : Runnable {
-        override fun run() {
-            runCatching { load() }.onFailure { if (!logged) { logged = true; DriveLog.log("TRAFFIC: fetch failed: ${it.javaClass.simpleName}") } }
-            worker?.postDelayed(this, EVERY_MS)
+    @Synchronized fun start() {
+        if (scope != null) return
+        logged = false   // one line in the log per drive
+        val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scope = it }
+        sc.launch {
+            while (isActive) {
+                runCatching { load() }.onFailure { if (!logged) { logged = true; DriveLog.log("TRAFFIC: fetch failed: ${it.javaClass.simpleName}") } }
+                delay(EVERY_MS)
+            }
         }
     }
 
-    @Synchronized fun start() {
-        if (thread != null) return
-        logged = false   // one line in the log per drive
-        thread = HandlerThread("traffic").also { it.start(); worker = Handler(it.looper) }
-        worker?.post(fetch)
-    }
-
     @Synchronized fun stop() {
-        worker?.removeCallbacksAndMessages(null)
-        thread?.quitSafely()
-        thread = null; worker = null
+        scope?.cancel()
+        scope = null
     }
 
     private fun load() {

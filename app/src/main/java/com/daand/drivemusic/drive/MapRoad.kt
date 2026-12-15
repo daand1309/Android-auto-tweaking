@@ -2,8 +2,13 @@ package com.daand.drivemusic.drive
 
 import android.content.Context
 import android.graphics.PointF
-import android.os.Handler
-import android.os.HandlerThread
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import android.os.SystemClock
 import com.daand.drivemusic.roads.MapMatcher
 import com.daand.drivemusic.roads.RoadAhead
@@ -464,8 +469,9 @@ object MapRoad {
 class MapRoadFeed(context: Context, private val motion: CarMotion) {
     private val ctx = context.applicationContext
     private val feed = LocationFeed(ctx, motion)
-    private var thread: HandlerThread? = null
-    private var worker: Handler? = null
+    /** One scope on one thread (fixes are matched one at a time, in order): [start] makes it, [stop] cancels it. */
+    private var scope: CoroutineScope? = null
+    private var exec: java.util.concurrent.ExecutorService? = null
     @Volatile private var tracker: RoadTracker? = null
     /** The owner's usual ways at junctions ("Learn my usual routes"), or null when that is off. */
     @Volatile private var memory: com.daand.drivemusic.roads.RouteMemory? = null
@@ -508,9 +514,9 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
 
     private val listener = LocationFeed.Listener { lat, lon, bearing, speed, accuracy, atMs ->
         val gen = generation
-        worker?.post {
-            val t = tracker ?: return@post
-            if (gen != generation) return@post
+        scope?.launch {
+            val t = tracker ?: return@launch
+            if (gen != generation) return@launch
             // The picture is turned to the car's heading: the gyro-smoothed one (CarMotion, nudged by every fix)
             // rather than the raw GPS bearing, which wobbles a few degrees from fix to fix (6 m at 120 m ahead).
             val heading = if (motion.hasHeading()) Math.toDegrees(motion.heading().toDouble()) else bearing?.toDouble()
@@ -541,7 +547,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             // The learned junctions are written now and then (and when Drive Mode closes), not on every pass.
             val now = SystemClock.elapsedRealtime()
             if (now - savedAt > SAVE_EVERY_MS) { savedAt = now; memory?.save() }
-            if (gen != generation) return@post   // stopped while matching
+            if (gen != generation) return@launch   // stopped while matching
             val jam = if (r == null || !jams) null else com.daand.drivemusic.quietly("finding jams ahead") {
                 com.daand.drivemusic.traffic.TrafficJams.ahead(com.daand.drivemusic.traffic.TrafficFeed.current(), r)
             }
@@ -574,7 +580,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
 
     /** Start (if the owner turned the real road on and a map is installed); false when it didn't. */
     fun start(): Boolean {
-        if (thread != null) return true
+        if (scope != null) return true
         val prefs = com.daand.drivemusic.Prefs(ctx)
         if (!prefs.realRoad && !DemoDrive.active) { why("off - 'Real road around the car' is switched off (the app's Drive Mode page)"); return false }
         val pack = com.daand.drivemusic.roads.RoadPackStore.open(ctx)
@@ -617,7 +623,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             if (prefs.places || DemoDrive.active) com.daand.drivemusic.roads.PlacePackStore.also {
                 com.daand.drivemusic.quietly("updating the places map") { it.maybeUpdate(ctx) }
             }.open(ctx) else null)
-        thread = HandlerThread("road-map").also { it.start(); worker = Handler(it.looper) }
+        val ex = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "road-map") }.also { exec = it }
+        scope = CoroutineScope(SupervisorJob() + ex.asCoroutineDispatcher())
         startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; offMapMoving = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0
         garagesNear = 0; hadRing = false; hadLight = false; hadJam = false; hadGarage = false
         feed.addListener(listener)
@@ -634,23 +641,26 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     }
 
     fun stop() {
-        if (thread != null && fixes > 0) com.daand.drivemusic.DriveLog.log("MAP: $fixes GPS fixes, ${onMap * 100 / fixes}% on the map" +
+        if (scope != null && fixes > 0) com.daand.drivemusic.DriveLog.log("MAP: $fixes GPS fixes, ${onMap * 100 / fixes}% on the map" +
             (if (fixes > onMap) " (off it while driving: ${offMapMoving}x)" else "") + "; " +
             "roundabouts ahead ${ringsAhead}x, traffic lights ahead ${lightsAhead}x, jams ahead ${jamsAhead}x" +
             (if (garages != null) ", garage spaces shown ${garagesNear}x" else "") +
             ", lane changes followed ${tracker?.lanes?.changes ?: 0}x")
-        else if (thread != null) com.daand.drivemusic.DriveLog.log("MAP: no GPS fix at all while Drive Mode showed")
+        else if (scope != null) com.daand.drivemusic.DriveLog.log("MAP: no GPS fix at all while Drive Mode showed")
         generation++
         tracker = null
-        // What was learned this drive: written on the worker before it ends.
+        // What was learned this drive: written on the worker thread, after the fix it may be in the middle of. ATOMIC: it
+        // still runs when the cancel below comes first; fixes still queued are dropped (cancelled before they start).
         val m = memory
-        worker?.post { m?.save(); speeds.clear() }
+        @OptIn(DelicateCoroutinesApi::class)
+        scope?.launch(start = CoroutineStart.ATOMIC) { m?.save(); speeds.clear() }
         feed.stop()
         feed.removeListener(listener)
         com.daand.drivemusic.traffic.TrafficFeed.stop()
         com.daand.drivemusic.traffic.GarageFeed.stop(); garages = null
-        thread?.quitSafely()
-        thread = null; worker = null; tracker = null
+        scope?.cancel(); scope = null
+        exec?.shutdown(); exec = null
+        tracker = null
         latest = null
     }
 
