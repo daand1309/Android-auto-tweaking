@@ -13,6 +13,9 @@ interface PageHost {
     val root: LinearLayout
     /** The section card the next row goes into (shared, so a helper called from another page continues the same card). */
     var group: LinearLayout?
+    /** Pages other pages call into (made once, kept). */
+    val setupPage: SetupPage
+    val carPage: CarPage
     /** The page being shown. */
     val page: Page
     /** Navigate (a new page glides in). */
