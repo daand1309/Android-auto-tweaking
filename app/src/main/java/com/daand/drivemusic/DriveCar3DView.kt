@@ -94,6 +94,9 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     internal val road = RoadLayer(this)
     internal val signals = SignalsLayer(this)
     internal val signs = SignsLayer(this)
+    internal val trees = TreesLayer(this)
+    internal val places = PlacesLayer(this)
+    internal val buildings = BuildingsLayer(this)
 
     init {
         contentDescription = "Your car in 3D with live values. Drag sideways to turn it."
@@ -212,11 +215,11 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             }
             if (roadShown * (1f - bay) > 0.01f && benchSkip and SKIP_SIGNS == 0) signals.draw(canvas, dst, frame, roadShown * (1f - bay))
             if (roadShown * (1f - bay) > 0.01f && benchSkip and SKIP_SIGNS == 0) signs.draw(canvas, dst, frame, roadShown * (1f - bay))
-            if (roadShown * (1f - bay) > 0.01f && benchSkip and SKIP_TREES == 0) drawTrees(canvas, dst, frame, roadShown * (1f - bay))
-            if (roadShown * (1f - bay) > 0.01f && benchSkip and SKIP_PLACES == 0) drawPlaces(canvas, dst, frame, roadShown * (1f - bay))
+            if (roadShown * (1f - bay) > 0.01f && benchSkip and SKIP_TREES == 0) trees.draw(canvas, dst, frame, roadShown * (1f - bay))
+            if (roadShown * (1f - bay) > 0.01f && benchSkip and SKIP_PLACES == 0) places.draw(canvas, dst, frame, roadShown * (1f - bay))
             // The town round the car: on the road, and parked in the bay too.
             val town = maxOf(roadShown * (1f - bay), parkShown)
-            if (town > 0.01f && benchSkip and SKIP_BUILDINGS == 0) { val t0 = System.nanoTime(); drawBuildings(canvas, dst, frame, town); perfNs[1] += System.nanoTime() - t0 }
+            if (town > 0.01f && benchSkip and SKIP_BUILDINGS == 0) { val t0 = System.nanoTime(); buildings.draw(canvas, dst, frame, town); perfNs[1] += System.nanoTime() - t0 }
             if (bay > 0.01f) drawBay(canvas, dst, gr, frame, bay)
             drawScene(canvas, dst, gr, frame, roadShown * (1f - bay), parkShown)
         }
@@ -229,198 +232,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
      */
     internal fun signalMoved() = (travelled - travelledAtGeo).coerceIn(0f, 4f / DriveCar.METRES_PER_UNIT.toFloat())
 
-    private val trunkPath = android.graphics.Path()
-    private val crownPath = android.graphics.Path()
-    private val trunkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TRUNK_COLOR }
-    private val crownPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CROWN_COLOR }
-
-    /**
-     * The trees beside the road, far to near, standing upright through the camera: a thin trunk (1.2 m) and a round
-     * crown (radius 2.2 m, centred 3.5 m up). All trunks are one path, all crowns another, so a forest is two draws.
-     * Trunks and crowns fade out by the buildings' oval, in two bands far to near. (No lighter top on the crowns: that would need a third path and
-     * draw; the crown is one flat dark green.)
-     */
-    private fun drawTrees(canvas: Canvas, dst: RectF, frame: Int, alpha: Float) {
-        val list = roadNow?.trees ?: return
-        if (list.isEmpty()) return
-        val cam = camera?.of(frame) ?: return
-        val u = DriveCar.METRES_PER_UNIT.toFloat()
-        val on = signalMoved()
-        val w = dst.width(); val h = dst.height()
-        val viewW = width.toFloat(); val viewH = height.toFloat()
-        // The buildings' oval: trunks and crowns both fade out with distance through it.
-        kit.fadeM.setScale(w * BUILDING_OVAL_RX / zoomNow, h * BUILDING_OVAL_RY / zoomNow)
-        kit.fadeM.postTranslate(dst.centerX(), dst.top + h * BUILDING_OVAL_Y)
-        kit.fadeOn = benchSkip and SKIP_FADE == 0; kit.fadeAlpha = alpha
-        // The list is far to near: two bands (far half, then near half), each trunks then crowns, so a near trunk
-        // is never under a far crown. Two reused paths, no layer.
-        val n = list.size / 2
-        val mid = n / 2
-        for (band in 0..1) {
-            val from = if (band == 0) 0 else mid
-            val to = if (band == 0) mid else n
-            trunkPath.rewind(); crownPath.rewind()
-            var any = false
-            for (k in from until to) {
-                val x = list[2 * k] / u; val y = list[2 * k + 1] / u + on
-                if (!kit.project3(cam, x, y, 0f, kit.sp0) || !kit.project3(cam, x, y, TREE_TRUNK_M / u, kit.sp3) ||
-                    !kit.project3(cam, x, y, TREE_CROWN_M / u, kit.sp1) || !kit.project3(cam, x, y, (TREE_CROWN_M + TREE_CROWN_R_M) / u, kit.sp2)) continue
-                val bx = dst.left + kit.sp0.x * w; val by = dst.top + kit.sp0.y * h
-                val ty = dst.top + kit.sp3.y * h
-                val cx = dst.left + kit.sp1.x * w; val cy = dst.top + kit.sp1.y * h
-                val r = Math.abs(cy - (dst.top + kit.sp2.y * h))              // the crown's radius in pixels
-                // The view's own size, not [dst] (the car's picture, smaller than the view when zoomed out behind the car).
-                if (r < 2f * d || r > viewH * TREE_MAX_CROWN) continue    // a speck on the horizon / a big crown close to the camera (costly, hides the view)
-                if (cx + r < 0f || cx - r > viewW || cy + r < 0f || by - r > viewH) continue   // off the view
-                val half = r / TREE_CROWN_R_M * TREE_TRUNK_W_M / 2
-                trunkPath.moveTo(bx - half, by); trunkPath.lineTo(bx + half, by); trunkPath.lineTo(bx + half, ty); trunkPath.lineTo(bx - half, ty); trunkPath.close()
-                crownPath.addCircle(cx, cy, r, android.graphics.Path.Direction.CW)
-                any = true
-            }
-            if (!any) continue
-            kit.drawFaded(canvas, trunkPath, trunkPaint, 0.4f)
-            kit.drawFaded(canvas, crownPath, crownPaint, 0.4f)
-        }
-    }
-
-    private val placeIcons = HashMap<Int, LineIcon>()
-    private val placeChip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF16181B.toInt() }
-    private val placeRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFF5A616B.toInt(); strokeWidth = 1f * d }
-    private val placeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Style.TEXT2; textAlign = Paint.Align.CENTER; typeface = Ui.MEDIUM
-        setShadowLayer(3f * d, 0f, 0f, Style.BG)
-    }
-    private val placeBoxes = Array(MAX_PLACE_LABELS) { RectF() }
-
-    /** A place's icon: the fuel pump and the bolt have their own, every other kind of place the pin. */
-    private fun placeIcon(category: Int): LineIcon = placeIcons.getOrPut(category) {
-        LineIcon(when (category) {
-            com.daand.drivemusic.roads.Place.FUEL -> LineIcon.Kind.FUEL
-            com.daand.drivemusic.roads.Place.CHARGING -> LineIcon.Kind.BOLT
-            else -> LineIcon.Kind.PIN
-        }, Style.TEXT)
-    }
-
-    /**
-     * Shops, fuel, charging points, food and pharmacies near the car as small dark round chips with an icon and the name
-     * under them, standing upright at the place (through the camera, like the signs). Nearest first, at most
-     * [MAX_PLACE_LABELS] a frame, none that would overlap an earlier one, only within [PLACES_DRAW_M], faded by the buildings' oval.
-     */
-    private fun drawPlaces(canvas: Canvas, dst: RectF, frame: Int, alpha: Float) {
-        val r = roadNow ?: return
-        val list = r.places
-        if (list.isEmpty() || r.placesNow.size < list.size * 2) return
-        val cam = camera?.of(frame) ?: return
-        val u = DriveCar.METRES_PER_UNIT.toFloat()
-        val on = signalMoved()
-        val w = dst.width(); val h = dst.height()
-        val ocx = dst.centerX(); val ocy = dst.top + h * BUILDING_OVAL_Y
-        val orx = w * BUILDING_OVAL_RX / zoomNow; val ory = h * BUILDING_OVAL_RY / zoomNow
-        var shown = 0
-        for (i in list.indices) {
-            val x = r.placesNow[2 * i] / u; val y = r.placesNow[2 * i + 1] / u + on
-            val distM = Math.hypot(x.toDouble(), y.toDouble()) * u
-            if (distM > PLACES_DRAW_M || distM < 7.0) continue   // never on top of the car
-            if (!kit.project3(cam, x, y, 0f, kit.sp0) || !kit.project3(cam, x, y, PLACE_CHIP_M / u, kit.sp1)) continue
-            val by = dst.top + kit.sp0.y * h
-            val cx = dst.left + kit.sp1.x * w; val cy = dst.top + kit.sp1.y * h
-            val ppm = (by - cy) / PLACE_CHIP_M
-            val rad = (ppm * 0.9f).coerceIn(6f * d, 13f * d)
-            if (ppm < 2.5f * d || cx + rad < 0f || cx - rad > width || cy + rad < 0f || cy - rad > height) continue
-            val tx = (cx - ocx) / orx; val ty = (cy - ocy) / ory
-            val a = (1f - (Math.sqrt((tx * tx + ty * ty).toDouble()).toFloat() - 0.4f) / 0.6f).coerceIn(0f, 1f) * alpha
-            if (a < 0.05f) continue
-            val name = list[i].name
-            placeText.textSize = (ppm * 1.1f).coerceIn(8f * d, 11f * d)
-            val half = maxOf(rad, placeText.measureText(name) / 2)
-            val box = placeBoxes[shown]
-            box.set(cx - half, cy - rad, cx + half, cy + rad + placeText.textSize * 1.3f)
-            var clash = false
-            for (k in 0 until shown) if (RectF.intersects(placeBoxes[k], box)) { clash = true; break }
-            if (clash) continue
-            val al = (a * 255).toInt()
-            placeChip.alpha = (al * 0.88f).toInt(); canvas.drawCircle(cx, cy, rad, placeChip)
-            placeRing.alpha = al; canvas.drawCircle(cx, cy, rad, placeRing)
-            val ic = placeIcon(list[i].category)
-            val s = (rad * 1.15f).toInt()
-            ic.setBounds((cx - s / 2).toInt(), (cy - s / 2).toInt(), (cx + s / 2).toInt(), (cy + s / 2).toInt())
-            ic.alpha = al; ic.draw(canvas)
-            placeText.alpha = al
-            canvas.drawText(name, cx, cy + rad + placeText.textSize * 1.05f, placeText)
-            if (++shown >= MAX_PLACE_LABELS) break
-        }
-    }
-
-    // ---- 3D buildings along the real road (the buildings map) ----
-    private val buildingMesh = com.daand.drivemusic.drive.Buildings3D.Mesh()
-    private val buildingPaint = Paint()
-    private val buildingLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x40D8DEE6 }
-    private val BUILDING_LINE_ALPHA = 0x40
-    private var buildingVerts = FloatArray(0)
-    private var buildingLines = FloatArray(0)
-    /** Buildings shown (0..1): they rise out of the ground when the map has them, and sink when it doesn't. */
-    private var buildingsShown = 0f
-    private var lastBuildings: List<com.daand.drivemusic.drive.Buildings3D.Block> = emptyList()
-    /** The pose that goes with [lastBuildings]: while they sink away they stay where they were, not jump. */
-    private var lastPose = com.daand.drivemusic.drive.MapRoad.Pose.NONE
     /** What the car had travelled (model units) when the road was last asked: buildings move on smoothly from there. */
     internal var travelledAtGeo = 0f
-
-    /**
-     * The buildings round the car in [frame]'s perspective: flat-shaded blocks, painted far to near in one
-     * drawVertices, with thin outlines; buildings over the car's picture only when they stand behind it; the
-     * same fade oval as the road (a taller one: buildings rise above it).
-     */
-    private fun drawBuildings(canvas: Canvas, dst: RectF, frame: Int, alpha: Float) {
-        val cam = camera?.of(frame) ?: return
-        val r = road.geometry(android.os.SystemClock.uptimeMillis())
-        val list = r?.buildings.orEmpty()
-        if (list.isNotEmpty()) { lastBuildings = list; lastPose = r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE }
-        val want = if (list.isNotEmpty()) 1f else 0f
-        buildingsShown = if (moving()) (buildingsShown + (want - buildingsShown) * fk(0.05f)).let { if (Math.abs(it - want) < 0.01f) want else it } else want
-        if (buildingsShown < 0.01f || lastBuildings.isEmpty()) return
-        val u = DriveCar.METRES_PER_UNIT.toFloat()
-        // Where the road says the car is (the pose), plus what it drove since that was asked, straight on.
-        val pose = lastPose
-        val e = (travelled - travelledAtGeo) * u
-        val ox = pose.ox - e * kotlin.math.sin(pose.turn); val oy = pose.oy - e * kotlin.math.cos(pose.turn)
-        buildingMesh.build(lastBuildings, -oy, cam, u, BUILDING_WALL, BUILDING_ROOF, pose.turn, ox)
-        val n = buildingMesh.vertCount
-        if (n == 0) return
-        if (buildingVerts.size < n * 2) buildingVerts = FloatArray(buildingMesh.verts.size)
-        val sv = buildingMesh.verts
-        for (i in 0 until n) {
-            buildingVerts[2 * i] = dst.left + sv[2 * i] * dst.width()
-            buildingVerts[2 * i + 1] = dst.top + sv[2 * i + 1] * dst.height()
-        }
-        // Their own fade oval: higher and wider than the road's (buildings stand up above the car).
-        val ocx = dst.centerX(); val ocy = dst.top + dst.height() * BUILDING_OVAL_Y
-        val orx = dst.width() * BUILDING_OVAL_RX / zoomNow; val ory = dst.height() * BUILDING_OVAL_RY / zoomNow
-        // Faded by a white oval gradient the vertex colours are multiplied with (texture coordinates = the points
-        // themselves), not by an offscreen layer masked afterwards - that was a whole extra pass per frame.
-        kit.fadeM.setScale(orx, ory); kit.fadeM.postTranslate(ocx, ocy)
-        val ba = (alpha * buildingsShown * 255).toInt().coerceIn(0, 255)
-        val faded = benchSkip and SKIP_FADE == 0
-        buildingPaint.alpha = ba
-        buildingPaint.shader = if (faded) kit.fadeShader(buildingPaint, 0xFFFFFFFF.toInt(), 0.4f) else null
-        canvas.drawVertices(Canvas.VertexMode.TRIANGLES, n * 2, buildingVerts, 0, if (faded) buildingVerts else null, 0,
-            buildingMesh.colors, 0, null, 0, 0, buildingPaint)
-        buildingPaint.shader = null
-        val ln = buildingMesh.lineCount
-        if (ln > 0) {
-            if (buildingLines.size < ln) buildingLines = FloatArray(buildingMesh.lines.size)
-            val sl = buildingMesh.lines
-            for (i in 0 until ln / 2) {
-                buildingLines[2 * i] = dst.left + sl[2 * i] * dst.width()
-                buildingLines[2 * i + 1] = dst.top + sl[2 * i + 1] * dst.height()
-            }
-            buildingLine.strokeWidth = 1f * d
-            buildingLine.alpha = (BUILDING_LINE_ALPHA * ba / 255)
-            if (faded) buildingLine.shader = kit.fadeShader(buildingLine, buildingLine.color, 0.4f)
-            canvas.drawLines(buildingLines, 0, ln, buildingLine)
-            buildingLine.shader = null
-        }
-    }
 
     private val bayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BAY_LINE_COLOR }
     private val bayGround = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E2227.toInt() }
