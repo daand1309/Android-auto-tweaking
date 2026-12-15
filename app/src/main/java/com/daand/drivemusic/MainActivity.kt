@@ -43,6 +43,7 @@ class MainActivity : Activity(), PageHost {
     internal val updatesPage by lazy { UpdatesPage(this) }
     private val statsPage by lazy { StatsPage(this) }
     private val carPage by lazy { CarPage(this) }
+    private val musicPage by lazy { MusicPage(this) }
 
     override lateinit var prefs: Prefs
     override lateinit var root: LinearLayout
@@ -303,7 +304,7 @@ class MainActivity : Activity(), PageHost {
         when (page) {
             Page.HOME -> renderHome()
             Page.SETUP -> renderSetup()
-            Page.MUSIC -> renderMusic()
+            Page.MUSIC -> musicPage.render()
             Page.GREETING -> renderGreeting()
             Page.VOICE -> renderVoice()
             Page.DRIVE_MODE -> renderDriveMode()
@@ -458,7 +459,7 @@ class MainActivity : Activity(), PageHost {
                         setOnClickListener { prefs.fullScreenNagDismissed = true; render() }
                     })
                 })
-                NeedsYou.Kind.MUSIC_APP -> card.addView(line(item.text) { pickMusicApp() })
+                NeedsYou.Kind.MUSIC_APP -> card.addView(line(item.text) { musicPage.pickMusicApp() })
                 NeedsYou.Kind.SETUP -> card.addView(line(item.text) { go(Page.SETUP) })
                 NeedsYou.Kind.FAULT -> card.addView(line(item.text) { go(Page.ISSUES) })
                 NeedsYou.Kind.UPDATE -> card.addView(line(item.text) { go(Page.UPDATES) })
@@ -682,71 +683,6 @@ class MainActivity : Activity(), PageHost {
             kit.text("Android hides 'Notification access' for sideloaded apps until you allow restricted settings for Bijrijder.")
             kit.button("Open app info") { openAppSettings(packageName) }
         }
-    }
-
-    private fun renderMusic() {
-        kit.pageHeader()
-        val music = prefs.musicPackage
-        val installed = MusicApps.isInstalled(packageManager, music)
-
-        kit.header("Music app")
-        kit.stepperLike("Playing from: ${MusicApps.label(this, music)}", "Change") { pickMusicApp() }
-        if (!installed) kit.warnCard("That app isn't installed on this phone - pick the one that plays your music.",
-            action = "Choose app") { pickMusicApp() }
-
-        kit.header("When the car connects")
-        kit.switch("Start music automatically", prefs.autoStart) { prefs.autoStart = it; render() }
-        if (prefs.autoStart) {
-            kit.stepper("Wait before pressing play", "${prefs.startDelaySec}s",
-                { prefs.startDelaySec = (prefs.startDelaySec - 1).coerceAtLeast(0) },
-                { prefs.startDelaySec = (prefs.startDelaySec + 1).coerceAtMost(30) })
-        }
-        kit.switch("Set the media volume", prefs.setVolumeOnConnect) { prefs.setVolumeOnConnect = it; render() }
-        if (prefs.setVolumeOnConnect) {
-            kit.stepper("Volume", "${prefs.connectVolumePct}%",
-                { prefs.connectVolumePct = (prefs.connectVolumePct - 10).coerceAtLeast(10) },
-                { prefs.connectVolumePct = (prefs.connectVolumePct + 10).coerceAtMost(100) })
-        }
-
-        kit.header("When something interrupts it")
-        kit.switch("Put the music back on by itself", prefs.autoResume) { prefs.autoResume = it; render() }
-        if (prefs.autoResume) {
-            kit.stepper("Wait before resuming", "${prefs.resumeDelaySec}s",
-                { prefs.resumeDelaySec = (prefs.resumeDelaySec - 2).coerceAtLeast(2) },
-                { prefs.resumeDelaySec = (prefs.resumeDelaySec + 2).coerceAtMost(60) })
-            kit.text("Never during calls, the Assistant, or while another app is playing.")
-        }
-        kit.switch("Pause when you leave the car", prefs.pauseOnDisconnect) { prefs.pauseOnDisconnect = it }
-
-        // This used to be its own "Sound" page, whose only advice was to come here.
-        kit.header("Radio")
-        val stations = Radio.decode(prefs.radioStations)
-        kit.text("Internet radio for Drive Mode's Radio tab. Starting a station pauses YouTube Music; pressing play " +
-            "there brings it back. About 60 MB of data an hour.")
-        stations.forEachIndexed { i, st ->
-            kit.stepperLike(st.name, "Remove") {
-                prefs.radioStations = Radio.encode(stations.filterIndexed { j, _ -> j != i }.ifEmpty { listOf(st) })
-                render()
-            }
-        }
-        if (stations.size < Radio.MAX_STATIONS) kit.button("Add a station") { carPage.addRadioStation() }
-        if (prefs.radioStations.isNotBlank()) kit.button("Back to the Dutch stations") {
-            // Wipes every station you added or removed: ask first.
-            AlertDialog.Builder(this).setTitle("Back to the Dutch stations?")
-                .setMessage("Your own list of stations is replaced by the standard Dutch ones.")
-                .setPositiveButton("Reset") { _, _ -> prefs.radioStations = ""; render() }
-                .setNegativeButton("Cancel", null).show()
-        }
-        kit.switch("Radio on when I parked: start it again next drive", prefs.radioResume) { prefs.radioResume = it }
-        kit.switch("YouTube Music won't start: play the radio instead", prefs.radioFallback) { prefs.radioFallback = it }
-
-        kit.header("Sound")
-        kit.button("Open the equalizer") { openEqualizer() }
-        kit.button("Phone sound settings") {
-            try { startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) } catch (e: Exception) { toast("Open Settings → Sounds") }
-        }
-        kit.text("Music too quiet? Set the media volume above.\n" +
-            "Quiet calls? Turn on VoLTE (Settings → Connections → Mobile networks) and raise the volume during the call.")
     }
 
     private fun renderGreeting() {
@@ -2570,22 +2506,6 @@ class MainActivity : Activity(), PageHost {
 
     // ---------------------------------------------------------------- updates
 
-    private fun pickMusicApp() {
-        val candidates = MusicApps.youtubeMusicCandidates(this)
-        val others = MusicApps.launchableApps(this).filter { a -> candidates.none { it.pkg == a.pkg } }
-        val all = candidates + others
-        val labels = all.map { (if (it in candidates) "★ " else "") + "${it.label}\n${it.pkg}" }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("Which app plays your music?")
-            .setItems(labels) { _, i ->
-                prefs.musicPackage = all[i].pkg
-                DriveLog.log("Setting changed: music app = ${all[i].pkg}")
-                render()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
     private fun hasNotificationAccess() =
         NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
 
@@ -2610,19 +2530,6 @@ class MainActivity : Activity(), PageHost {
         private const val SAMPLE_ID = "sample"
         /** Key for the "Automatic" row (it has no voice name of its own). */
         private const val AUTO_SAMPLE = "auto"
-    }
-
-    private fun openEqualizer() {
-        val i = Intent(android.media.audiofx.AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
-            putExtra(android.media.audiofx.AudioEffect.EXTRA_AUDIO_SESSION, 0)
-            putExtra(android.media.audiofx.AudioEffect.EXTRA_PACKAGE_NAME, packageName)
-            putExtra(android.media.audiofx.AudioEffect.EXTRA_CONTENT_TYPE, android.media.audiofx.AudioEffect.CONTENT_TYPE_MUSIC)
-        }
-        if (i.resolveActivity(packageManager) != null) startActivity(i)
-        else {
-            toast("No system equalizer found - opening sound settings")
-            try { startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) } catch (e: Exception) {}
-        }
     }
 
     override fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()

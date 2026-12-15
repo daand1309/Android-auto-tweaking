@@ -64,44 +64,6 @@ class CarPage(host: PageHost) : SettingsPage(host) {
             "when asked, so one tap starts the call.")
     }
 
-    /** Search radio-browser.info by name (only the words you type are sent) and pick one. */
-    fun addRadioStation() = host.askText("Add a station", "e.g. Joe, Radio West, BBC Radio 2", "") { q ->
-        if (q.isBlank()) return@askText
-        host.toast("Searching...")
-        Thread {
-            val found = Radio.search(q)
-            ctx.runOnUiThread {
-                if (found.isEmpty()) { host.toast("No station found for \"$q\" (or no signal)"); return@runOnUiThread }
-                AlertDialog.Builder(ctx).setTitle("Pick a station")
-                    .setItems(found.map { it.name }.toTypedArray()) { _, i -> addCheckedStation(found[i]) }.show()
-            }
-        }.start()
-    }
-
-    /**
-     * Android only plays encrypted (https) streams. Many stations list an http address but answer on
-     * https too: try that; a station that really only streams unencrypted can't be added.
-     */
-    private fun addCheckedStation(found: Radio.Station) {
-        host.toast("Checking ${found.name}...")
-        Thread {
-            // The same filter as "near you": it must answer, in a format Android plays (MP3 / plain AAC);
-            // an AAC+ stream is swapped for the station's MP3 stream if it has one.
-            val first = Radio.Station(found.name, Radio.httpsVariant(found.url))
-            val st = when (Radio.probe(first.url)) {
-                Radio.Probe.PLAYS -> first
-                Radio.Probe.AAC_PLUS -> Radio.findMp3(first)?.takeIf { Radio.probe(it.url) == Radio.Probe.PLAYS }?.copy(name = found.name)
-                Radio.Probe.NO -> null
-            }
-            ctx.runOnUiThread {
-                if (st == null) { host.toast("${found.name} doesn't answer, or streams in a format Android can't play - try another."); return@runOnUiThread }
-                prefs.radioStations = Radio.encode(Radio.add(Radio.decode(prefs.radioStations), st))
-                DriveLog.log("Setting changed: radio station '${st.name}' added")
-                host.toast("${st.name} added"); host.refresh()
-            }
-        }.start()
-    }
-
     /** Checks your frequency and suggests the three quietest - everything worked out on the phone. */
     private fun findFmFrequency() {
         host.toast("Checking the FM band where you drive...")
