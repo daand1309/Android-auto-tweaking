@@ -32,6 +32,8 @@ interface PageHost {
     fun askText(title: String, hint: String, initial: String, numeric: Boolean = false, onOk: (String) -> Unit)
     /** A number input (comma or dot both fine); empty = 0; the page redraws afterwards. */
     fun askNumber(title: String, hint: String, initial: Double, onOk: (Double) -> Unit)
+    /** Stops a voice sample playing on the Voice page, if one is. */
+    fun stopVoiceSample()
     fun openAppSettings(pkg: String)
     fun pickDocument(intent: Intent, req: Int)
 }

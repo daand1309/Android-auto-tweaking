@@ -45,6 +45,7 @@ class MainActivity : Activity(), PageHost {
     override val carPage by lazy { CarPage(this) }
     private val driveModePage by lazy { DriveModePage(this) }
     private val obdPage by lazy { ObdPage(this) }
+    private val greetingPage by lazy { GreetingPage(this) }
     private val musicPage by lazy { MusicPage(this) }
     override val tripsPage by lazy { TripsPage(this) }
     override val setupPage by lazy { SetupPage(this) }
@@ -246,7 +247,7 @@ class MainActivity : Activity(), PageHost {
             Page.HOME -> renderHome()
             Page.SETUP -> setupPage.render()
             Page.MUSIC -> musicPage.render()
-            Page.GREETING -> renderGreeting()
+            Page.GREETING -> greetingPage.render()
             Page.VOICE -> renderVoice()
             Page.DRIVE_MODE -> driveModePage.render()
             Page.UPDATES -> updatesPage.render()
@@ -511,151 +512,6 @@ class MainActivity : Activity(), PageHost {
             if (prefs.greetingDutch) " · adapter zit er nog in" else " · adapter still plugged in")
     }
 
-    private fun renderGreeting() {
-        kit.pageHeader()
-        kit.switch("Welcome me when the car connects", prefs.greetingEnabled) { prefs.greetingEnabled = it; render() }
-        if (!prefs.greetingEnabled) {
-            kit.text("Off. When it's on, the car connecting is the cue: a short spoken welcome with the time of day, " +
-                "the weather, and anything the car wants to tell you.")
-            return
-        }
-        kit.button(if (Voice.speaking) "Stop" else "Test greeting", accent = true) {
-            if (Voice.speaking) Voice.stop("you pressed stop")
-            else {
-                stopVoiceSample()
-                toast("Speaking...")
-                WelcomeAnnouncer.run(this, DriveMonitorService.instance?.currentSong(), recordAsGreeted = false) {
-                    refreshIfOn(Page.GREETING)
-                }
-            }
-            refreshIfOn(Page.GREETING)
-        }
-        kit.header("What it says")
-        kit.stepperLike("Your name: ${prefs.greetingName.ifBlank { "not set" }}", "Change") { askName() }
-        kit.stepperLike("Birthday: ${prefs.birthday.ifBlank { "none" }}", "Change") { askBirthday() }
-        kit.switch("Short greeting (about 20 seconds)", prefs.greetingShort) { prefs.greetingShort = it; render() }
-        kit.switch("Say which song plays first", prefs.announceSong) { prefs.announceSong = it }
-
-        kit.header("Weather")
-        kit.switch("Weather in the greeting", prefs.weatherEnabled) { prefs.weatherEnabled = it; render() }
-        if (prefs.weatherEnabled) kit.switch("Ask before the forecast (green / red)", prefs.weatherAsk) { prefs.weatherAsk = it }
-        if (prefs.weatherEnabled) {
-            kit.switch("Road conditions too", prefs.roadConditionsEnabled) { prefs.roadConditionsEnabled = it }
-            val place = when {
-                prefs.weatherPlace.isNotBlank() -> prefs.weatherPlace
-                !prefs.weatherLat.isNaN() -> "your location"
-                else -> "not set"
-            }
-            kit.stepperLike("Location: $place", "Change") {
-                AlertDialog.Builder(this).setTitle("Weather location")
-                    .setItems(arrayOf("Use my location", "Type a city")) { _, i -> if (i == 0) useMyLocation() else askCity() }
-                    .show()
-            }
-            if (needsTown()) kit.warnCard("No town set and no location permission, so the weather would be silent.",
-                action = "Choose location") { useMyLocation() }
-        }
-
-        kit.header("How it sounds")
-        kit.switch("Speak Dutch (Nederlands)", prefs.greetingDutch) { prefs.greetingDutch = it; render() }
-        kit.navRow("Voice & style", (if (prefs.butler) "Butler" else "Sassy") + " · " +
-            (if (prefs.voiceName.isBlank()) "automatic voice" else "your chosen voice") + " · tap to listen") { go(Page.VOICE) }
-
-        kit.header("During the drive")
-        kit.switch("Tell me when the weather or roads change", prefs.updatesWeather) { prefs.updatesWeather = it }
-        kit.switch("Breaking news (only what matters)", prefs.updatesNews) { prefs.updatesNews = it }
-        kit.switch("Ask first, with 🟢 / 🔴 buttons", prefs.askBeforeUpdates) { prefs.askBeforeUpdates = it; render() }
-        if (prefs.followActive) {
-            val until = java.text.SimpleDateFormat("EEE d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(prefs.followUntil))
-            kit.stepperLike("Following: ${prefs.followTopic} (until $until)", "Change") { askFollowTopic() }
-            kit.button("Stop following") {
-                prefs.followTopic = ""; prefs.followUntil = 0L
-                DriveLog.log("Setting changed: stopped following a story"); render()
-            }
-        } else {
-            kit.navRow("Follow a story", "New headlines about it from NU.nl and NOS during your drives (stops after 3 days)") { askFollowTopic() }
-        }
-        kit.text("Checks every 10 minutes (first after ~8) and stays quiet unless something matters.\n" +
-            "•  Weather: rain on its way (minutes ahead) or easing off, snow, ice, fog, strong gusts\n" +
-            "•  News: alerts, disasters, closed motorways, big political news\n" +
-            "•  Never: animals, sport, celebs - max 3 per drive, never during a call")
-        kit.button(if (prefs.followActive) "Check for news now (incl. your story)" else "Check for news now") { testDriveUpdate() }
-        if (prefs.askBeforeUpdates) kit.button("Try the question (🟢 / 🔴)") { tryUpdateQuestion() }
-    }
-
-    private fun askFollowTopic() = askText(
-        "Follow a story",
-        "Keywords, separated by commas - e.g. kabinet, coalitie, Jetten",
-        prefs.followTopic.ifBlank { "kabinet, coalitie, Jetten" }
-    ) { input ->
-        val kws = News.keywords(input)
-        if (kws.isEmpty()) {
-            prefs.followTopic = ""; prefs.followUntil = 0L
-        } else {
-            prefs.followTopic = kws.joinToString(", ")
-            prefs.followUntil = System.currentTimeMillis() + 3L * 24 * 60 * 60 * 1000
-            toast("Following: ${prefs.followTopic}")
-        }
-        DriveLog.log("Setting changed: follow a story = '${prefs.followTopic}'")
-        render()
-    }
-
-    /** Plays the "there is an update" question with a sample update, so you can try the buttons. */
-    private fun tryUpdateQuestion() {
-        // Never replace a real question from the drive (its update would silently never be read).
-        if (UpdatePrompt.question != null || WelcomeAnnouncer.isBusy) { toast("Busy speaking - try again in a moment"); return }
-        val dutch = prefs.greetingDutch
-        val butler = prefs.butler
-        val sample = DriveUpdates.compose(
-            listOf(if (dutch) "Het is gaan regenen, dus de weg wordt nat." else "It has started to rain, so the roads will be wet."),
-            null, dutch, butler, prefs.greetingName, withIntro = false)!!
-        val question = DriveUpdates.askLine(dutch, butler)
-        UpdatePrompt.open(this, if (dutch) "Test" else "Test", question)
-        toast("Tap 🟢 or 🔴 in the notification (or open Drive Mode)")
-        Greeter(this).speak(question, dutch) {
-            UpdatePrompt.awaitAnswer(this) { yes ->
-                Greeter(this).speak(if (yes) sample else DriveUpdates.declinedLine(dutch, butler), dutch) {}
-            }
-        }
-    }
-
-    /** Runs the news check now and reads out whatever passes the filter (or says nothing passed). */
-    private var newsCheckRunning = false
-
-    private fun testDriveUpdate() {
-        if (newsCheckRunning) { toast("Already checking..."); return }
-        newsCheckRunning = true
-        toast("Checking the news...")
-        Thread {
-            val p = prefs
-            val items = mutableListOf<News.Item>()
-            var failed = 0
-            items += News.fetchAll(p.greetingDutch, p.weatherPlace) { failed++ }
-            val story = News.pick(items, System.currentTimeMillis(), emptyList())
-            var followed: News.Item? = null
-            var source = ""
-            if (p.followActive) {
-                val all = News.fetchFollow(p.greetingDutch) { failed++ }
-                followed = News.pickFollowed(all, News.keywords(p.followTopic), System.currentTimeMillis(), emptyList())
-                source = followed?.source ?: ""
-                items += all
-            }
-            runOnUiThread {
-                newsCheckRunning = false
-                if (isDestroyed) return@runOnUiThread
-                when {
-                    items.isEmpty() && failed > 0 -> toast("Couldn't reach the news - no internet?")
-                    story == null && followed == null -> toast("Checked ${items.size} headlines - nothing urgent enough to interrupt your music. 👍")
-                    else -> {
-                        val text = DriveUpdates.compose(emptyList(), story, p.greetingDutch, p.butler, p.greetingName,
-                            followed = followed, source = source)!!
-                        DriveLog.log("UPDATE (test): \"$text\"")
-                        Greeter(this).speak(text, p.greetingDutch) {}
-                    }
-                }
-            }
-        }.start()
-    }
-
     // ---------------------------------------------------------------- car data (OBD)
 
     private fun renderVoice() {
@@ -790,7 +646,7 @@ class MainActivity : Activity(), PageHost {
      * one that's already playing stops it, so you're never stuck waiting for a sample to finish.
      */
     /** Silences a voice that is only being tried out (the rows on the Voice page). */
-    private fun stopVoiceSample() {
+    override fun stopVoiceSample() {
         runCatching { voiceTts?.stop() }
         samplePlaying = null
     }
@@ -1370,10 +1226,6 @@ class MainActivity : Activity(), PageHost {
         packageManager.getLaunchIntentForPackage(prefs.musicPackage)?.let { startActivity(it) } ?: toast("Music app not installed")
     }
 
-    /** Weather is switched on but has no place to look up: it would silently never be told. */
-    private fun needsTown() = prefs.greetingEnabled && prefs.weatherEnabled && prefs.weatherLat.isNaN() &&
-        checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED
-
     private fun lastDriveDetails() {
         AlertDialog.Builder(this).setTitle("Last drive")
             .setMessage(prefs.lastDrive.replace(" - 0 min,", " - under a minute,").ifBlank { "No drives yet - connect to Android Auto and it shows up here." })
@@ -1614,73 +1466,10 @@ class MainActivity : Activity(), PageHost {
             .show()
     }
 
-    private fun askName() = askText("How should the voice call you?", "e.g. Mr. Smith", prefs.greetingName) {
-        prefs.greetingName = it
-        render()
-    }
-
-    private fun askBirthday() = askText("Your birthday (MM-DD)", "e.g. 04-27 - leave empty for none", prefs.birthday) { input ->
-        val v = input.trim()
-        if (v.isEmpty() || Regex("""^\d{2}-\d{2}$""").matches(v)) {
-            prefs.birthday = v
-            if (v.isNotEmpty()) toast("A birthday greeting will play on $v")
-            render()
-        } else toast("Please use MM-DD, e.g. 04-27")
-    }
-
-    private fun askCity() = askText("Weather for which city?", "e.g. Utrecht", prefs.weatherPlace) { city ->
-        if (city.isBlank()) return@askText
-        Thread {
-            val place = try { Weather.findPlace(city, prefs.greetingDutch) } catch (e: Exception) { null }
-            runOnUiThread {
-                if (place == null) toast("Couldn't find '$city'") else {
-                    saveWeatherLocation(place.lat, place.lon, place.name)
-                    toast("Weather location: ${place.name}")
-                }
-            }
-        }.start()
-    }
-
-    private fun saveWeatherLocation(lat: Double, lon: Double, name: String) {
-        prefs.weatherLat = Weather.round(lat)
-        prefs.weatherLon = Weather.round(lon)
-        prefs.weatherPlace = name
-        DriveLog.log("Setting changed: weather location = ${name.ifBlank { "current location" }}")
-        render()
-    }
-
-    private fun useMyLocation() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOCATION)
-            return
-        }
-        val lm = getSystemService(android.location.LocationManager::class.java)
-        val provider = if (Build.VERSION.SDK_INT >= 31 && lm.hasProvider(android.location.LocationManager.FUSED_PROVIDER))
-            android.location.LocationManager.FUSED_PROVIDER else android.location.LocationManager.NETWORK_PROVIDER
-        toast("Finding your location...")
-        val onLocation = { loc: android.location.Location? ->
-            val l = loc ?: lm.getLastKnownLocation(android.location.LocationManager.PASSIVE_PROVIDER)
-            if (l == null) toast("Couldn't get your location - try 'Type a city'") else Thread {
-                val name = try {
-                    @Suppress("DEPRECATION")
-                    android.location.Geocoder(this).getFromLocation(l.latitude, l.longitude, 1)?.firstOrNull()?.locality ?: ""
-                } catch (e: Exception) { "" }
-                runOnUiThread { saveWeatherLocation(l.latitude, l.longitude, name); toast("Weather location saved") }
-            }.start()
-        }
-        try {
-            if (Build.VERSION.SDK_INT >= 30) lm.getCurrentLocation(provider, null, mainExecutor) { onLocation(it) }
-            else onLocation(null)  // Android 10: last known location
-        } catch (e: Exception) {
-            toast("Location unavailable: ${e.message}")
-        }
-    }
-
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_LOCATION) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) useMyLocation()
-            else toast("No problem - use 'Type a city' instead")
+            greetingPage.onPermission(requestCode, grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
         } else if (requestCode == REQ_BT_OBD) {
             obdPage.onPermission(requestCode, grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
         } else if (requestCode == REQ_PARKING) {
@@ -1698,7 +1487,7 @@ class MainActivity : Activity(), PageHost {
     companion object {
         private const val ENTER = 1
         private const val BACK = 2
-        private const val REQ_LOCATION = 3
+        internal const val REQ_LOCATION = 3
         internal const val REQ_ROAD_GPS = 41
         private const val REQ_PARKING = 14
         internal const val REQ_BT_OBD = 15
