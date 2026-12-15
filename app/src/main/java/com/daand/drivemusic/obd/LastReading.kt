@@ -83,9 +83,9 @@ object LastReading {
     @Volatile private var cacheStamp = 0L
 
     /** The saved reading; read from the file only when it changed (the home screen asks on every redraw). */
-    fun load(ctx: Context): Saved? {
+    @Synchronized fun load(ctx: Context): Saved? {
         val f = File(ctx.filesDir, FILE)
-        if (!f.exists()) return null
+        if (!AtomicText.exists(f)) return null
         val stamp = f.lastModified()
         cache?.takeIf { stamp == cacheStamp }?.let { return it }
         return runCatching { fromJson(AtomicText.read(f)) }.getOrNull().also { cache = it; cacheStamp = stamp }

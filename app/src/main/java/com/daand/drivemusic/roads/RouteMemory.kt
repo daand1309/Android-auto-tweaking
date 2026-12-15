@@ -72,7 +72,7 @@ class RouteMemory(private val file: File?) {
     @Synchronized
     fun clear() {
         map.clear(); loaded = true; dirty = false
-        file?.delete()
+        file?.let { com.daand.drivemusic.AtomicText.delete(it) }
     }
 
     /** Writes the memory if it changed (atomic: a new file renamed over the old). Background thread. */
@@ -97,7 +97,7 @@ class RouteMemory(private val file: File?) {
         if (loaded) return
         loaded = true
         val f = file ?: return
-        if (!f.exists()) return
+        if (!com.daand.drivemusic.AtomicText.exists(f)) return
         runCatching {
             val lines = AtomicText.read(f).lines()
             if (lines.firstOrNull() != HEADER) return

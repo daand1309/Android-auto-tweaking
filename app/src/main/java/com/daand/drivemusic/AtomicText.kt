@@ -13,4 +13,10 @@ object AtomicText {
 
     /** Same file name and content as before; also recovers the backup a killed write left behind. */
     fun read(f: File): String = AtomicFile(f).readFully().toString(Charsets.UTF_8)
+
+    /** True if there is something to [read]: the file, or the backup a killed write left (Android 10 renames it to .bak). */
+    fun exists(f: File): Boolean = f.exists() || File(f.path + ".bak").exists()
+
+    /** Deletes the file and any backup, so a cleared file can't come back. */
+    fun delete(f: File) = AtomicFile(f).delete()
 }

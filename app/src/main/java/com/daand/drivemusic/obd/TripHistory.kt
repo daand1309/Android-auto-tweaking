@@ -67,7 +67,7 @@ object TripHistory {
 
     @Synchronized fun load(ctx: Context): List<TripRecord> {
         val f = file(ctx)
-        if (!f.exists()) return emptyList()
+        if (!AtomicText.exists(f)) return emptyList()
         val (mod, len) = f.lastModified() to f.length()
         cached?.let { (m, l, list) -> if (m == mod && l == len) return list }
         return fromJson(AtomicText.read(f)).also { cached = Triple(mod, len, it) }
@@ -79,7 +79,7 @@ object TripHistory {
         cached = null   // written by us: never trust the file's timestamp alone
     }
 
-    @Synchronized fun clear(ctx: Context) { file(ctx).delete(); cached = null; clearDraft(ctx) }
+    @Synchronized fun clear(ctx: Context) { AtomicText.delete(file(ctx)); cached = null; clearDraft(ctx) }
 
     // ---------------------------------------------------------------- the drive being driven
 
@@ -103,7 +103,7 @@ object TripHistory {
         }
     }
 
-    @Synchronized fun clearDraft(ctx: Context) { draftFile(ctx).delete() }
+    @Synchronized fun clearDraft(ctx: Context) { AtomicText.delete(draftFile(ctx)) }
 
     /**
      * Turns a draft left behind by a killed process into a real trip. Returns it if that happened.
@@ -113,7 +113,7 @@ object TripHistory {
     @Synchronized fun recoverDraft(ctx: Context, now: Long = System.currentTimeMillis(),
                                   staleAfterMs: Long = 90_000L): TripRecord? {
         val f = draftFile(ctx)
-        if (!f.exists()) return null
+        if (!AtomicText.exists(f)) return null
         val rec = try {
             val o = JSONObject(AtomicText.read(f))
             val updatedAt = o.optLong("upd", 0L)
