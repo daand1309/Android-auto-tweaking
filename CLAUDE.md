@@ -92,12 +92,16 @@ cd /home/user/Android-auto-tweaking
 
 Kotlin, **all UI built in code — no XML layouts**. Package `com.daand.drivemusic`.
 
-- `MainActivity.kt` (~3500 lines) — the phone app: home grid + settings pages. `render()` rebuilds the
-  page; `homeTick` refreshes every 5 s (gated by `homeSignature()` / `lastLiveSignature`, and skipped
-  while `touching`). Pages are a `Page` enum.
-- `DriveModeActivity.kt` (~1300) — the full-screen in-car UI. Tabs **Car(0) / Music(1) / Go(2) /
-  Radio(3)** via `SwipePager.kt`. Opens on Car. `tick` updates live values. Static `open` WeakReference;
-  `mediaChanged()` refreshes the song instantly from the service.
+- `MainActivity.kt` (~480 lines, Foundations phase 1) — the host of the phone app: navigation (`Page` enum in
+  `ui/pages/`), `render()` keeps one page object per page, `homeTick` refreshes every 5 s (gated by the home page's
+  `signature()` / `lastLiveSignature`, skipped while `touching`), activity results / permissions routed by request code
+  to the owning page, onPause/onDestroy forwarded to every page made, launch animation, the `*ForTest` hooks.
+  Pages: `ui/pages/` — `PageHost` (what a page may use), `SettingsPage` (base, extends `PageKit` = the shared
+  row/card/button builders), one file per page (`HomePage`, `VoicePage`, `ObdPage`, `DriveModePage`, ...).
+- `DriveModeActivity.kt` (~640) — the full-screen in-car UI host: lifecycle, pager, `TAB_*`, immersive, prompts,
+  arrive/fly-home, demo badge, the `*ForTest` hooks, static `open` WeakReference; `mediaChanged()` refreshes the song.
+  Tabs **Car(0) / Music(1) / Go(2) / Radio(3)** in `drive/tabs/` (`CarTab` with the 3D view + map feed, `MusicTab`,
+  `GoTab`, `RadioTab`, `CoachRow` = gear advice + drive-mode button, `DriveKit` = shared buttons/layout).
 - `DriveMonitorService.kt` (~1900) — the automation brain (NotificationListenerService). Detects the
   drive, runs the greeting, starts music, watches YouTube Music, routes car alerts (`onCarAlert`).
 - `Greeting.kt` / `GreetingText.kt` — spoken greeting; `CloudVoice.kt` premium voice (Azure).
@@ -107,7 +111,9 @@ Kotlin, **all UI built in code — no XML layouts**. Package `com.daand.drivemus
   (the read-only gate), `Explorer.kt` (probes ids 400-7F7), `Teach.kt` (bit-mapping), `Body.kt`
   (decoded ETACS doors/lights/pedals), `Trip.kt` (driving score), `TripStats.kt`, `CarHealth.kt`.
 - 3D car: `Car3DView.kt` (base turntable, background frame decode), `DriveCar3DView.kt` (Drive Mode
-  variant with road/glow/lamps), `Car3D` object (pure maths, tested). 72 webp frames in
+  variant, ~400 lines: the state, `update()`, draw passes calling `drive/scene/` layers in a fixed order - `RoadLayer`,
+  `SignalsLayer`, `SignsLayer`, `TreesLayer`, `PlacesLayer`, `BuildingsLayer`, `BayLayer`, `GroundFxLayer`, `LampsLayer`,
+  `DoorsLayer`, `ChipsLayer` (+ street name), `LabelsLayer`, `EggsLayer`; shared helpers in `SceneKit`; `SKIP_*` stay on the view), `Car3D` object (pure maths, tested). 72 webp frames in
   `assets/car3d/`, 5° apart.
 - `StatsViews.kt` — Tesla-style stats header (ScoreRingView, WeekDotsView, MonthBarsView).
 

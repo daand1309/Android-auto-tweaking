@@ -334,7 +334,7 @@ object MapRoad {
     }
     /**
      * The trees round the car ([RoadAhead.Result.trees], far to near) moved on by [pose], into one buffer reused
-     * between frames (a new one only when the picture's tree count changes): no allocation per frame. Drawn by [DriveCar3DView.drawTrees].
+     * between frames (a new one only when the picture's tree count changes): no allocation per frame. Drawn by [com.daand.drivemusic.drive.scene.TreesLayer.draw].
      */
     fun trees(r: RoadAhead.Result, pose: Pose): FloatArray {
         val src = r.trees

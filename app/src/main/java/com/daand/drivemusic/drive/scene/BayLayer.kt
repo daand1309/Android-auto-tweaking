@@ -12,6 +12,7 @@ class BayLayer(v: DriveCar3DView) : SceneLayer(v) {
     private val bayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BAY_LINE_COLOR }
     private val bayGround = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E2227.toInt() }
     private val bayQuad = FloatArray(8)
+    private val bayPts = floatArrayOf(-1.9f, 0f, 1.9f, 0f, 1.9f, 0f, -1.9f, 0f)   // y set per frame: no allocation
     /**
      * The parking bay on the ground in [frame]'s perspective: a patch of tarmac and the painted lines, cut where
      * they would pass the camera, fading out towards the view's edges like the road.
@@ -23,8 +24,8 @@ class BayLayer(v: DriveCar3DView) : SceneLayer(v) {
             minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
         val off = v.bayOffset.coerceAtLeast(0f)
         // The tarmac round the bays (it moves with them, so the ground itself is seen to slide away).
-        kit.groundPath(g, frame, dst, floatArrayOf(-1.9f, DriveCar.BAY_FRONT - 0.5f + off, 1.9f, DriveCar.BAY_FRONT - 0.5f + off,
-            1.9f, DriveCar.BAY_BACK + 0.6f + off, -1.9f, DriveCar.BAY_BACK + 0.6f + off))?.let { canvas.drawPath(it, bayGround) }
+        bayPts[1] = DriveCar.BAY_FRONT - 0.5f + off; bayPts[3] = bayPts[1]; bayPts[5] = DriveCar.BAY_BACK + 0.6f + off; bayPts[7] = bayPts[5]
+        kit.groundPath(g, frame, dst, bayPts)?.let { canvas.drawPath(it, bayGround) }
         bayPaint.color = v.eggs.rainbowNow() ?: BAY_LINE_COLOR
         val hw = DriveCar.BAY_LINE / 2
         for (l in DriveCar.bayLines(off)) {

@@ -457,11 +457,6 @@ class MainActivity : Activity(), PageHost {
 
     // ---------------------------------------------------------------- updates
 
-    /** Re-draw one page if that's the one on screen (used by callbacks that arrive later). */
-    private fun refreshIfOn(which: Page) {
-        if (!isDestroyed && page == which) render()
-    }
-
     override fun openAppSettings(pkg: String) {
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
     }

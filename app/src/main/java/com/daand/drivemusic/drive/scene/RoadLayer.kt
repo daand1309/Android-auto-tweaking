@@ -68,7 +68,7 @@ class RoadLayer(v: DriveCar3DView) : SceneLayer(v) {
     private val stopTmp = FloatArray(8)
     private val wetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF07090C.toInt() }
 
-    /** The road around the car in model units (see [roadGeometry]): rebuilt when the road source has news. */
+    /** The road around the car in model units (see [geometry]): rebuilt when the road source has news. */
     internal class RoadGeo(val centreM: FloatArray, val layout: com.daand.drivemusic.drive.RoadLayout,
                           val surface: FloatArray, val edges: List<FloatArray>, val solid: List<FloatArray>, val sides: List<FloatArray>,
                           val buildings: List<com.daand.drivemusic.drive.Buildings3D.Block> = emptyList(),
