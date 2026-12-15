@@ -71,6 +71,7 @@ class RoadBench {
         Station("02_pulling_off", 10_000),
         Station("03_left_turn", 40_000),
         Station("04_junction", 69_000),
+        Station("04b_shops", 94_000),   // the one stretch with shops within the 90 m the labels are drawn to
         Station("05_straight", 110_000),
         Station("06_right_turn", 153_000),
         Station("07_roundabout_ahead", 246_000),
