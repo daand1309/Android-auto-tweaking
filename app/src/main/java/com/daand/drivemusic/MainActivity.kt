@@ -44,6 +44,7 @@ class MainActivity : Activity(), PageHost {
     private val statsPage by lazy { StatsPage(this) }
     private val carPage by lazy { CarPage(this) }
     private val musicPage by lazy { MusicPage(this) }
+    private val setupPage by lazy { SetupPage(this) }
 
     override lateinit var prefs: Prefs
     override lateinit var root: LinearLayout
@@ -126,9 +127,9 @@ class MainActivity : Activity(), PageHost {
 
     override fun onResume() {
         super.onResume()
-        microGLooked = false   // back from the settings: apps may have been installed or removed
+        setupPage.microGLooked = false   // back from the settings: apps may have been installed or removed
         touching = false
-        if (hasNotificationAccess()) {
+        if (setupPage.hasNotificationAccess()) {
             NotificationListenerService.requestRebind(ComponentName(this, DriveMonitorService::class.java))
         }
         render()
@@ -234,66 +235,6 @@ class MainActivity : Activity(), PageHost {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() = handleBack()
 
-    private class SetupItem(val label: String, val help: String, val ok: Boolean, val action: String, val onClick: () -> Unit)
-
-    /** Everything the app needs from the phone, used both for the home-screen badge and the Setup page. */
-    // Looking for MicroG lists every app on the phone: once per visit, not on every redraw of the home screen
-    // (which happens on each new song).
-    private var microGLooked = false
-    private var microGPkg: String? = null
-    private fun microG(): String? {
-        if (!microGLooked) { microGPkg = MusicApps.findMicroG(this); microGLooked = true }
-        return microGPkg
-    }
-
-    private fun setupItems(): List<SetupItem> {
-        val pm = getSystemService(PowerManager::class.java)
-        val music = prefs.musicPackage
-        val items = mutableListOf(
-            SetupItem("Notification access", "Required - lets the app control your music.",
-                hasNotificationAccess(), "Open") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-            SetupItem("Bijrijder: battery Unrestricted",
-                "Battery → Unrestricted. Samsung: also check Settings → Battery → Background usage limits - Bijrijder must not be under Sleeping apps.",
-                pm.isIgnoringBatteryOptimizations(packageName), "Open") { openAppSettings(packageName) },
-        )
-        // The music app's own battery step (skipped if it is this app, so it isn't listed twice).
-        if (music != packageName) items += SetupItem("${MusicApps.label(this, music)}: battery Unrestricted", "Battery → Unrestricted.",
-            pm.isIgnoringBatteryOptimizations(music), "Open") { openAppSettings(music) }
-        items += listOf(
-            SetupItem("Android Auto: battery Unrestricted", "Battery → Unrestricted.",
-                pm.isIgnoringBatteryOptimizations(DriveMonitorService.ANDROID_AUTO), "Open") { openAppSettings(DriveMonitorService.ANDROID_AUTO) },
-        )
-        microG()?.let { mg ->
-            items += SetupItem("MicroG: battery Unrestricted", "Keeps patched YouTube Music signed in.",
-                pm.isIgnoringBatteryOptimizations(mg), "Open") { openAppSettings(mg) }
-        }
-        if (Build.VERSION.SDK_INT >= 30) {
-            // The app mostly runs without being opened; Android would otherwise take its permissions
-            // away after a few months "unused" (Drive Mode pop-up, parking spot would stop working).
-            items += SetupItem("Keep permissions when unused", "Turn off \"Remove permissions if app is unused\" / \"Pause app activity if unused\".",
-                // Newer Android exempts apps with notification access by itself (the switch is then
-                // greyed out), so that counts as done too.
-                packageManager.isAutoRevokeWhitelisted || (Build.VERSION.SDK_INT >= 33 && hasNotificationAccess()), "Open") {
-                try {
-                    startActivity(Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, android.net.Uri.parse("package:$packageName")))
-                } catch (e: Exception) { openAppSettings(packageName) }
-            }
-        }
-        if (Build.VERSION.SDK_INT >= 33) {
-            items += SetupItem("Notifications", "For Drive Mode pop-up and update alerts.",
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED, "Allow") {
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
-            }
-        }
-        if (Build.VERSION.SDK_INT >= 31) {
-            items += SetupItem("Nearby devices (optional)", "Shows your car's Bluetooth name in the log.",
-                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED, "Allow") {
-                requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 1)
-            }
-        }
-        return items
-    }
-
     override fun refresh() = render()
 
     private fun render() {
@@ -303,7 +244,7 @@ class MainActivity : Activity(), PageHost {
         if (page != Page.HOME) searchField = null
         when (page) {
             Page.HOME -> renderHome()
-            Page.SETUP -> renderSetup()
+            Page.SETUP -> setupPage.render()
             Page.MUSIC -> musicPage.render()
             Page.GREETING -> renderGreeting()
             Page.VOICE -> renderVoice()
@@ -409,11 +350,11 @@ class MainActivity : Activity(), PageHost {
         val car = if (prefs.obdEnabled) com.daand.drivemusic.obd.ObdManager.live() else null
         return NeedsYou.State(
             musicAppMissing = !MusicApps.isInstalled(packageManager, prefs.musicPackage),
-            setupStepsLeft = setupItems().count { !it.ok && !it.label.contains("optional") },
+            setupStepsLeft = setupPage.setupItems().count { !it.ok && !it.label.contains("optional") },
             adapterQuestion = prefs.adapterPromptPending,
             updateVersion = updatesPage.availableUpdate?.versionName,
             faultCode = car?.codes?.firstOrNull(),
-            fullScreenMissing = fullScreenMissing(),
+            fullScreenMissing = setupPage.fullScreenMissing(),
         )
     }
 
@@ -452,7 +393,7 @@ class MainActivity : Activity(), PageHost {
                 }
                 NeedsYou.Kind.FULL_SCREEN -> card.addView(LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
-                    addView(line(item.text) { openFullScreenSetting() }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(line(item.text) { setupPage.openFullScreenSetting() }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                     addView(TextView(this@MainActivity).apply {
                         text = "Not now"; textSize = 13f; setTextColor(Style.TEXT2); minHeight = kit.dp(56); minWidth = kit.dp(64)
                         gravity = android.view.Gravity.CENTER
@@ -603,7 +544,7 @@ class MainActivity : Activity(), PageHost {
         "service" -> serviceStateText()
         "car_screen" -> "Android Auto"
         "themes" -> Style.theme(prefs.theme).name
-        "setup" -> setupItems().count { !it.ok && !it.label.contains("optional") }.let { if (it == 0) "All done" else "$it left" }
+        "setup" -> setupPage.setupItems().count { !it.ok && !it.label.contains("optional") }.let { if (it == 0) "All done" else "$it left" }
         "updates" -> "Version ${packageManager.getPackageInfo(packageName, 0).versionName ?: "?"}"
         "backup" -> "Save / restore"
         "logs" -> "Your drives"
@@ -649,40 +590,6 @@ class MainActivity : Activity(), PageHost {
                 com.daand.drivemusic.obd.AdapterReminder.answered(this, false); render()
             },
         )
-    }
-
-    /** May Bijrijder take the whole screen when the car connects? (Denied by default on Android 14+.) */
-    private fun fullScreenAllowed(): Boolean {
-        if (Build.VERSION.SDK_INT < 34) return true
-        val nm = getSystemService(NotificationManager::class.java) ?: return true
-        return runCatching { nm.canUseFullScreenIntent() }.getOrDefault(true)
-    }
-
-    private fun fullScreenMissing(): Boolean =
-        prefs.autoOpenDriveMode && !prefs.fullScreenNagDismissed && !fullScreenAllowed()
-
-    private fun openFullScreenSetting() {
-        try { startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName"))) }
-        catch (e: Exception) { openAppSettings(packageName) }
-    }
-
-    private fun renderSetup() {
-        kit.pageHeader()
-        val items = setupItems()
-        val left = items.count { !it.ok && !it.label.contains("optional") }
-        if (left == 0) {
-            kit.text("Everything the app needs is in place — the checks below are here if something stops working.")
-        } else {
-            kit.text(if (left == 1) "One step left. The app works best when all of these are done."
-                else "$left steps left. The app works best when all of these are done.")
-        }
-        kit.header("Checklist")
-        items.forEach { kit.check(it.label, it.help, it.ok, it.action, it.onClick) }
-        if (!hasNotificationAccess()) {
-            kit.header("Switch greyed out?")
-            kit.text("Android hides 'Notification access' for sideloaded apps until you allow restricted settings for Bijrijder.")
-            kit.button("Open app info") { openAppSettings(packageName) }
-        }
     }
 
     private fun renderGreeting() {
@@ -1311,9 +1218,9 @@ class MainActivity : Activity(), PageHost {
                 "It takes the whole screen when the phone is locked or the screen is off; if you're using the " +
                 "phone at that moment, Android shows a banner and Drive Mode opens by itself the moment the " +
                 "screen goes off.")
-            if (!fullScreenAllowed()) {
+            if (!setupPage.fullScreenAllowed()) {
                 kit.warnCard("Android won't let Drive Mode take the screen yet: full-screen notifications are off for Bijrijder.",
-                    action = "Allow it") { openFullScreenSetting() }
+                    action = "Allow it") { setupPage.openFullScreenSetting() }
             }
         }
 
@@ -1620,7 +1527,7 @@ class MainActivity : Activity(), PageHost {
             prefs.lastDrive, prefs.parkedSpot, updatesPage.availableUpdate?.versionName,
             // The adapter question and "the car is off": show up (and go away) without a manual refresh.
             prefs.adapterPromptPending, com.daand.drivemusic.obd.ObdManager.carOffForMs() / 60_000L,
-            fullScreenMissing(), Voice.speaking, MusicApps.isInstalled(packageManager, prefs.musicPackage),
+            setupPage.fullScreenMissing(), Voice.speaking, MusicApps.isInstalled(packageManager, prefs.musicPackage),
             // Car data: rounded so the screen only redraws when the shown value changes.
             com.daand.drivemusic.obd.ObdManager.live()?.let { "${it.coolantC}|${it.volts?.let { v -> Math.round(v * 10) }}|${it.codes}" }).joinToString("|")
     }
@@ -2505,9 +2412,6 @@ class MainActivity : Activity(), PageHost {
     }
 
     // ---------------------------------------------------------------- updates
-
-    private fun hasNotificationAccess() =
-        NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
 
     override fun openAppSettings(pkg: String) {
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
