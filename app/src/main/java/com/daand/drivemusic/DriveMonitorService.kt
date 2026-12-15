@@ -125,6 +125,14 @@ class DriveMonitorService : NotificationListenerService() {
         override val playBounceMs: Long get() = DriveMonitorService.playBounceMs
         override val deliberateAfterMs: Long get() = DriveMonitorService.deliberateAfterMs
         override fun resumeBlocker() = this@DriveMonitorService.resumeBlocker()
+        override val askBeforeUpdates get() = prefs.askBeforeUpdates
+        override fun alertGate(alert: Any) = this@DriveMonitorService.alertGate(alert as com.daand.drivemusic.obd.CarAlerts.Alert)
+        override fun alertKind(alert: Any) = (alert as com.daand.drivemusic.obd.CarAlerts.Alert).kind.toString()
+        override fun alertTimely(alert: Any) = (alert as com.daand.drivemusic.obd.CarAlerts.Alert).timely
+        override fun alertUrgent(alert: Any) = (alert as com.daand.drivemusic.obd.CarAlerts.Alert).urgent
+        override fun alertText(alert: Any) = com.daand.drivemusic.obd.CarAlerts.message(alert as com.daand.drivemusic.obd.CarAlerts.Alert, prefs.greetingDutch, prefs.butler)
+        override fun obdSpeedKmh() = com.daand.drivemusic.obd.ObdManager.live()?.speedKmh ?: 0
+        override fun otherSpeaking() = WelcomeAnnouncer.isBusy || UpdatePrompt.question != null
         override fun diagnose(suppressed: Boolean) = this@DriveMonitorService.diagnose(suppressed)
         override fun voiceSpeaking() = Voice.speaking
         override fun silenceUnexplained() = MusicStatus.unexplainedSilence(musicFacts())
@@ -190,7 +198,6 @@ class DriveMonitorService : NotificationListenerService() {
     /** Bumped on every connect/disconnect so delayed greeting/start tasks from an old connection are ignored. */
     private val connectGen get() = brain.connectGen
     private var startRunnable: Runnable? = null
-    private var playingBeforeOwnSpeech by brain::playingBeforeOwnSpeech
     private var holdingSince by brain::holdingSince
     private var driveEnded by brain::driveEnded
     private var pausedAtDrop by brain::pausedAtDrop
@@ -421,10 +428,18 @@ class DriveMonitorService : NotificationListenerService() {
                         val found = try { DriveUpdates.check(this@DriveMonitorService) } catch (e: Throwable) {
                             DriveLog.log("UPDATE CHECK: failed (${e.javaClass.simpleName}: ${e.message})"); null
                         }
-                        if (found != null) handler.post { deliverUpdate(found, gen, attempt = 0) }
+                        if (found != null) handler.post { dispatch(Event.UpdateFound(found, gen)) }
                     }.start()
                 }
             }
+            is Command.SpeakAlert -> if (c.urgent) {
+                val token = Briefing.start(this, if (prefs.greetingDutch) "Auto" else "Car", c.text)
+                safeSpeak(c.text) { Briefing.end(this, token); dispatch(Event.OwnSpeechDone("car alert")) }
+            } else safeSpeak(c.text) { dispatch(Event.OwnSpeechDone("car alert")) }
+            is Command.SpeakUpdate -> speakFound(c.found as DriveUpdates.Found, c.withIntro)
+            is Command.AskUpdate -> askFound(c.found as DriveUpdates.Found, c.gen)
+            Command.DeclineUpdate -> safeSpeak(DriveUpdates.declinedLine(prefs.greetingDutch, prefs.butler)) { dispatch(Event.OwnSpeechDone("update")) }
+            is Command.SpeakOverMusic -> speakOverMusic(c)
             Command.LogMusicStatus -> quietly("the music status line") { DriveLog.log(MusicStatus.line(musicFacts())) }
         }
     }
@@ -466,47 +481,15 @@ class DriveMonitorService : NotificationListenerService() {
 
     // ---------------------------------------------------------------- car health (OBD)
 
-    /**
-     * Something about the car worth saying. Never over a call or the Assistant; urgent ones
-     * (overheating, check-engine light) retry every 15 s, others every 2 min, for a while.
-     */
-    private fun onCarAlert(alert: com.daand.drivemusic.obd.CarAlerts.Alert, gen: Int, attempt: Int) {
-        if (gen != connectGen) return
-        if (!carConnected) {
-            // Android Auto dropped out for a moment (restart / radio reboot): keep it until it's back.
-            if (holdingSince > 0 && attempt < 40) handler.postDelayed({ onCarAlert(alert, gen, attempt + 1) }, 3_000L)
-            else DriveLog.log("OBD: '${alert.kind}' not said - the drive ended")
-            return
-        }
-        if (alert.kind == com.daand.drivemusic.obd.CarAlerts.Kind.ENGINE_WARM && !prefs.obdWarmup) return
+    private fun alertGate(alert: com.daand.drivemusic.obd.CarAlerts.Alert): DriveBrain.AlertGate {
+        if (alert.kind == com.daand.drivemusic.obd.CarAlerts.Kind.ENGINE_WARM && !prefs.obdWarmup) return DriveBrain.AlertGate.Skip
         // Waited behind the greeting and you've started meanwhile: "start the engine" would be nonsense.
         if (alert.kind == com.daand.drivemusic.obd.CarAlerts.Kind.BATTERY_CHECK_READY &&
-            com.daand.drivemusic.obd.ObdManager.live()?.engineRunning == true) { DriveLog.log("OBD: battery check prompt skipped - the engine is already running"); return }
-        if (alert.kind == com.daand.drivemusic.obd.CarAlerts.Kind.LOW_FUEL && !prefs.obdFuel) return
-        if (alert.kind == com.daand.drivemusic.obd.CarAlerts.Kind.READY_TO_DRIVE && prefs.obdReadySeconds == 0) return
-        val blocker = resumeBlocker() ?: if (WelcomeAnnouncer.isBusy || UpdatePrompt.question != null) "something else is speaking" else null
-        // "Ready to drive" waits for the greeting to finish (a few seconds), then says it - or, if the
-        // moment has passed (~45 s of waiting), not at all.
-        if (blocker != null) {
-            // "Ready to drive" stays useful until you drive off - even after a long greeting (the butler's
-            // can take ~50 s): say it right after, unless the car is already moving.
-            val moving = (com.daand.drivemusic.obd.ObdManager.live()?.speedKmh ?: 0) > 5
-            when {
-                alert.timely && moving -> DriveLog.log("OBD: '${alert.kind}' skipped - you're already driving")
-                alert.timely && attempt < 60 -> handler.postDelayed({ onCarAlert(alert, gen, attempt + 1) }, 3_000L)
-                alert.timely -> DriveLog.log("OBD: '${alert.kind}' no longer useful - skipped")
-                attempt < 20 -> handler.postDelayed({ onCarAlert(alert, gen, attempt + 1) }, if (alert.urgent) 15_000L else 120_000L)
-            }
-            return
-        }
-        val text = com.daand.drivemusic.obd.CarAlerts.message(alert, prefs.greetingDutch, prefs.butler)
-        DriveLog.log("OBD: \"$text\"")
-        ownSpeechStarts()
-        suppressPauseUntil = SystemClock.elapsedRealtime() + 60_000L
-        if (alert.urgent) {
-            val token = Briefing.start(this, if (prefs.greetingDutch) "Auto" else "Car", text)
-            safeSpeak(text) { Briefing.end(this, token); ownSpeechDone("car alert") }
-        } else safeSpeak(text) { ownSpeechDone("car alert") }
+            com.daand.drivemusic.obd.ObdManager.live()?.engineRunning == true)
+            return DriveBrain.AlertGate.SkipWithLog("OBD: battery check prompt skipped - the engine is already running")
+        if (alert.kind == com.daand.drivemusic.obd.CarAlerts.Kind.LOW_FUEL && !prefs.obdFuel) return DriveBrain.AlertGate.Skip
+        if (alert.kind == com.daand.drivemusic.obd.CarAlerts.Kind.READY_TO_DRIVE && prefs.obdReadySeconds == 0) return DriveBrain.AlertGate.Skip
+        return DriveBrain.AlertGate.Go
     }
 
     // ---------------------------------------------------------------- updates during the drive
@@ -530,60 +513,34 @@ class DriveMonitorService : NotificationListenerService() {
         )
     }
 
-    /**
-     * Delivers an update over the (ducked) music - never over a call, the Assistant or the greeting.
-     * Butler-polite: asks first ("I do apologise, sir, but there is an update"), with green / red
-     * buttons; red = skip it, green or no answer = read it.
-     */
-    private fun deliverUpdate(found: DriveUpdates.Found, gen: Int, attempt: Int) {
-        if (!carConnected || gen != connectGen) return
-        val blocker = resumeBlocker() ?: if (WelcomeAnnouncer.isBusy || UpdatePrompt.question != null) "something else is speaking" else null
-        if (blocker != null) {
-            if (attempt < 5) {
-                DriveLog.log("UPDATE: waiting - $blocker")
-                handler.postDelayed({ deliverUpdate(found, gen, attempt + 1) }, 2 * 60 * 1000L)
-            } else DriveLog.log("UPDATE: dropped - $blocker for too long")
-            return
-        }
+    /** What the brain decided for an update: say it, or ask first (see DriveBrain.deliverUpdate). */
+    private fun speakFound(found: DriveUpdates.Found, withIntro: Boolean) {
         val dutch = prefs.greetingDutch
         val butler = prefs.butler
-        ownSpeechStarts()
-        suppressPauseUntil = SystemClock.elapsedRealtime() + 90_000L  // a brief duck/pause isn't "a pause"
-        if (!prefs.askBeforeUpdates) {
-            speakUpdate(DriveUpdates.compose(found.weather, found.news, dutch, butler, prefs.greetingName,
-                followed = found.followed, source = found.source)!!, found.title(dutch))
-            return
-        }
+        speakUpdate(DriveUpdates.compose(found.weather, found.news, dutch, butler, prefs.greetingName,
+            withIntro = withIntro, followed = found.followed, source = found.source)!!, found.title(dutch))
+    }
+
+    private fun askFound(found: DriveUpdates.Found, gen: Int) {
+        val dutch = prefs.greetingDutch
+        val butler = prefs.butler
         val question = DriveUpdates.askLine(dutch, butler, followedOnly = found.followed != null && found.news == null && found.weather.isEmpty())
         DriveLog.log("UPDATE: asking - \"$question\"")
         UpdatePrompt.open(this, found.title(dutch), question)
         safeSpeak(question) {
-            UpdatePrompt.awaitAnswer(this) { yes ->
-                if (!carConnected || gen != connectGen) return@awaitAnswer
-                if (yes) speakUpdate(DriveUpdates.compose(found.weather, found.news, dutch, butler, prefs.greetingName, withIntro = false,
-                    followed = found.followed, source = found.source)!!, found.title(dutch))
-                else safeSpeak(DriveUpdates.declinedLine(dutch, butler)) { ownSpeechDone("update") }
-            }
+            UpdatePrompt.awaitAnswer(this) { yes -> dispatch(Event.UpdateAnswered(found, gen, yes)) }
         }
     }
 
-    /**
-     * Something you asked for after the music started (the weather forecast): said over the music,
-     * which dips while it talks - not counted as a pause, and put back if the music app stopped for it.
-     * Waits its turn if the voice is busy (e.g. "Now playing").
-     */
-    fun sayOverMusic(text: String, title: String, what: String, waited: Int = 0) {
-        if (!carConnected) return
-        if (Voice.speaking && waited < 40) { handler.postDelayed({ sayOverMusic(text, title, what, waited + 1) }, 500); return }
-        ownSpeechStarts()
-        // Just after the start YouTube Music may be in one of its own brief stops: it was meant to be
-        // playing, so put it back after the forecast all the same.
-        if (firstStartAt > 0 && SystemClock.elapsedRealtime() - firstStartAt < StartRules.SETTLE_WINDOW_MS) playingBeforeOwnSpeech = true
-        suppressPauseUntil = SystemClock.elapsedRealtime() + 90_000L
-        val token = Briefing.start(this, title, text)
-        safeSpeak(text) {
+    /** Public: the forecast you asked for, said over the music (see DriveBrain.sayOverMusic). */
+    fun sayOverMusic(text: String, title: String, what: String, waited: Int = 0) =
+        dispatch(Event.SayOverMusic(text, title, what))
+
+    private fun speakOverMusic(c: Command.SpeakOverMusic) {
+        val token = Briefing.start(this, c.title, c.text)
+        safeSpeak(c.text) {
             Briefing.end(this, token)
-            handler.post { ownSpeechDone(what) }
+            handler.post { dispatch(Event.OwnSpeechDone(c.what)) }
         }
     }
 
@@ -592,14 +549,9 @@ class DriveMonitorService : NotificationListenerService() {
         val token = Briefing.start(this, title, text)
         safeSpeak(text) {
             Briefing.end(this, token)
-            ownSpeechDone("update")
+            dispatch(Event.OwnSpeechDone("update"))
         }
     }
-
-    /** The music was playing when we started talking - only then may the brain put it back (see DriveBrain.ownSpeechDone). */
-    private fun ownSpeechStarts() { playingBeforeOwnSpeech = isPlaying() }
-
-    private fun ownSpeechDone(what: String) = dispatch(Event.OwnSpeechDone(what))
 
     /** Speaks over ducked music; [then] always runs, even if speech fails. */
     private fun safeSpeak(text: String, then: () -> Unit) {
@@ -970,7 +922,7 @@ class DriveMonitorService : NotificationListenerService() {
         com.daand.drivemusic.obd.ObdManager.onLinked = {
             handler.post { dispatch(Event.AdapterLinked) }
         }
-        com.daand.drivemusic.obd.ObdManager.start(this) { alert -> handler.post { onCarAlert(alert, connectGen, 0) } }
+        com.daand.drivemusic.obd.ObdManager.start(this) { alert -> handler.post { dispatch(Event.Alert(alert, connectGen)) } }
     }
 
     /** The adapter was chosen / OBD switched on while driving: connect now instead of next drive. */

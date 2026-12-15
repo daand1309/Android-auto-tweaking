@@ -349,6 +349,17 @@ postInvalidateOnAnimation()` (this is also the hook Phase 5 needs). Allocation r
 - `simulate*ForTest` keep working (they feed events). Log lines unchanged (tests and the owner's log reading).
 - Test drive + drive log before Phase 3.
 
+### Phase 2 status (15 Dec 2026): done, test drive pending
+
+`brain/DriveBrain.kt` (pure; `Event` in, `Command` out, `on(event, now)`, `World` interface for every question about
+the phone) now owns every row marked "brain" below. `DriveMonitorService` (1,942 -> ~1,200 lines) is the adapter:
+Android callbacks -> `dispatch(Event)`, commands run in order by `execute`, timers are `Command.After/Cancel` keyed by
+`DriveBrain.Tm`. What stayed in the service on purpose: the start loop (ticks, wake, PLAY key, launch), controller
+attach/detach, audio / network / Bluetooth callbacks and `diagnose()`, notifications, the Drive Mode activity start,
+`WrapUp` (RDW, parking, data, OBD stop), the speakers (`safeSpeak`, Briefing, UpdatePrompt, SongAnnouncer). Tests:
+`app/src/test/.../brain/` (plain JUnit on a virtual clock, `BrainHarness`). `Greeting.kt` was not split (see
+`.superpowers/sdd/phase2-report.md`).
+
 ### Phase 2 state table (`DriveMonitorService`, read 15 Dec 2026, 1,942 lines, before the move)
 
 "set" / "read" name the functions in the old service. **Brain** = moves into `brain/DriveBrain.kt`;

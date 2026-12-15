@@ -102,8 +102,10 @@ Kotlin, **all UI built in code — no XML layouts**. Package `com.daand.drivemus
   arrive/fly-home, demo badge, the `*ForTest` hooks, static `open` WeakReference; `mediaChanged()` refreshes the song.
   Tabs **Car(0) / Music(1) / Go(2) / Radio(3)** in `drive/tabs/` (`CarTab` with the 3D view + map feed, `MusicTab`,
   `GoTab`, `RadioTab`, `CoachRow` = gear advice + drive-mode button, `DriveKit` = shared buttons/layout).
-- `DriveMonitorService.kt` (~1900) — the automation brain (NotificationListenerService). Detects the
-  drive, runs the greeting, starts music, watches YouTube Music, routes car alerts (`onCarAlert`).
+- `brain/DriveBrain.kt` — **the drive's decisions, pure** (events in, commands out, time passed in; tests in `app/src/test/.../brain/`).
+  Change a rule there, not in the service; the service only turns Android callbacks into events and runs the commands.
+- `DriveMonitorService.kt` (~1200) — the adapter around it (NotificationListenerService): detects the
+  drive (Android Auto), runs the start loop, speaks, watches YouTube Music, and does what the brain's commands say.
 - `Greeting.kt` / `GreetingText.kt` — spoken greeting; `CloudVoice.kt` premium voice (Azure).
 - `car/` — Android Auto: `DriveCarAppService.kt` (host allowlist in `res/values/car_hosts.xml`),
   `DriveMediaService.kt`, `CarScreens.kt`, `CarTemplate.kt`.

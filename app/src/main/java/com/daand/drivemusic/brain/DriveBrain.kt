@@ -49,6 +49,12 @@ class DriveBrain(private val w: World) {
         data class BounceReplay(val gen: Int) : Tm()
         /** One look, after our own voice finished, at whether the music is still on. */
         object OwnSpeechCheck : Tm()
+        /** A car alert that has waited ([attempt] times) for its moment. */
+        data class AlertRetry(val alert: Any, val gen: Int, val attempt: Int) : Tm()
+        /** A drive update (weather / news) waiting for the voice to be free. */
+        data class DeliverUpdate(val found: Any, val gen: Int, val attempt: Int) : Tm()
+        /** The forecast you asked for, waiting for the voice ([waited] half-seconds so far). */
+        data class SayOverMusic(val text: String, val title: String, val what: String, val waited: Int) : Tm()
         /** "Now playing ..." after the start; [waits] = how often it waited for the voice. */
         data class SongAnnounce(val gen: Int, val waits: Int) : Tm()
     }
@@ -80,6 +86,14 @@ class DriveBrain(private val w: World) {
         /** You pressed pause / play / next / previous on a car screen. */
         object UserPause : Event()
         object UserPlay : Event()
+        /** The OBD health check has something to say, for connection [gen]. */
+        data class Alert(val alert: Any, val gen: Int) : Event()
+        /** The update check found something (weather / news) for connection [gen]. */
+        data class UpdateFound(val found: Any, val gen: Int) : Event()
+        /** You answered the "may I read the update?" question. */
+        data class UpdateAnswered(val found: Any, val gen: Int, val yes: Boolean) : Event()
+        /** Say [text] over the music (the forecast you asked for). */
+        data class SayOverMusic(val text: String, val title: String, val what: String) : Event()
         /** Our own voice finished ([what] goes in the log); [gen] != null: only if that connection is still the one. */
         data class OwnSpeechDone(val what: String, val gen: Int? = null) : Event()
         /** Start the music (the service's own start loop runs it): from the car screen, the greeting, a watchdog... */
@@ -145,6 +159,18 @@ class DriveBrain(private val w: World) {
         object CheckDriveUpdates : Command()
         /** The once-a-minute "is there music?" line. */
         object LogMusicStatus : Command()
+        /** Say a car alert ([urgent]: with the briefing card). Ends with [Event.OwnSpeechDone]("car alert"). */
+        data class SpeakAlert(val text: String, val urgent: Boolean) : Command()
+        data class SpeakUpdate(val found: Any, val withIntro: Boolean) : Command()
+        data class AskUpdate(val found: Any, val gen: Int) : Command()
+        object DeclineUpdate : Command()
+        data class SpeakOverMusic(val text: String, val title: String, val what: String) : Command()
+    }
+
+    sealed class AlertGate {
+        object Go : AlertGate()
+        object Skip : AlertGate()
+        data class SkipWithLog(val text: String) : AlertGate()
     }
 
     /** A song, as the brain sees it: the text for the log and the real thing for the speaker. */
@@ -182,6 +208,16 @@ class DriveBrain(private val w: World) {
         val playBounceMs: Long
         val deliberateAfterMs: Long
         fun radioOn(): Boolean
+        val askBeforeUpdates: Boolean
+        /** What a car alert needs before it may be said: nothing, a quiet skip, or a skip with a log line. */
+        fun alertGate(alert: Any): AlertGate
+        fun alertKind(alert: Any): String
+        fun alertTimely(alert: Any): Boolean
+        fun alertUrgent(alert: Any): Boolean
+        fun alertText(alert: Any): String
+        fun obdSpeedKmh(): Int
+        /** The welcome or an update question is on (so a new thing waits). */
+        fun otherSpeaking(): Boolean
         /** A reason not to resume right now (call, Assistant, another app), or null. */
         fun resumeBlocker(): String?
         /** Clues about why the music just paused ([suppressed]: our own speech is on). */
@@ -253,6 +289,7 @@ class DriveBrain(private val w: World) {
     private var now = 0L
     private var out = ArrayList<Command>()
 
+    @Synchronized
     fun on(event: Event, nowMs: Long): List<Command> {
         now = nowMs
         out = ArrayList()
@@ -280,6 +317,13 @@ class DriveBrain(private val w: World) {
             Event.StartLoopEnded -> startActive = false
             Event.UserPause -> userPausedViaUi = true
             Event.UserPlay -> userPausedViaUi = false
+            is Event.Alert -> onAlert(event.alert, event.gen, 0)
+            is Event.UpdateFound -> deliverUpdate(event.found, event.gen, 0)
+            is Event.UpdateAnswered -> {
+                if (!carConnected || event.gen != connectGen) return out
+                emit(if (event.yes) Command.SpeakUpdate(event.found, withIntro = false) else Command.DeclineUpdate)
+            }
+            is Event.SayOverMusic -> sayOverMusic(event.text, event.title, event.what, 0)
             is Event.OwnSpeechDone -> if (event.gen == null || event.gen == connectGen) ownSpeechDone(event.what)
         }
         return out
@@ -328,6 +372,9 @@ class DriveBrain(private val w: World) {
             }
             Tm.OwnSpeechCheck -> checkAfterOwnSpeech(ownSpeechWhat, ownSpeechGen)
             is Tm.SongAnnounce -> songAnnounce(t.gen, t.waits)
+            is Tm.AlertRetry -> onAlert(t.alert, t.gen, t.attempt)
+            is Tm.DeliverUpdate -> deliverUpdate(t.found, t.gen, t.attempt)
+            is Tm.SayOverMusic -> sayOverMusic(t.text, t.title, t.what, t.waited)
             is Tm.DriveModeCheck -> {
                 if (t.gen != connectGen || driveEnded) return
                 if (t.opened && (w.driveModeOnScreen() || driveModeShown)) log("Drive Mode: opened directly")
@@ -990,7 +1037,90 @@ class DriveBrain(private val w: World) {
         startMusic("auto-resume after pause")
     }
 
+    // -------------------------------------------------------------------------- car health (OBD)
+
+    /**
+     * Something about the car worth saying. Never over a call or the Assistant; urgent ones
+     * (overheating, check-engine light) retry every 15 s, others every 2 min, for a while.
+     */
+    private fun onAlert(alert: Any, gen: Int, attempt: Int) {
+        if (gen != connectGen) return
+        if (!carConnected) {
+            // Android Auto dropped out for a moment (restart / radio reboot): keep it until it's back.
+            if (holdingSince > 0 && attempt < 40) after(Tm.AlertRetry(alert, gen, attempt + 1), 3_000L, replace = false)
+            else log("OBD: '${w.alertKind(alert)}' not said - the drive ended")
+            return
+        }
+        when (val gate = w.alertGate(alert)) {
+            AlertGate.Go -> {}
+            AlertGate.Skip -> return
+            is AlertGate.SkipWithLog -> { log(gate.text); return }
+        }
+        val blocker = w.resumeBlocker() ?: if (w.otherSpeaking()) "something else is speaking" else null
+        // "Ready to drive" waits for the greeting to finish (a few seconds), then says it - or, if the
+        // moment has passed (~45 s of waiting), not at all.
+        if (blocker != null) {
+            // "Ready to drive" stays useful until you drive off - even after a long greeting (the butler's
+            // can take ~50 s): say it right after, unless the car is already moving.
+            val moving = w.obdSpeedKmh() > 5
+            val timely = w.alertTimely(alert)
+            when {
+                timely && moving -> log("OBD: '${w.alertKind(alert)}' skipped - you're already driving")
+                timely && attempt < 60 -> after(Tm.AlertRetry(alert, gen, attempt + 1), 3_000L, replace = false)
+                timely -> log("OBD: '${w.alertKind(alert)}' no longer useful - skipped")
+                attempt < 20 -> after(Tm.AlertRetry(alert, gen, attempt + 1), if (w.alertUrgent(alert)) 15_000L else 120_000L, replace = false)
+            }
+            return
+        }
+        val text = w.alertText(alert)
+        log("OBD: \"$text\"")
+        ownSpeechStarts()
+        suppressPauseUntil = now + 60_000L
+        emit(Command.SpeakAlert(text, w.alertUrgent(alert)))
+    }
+
+    // ---------------------------------------------------------------- updates during the drive
+
+    /**
+     * Delivers an update over the (ducked) music - never over a call, the Assistant or the greeting.
+     * Butler-polite: asks first ("I do apologise, sir, but there is an update"), with green / red
+     * buttons; red = skip it, green or no answer = read it.
+     */
+    private fun deliverUpdate(found: Any, gen: Int, attempt: Int) {
+        if (!carConnected || gen != connectGen) return
+        val blocker = w.resumeBlocker() ?: if (w.otherSpeaking()) "something else is speaking" else null
+        if (blocker != null) {
+            if (attempt < 5) {
+                log("UPDATE: waiting - $blocker")
+                after(Tm.DeliverUpdate(found, gen, attempt + 1), 2 * 60 * 1000L, replace = false)
+            } else log("UPDATE: dropped - $blocker for too long")
+            return
+        }
+        ownSpeechStarts()
+        suppressPauseUntil = now + 90_000L  // a brief duck/pause isn't "a pause"
+        emit(if (!w.askBeforeUpdates) Command.SpeakUpdate(found, withIntro = true) else Command.AskUpdate(found, gen))
+    }
+
+    /**
+     * Something you asked for after the music started (the weather forecast): said over the music,
+     * which dips while it talks - not counted as a pause, and put back if the music app stopped for it.
+     * Waits its turn if the voice is busy (e.g. "Now playing").
+     */
+    private fun sayOverMusic(text: String, title: String, what: String, waited: Int) {
+        if (!carConnected) return
+        if (w.voiceSpeaking() && waited < 40) { after(Tm.SayOverMusic(text, title, what, waited + 1), 500, replace = false); return }
+        ownSpeechStarts()
+        // Just after the start YouTube Music may be in one of its own brief stops: it was meant to be
+        // playing, so put it back after the forecast all the same.
+        if (firstStartAt > 0 && now - firstStartAt < StartRules.SETTLE_WINDOW_MS) playingBeforeOwnSpeech = true
+        suppressPauseUntil = now + 90_000L
+        emit(Command.SpeakOverMusic(text, title, what))
+    }
+
     // -------------------------------------------------------------------------- our own speech
+
+    /** The music was playing when we started talking - only then may [checkAfterOwnSpeech] put it back. */
+    private fun ownSpeechStarts() { playingBeforeOwnSpeech = w.ytmState() == STATE_PLAYING }
 
     /**
      * Our own speech is over. While it ran, stops were ignored (a duck or a short pause is ours, not an
