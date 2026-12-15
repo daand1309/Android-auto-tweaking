@@ -90,6 +90,8 @@ cd /home/user/Android-auto-tweaking
 
 ## Layout
 
+- **`:core` module (phase 6, 15 Dec 2026)**: plain Kotlin JVM, same package names, holds the files with no Android in them (roads packs/matcher/lane tracker/events, GearAdvisor, ModeFuel, Body, Ignition, Pids, Explorer, logs, ...) and their plain-JUnit tests (`:core:test`; shared `TestScene` + the map test packs live in `core/`, the app's tests read them too). Anything touching `org.json` / `android.*` (incl. DriveBrain via CarCheck/DriveUpdates/ResumeToggle, Trip via Health, RoadAhead via RouteMemory) stays in `:app`. Lint has a baseline (`app/lint-baseline.xml`, warnings as errors): new issues fail the build.
+
 Kotlin, **all UI built in code — no XML layouts**. Package `com.daand.drivemusic`.
 
 - `MainActivity.kt` (~480 lines, Foundations phase 1) — the host of the phone app: navigation (`Page` enum in

@@ -46,31 +46,31 @@ jobs:
             --date 20261204 --index flex_mem --verify
           python tools/roads/build_signals.py tools/roads/test/signals-test.osm "$RUNNER_TEMP/signals-test.bin" \
             --date 20261208 --verify
-          cmp "$RUNNER_TEMP/signals-test.bin" app/src/test/resources/signals-test.bin
+          cmp "$RUNNER_TEMP/signals-test.bin" core/src/test/resources/signals-test.bin
           python tools/roads/build_buildings.py tools/roads/test/buildings-test.osm "$RUNNER_TEMP/parking-test.bin" \
             --date 20261209 --index flex_mem --verify --parking
           python tools/roads/build_buildings.py tools/roads/test/land-test.osm "$RUNNER_TEMP/land-test.bin" \
             --date 20261210 --index flex_mem --verify --land --expect "water>=4,green=2,wood=1"
-          cmp "$RUNNER_TEMP/land-test.bin" app/src/test/resources/land-test.bin
+          cmp "$RUNNER_TEMP/land-test.bin" core/src/test/resources/land-test.bin
           python tools/roads/build_markings.py tools/roads/test/markings-test.osm "$RUNNER_TEMP/markings-test.bin" \
             --date 20261209 --verify
-          cmp "$RUNNER_TEMP/markings-test.bin" app/src/test/resources/markings-test.bin
+          cmp "$RUNNER_TEMP/markings-test.bin" core/src/test/resources/markings-test.bin
           python tools/roads/build_trees.py tools/roads/test/trees-test.osm "$RUNNER_TEMP/trees-test.bin" \
             --date 20261210 --verify
-          cmp "$RUNNER_TEMP/trees-test.bin" app/src/test/resources/trees-test.bin
+          cmp "$RUNNER_TEMP/trees-test.bin" core/src/test/resources/trees-test.bin
           python tools/roads/build_places.py tools/roads/test/places-test.osm "$RUNNER_TEMP/places-test.bin" \
             --date 20261211 --verify
-          cmp "$RUNNER_TEMP/places-test.bin" app/src/test/resources/places-test.bin
-          cmp "$RUNNER_TEMP/roads-test.bin" app/src/test/resources/roads-test.bin
+          cmp "$RUNNER_TEMP/places-test.bin" core/src/test/resources/places-test.bin
+          cmp "$RUNNER_TEMP/roads-test.bin" core/src/test/resources/roads-test.bin
           python tools/roads/build_roads.py tools/roads/test/roads-test.osm "$RUNNER_TEMP/cycle-test.bin" \
             --date 20261209 --index flex_mem --verify --cycleways
-          cmp "$RUNNER_TEMP/cycle-test.bin" app/src/test/resources/cycle-test.bin
+          cmp "$RUNNER_TEMP/cycle-test.bin" core/src/test/resources/cycle-test.bin
           python tools/roads/build_roads.py tools/roads/test/roads-test.osm "$RUNNER_TEMP/sidewalk-test.bin" \
             --date 20261210 --index flex_mem --verify --sidewalks
-          cmp "$RUNNER_TEMP/sidewalk-test.bin" app/src/test/resources/sidewalk-test.bin
+          cmp "$RUNNER_TEMP/sidewalk-test.bin" core/src/test/resources/sidewalk-test.bin
           python tools/roads/build_signs.py tools/roads/test/signs-test.json tools/roads/test/gemeenten-test.json \
-            app/src/test/resources/roads-test.bin "$RUNNER_TEMP/signs-test.bin" --date 20261209 --verify
-          cmp "$RUNNER_TEMP/signs-test.bin" app/src/test/resources/signs-test.bin
+            core/src/test/resources/roads-test.bin "$RUNNER_TEMP/signs-test.bin" --date 20261209 --verify
+          cmp "$RUNNER_TEMP/signs-test.bin" core/src/test/resources/signs-test.bin
           python tools/roads/build_garages.py --self-test
           python tools/roads/test/test_wkd.py
 

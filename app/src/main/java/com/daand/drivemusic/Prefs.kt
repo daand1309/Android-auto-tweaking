@@ -734,10 +734,8 @@ class Prefs(context: Context) {
         get() = sp.getString("car_name", "ASX") ?: "ASX"
         set(v) = sp.edit().putString("car_name", v).apply()
 
-    /** Unused since Drive Mode's intro screen went (8 Dec 2026, it fades in now); kept so old settings files still load. */
-    var showSplash: Boolean
-        get() = sp.getBoolean("show_splash", true)
-        set(v) = sp.edit().putBoolean("show_splash", v).apply()
+    // Keys that old settings files may still hold: read once (a restore keeps only what `restorable` lists, so
+    // these are skipped) and then ignored, with no getter. "show_splash" (Drive Mode's intro screen went 8 Dec 2026).
 
     /** Music app + version seen on the previous drive, to spot Morphe updates/renames. */
     var lastSeenMusicApp: String
@@ -800,7 +798,7 @@ class Prefs(context: Context) {
         "fuel_type_by_user" to "bool", "show_turntable" to "bool", "prefer_own_photo" to "bool", "weather_ask" to "bool", "greeting_short" to "bool",
         "announce_song" to "bool", "auto_open_drive_mode" to "bool", "auto_resume" to "bool", "auto_start" to "bool",
         "auto_update" to "bool", "greeting" to "bool", "greeting_dutch" to "bool", "pause_on_disconnect" to "bool",
-        "remember_parking" to "bool", "road_conditions" to "bool", "set_volume" to "bool", "show_splash" to "bool",
+        "remember_parking" to "bool", "road_conditions" to "bool", "set_volume" to "bool",
         "weather" to "bool", "updates_weather" to "bool", "updates_news" to "bool", "ask_before_updates" to "bool",
         "obd_enabled" to "bool", "service_reminder_on" to "bool", "cloud_voice_on" to "bool", "obd_unplug_reminder" to "bool", "animations" to "bool", "door_chime" to "bool", "real_road" to "bool", "buildings_3d" to "bool", "traffic_lights" to "bool", "traffic_jams" to "bool", "parking" to "bool", "land_areas" to "bool", "trees" to "bool", "places" to "bool", "road_markings" to "bool", "cycle_paths" to "bool", "sidewalks" to "bool", "road_signs" to "bool", "gear_advice" to "bool", "learn_routes" to "bool", "obd_warmup" to "bool", "obd_fuel" to "bool",
         "resume_delay" to "int", "start_delay" to "int", "volume_pct" to "int", "obd_ready_s" to "int", "service_km" to "int", "service_months" to "int", "service_sync_km" to "int", "service_sync_days" to "int",

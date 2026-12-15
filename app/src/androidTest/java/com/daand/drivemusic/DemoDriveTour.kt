@@ -35,7 +35,7 @@ class DemoDriveTour {
 
     @Test fun theDemoDrivesAndStopsWithTheScreen() {
         shell("mkdir -p /data/local/tmp/screens"); shell("settings put secure immersive_mode_confirmations confirmed")
-        Prefs(ctx).apply { autoOpenDriveMode = false; showSplash = false }
+        Prefs(ctx).apply { autoOpenDriveMode = false }
         ctx.startActivity(Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         var tries = 0
         while (driveMode() == null && tries++ < 50) SystemClock.sleep(200)

@@ -56,7 +56,6 @@ class DriveFlowTest {
             setVolumeOnConnect = false
             greetingEnabled = false
             autoOpenDriveMode = false  // each test starts clean (one test switches this on)
-            showSplash = true
             greetingStyle = "sassy"
             obdEnabled = false
             animations = false   // steady timings: no launch/page animations in the way
@@ -345,7 +344,6 @@ class DriveFlowTest {
     @Test
     fun driveModePopsUpOverTheLockScreenWhenTheCarConnects() {
         prefs.autoOpenDriveMode = true
-        prefs.showSplash = false
         prefs.autoStart = false
         shell("pm grant ${ctx.packageName} android.permission.POST_NOTIFICATIONS")
         if (android.os.Build.VERSION.SDK_INT >= 34) shell("appops set ${ctx.packageName} USE_FULL_SCREEN_INTENT allow")
@@ -401,7 +399,6 @@ class DriveFlowTest {
     @Test
     fun driveModeOpensAgainOnTheNextDrive() {
         prefs.autoOpenDriveMode = true
-        prefs.showSplash = false
         prefs.autoStart = false
         shell("pm grant ${ctx.packageName} android.permission.POST_NOTIFICATIONS")
         if (android.os.Build.VERSION.SDK_INT >= 34) shell("appops set ${ctx.packageName} USE_FULL_SCREEN_INTENT allow")
@@ -472,7 +469,6 @@ class DriveFlowTest {
         ActivityScenario.launch(LogActivity::class.java).use { it.onActivity { a -> assertTrue(!a.isFinishing) } }
         // Drive Mode: skip the intro overlay and verify the control buttons actually have size
         // (a weighted-layout bug once made them collapse to zero height).
-        prefs.showSplash = false
         ActivityScenario.launch(DriveModeActivity::class.java).use { scenario ->
             SystemClock.sleep(600)  // let it lay out
             scenario.onActivity { a ->
@@ -491,7 +487,6 @@ class DriveFlowTest {
 
     @Test
     fun driveModeClosesWhenYouLeaveTheCarButNotWhenOpenedWhileParked() {
-        prefs.showSplash = false
         prefs.autoStart = false
         fun openDriveMode() = ctx.startActivity(
             android.content.Intent(ctx, DriveModeActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -543,7 +538,6 @@ class DriveFlowTest {
 
     @Test
     fun driveModeShowsBigRedAndGreenButtonsForAnUpdate() {
-        prefs.showSplash = false
         ctx.startActivity(android.content.Intent(ctx, DriveModeActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         waitFor("Drive Mode to open", 10_000) { driveModeResumed() }
         var answer: Boolean? = null
@@ -711,7 +705,6 @@ class DriveFlowTest {
     /** Drive Mode is full screen: no status bar, no navigation bar - and they go away again after showing. */
     @Test
     fun driveModeIsFullScreen() {
-        prefs.showSplash = false
         ctx.startActivity(android.content.Intent(ctx, DriveModeActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         waitFor("Drive Mode to open", 10_000) { driveModeResumed() }
         var a: DriveModeActivity? = null
@@ -735,7 +728,6 @@ class DriveFlowTest {
 
     @Test
     fun driveModeTabsSwipeBetweenMusicAndCar() {
-        prefs.showSplash = false
         ctx.startActivity(android.content.Intent(ctx, DriveModeActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         waitFor("Drive Mode to open", 10_000) { driveModeResumed() }
         var activity: DriveModeActivity? = null

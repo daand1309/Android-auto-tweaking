@@ -106,7 +106,6 @@ class PerfBaseline {
             prefs.animations = true
             prefs.obdEnabled = true
             shell("settings put global animator_duration_scale 1")
-            prefs.showSplash = false
             ObdManager.setLiveForTest(null)
             ctx.startActivity(Intent(ctx, DriveModeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             var tries = 0

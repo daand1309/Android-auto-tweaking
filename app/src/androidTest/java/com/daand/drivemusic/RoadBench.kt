@@ -89,7 +89,7 @@ class RoadBench {
         val p = Prefs(ctx)
         val before = listOf(p.realRoad, p.buildings3d, p.trafficLights, p.parking, p.roadMarkings, p.cyclePaths, p.roadSigns, p.landAreas, p.trees, p.sidewalks, p.places)
         try {
-            p.autoOpenDriveMode = false; p.showSplash = false
+            p.autoOpenDriveMode = false
             p.realRoad = true; p.buildings3d = true; p.trafficLights = true; p.parking = true; p.roadMarkings = true
             p.cyclePaths = true; p.roadSigns = true; p.landAreas = true; p.trees = true; p.sidewalks = true; p.places = true
             val roads = fetch(RoadPackStore)
@@ -230,7 +230,7 @@ class RoadBench {
         val p = Prefs(ctx)
         val before = listOf(p.realRoad, p.buildings3d, p.trafficLights, p.parking, p.roadMarkings, p.cyclePaths, p.roadSigns, p.landAreas, p.trees, p.sidewalks, p.places)
         try {
-            p.autoOpenDriveMode = false; p.showSplash = false
+            p.autoOpenDriveMode = false
             p.realRoad = true; p.buildings3d = true; p.trafficLights = true; p.parking = true; p.roadMarkings = true
             p.cyclePaths = true; p.roadSigns = true; p.landAreas = true; p.trees = true; p.sidewalks = true; p.places = true
             for ((what, store) in listOf("road map" to RoadPackStore, "traffic lights" to SignalPackStore, "buildings" to BuildingPackStore,

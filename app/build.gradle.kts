@@ -51,6 +51,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // The map test packs live with the core tests; the app's own tests read the same files.
+    sourceSets.getByName("test").resources.srcDir("../core/src/test/resources")
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
@@ -61,17 +63,24 @@ android {
             test.systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
         }
     }
+    // New lint issues fail the build; the ones already there are recorded in lint-baseline.xml.
+    lint {
+        baseline = file("lint-baseline.xml")
+        warningsAsErrors = true
+    }
     kotlinOptions {
         jvmTarget = "17"
     }
 }
 
 dependencies {
+    implementation(project(":core"))
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.car.app:app:1.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation(testFixtures(project(":core")))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     testImplementation("org.robolectric:robolectric:4.14.1") {
         // Large native runtime only needed for SQLite/graphics tests; we use legacy mode instead.

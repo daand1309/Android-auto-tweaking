@@ -47,7 +47,7 @@ class ScreenshotTour {
             obdEnabled = true; obdDeviceName = "Android-Vlink"; obdDevice = "00:11:22:33:44:55"
             weatherPlace = "Noordwijk"; lastWeatherSummary = "6° · light rain · 70% rain"; lastWeatherAt = System.currentTimeMillis()
             lastDrive = "Thu 12 Nov 17:40 - 23 min, 1 pause(s), 1 auto-resume(s)\nCar: 18.4 km · 6.3 L/100km · 1.16 L used"
-            showSplash = false; autoOpenDriveMode = false; followTopic = "kabinet, coalitie, jetten"
+            autoOpenDriveMode = false; followTopic = "kabinet, coalitie, jetten"
             followUntil = System.currentTimeMillis() + 86_400_000L
         }
         Prefs(ctx).apply { fuelPrice = 2.05; tankLitres = 60.0 }

@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "DriveMusic"
-include(":app")
+include(":app", ":core")

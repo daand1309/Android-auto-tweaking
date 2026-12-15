@@ -48,7 +48,7 @@ class LargeTextTest {
             weatherPlace = "Noordwijk"; lastWeatherSummary = "6° · light rain · 70% rain"
             lastWeatherAt = System.currentTimeMillis()
             lastDrive = "Thu 12 Nov 17:40 - 23 min, 1 pause(s), 1 auto-resume(s)\nCar: 18.4 km · 6.3 L/100km · 1.16 L used"
-            showSplash = false; animations = false; fuelPrice = 2.05; tankLitres = 60.0
+            animations = false; fuelPrice = 2.05; tankLitres = 60.0
         }
         TripHistory.clear(ctx)
         val now = System.currentTimeMillis()

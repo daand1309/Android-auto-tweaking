@@ -91,13 +91,15 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests (Robolectric)
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: ./gradlew :core:test testDebugUnitTest --no-daemon
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-results
-          path: app/build/reports/tests/
+          path: |
+            app/build/reports/tests/
+            core/build/reports/tests/
 
   emulator-tests:
     runs-on: ubuntu-latest
