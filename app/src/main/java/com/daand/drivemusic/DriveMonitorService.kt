@@ -275,6 +275,7 @@ class DriveMonitorService : NotificationListenerService() {
         com.daand.drivemusic.obd.ObdManager.onLinked = null
         com.daand.drivemusic.obd.ObdManager.stop()
         cancelStart()
+        brain.startActive = false   // the brain's copy of "a start is running" (not via Command.CancelStart: that runs after BeginStart's flag is set)
         handler.removeCallbacksAndMessages(null)  // includes updateCheck and any delayed greeting/start
         timers.clear()
         carConnection?.type?.removeObserver(carObserver)
@@ -651,7 +652,6 @@ class DriveMonitorService : NotificationListenerService() {
     private fun cancelStart() {
         startRunnable?.let { handler.removeCallbacks(it) }
         startRunnable = null
-        brain.startActive = false   // the brain's copy of "a start is running" (cleanup() calls this directly)
     }
 
     /**
