@@ -5,7 +5,6 @@ import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.provider.Settings
 import com.daand.drivemusic.*
 
 /** Drive Mode settings: opening, the road map and its layers, map downloads. */

@@ -3,10 +3,8 @@ package com.daand.drivemusic.ui.pages
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
 import com.daand.drivemusic.*
 
 /** The welcome: switches, name, birthday, weather place, news and the follow-a-story question. */

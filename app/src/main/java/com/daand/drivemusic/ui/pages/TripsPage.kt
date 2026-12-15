@@ -2,8 +2,6 @@ package com.daand.drivemusic.ui.pages
 
 import android.annotation.SuppressLint
 import android.app.AlertDialog
-import android.content.Intent
-import android.provider.Settings
 import com.daand.drivemusic.*
 
 /** Trips: the history, costs, and the fuel price they use (looked up here, also when the app opens). */

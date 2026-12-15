@@ -214,7 +214,6 @@ open class PageKit(val host: PageHost) {
         }
     })
 
-    /** Title row for a sub-page with a back arrow. */
     /** The page's header: the home icon grown up - back, icon, name and the same state line as on Home. */
     fun pageHeader(back: Page = Page.HOME, icon: LineIcon.Kind? = null, state: String? = null) {
         group = null
@@ -393,6 +392,7 @@ open class PageKit(val host: PageHost) {
         })
     })
 
+    /** A label over a value, in a card. */
     fun statRow(label: String, value: String) = addRow(LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
         background = null
@@ -402,8 +402,6 @@ open class PageKit(val host: PageHost) {
         addView(TextView(ctx).apply { text = value; textSize = 16f; setTextColor(Style.TEXT); setPadding(0, dp(2), 0, 0) })
     })
 
-
-    /** A label over a value, in a card - for the trips page. */
     /**
      * The live report as cards - one per group (Engine, Air & fuel, ...) with the label left and the value
      * right-aligned, instead of a wall of "Label: value" text. Lines that aren't "Label: value" stay text.
