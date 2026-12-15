@@ -54,8 +54,6 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         set(v) { field = v; invalidate() }
     internal var labels: Map<String, DriveCar.Label> = emptyMap()
     internal var glowColor = 0
-    /** Shown opacity per spot (0..1), eased towards seen / hidden. */
-    private val shown = HashMap<String, Float>()
     private var stillSince = 0L
     private var lastSpeed: Int? = null
     private var speedSeenAt = 0L
@@ -89,21 +87,13 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** Steering wheel angle in degrees (left = +, null = straight): bends the reversing guide lines once wired up. */
     var steeringDeg: Float? = null
         set(v) { if (v != field) { field = v; if (rev > 0f) invalidate() } }
-    private val lampPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD)
-    }
     internal val d = resources.displayMetrics.density
     internal val kit = SceneKit(d)
     internal val eggs = EggsLayer(this)
     internal val doorsLayer = DoorsLayer(this)
-
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1f * d; style = Paint.Style.STROKE }
-    private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = 14 * resources.displayMetrics.scaledDensity; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        fontFeatureSettings = Style.TABULAR
-    }
+    internal val lamps = LampsLayer(this)
+    internal val chips = ChipsLayer(this)
+    internal val callouts = LabelsLayer(this)
 
     init {
         contentDescription = "Your car in 3D with live values. Drag sideways to turn it."
@@ -230,7 +220,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             if (bay > 0.01f) drawBay(canvas, dst, gr, frame, bay)
             drawScene(canvas, dst, gr, frame, roadShown * (1f - bay), parkShown)
         }
-        drawGlow(canvas, dst)
+        lamps.drawGlow(canvas, dst)
     }
 
     private val roadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = com.daand.drivemusic.drive.DriveCar3DViewColors.ROAD }
@@ -240,11 +230,6 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** Lane lines of the roads around: the route's dash colour, fainter. */
     private val aroundLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.BUTT; color = DASH_COLOR; alpha = 120; strokeWidth = 2.5f * d }
     private val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.BUTT; color = DASH_COLOR }
-    // Reused every frame by drawOver (no new collections while the car is animating).
-    private val shownLabels = HashMap<String, DriveCar.Label>()
-    private val hiddenDoors = ArrayList<String>()
-    private val placed = ArrayList<RectF>()
-    private val pinOrder: List<String> by lazy { listOf(DriveCar.ROOF, DriveCar.BONNET, DriveCar.REAR) + DriveCar.DOORS }
 
     /** The road around the car in model units (see [roadGeometry]): rebuilt when the road source has news. */
     private class RoadGeo(val centreM: FloatArray, val layout: com.daand.drivemusic.drive.RoadLayout,
@@ -1059,234 +1044,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
 
     override fun drawOnCar(canvas: Canvas, dst: RectF, frame: Int) = doorsLayer.draw(canvas, dst, frame)
 
-    private var glowShaderColor = 0
-    /** Lamp gradients drawn once on a unit circle per colour pair and brightness step, then scaled into place. */
-    private val lampShaders = HashMap<Triple<Int, Int, Int>, Shader>()
-
-    // ---- The street the car is on, small and grey under the car (owner, 9 Dec 2026: to compare real drives) ----
-    private var streetShown = 0f
-    private var streetLabel = ""
-    private val streetText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Style.TEXT2; textAlign = Paint.Align.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setShadowLayer(4f * resources.displayMetrics.density, 0f, 0f, Style.BG)
-    }
-
-    /**
-     * The map's name for the street under the car, centred at the bottom of the car's picture. A new name fades the
-     * old one out first, then in (no flicker of a junction's side road: it is the matched road's own name).
-     */
-    private fun drawStreetName(canvas: Canvas, dst: RectF) {
-        val name = roadNow?.takeIf { it.fromMap && roadShown > 0.5f }?.streetName
-        val target = if (name != null && name == streetLabel) 1f else 0f
-        if (name != null && name != streetLabel && streetShown <= 0.02f) streetLabel = name
-        streetShown = if (Motion.enabled) (streetShown + (target - streetShown) * fk(0.15f)).let { if (Math.abs(it - target) < 0.02f) target else it }
-            else { if (name != null) streetLabel = name; if (name != null) 1f else 0f }
-        if (streetShown != target || (name != null && name != streetLabel)) invalidate()
-        if (streetShown <= 0.01f || streetLabel.isEmpty()) return
-        streetText.textSize = 13f * resources.displayMetrics.scaledDensity
-        streetText.alpha = (streetShown * 230).toInt()
-        val maxW = dst.width() * 0.8f
-        if (streetFitFor != streetLabel || streetFitW != maxW) {
-            streetFit = android.text.TextUtils.ellipsize(streetLabel, android.text.TextPaint(streetText), maxW,
-                android.text.TextUtils.TruncateAt.END).toString()
-            streetFitFor = streetLabel; streetFitW = maxW
-        }
-        canvas.drawText(streetFit, dst.centerX(), minOf(dst.bottom, height.toFloat()) - 10f * d, streetText)
-    }
-    private var streetFit = ""
-    private var streetFitFor = ""
-    private var streetFitW = 0f
-
-    // ---- The speed limit from the road map: a round Dutch road sign in the corner ----
-    private var limitShown = 0f
-    private var limitKmh = 0
-    private val signFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF4F4F2.toInt() }
-    private val signRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = SIGN_RED }
-    private val signText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF16181B.toInt(); textAlign = Paint.Align.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
-
-    /** The map's limit for the road the car is on, top left; fades in and out with the map. Over it: a red ring that fills. */
-    private fun drawSpeedLimit(canvas: Canvas) {
-        val want = roadNow?.speedLimitKmh?.takeIf { it in 5..130 && roadShown > 0.5f } ?: 0
-        if (want > 0) limitKmh = want
-        val target = if (want > 0) 1f else 0f
-        limitShown = if (Motion.enabled) (limitShown + (target - limitShown) * fk(0.12f)).let { if (Math.abs(it - target) < 0.02f) target else it } else target
-        if (limitShown != target) invalidate()
-        if (limitShown <= 0.01f || limitKmh <= 0) return
-        val r = 22f * d
-        val cx = 16f * d + r; val cy = 16f * d + r
-        val a = (limitShown * 255).toInt()
-        val over = speedKmh > limitKmh + 4
-        signFill.alpha = a
-        canvas.drawCircle(cx, cy, r, signFill)
-        signRing.alpha = a
-        signRing.strokeWidth = (if (over) 6.5f else 4.5f) * d
-        canvas.drawCircle(cx, cy, r - signRing.strokeWidth / 2, signRing)
-        signText.alpha = a
-        signText.textSize = (if (limitKmh >= 100) 15f else 18f) * resources.displayMetrics.scaledDensity
-        canvas.drawText(limitKmh.toString(), cx, cy - (signText.ascent() + signText.descent()) / 2, signText)
-    }
-
-    // ---- The next traffic light: a small chip under the speed limit, "120 m" ----
-    private var chipShown = 0f
-    private var chipM = 0
-    private var chipLabel = ""
-    private val chipBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE61A1D21.toInt() }
-    private val chipIcon = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFFE6E8EB.toInt() }
-    private val chipText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFE6E8EB.toInt(); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
-    private val chipRect = RectF()
-
-    /**
-     * How far the next traffic light on the road is, top left under the speed limit sign: a line-drawn traffic
-     * light and the distance (rounded to 10 m, to 50 m further out). Fades in and out with the map.
-     */
-    private fun drawSignalChip(canvas: Canvas) {
-        val next = roadNow?.nextSignal?.takeIf { roadShown > 0.5f && it.aheadM in 0f..SIGNAL_SHOW_M }
-        if (next != null) DriveCar.signalDistance(next.aheadM).let { if (it != chipM) { chipM = it; chipLabel = "$it m" } }
-        val target = if (next != null) 1f else 0f
-        chipShown = if (Motion.enabled) (chipShown + (target - chipShown) * fk(0.12f)).let { if (Math.abs(it - target) < 0.02f) target else it } else target
-        if (chipShown != target) invalidate()
-        if (chipShown <= 0.01f) return
-        val a = (chipShown * 255).toInt()
-        // Under the speed sign, sliding up into its place as the sign fades out (not jumping).
-        val top = 16f * d + 52f * d * limitShown
-        val label = chipLabel
-        chipText.textSize = 15f * resources.displayMetrics.scaledDensity
-        val h = 32f * d
-        val w = 12f * d + 10f * d + 8f * d + chipText.measureText(label) + 12f * d
-        chipRect.set(16f * d, top, 16f * d + w, top + h)
-        chipBg.alpha = (chipShown * 0xE6).toInt()
-        canvas.drawRoundRect(chipRect, h / 2, h / 2, chipBg)
-        // The icon: a rounded box with three lamps, line-drawn like the app's other icons.
-        val ix = chipRect.left + 12f * d; val iy = top + 7f * d
-        chipIcon.alpha = a; chipIcon.strokeWidth = 1.5f * d
-        chipRect.set(ix, iy, ix + 10f * d, iy + 18f * d)
-        canvas.drawRoundRect(chipRect, 3f * d, 3f * d, chipIcon)
-        for (k in 0 until 3) canvas.drawCircle(ix + 5f * d, iy + (3.5f + 5.5f * k) * d, 1.6f * d, chipIcon)
-        chipText.alpha = a
-        canvas.drawText(label, ix + 10f * d + 8f * d, top + h / 2 - (chipText.ascent() + chipText.descent()) / 2, chipText)
-    }
-
-    // ---- A live traffic jam ahead (NDW): a chip under the others, "Jam in 2.4 km · +14 min" ----
-    private var jamShown = 0f
-    private var jamLabel = ""
-    private var jamKey = ""
-    private var jamColor = Style.DANGER
-    private val jamDot = Paint(Paint.ANTI_ALIAS_FLAG)
-
-    private fun drawJamChip(canvas: Canvas) {
-        val j = roadNow?.jam?.takeIf { roadShown > 0.5f }
-        if (j != null) {
-            val tj = com.daand.drivemusic.traffic.TrafficJams
-            val delay = if (j.delayS >= 60) " · +${Math.round(j.delayS / 60f)} min" else ""
-            // Rounded calmly (the label changes every 100 m at most, not every frame).
-            val label = if (j.inJam) (if (dutch) "File · nog ${tj.distance(j.lengthM.toFloat(), true)}" else "Jam · ${tj.distance(j.lengthM.toFloat(), false)} to go")
-                else (if (dutch) "File over ${tj.distance(j.aheadM, true)}" else "Jam in ${tj.distance(j.aheadM, false)}") + delay
-            if (label != jamKey) { jamKey = label; jamLabel = label }
-            jamColor = if (j.kind == com.daand.drivemusic.traffic.Jam.SLOW) Style.AMBER else Style.DANGER
-        }
-        val target = if (j != null) 1f else 0f
-        jamShown = if (Motion.enabled) (jamShown + (target - jamShown) * fk(0.12f)).let { if (Math.abs(it - target) < 0.02f) target else it } else target
-        if (jamShown != target) invalidate()
-        if (jamShown <= 0.01f) return
-        val a = (jamShown * 255).toInt()
-        // Under the speed sign and the traffic-light chip, moving up as they go.
-        val top = 16f * d + 52f * d * limitShown + 40f * d * chipShown
-        chipText.textSize = 15f * resources.displayMetrics.scaledDensity
-        val h = 32f * d
-        val w = 12f * d + 10f * d + 8f * d + chipText.measureText(jamLabel) + 12f * d
-        chipRect.set(16f * d, top, 16f * d + w, top + h)
-        chipBg.alpha = (jamShown * 0xE6).toInt()
-        canvas.drawRoundRect(chipRect, h / 2, h / 2, chipBg)
-        // The icon: a short queue, three cars nose to tail (the status colour: red standing, amber slow).
-        jamDot.color = jamColor; jamDot.alpha = a
-        val ix = chipRect.left + 12f * d; val cy = top + h / 2
-        for (k in 0 until 3) {
-            chipRect.set(ix, cy - 8f * d + k * 6f * d, ix + 10f * d, cy - 4f * d + k * 6f * d)
-            canvas.drawRoundRect(chipRect, 1.5f * d, 1.5f * d, jamDot)
-        }
-        chipText.alpha = a
-        canvas.drawText(jamLabel, ix + 10f * d + 8f * d, top + h / 2 - (chipText.ascent() + chipText.descent()) / 2, chipText)
-    }
-
-    // ---- A garage near with live free spaces (RDW): a chip under the others, "P Forum · 11 free" ----
-    private var garageShown = 0f
-    private var garageLabel = ""
-    private var garageColor = Style.GREEN
-    private val garageSign = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val garageP = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Ui.MEDIUM }
-
-    private fun drawGarageChip(canvas: Canvas) {
-        val gn = roadNow?.garage?.takeIf { roadShown > 0.5f }
-        if (gn != null) {
-            garageLabel = gn.label(dutch)
-            garageColor = when { gn.noRoom -> Style.DANGER; gn.nearlyFull -> Style.AMBER; else -> Style.GREEN }
-        }
-        val target = if (gn != null) 1f else 0f
-        garageShown = if (Motion.enabled) (garageShown + (target - garageShown) * fk(0.12f)).let { if (Math.abs(it - target) < 0.02f) target else it } else target
-        if (garageShown != target) invalidate()
-        if (garageShown <= 0.01f) return
-        val a = (garageShown * 255).toInt()
-        // Under the speed sign, the traffic-light chip and the jam chip, moving up as they go.
-        val top = 16f * d + 52f * d * limitShown + 40f * d * chipShown + 40f * d * jamShown
-        chipText.textSize = 15f * resources.displayMetrics.scaledDensity
-        val h = 32f * d
-        // At most just over half the view wide (it ran into the fuel chip on the right): a long garage name is cut
-        // with an ellipsis, the free spaces after it always kept.
-        val maxText = width * 0.56f - (12f + 16f + 8f + 12f) * d
-        val label = fitLabel(garageLabel, maxText)
-        val w = 12f * d + 16f * d + 8f * d + chipText.measureText(label) + 12f * d
-        chipRect.set(16f * d, top, 16f * d + w, top + h)
-        chipBg.alpha = (garageShown * 0xE6).toInt()
-        canvas.drawRoundRect(chipRect, h / 2, h / 2, chipBg)
-        // The icon: a small parking sign, "P" in a rounded square in the status colour (green room, amber nearly full, red full).
-        val ix = chipRect.left + 12f * d; val cy = top + h / 2
-        garageSign.color = garageColor; garageSign.alpha = a
-        chipRect.set(ix, cy - 8f * d, ix + 16f * d, cy + 8f * d)
-        canvas.drawRoundRect(chipRect, 3f * d, 3f * d, garageSign)
-        garageP.color = Style.BG; garageP.alpha = a; garageP.textSize = 12f * resources.displayMetrics.scaledDensity
-        canvas.drawText("P", ix + 8f * d, cy - (garageP.ascent() + garageP.descent()) / 2, garageP)
-        chipText.alpha = a
-        canvas.drawText(label, ix + 16f * d + 8f * d, cy - (chipText.ascent() + chipText.descent()) / 2, chipText)
-    }
-
-    /** [text] within [maxW] in [chipText]: the part before the last " · " shortened with an ellipsis, the rest kept. */
-    private fun fitLabel(text: String, maxW: Float): String {
-        if (maxW <= 0f || chipText.measureText(text) <= maxW) return text
-        val cut = text.lastIndexOf(" · ")
-        val tail = if (cut > 0) text.substring(cut) else ""
-        val head = if (cut > 0) text.substring(0, cut) else text
-        val room = maxW - chipText.measureText(tail) - chipText.measureText("…")
-        if (room <= 0f) return text
-        val n = chipText.breakText(head, true, room, null)
-        return head.substring(0, n).trimEnd() + "…" + tail
-    }
-
     /** Rainbow road: the ground under the car cycles through the colours for a while. False (nothing) when moving. */
     fun rainbow(): Boolean = eggs.rainbow()
     /** Turbo: stars streak past behind the car for a while (parked). */
     fun warp() = eggs.warp()
-
-    private fun drawGlow(canvas: Canvas, dst: RectF) {
-        val glowColor = eggs.rainbowNow() ?: glowColor
-        if (glowColor == 0) return
-        // Under the wheels (the frames keep a margin of shadow below the car), not cut off by the view's edge.
-        val cx = dst.centerX(); val cy = dst.bottom - dst.height() * 0.2f
-        val rx = dst.width() * 0.42f; val ry = dst.height() * 0.12f
-        // The same colour as last time: keep its gradient (a new one every frame while driving is wasted work).
-        if (glowShaderColor != glowColor || glowPaint.shader == null) {
-            glowPaint.shader = RadialGradient(0f, 0f, 1f, intArrayOf((glowColor and 0xFFFFFF) or (0x88 shl 24), (glowColor and 0xFFFFFF) or (0x33 shl 24), 0),
-                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-            glowShaderColor = glowColor
-        }
-        canvas.save()
-        canvas.translate(cx, cy); canvas.scale(rx, ry)
-        canvas.drawCircle(0f, 0f, 1f, glowPaint)
-        canvas.restore()
-    }
 
     override val pinchEnabled get() = showRoad
     override val birdsAllowed get() = roadNow?.fromMap == true
@@ -1301,131 +1062,16 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             roadGeometry(android.os.SystemClock.uptimeMillis())
             birdsEye.draw(canvas, width.toFloat(), height.toFloat(), b, Style.BG, Style.TEXT, roadNow ?: r,
                 signalMoved() * DriveCar.METRES_PER_UNIT.toFloat(), d, b)
-            drawChips(canvas, dst)
+            chips.draw(canvas, dst)
         }
-    }
-
-    private fun drawChips(canvas: Canvas, dst: RectF) {
-        if (showRoad) { drawSpeedLimit(canvas); drawSignalChip(canvas); drawJamChip(canvas); drawGarageChip(canvas); drawStreetName(canvas, dst) }
     }
 
     private fun drawOverCar(canvas: Canvas, dst: RectF, pos: Float) {
         eggs.drawSnow(canvas)
-        if (birdsAmount <= 0.01f || roadNow == null) drawChips(canvas, dst)   // else drawn over the bird's-eye map in drawOver
+        if (birdsAmount <= 0.01f || roadNow == null) chips.draw(canvas, dst)   // else drawn over the bird's-eye map in drawOver
         if (anchors.isEmpty()) return
-        var settling = false
-        // Lamps first (under the labels). Power on: taillights, then the headlights sweep up after them.
-        val now = System.currentTimeMillis()
-        fun ease(cur: Float, target: Float, step: Float): Float {
-            if (!Motion.enabled) return target
-            val st = step * frameK
-            val v = if (cur < target) minOf(target, cur + st) else maxOf(target, cur - st)
-            if (v != target) settling = true
-            return v
-        }
-        power = ease(power, if (powered) 1f else 0f, 0.035f)
-        val b = body
-        // The lamps from the body computer when it answers (taught 4 Dec: side lights, low and high beam,
-        // fogs); otherwise lit while the car is powered.
-        val known = b?.sideLights != null
-        val lit = b != null && (b.sideLights == true || b.dipped || b.highBeam == true || b.frontFog == true || b.rearFog == true)
-        lights = ease(lights, if (known) (if (lit) 1f else 0f) else power, 0.06f)
-        val beamTarget = when {
-            !known -> ((lights - 0.35f) / 0.65f).coerceIn(0f, 1f)
-            b?.highBeam == true || b?.dipped == true -> 1f
-            b?.sideLights == true || b?.frontFog == true -> 0.3f   // the small parking lamps in the headlight units
-            else -> 0f
-        }
-        beam = ease(beam, beamTarget, 0.06f)
-        high = ease(high, if (b?.highBeam == true) 1f else 0f, 0.08f)
-        wet = ease(wet, if (b?.wipers == true) 1f else 0f, 0.03f)
-        rev = ease(rev, if (b?.reverse == true) 1f else 0f, 0.1f)
-        lowGround = ease(lowGround, if (b?.dipped == true || b?.highBeam == true) 1f else 0f, 0.06f)
-        fogGround = ease(fogGround, if (b?.frontFog == true) 1f else 0f, 0.08f)
-        val hintOn = blinkers.left != blinkers.right
-        if (hintOn) {
-            hintSide = if (blinkers.left) 1 else -1
-            val sideRoad = roadNow?.sideRoadThatWay(blinkers.left, DriveCar.TURN_MAP_AHEAD_M)
-            hintTurn = DriveCar.indicatorHint(blinkers.left, blinkers.right, speedKmh, sideRoad) == DriveCar.IndicatorHint.TURN
-        }
-        hintShown = ease(hintShown, if (hintOn) 1f else 0f, 0.12f)
-        if (moving() && hintShown > 0f) settling = true   // the chevrons run ahead
-        val braking = b?.brake ?: (now < brakeUntil)
-        brake = ease(brake, if (braking) 1f else 0f, 0.15f)
-        if (b?.brake == null && now < brakeUntil) settling = true
-        val red = 0xFFFF8070.toInt(); val deepRed = 0xFFFF2A1A.toInt()
-        if (lights > 0f || brake > 0f || b?.reverse == true) {
-            val tail = (lights / 0.6f).coerceAtMost(1f)
-            // High beam: a wider, whiter glow than low beam.
-            for (k in DriveCar.HEADLIGHTS) anchors[k]?.let { DriveCar.spotAt(it, pos) }?.let { sp ->
-                lamp(canvas, dst, sp, DriveCar.lampLevel(sp, beam), 0.09f * (1 + 0.4f * high),
-                    if (high > 0.5f) 0xFFFFFFFF.toInt() else 0xFFFFF6E8.toInt(), if (high > 0.5f) 0xFFE8F0FF.toInt() else 0xFFFFD9A0.toInt())
-            }
-            for (k in DriveCar.TAILLIGHTS) anchors[k]?.let { DriveCar.spotAt(it, pos) }?.let { sp ->
-                lamp(canvas, dst, sp, DriveCar.lampLevel(sp, 1f) * maxOf(tail * 0.55f, brake), 0.05f * (1 + 0.45f * brake), red, deepRed)
-                if (b?.reverse == true) lamp(canvas, dst, sp, DriveCar.lampLevel(sp, 1f) * 0.8f, 0.035f, 0xFFFFFFFF.toInt(), 0xFFE8F0FF.toInt())
-            }
-            if (brake > 0f) anchors[DriveCar.HIGH_BRAKE]?.let { DriveCar.spotAt(it, pos) }?.let { sp ->
-                lamp(canvas, dst, sp, DriveCar.lampLevel(sp, 1f) * brake, 0.04f, red, deepRed)
-            }
-        }
-        // Indicators: amber, blinking at the car's own pace (about 85 a minute), front and back of that side.
-        if (blinkers.left || blinkers.right) {
-            val lit = (now / 350) % 2 == 0L
-            if (lit) for ((side, on) in listOf(DriveCar.LEFT_LAMPS to blinkers.left, DriveCar.RIGHT_LAMPS to blinkers.right)) if (on)
-                for (k in side) anchors[k]?.let { DriveCar.spotAt(it, pos) }?.let { sp ->
-                    lamp(canvas, dst, sp, DriveCar.lampLevel(sp, 1f), 0.055f, 0xFFFFE0A0.toInt(), DriveCar.AMBER)
-                }
-            // Not every frame: a redraw at the next on/off switch is enough (and lets the screen settle in between).
-            postInvalidateDelayed(350 - now % 350)
-        }
-        // The road moving, the engine trembling, the road fading in or out: draw again next frame.
-        if (moving() && ((roadShown > 0f && speedKmh > 0) || (powered && rpm != null) || (roadShown > 0f && roadShown < 1f) ||
-                (parkShown > 0f && parkShown < 1f) || (speedKmh > 0 && bayOffset in 0f..DriveCar.BAY_FADE - 0.001f))) settling = true
-        // Open doors: an amber glow on the door; a door out of sight (the other side) is named on the roof instead.
-        shownLabels.clear(); shownLabels.putAll(labels); hiddenDoors.clear(); placed.clear()
-        for (k in DriveCar.DOORS) {
-            if (k !in labels) continue
-            val sp = anchors[k]?.let { DriveCar.spotAt(it, pos) }
-            if (sp == null || !sp.seen) { shownLabels.remove(k); hiddenDoors += labels.getValue(k).text; continue }
-            // The door itself swings open on the car: no marker needed (only without the door pictures).
-            if (doorsLayer.doors?.parts?.keys?.any { CarDoors.spotOf(it) == k } != true) lamp(canvas, dst, sp, 0.75f, 0.07f, 0xFFFFE0A0.toInt(), DriveCar.AMBER)
-        }
-        if (hiddenDoors.isNotEmpty()) shownLabels[DriveCar.ROOF] = DriveCar.Label(hiddenDoors.joinToString(" · "), DriveCar.AMBER)
-        if (shownLabels.isEmpty() || labelAlpha <= 0f) { if (settling) postInvalidateOnAnimation(); return }
-        // Roof first (top middle), then the sides: later labels move down out of the way of earlier ones.
-        for (key in pinOrder) {
-            val label = shownLabels[key] ?: continue
-            val spot = anchors[key]?.let { DriveCar.spotAt(it, pos) } ?: continue
-            val target = if (spot.seen) 1f else 0f
-            val a0 = shown[key] ?: target
-            val a = if (Motion.enabled) a0 + (target - a0) * fk(0.35f) else target
-            shown[key] = if (Math.abs(a - target) < 0.02f) target else a.also { settling = true }
-            if (a < 0.02f) continue
-            val px = dst.left + spot.x * dst.width(); val py = dst.top + spot.y * dst.height()
-            val tw = text.measureText(label.text)
-            val padH = 11 * d; val h = 28 * d
-            val w = tw + 2 * padH
-            val r = when (key) {
-                DriveCar.ROOF -> RectF(px - w / 2, py - h - 18 * d, px + w / 2, py - 18 * d)
-                else -> if (spot.x < 0.5f) RectF(px - 28 * d - w, py - h - 14 * d, px - 28 * d, py - 14 * d)
-                        else RectF(px + 28 * d, py - h - 14 * d, px + 28 * d + w, py - 14 * d)
-            }
-            // Keep it on screen and clear of the labels already drawn.
-            r.offset(maxOf(0f, 4 * d - r.left) - maxOf(0f, r.right - (width - 4 * d)), maxOf(0f, 2 * d - r.top))
-            for (o in placed) if (RectF.intersects(o, r)) r.offset(0f, o.bottom - r.top + 4 * d)
-            placed += r
-            val alpha = (a * labelAlpha * 255).toInt()
-            // Like Tesla's callouts: just the words and a hairline down to the spot - no bubble. A soft shadow
-            // keeps the words readable where they cross the car or the road.
-            line.color = Style.TEXT2; line.alpha = (alpha * 0.6f).toInt()
-            canvas.drawLine(px, py, px.coerceIn(r.left + padH, r.right - padH), r.bottom - 4 * d, line)
-            dot.color = label.color ?: Style.TEXT; dot.alpha = alpha; canvas.drawCircle(px, py, 2.4f * d, dot)
-            text.setShadowLayer(6 * d, 0f, 0f, Style.BG)
-            text.color = label.color ?: Style.TEXT; text.alpha = alpha
-            canvas.drawText(label.text, r.left + padH, r.centerY() - (text.descent() + text.ascent()) / 2, text)
-        }
-        if (settling) postInvalidateOnAnimation()
+        // Lamps first (under the labels), then the callouts over them.
+        callouts.draw(canvas, dst, pos, lamps.draw(canvas, dst, pos))
     }
 
     /** What the car looks like now, to carry on exactly so on the next screen (see [Handoff]). */
@@ -1559,22 +1205,4 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         @Volatile var toHome: Handoff? = null
     }
 
-    /** One lamp's glow, added onto the car: a bright core in [core], a halo in [halo], [size] of the car's width. */
-    private fun lamp(canvas: Canvas, dst: RectF, sp: DriveCar.Spot, level: Float, size: Float, core: Int, halo: Int) {
-        if (level < 0.02f) return
-        val x = dst.left + sp.x * dst.width(); val y = dst.top + sp.y * dst.height()
-        val r = dst.width() * size * (0.55f + 0.45f * sp.facing)
-        fun a(c: Int, f: Float) = (c and 0xFFFFFF) or ((f * 255).toInt().coerceIn(0, 255) shl 24)
-        val step = (level.coerceIn(0f, 1f) * 32).toInt()
-        val lv = step / 32f
-        val key = Triple(core, halo, step)
-        lampPaint.shader = lampShaders.getOrPut(key) {
-            RadialGradient(0f, 0f, 1f, intArrayOf(a(core, lv), a(halo, 0.55f * lv), a(halo, 0.18f * lv), 0),
-                floatArrayOf(0f, 0.18f, 0.5f, 1f), Shader.TileMode.CLAMP)
-        }
-        canvas.save()
-        canvas.translate(x, y); canvas.scale(r, r)
-        canvas.drawCircle(0f, 0f, 1f, lampPaint)
-        canvas.restore()
-    }
 }
