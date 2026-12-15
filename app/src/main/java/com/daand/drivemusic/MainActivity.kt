@@ -38,15 +38,16 @@ class MainActivity : Activity(), PageHost {
     private val helpPage by lazy { HelpPage(this) }
     private val backupPage by lazy { BackupPage(this) }
     private val themesPage by lazy { ThemesPage(this) }
+    private val issuesPage by lazy { IssuesPage(this) }
+    private val servicePage by lazy { ServicePage(this) }
+    internal val updatesPage by lazy { UpdatesPage(this) }
+    private val statsPage by lazy { StatsPage(this) }
 
     override lateinit var prefs: Prefs
     override lateinit var root: LinearLayout
     private lateinit var scroll: ScrollView
-    private var availableUpdate: Updater.Release? = null
-    private var updateBusy = false
     /** A fuel-price lookup is running (one at a time). */
     private var fuelPriceFetching = false
-    private var updateMessage = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,7 +134,7 @@ class MainActivity : Activity(), PageHost {
         handler.postDelayed(homeTick, 5000)
         // Quietly look for an update when the app is opened (at most every 6 hours).
         if (prefs.autoUpdateCheck && System.currentTimeMillis() - prefs.lastUpdateCheck > 6 * 60 * 60 * 1000L) {
-            checkForUpdate(silent = true)
+            updatesPage.checkForUpdate(silent = true)
         }
         // The price you pay for fuel, for the area you're in: refreshed when it's a few hours old.
         // (Counted from the last attempt too - a lookup that can't succeed must not retry on every open.)
@@ -145,6 +146,7 @@ class MainActivity : Activity(), PageHost {
 
     // ---------------------------------------------------------------- pages
 
+    override var group: LinearLayout? = null
     override var page = Page.HOME
         private set
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -304,16 +306,16 @@ class MainActivity : Activity(), PageHost {
             Page.GREETING -> renderGreeting()
             Page.VOICE -> renderVoice()
             Page.DRIVE_MODE -> renderDriveMode()
-            Page.UPDATES -> renderUpdates()
+            Page.UPDATES -> updatesPage.render()
             Page.HELP -> helpPage.render()
             Page.OBD -> renderObd()
-            Page.STATS -> renderStats()
+            Page.STATS -> statsPage.render()
             Page.TRIPS -> renderTrips()
             Page.CAR -> renderCar()
             Page.BACKUP -> backupPage.render()
             Page.THEMES -> themesPage.render()
-            Page.SERVICE -> renderService()
-            Page.ISSUES -> renderIssues()
+            Page.SERVICE -> servicePage.render()
+            Page.ISSUES -> issuesPage.render()
         }
         when (animateNext) { ENTER -> Motion.enter(root); BACK -> Motion.fadeIn(root) }
         animateNext = 0
@@ -392,7 +394,7 @@ class MainActivity : Activity(), PageHost {
     }
 
     private fun faultBox(): String {
-        val issues = watchIssues()
+        val issues = issuesPage.watchIssues()
         issues.firstOrNull { it.level == com.daand.drivemusic.obd.WatchList.Level.FAULT }?.code?.let { return it }
         return when {
             issues.isNotEmpty() -> "${issues.size} to watch"
@@ -407,7 +409,7 @@ class MainActivity : Activity(), PageHost {
             musicAppMissing = !MusicApps.isInstalled(packageManager, prefs.musicPackage),
             setupStepsLeft = setupItems().count { !it.ok && !it.label.contains("optional") },
             adapterQuestion = prefs.adapterPromptPending,
-            updateVersion = availableUpdate?.versionName,
+            updateVersion = updatesPage.availableUpdate?.versionName,
             faultCode = car?.codes?.firstOrNull(),
             fullScreenMissing = fullScreenMissing(),
         )
@@ -920,7 +922,7 @@ class MainActivity : Activity(), PageHost {
         val obd = com.daand.drivemusic.obd.ObdManager
         val live = obd.live()
         if (live != null) {
-            liveReport(com.daand.drivemusic.obd.CarStatusText.report(live, prefs.greetingDutch, obd.trip))
+            kit.liveReport(com.daand.drivemusic.obd.CarStatusText.report(live, prefs.greetingDutch, obd.trip))
             kit.text((obd.vin?.let { "VIN: $it · " } ?: "") + "${obd.supportedCount} values shared by your car")
         } else kit.text("Status: ${obd.status}. Values appear here while you drive.")
 
@@ -952,7 +954,7 @@ class MainActivity : Activity(), PageHost {
             }
         }
         fuelPriceSection()
-        serviceSection()
+        servicePage.serviceSection()
         batterySection()
 
         kit.header("Early warnings")
@@ -995,49 +997,6 @@ class MainActivity : Activity(), PageHost {
         kit.switch("When the engine has warmed up", prefs.obdWarmup) { prefs.obdWarmup = it }
         kit.switch("When fuel gets low", prefs.obdFuel) { prefs.obdFuel = it }
         kit.text("Fault codes are only read, never cleared - clearing hides a problem instead of fixing it.")
-    }
-
-    /**
-     * Car stats: the car's numbers - live while it answers, otherwise the last reading saved on the phone
-     * ([com.daand.drivemusic.obd.LastReading]), with how old it is.
-     */
-    private fun renderStats() {
-        kit.pageHeader()
-        val dutch = prefs.greetingDutch
-        val obd = com.daand.drivemusic.obd.ObdManager
-        val lr = com.daand.drivemusic.obd.LastReading
-        // Live only while the engine computer answers: the quiet rounds after the ignition went off are not a reading.
-        val live = obd.live()?.takeIf { lr.worthKeeping(it) }
-        val saved = live?.let { com.daand.drivemusic.obd.LastReading.Saved(it, obd.rangeKm(it)) } ?: lr.load(this)
-        if (saved == null) {
-            kit.text(if (dutch) (if (prefs.obdEnabled) "Nog geen meting bewaard. Na je volgende rit met de adapter blijven de " +
-                "laatste waarden van de auto (accu, brandstof, motortemperatuur en de rest) hier staan tussen ritten."
-                else "Hiervoor is een Bluetooth OBD-adapter nodig. Zet hem aan onder Car data; na een rit staan de laatste waarden hier.")
-            else if (prefs.obdEnabled) "No reading saved yet. After your next drive with the adapter, the car's last values " +
-                "(battery, fuel, engine temperature and everything else it shares) stay here between drives."
-                else "Needs a Bluetooth OBD adapter. Turn it on under Car data; after a drive the car's last values show here.")
-            kit.button("Open Car data") { go(Page.OBD) }
-            return
-        }
-        val at = saved.snapshot.at
-        kit.text(if (live != null) (if (dutch) "Live - de auto antwoordt nu." else "Live - the car is answering right now.")
-            else (if (dutch) "Laatst gelezen " else "Last read ") + lr.ago(System.currentTimeMillis() - at, dutch) + " · " +
-                java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(at)))
-        liveReport((if (dutch) "In één oogopslag" else "At a glance") + "\n" +
-            lr.glance(saved, dutch).joinToString("\n") { (k, v) -> "  $k: $v" })
-        // The changes are kept with the saved reading; while live, show the ones saved so far this drive.
-        val changes = if (live != null) lr.load(this) else saved
-        changes?.changesSince?.let { since ->
-            liveReport((if (dutch) "Sinds de rit ervoor (" + lr.gap(changes.snapshot.at - since, true) + " eerder)"
-                else "Since the drive before (" + lr.gap(changes.snapshot.at - since) + " earlier)") + "\n" +
-                changes.changes.ifEmpty { listOf(if (dutch) "geen veranderingen" else "no changes") }.joinToString("\n") { "  $it" })
-        }
-        kit.header(if (dutch) "Alles wat de auto deelde" else "Everything the car shared")
-        liveReport(com.daand.drivemusic.obd.CarStatusText.report(saved.snapshot, dutch))
-        kit.text(if (dutch) "Elke 30 s tijdens het rijden en aan het eind van de rit op je telefoon bewaard: zo was de auto toen " +
-            "hij voor het laatst antwoordde. Snelheid en toerental zijn van dat moment, niet van nu."
-            else "Saved on your phone every 30 s while driving and when the drive ends, so this is how the car was when " +
-            "it last answered. Speed and revs are from that moment, not now.")
     }
 
     private fun requestBtForObd() {
@@ -1633,197 +1592,6 @@ class MainActivity : Activity(), PageHost {
         return (if (dutch) "Nederland" else "Netherlands") + ", $size, ${r.buildDate % 100} ${months[m]}"
     }
 
-    /** Everything the app keeps an eye on: confirmed codes, codes being checked, early codes, trends. */
-    private fun watchIssues(): List<com.daand.drivemusic.obd.WatchList.Issue> {
-        // One snapshot for both: the codes and the count that backs them must come from the same read.
-        val live = if (prefs.obdEnabled) com.daand.drivemusic.obd.ObdManager.live() else null
-        return com.daand.drivemusic.obd.WatchList.build(
-        com.daand.drivemusic.obd.CodeTracker(prefs.storedCodeLog), com.daand.drivemusic.obd.CodeTracker(prefs.pendingCodeLog),
-        live?.codes.orEmpty(), live?.codeCount,
-        com.daand.drivemusic.obd.CarTrends.findings(com.daand.drivemusic.obd.TripHistory.load(this).mapNotNull { it.health }),
-        prefs.greetingDutch,
-        catalyst = latestCatalyst())
-    }
-
-    /** The catalyst self-test's latest result (saved per drive, see ObdManager). */
-    private fun latestCatalyst(): com.daand.drivemusic.obd.OnBoardTests.Catalyst? =
-        com.daand.drivemusic.obd.CatalystLog.decode(prefs.catalystLog).lastOrNull()?.second
-            ?.let { com.daand.drivemusic.obd.OnBoardTests.Catalyst(it, it <= 1.0) }
-
-    /** "Possible issues": opened from the Fault box on Home. */
-    private fun renderIssues() {
-        val issues = watchIssues()
-        val faults = issues.count { it.level == com.daand.drivemusic.obd.WatchList.Level.FAULT }
-        kit.pageHeader(icon = LineIcon.Kind.WARN, state = when {
-            issues.isEmpty() -> "Nothing to report"
-            faults > 0 -> "$faults ${if (faults == 1) "fault" else "faults"} · ${issues.size} tracked"
-            else -> "${issues.size} being watched"
-        })
-        if (issues.isEmpty()) {
-            kit.text(if (!prefs.obdEnabled) "Switch on Car data (OBD adapter) and the app starts watching your car."
-                else "Nothing to report. The app watches for fault codes (each one is checked on several reads before it " +
-                    "counts), early codes the car isn't sure about yet, and slow changes over your drives - fuel mixture, " +
-                    "charging, idle, warm-up and running temperature.")
-        }
-        val names = mapOf(
-            com.daand.drivemusic.obd.WatchList.Level.FAULT to "Faults",
-            com.daand.drivemusic.obd.WatchList.Level.CHECKING to "Being checked",
-            com.daand.drivemusic.obd.WatchList.Level.EARLY to "Early warnings",
-            com.daand.drivemusic.obd.WatchList.Level.TREND to "Slow changes",
-        )
-        issues.groupBy { it.level }.forEach { (level, list) ->
-            kit.header(names.getValue(level))
-            list.forEach { i ->
-                kit.addRow(LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(kit.dp(16), kit.dp(12), kit.dp(14), kit.dp(12)); minimumHeight = kit.dp(56)
-                    addView(TextView(this@MainActivity).apply {
-                        text = i.title; textSize = 15f; typeface = Ui.MEDIUM
-                        setTextColor(if (level == com.daand.drivemusic.obd.WatchList.Level.FAULT) Style.AMBER else Style.TEXT)
-                    })
-                    addView(TextView(this@MainActivity).apply {
-                        text = i.detail; textSize = 13f; setTextColor(Style.TEXT2); setPadding(0, kit.dp(3), 0, 0)
-                    })
-                })
-            }
-        }
-        // What the car saved when the code was stored (mode 02), and its own catalyst test (mode 06).
-        com.daand.drivemusic.obd.FreezeFrame.decode(prefs.freezeFrame)?.let { f ->
-            kit.header("When ${f.code} was stored")
-            f.values.forEach { (pid, v) ->
-                kit.statRow(com.daand.drivemusic.obd.Pids.ALL.firstOrNull { it.pid == pid }?.let { if (prefs.greetingDutch) it.nl else it.en } ?: "%02X".format(pid),
-                    com.daand.drivemusic.obd.Pids.format(pid, v))
-            }
-            kit.text("The car saves this snapshot at the moment it stores a fault code - it helps a garage see what was going on.")
-        }
-        com.daand.drivemusic.obd.CatalystLog.decode(prefs.catalystLog).let { log ->
-            if (log.isEmpty()) return@let
-            kit.header("Catalytic converter self-test")
-            val now = log.last().second
-            kit.statRow("Latest", "%d%% of its limit · %s".format(java.util.Locale.ROOT, Math.round(now * 100), if (now <= 1.0) "within it" else "over it"))
-            if (log.size >= 3) kit.statRow("Over ${log.size} drives", "%d%% → %d%%".format(java.util.Locale.ROOT,
-                Math.round(log.first().second * 100), Math.round(now * 100)))
-            kit.text("The car tests its own catalytic converter while driving; above 100% it stores P0420.")
-        }
-        if (issues.isNotEmpty()) kit.text("Codes are only read, never cleared - clearing hides a problem instead of fixing it. " +
-            "Live values and the full diagnostics are on Car data.")
-        if (prefs.obdEnabled) kit.button("Open Car data") { go(Page.OBD) }
-    }
-
-    /** Service has its own page: the reminder works by date without the adapter too. */
-    private fun renderService() {
-        kit.pageHeader()
-        serviceSection(heading = false)
-        rdwSection()
-        if (!prefs.obdEnabled) kit.text("Counting down by km needs the OBD adapter (Car data); by date works without it.")
-    }
-
-    /** APK and recalls from the RDW's open data, by number plate. */
-    private fun rdwSection() {
-        kit.header("APK & recalls (RDW)")
-        val plate = Rdw.plate(prefs.plate)
-        kit.stepperLike("Number plate: " + (plate?.let { "set" } ?: "not set"), if (plate == null) "Set" else "Change") {
-            askText("Number plate", "e.g. AB-123-C", prefs.plate) { v ->
-                if (v.isBlank()) { prefs.plate = ""; prefs.apkDate = ""; prefs.recalls = ""; render(); return@askText }
-                val p = Rdw.plate(v)
-                if (p == null) toast("A Dutch plate has 6 letters and digits") else {
-                    prefs.plate = p; prefs.rdwCheckedAt = 0L
-                    DriveLog.log("Setting changed: number plate set")   // never the plate itself
-                    Rdw.checkIfDue(this, force = true) { render() }; render()
-                }
-            }
-        }
-        if (plate == null) {
-            kit.text("With your plate the app reads the APK expiry date and any open recall from the RDW's open data, " +
-                "and reminds you in the greeting a month before the APK runs out. Only the plate is sent to the RDW.")
-            return
-        }
-        val apk = Rdw.date(prefs.apkDate)
-        val today = java.time.LocalDate.now()
-        kit.statRow("APK valid until", apk?.let {
-            val days = java.time.temporal.ChronoUnit.DAYS.between(today, it)
-            "%d %s %d".format(it.dayOfMonth, it.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()), it.year) +
-                if (days < 0) " - expired!" else " ($days days)"
-        } ?: if (prefs.rdwCheckedAt == 0L) "checking…" else "unknown")
-        val recalls = Rdw.decode(prefs.recalls)
-        if (recalls.isEmpty()) kit.statRow("Open recalls", if (prefs.rdwCheckedAt == 0L) "checking…" else "none")
-        else recalls.forEach { kit.warnCard("Open recall ${it.ref}: ${it.what}. The dealer fixes it free of charge.", action = "Details") {
-            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.rdw.nl/terugroepacties"))) } catch (e: Exception) { }
-        } }
-        if (prefs.rdwCheckedAt > 0) kit.text("Checked " + java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(prefs.rdwCheckedAt)) +
-            " - again weekly after a drive. Reminder in the greeting from 30 days before the APK date.")
-        kit.button("Check now") { Rdw.checkIfDue(this, force = true) { render(); toast("Checked with the RDW") } }
-    }
-
-    /** [heading]: on Car data it needs one; on its own page the page title already says "Service". */
-    private fun serviceSection(heading: Boolean = true) {
-        if (heading) kit.header("Service")
-        kit.switch("Remind me in the greeting when it's due", prefs.serviceReminderOn) { prefs.serviceReminderOn = it; render() }
-        if (prefs.serviceReminderOn) {
-            val trips = com.daand.drivemusic.obd.TripHistory.load(this)
-            val synced = prefs.serviceSyncAt > 0 && prefs.serviceSyncAt >= prefs.serviceDate
-            val left = if (synced) com.daand.drivemusic.obd.CarAlerts.serviceLeft(prefs.serviceSyncAt, prefs.serviceSyncKm, prefs.serviceSyncDays,
-                com.daand.drivemusic.obd.TripHistory.kmSince(trips, prefs.serviceSyncAt), System.currentTimeMillis()) else null
-            kit.stepperLike("Same as the car's dashboard: " + when {
-                left == null -> "not synced"
-                left.first <= 0 || left.second <= 0 -> "service due now"
-                else -> "≈ %,d km · %d days left".format(java.util.Locale.ROOT, left.first, left.second)
-            }, "Sync") { syncServiceWithCar() }
-            com.daand.drivemusic.obd.TripHistory.odometer(trips, prefs.odoKm, prefs.odoAt)?.let { odo ->
-                kit.statRow("Odometer now", "≈ %,d km".format(java.util.Locale.ROOT, odo))
-                // Odometer now + km left now: right even when the two were typed in on different days.
-                left?.let { kit.statRow("Next service at", "≈ %,d km".format(java.util.Locale.ROOT, odo + maxOf(0, it.first))) }
-            }
-            kit.text("The ASX keeps its own service reminder in the instrument cluster, which an OBD adapter can't read " +
-                "(and the app never writes to the car). Type in what the dashboard shows and the app counts down " +
-                "with your drives, so both remind you at the same time. After a service, sync again.")
-            val svc = if (prefs.serviceDate > 0) java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(prefs.serviceDate)) else "not set"
-            kit.stepperLike("Or by date - last service: $svc", "Change") { pickServiceDate() }
-            if (prefs.serviceDate > 0 && !synced) {
-                val km = com.daand.drivemusic.obd.TripHistory.kmSince(trips, prefs.serviceDate)
-                kit.stepper("Service every", "%,d km".format(java.util.Locale.ROOT, prefs.serviceKm),
-                    { prefs.serviceKm = (prefs.serviceKm - 1000).coerceAtLeast(1000) },
-                    { prefs.serviceKm = (prefs.serviceKm + 1000).coerceAtMost(60000) })
-                kit.text("Driven since: %,d km (counted from your drives with the adapter).".format(java.util.Locale.ROOT, Math.round(km)))
-            }
-        }
-    }
-
-    private fun renderUpdates() {
-        kit.pageHeader()
-        val version = packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
-        val upd = availableUpdate
-
-        kit.header("This phone")
-        kit.statRow("Installed version", version)
-        if (prefs.updateStatus.isNotEmpty() && updateMessage.isEmpty()) kit.statRow("Last update", prefs.updateStatus)
-        if (updateMessage.isNotEmpty()) kit.text(updateMessage)
-
-        kit.header("Update")
-        if (upd == null) {
-            kit.text("No update waiting to install." + if (prefs.autoUpdateCheck) " The app checks once a day by itself, or tap below to check now." else " Tap below to check now.")
-        } else {
-            kit.statRow("Available", "${upd.versionName} - ready to install")
-            // The detailed changelog - one line per commit since the installed version, from GitHub's
-            // compare API - when we managed to fetch it; the release note is the fallback.
-            val changes = prefs.updateChangelog.takeIf { prefs.updateChangelogFor == upd.versionName && it.isNotBlank() }
-            if (changes != null) {
-                kit.header("What's new in ${upd.versionName}")
-                kit.text(changes.lines().filter { it.isNotBlank() }.joinToString("\n") { "•  $it" }.take(4000))
-            } else if (upd.notes.isNotBlank()) {
-                kit.text(upd.notes.take(400))
-            }
-            kit.button(if (updateBusy) "Downloading..." else "Install ${upd.versionName}", accent = true,
-                enabled = !updateBusy) { if (!updateBusy) installUpdate(upd) }
-            kit.text("Bijrijder checks the file's checksum and signature before handing it to Android, " +
-                "and Android always asks you to confirm.")
-        }
-        kit.button(if (updateBusy) "Working..." else "Check for updates now", enabled = !updateBusy) {
-            if (!updateBusy) checkForUpdate(silent = false)
-        }
-        kit.switch("Check automatically (daily)", prefs.autoUpdateCheck) { prefs.autoUpdateCheck = it }
-    }
-
     private fun renderCar() {
         kit.pageHeader()
         kit.text("Android Auto hides apps that aren't from the Play Store until you allow them once. " +
@@ -2122,7 +1890,7 @@ class MainActivity : Activity(), PageHost {
         val weatherFresh = System.currentTimeMillis() - prefs.lastWeatherAt < 3 * 60 * 60 * 1000L
         return listOf(svc != null, prefs.lastCarState, svc?.currentSong(), svc?.currentArt()?.let { System.identityHashCode(it) },
             prefs.lastWeatherSummary, weatherFresh,
-            prefs.lastDrive, prefs.parkedSpot, availableUpdate?.versionName,
+            prefs.lastDrive, prefs.parkedSpot, updatesPage.availableUpdate?.versionName,
             // The adapter question and "the car is off": show up (and go away) without a manual refresh.
             prefs.adapterPromptPending, com.daand.drivemusic.obd.ObdManager.carOffForMs() / 60_000L,
             fullScreenMissing(), Voice.speaking, MusicApps.isInstalled(packageManager, prefs.musicPackage),
@@ -2565,46 +2333,12 @@ class MainActivity : Activity(), PageHost {
         if (com.daand.drivemusic.obd.CarAlerts.batteryTrendWeak(prefs.batteryLog)) kit.warnCard("The battery is getting weaker over the last days.")
     }
 
-    /** Copy the car's own service reminder: km left, then time left (days, weeks or months). */
-    private fun syncServiceWithCar() = askText("Service: km left", "What the dashboard shows, e.g. 3200", "", numeric = true) { kmIn ->
-        val km = kmIn.filter { it.isDigit() || it == '-' }.toIntOrNull()
-        if (km == null) { toast("Type the km the dashboard shows"); return@askText }
-        askText("Service: time left", "e.g. 45 days or 2 months", "") { timeIn ->
-            val days = com.daand.drivemusic.obd.CarAlerts.parseDays(timeIn)
-            if (days == null) { toast("Type e.g. 45 days or 2 months"); return@askText }
-            prefs.serviceSyncKm = km.coerceIn(-60_000, 60_000); prefs.serviceSyncDays = days
-            prefs.serviceSyncAt = System.currentTimeMillis(); prefs.lastServiceReminder = 0L
-            DriveLog.log("Setting changed: service synced with the dashboard ($km km, $days days)")
-            render()
-            // The ODO line under it (optional): the app keeps it up to date with your drives.
-            askText("Odometer (ODO) - optional", "e.g. 168815 (leave empty to skip)", "", numeric = true) { odoIn ->
-                val odo = odoIn.filter { it.isDigit() }.toIntOrNull()?.takeIf { it in 1..2_000_000 } ?: return@askText
-                prefs.odoKm = odo; prefs.odoAt = System.currentTimeMillis()
-                DriveLog.log("Setting changed: odometer synced with the dashboard")   // the reading itself isn't logged
-                render()
-            }
-        }
-    }
-
     /** A number input (comma or dot both fine); empty = 0. */
     private fun askNumber(title: String, hint: String, initial: Double, onOk: (Double) -> Unit) =
         askText(title, hint, if (initial > 0) "%.2f".format(java.util.Locale.ROOT, initial).trimEnd('0').trimEnd('.') else "", numeric = true) { input ->
             val v = input.replace(',', '.').trim().toDoubleOrNull() ?: 0.0
             onOk(v); render()
         }
-
-    private fun pickServiceDate() {
-        val c = java.util.Calendar.getInstance().apply { if (prefs.serviceDate > 0) timeInMillis = prefs.serviceDate }
-        android.app.DatePickerDialog(this, { _, y, m, d ->
-            prefs.serviceDate = java.util.Calendar.getInstance().apply { set(y, m, d, 12, 0) }.timeInMillis
-            prefs.lastServiceReminder = 0L
-            render()
-        }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).apply {
-            datePicker.maxDate = System.currentTimeMillis()
-        }.show()
-    }
-
-    // ---------------------------------------------------------------- trips & costs
 
     /**
      * Fuel price for the cost per trip: looked up for the area you're in (ANWB's station database,
@@ -2744,7 +2478,7 @@ class MainActivity : Activity(), PageHost {
         }
         val price = prefs.fuelPriceForCosts   // fetched for your area while it's fresh, else what you typed
         val now = System.currentTimeMillis()
-        tripStatsHeader(trips, now)
+        statsPage.tripStatsHeader(trips, now)
         val cal = java.util.Calendar.getInstance()
         cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
         cal.set(java.util.Calendar.DAY_OF_WEEK, cal.firstDayOfWeek)
@@ -2811,114 +2545,6 @@ class MainActivity : Activity(), PageHost {
                 .setPositiveButton("Clear") { _, _ -> com.daand.drivemusic.obd.TripHistory.clear(this); render() }
                 .setNegativeButton("Cancel", null).show()
         }
-    }
-
-    /** A label over a value, in a card - for the trips page. */
-    /**
-     * The live report as cards - one per group (Engine, Air & fuel, ...) with the label left and the value
-     * right-aligned, instead of a wall of "Label: value" text. Lines that aren't "Label: value" stay text.
-     */
-    private fun liveReport(report: String) {
-        var card: LinearLayout? = null
-        for (raw in report.lines()) {
-            val line = raw.trimEnd()
-            if (line.isBlank()) { card = null; continue }
-            val indented = line.startsWith(" ")
-            val colon = line.indexOf(": ")
-            if (!indented) {
-                card = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = Style.rounded(Style.SURFACE, kit.dp(Style.R_CARD).toFloat())
-                    setPadding(kit.dp(16), kit.dp(10), kit.dp(16), kit.dp(10))
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = kit.dp(8) }
-                    addView(TextView(this@MainActivity).apply {
-                        text = line.trim(); textSize = 13f; setTextColor(Style.TEXT2); typeface = Ui.MEDIUM
-                        setPadding(0, 0, 0, kit.dp(4))
-                    })
-                }
-                root.addView(card)
-                continue
-            }
-            val c = card ?: run { kit.text(line.trim()); null } ?: continue
-            if (colon < 0) { c.addView(TextView(this).apply { text = line.trim(); textSize = 14f; setTextColor(Style.TEXT) }); continue }
-            val label = line.substring(0, colon).trim(); val value = line.substring(colon + 2).trim()
-            if (value.length > 22) {
-                // A long value (a fault code's meaning): label on top, value under it, not squeezed right.
-                c.addView(TextView(this).apply { text = label; textSize = 15f; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; setPadding(0, kit.dp(6), 0, 0) })
-                c.addView(TextView(this).apply { text = value; textSize = 14f; setTextColor(Style.TEXT2); setPadding(0, kit.dp(2), 0, kit.dp(4)) })
-                continue
-            }
-            c.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, kit.dp(5), 0, kit.dp(5))
-                addView(TextView(this@MainActivity).apply {
-                    text = label; textSize = 15f; setTextColor(Style.TEXT2)
-                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                addView(TextView(this@MainActivity).apply {
-                    text = value; textSize = 15f; setTextColor(Style.TEXT)
-                    typeface = Ui.MEDIUM; gravity = android.view.Gravity.END
-                    fontFeatureSettings = "tnum"
-                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            })
-        }
-    }
-
-    /**
-     * The top of the Trips page, like a car maker's stats screen: the driving score in a ring with this month's
-     * km and consumption beside it, this week's drive days (and the streak), then km per month as bars.
-     */
-    private fun tripStatsHeader(trips: List<com.daand.drivemusic.obd.TripRecord>, now: Long) {
-        val stats = com.daand.drivemusic.obd.TripStats
-        val dutch = prefs.greetingDutch
-        val monthStart = java.time.LocalDate.now().withDayOfMonth(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val month = com.daand.drivemusic.obd.TripHistory.totals(trips, monthStart)
-        fun big(label: String, value: String, color: Int) = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(0, kit.dp(6), 0, kit.dp(6))
-            addView(TextView(this@MainActivity).apply { text = label; textSize = 14f; setTextColor(Style.TEXT2) })
-            addView(TextView(this@MainActivity).apply {
-                text = value; textSize = 26f; setTextColor(color); fontFeatureSettings = Style.TABULAR
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            })
-        }
-        kit.addCard(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(kit.dp(4), kit.dp(12), kit.dp(4), kit.dp(4))
-            addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL
-                addView(ScoreRingView(this@MainActivity).apply { value = stats.recentScore(trips, now) },
-                    LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-                addView(TextView(this@MainActivity).apply {
-                    text = if (dutch) "Rijstijl · 30 dagen" else "Driving score · 30 days"; textSize = 12f; setTextColor(Style.TEXT2)
-                    gravity = android.view.Gravity.CENTER; setPadding(0, kit.dp(6), 0, 0)
-                })
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = kit.dp(20) })
-            addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(big(if (dutch) "Deze maand" else "This month", "%.0f km".format(java.util.Locale.ROOT, month.km), Style.GREEN))
-                addView(big(if (dutch) "Verbruik" else "Consumption",
-                    (month.per100 ?: com.daand.drivemusic.obd.TripHistory.typicalPer100(trips))?.let { "%.1f L/100".format(java.util.Locale.ROOT, it) } ?: "–",
-                    Style.TEXT))
-                addView(big(if (dutch) "Ritten" else "Drives", "${month.trips}", Style.TEXT))
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        })
-        val streak = stats.streak(trips, now)
-        kit.addCard(TextView(this).apply {
-            text = when {
-                streak >= 2 -> if (dutch) "$streak dagen op rij gereden" else "$streak-day streak"
-                else -> if (dutch) "Deze week" else "This week"
-            }
-            textSize = 17f; setTextColor(Style.TEXT); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(kit.dp(4), kit.dp(22), kit.dp(4), kit.dp(10))
-        })
-        kit.addCard(WeekDotsView(this).apply {
-            days = stats.week(trips, now); today = java.time.LocalDate.now().dayOfWeek.value - 1; this.dutch = dutch
-            contentDescription = (if (dutch) "Gereden deze week: " else "Driven this week: ") + days.count { it } + (if (dutch) " dagen" else " days")
-        })
-        val months = stats.months(trips, now)
-        kit.addCard(MonthBarsView(this).apply {
-            scaleTop = stats.scaleTop(months.maxOf { it.second }); this.dutch = dutch; this.months = months
-            setPadding(0, kit.dp(12), 0, 0)
-        })
     }
 
     /** A one-line question: the keyboard is up straight away, the text selected, and its Done key answers OK. */
@@ -3160,73 +2786,6 @@ class MainActivity : Activity(), PageHost {
 
     // ---------------------------------------------------------------- updates
 
-    private fun checkForUpdate(silent: Boolean) {
-        updateBusy = true
-        if (!silent) { updateMessage = "Checking..."; render() }
-        Thread {
-            val (release, msg) = try {
-                val r = Updater.checkForUpdate(this)
-                r to (if (r == null) "You have the latest version" else "Version ${r.versionName} is available")
-            } catch (e: Throwable) {
-                // Throwable: an Error here would leave updateBusy set and the button saying "Checking..."
-                // for the rest of the session.
-                null to "Couldn't check for updates (${e.message ?: "no internet?"})"
-            }
-            runOnUiThread {
-                updateBusy = false
-                availableUpdate = release
-                updateMessage = if (!silent || release != null) msg else ""
-                if (!isFinishing && !isDestroyed) render()
-            }
-        }.start()
-    }
-
-    private fun installUpdate(r: Updater.Release) {
-        if (!Updater.canInstall(this)) {
-            toast("Allow 'Install unknown apps' for Bijrijder, then tap Install again")
-            try { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
-            catch (e: android.content.ActivityNotFoundException) { openAppSettings(packageName) }
-            return
-        }
-        updateBusy = true
-        updateMessage = "Downloading version ${r.versionName}..."
-        render()
-        DriveLog.log("UPDATE: downloading version ${r.versionName}")
-        Thread {
-            try {
-                var lastShown = -10
-                val apk = Updater.downloadAndVerify(this, r) { pct ->
-                    if (pct >= lastShown + 10) {
-                        lastShown = pct
-                        runOnUiThread {
-                            updateMessage = "Downloading version ${r.versionName}... $pct%"
-                            // Only the Updates page shows it: don't rebuild whatever other page is open.
-                            if (page == Page.UPDATES && !isFinishing && !isDestroyed) render()
-                        }
-                    }
-                }
-                DriveLog.log("UPDATE: download verified (checksum + signature OK)")
-                // Mid-drive the restart stops the music: the monitor puts it back on when it comes back.
-                if (DriveMonitorService.instance?.inDrive == true) prefs.updateMidDriveAt = System.currentTimeMillis()
-                Updater.install(this, apk)
-                runOnUiThread {
-                    updateBusy = false; updateMessage = "Verified - confirm the update on the next screen"
-                    if (!isFinishing && !isDestroyed) render()
-                }
-            } catch (e: Throwable) {
-                // Throwable, not Exception: an Error while unpacking a big file would leave updateBusy
-                // set, and the Updates page would say "Downloading..." until the app was restarted.
-                DriveLog.log("UPDATE: failed - ${e.javaClass.simpleName}: ${e.message}")
-                runOnUiThread {
-                    updateBusy = false; updateMessage = e.message ?: "something went wrong"
-                    if (!isFinishing && !isDestroyed) render()
-                }
-            }
-        }.start()
-    }
-
-    // ---------------------------------------------------------------- helpers
-
     private fun pickMusicApp() {
         val candidates = MusicApps.youtubeMusicCandidates(this)
         val others = MusicApps.launchableApps(this).filter { a -> candidates.none { it.pkg == a.pkg } }
@@ -3246,7 +2805,7 @@ class MainActivity : Activity(), PageHost {
     private fun hasNotificationAccess() =
         NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
 
-    private fun openAppSettings(pkg: String) {
+    override fun openAppSettings(pkg: String) {
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
     }
 

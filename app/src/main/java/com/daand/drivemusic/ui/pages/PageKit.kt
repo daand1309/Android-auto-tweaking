@@ -37,7 +37,9 @@ open class PageKit(val host: PageHost) {
     }
 
     /** The section card rows are going into: a new one starts after a heading or any other view. */
-    var group: LinearLayout? = null
+    var group: LinearLayout?
+        get() = host.group
+        set(v) { host.group = v }
 
     fun openGroup(): LinearLayout? = group?.takeIf { root.childCount > 0 && root.getChildAt(root.childCount - 1) === it }
 
@@ -399,5 +401,57 @@ open class PageKit(val host: PageHost) {
         addView(TextView(ctx).apply { text = label; textSize = 13f; setTextColor(Style.TEXT2) })
         addView(TextView(ctx).apply { text = value; textSize = 16f; setTextColor(Style.TEXT); setPadding(0, dp(2), 0, 0) })
     })
+
+
+    /** A label over a value, in a card - for the trips page. */
+    /**
+     * The live report as cards - one per group (Engine, Air & fuel, ...) with the label left and the value
+     * right-aligned, instead of a wall of "Label: value" text. Lines that aren't "Label: value" stay text.
+     */
+    fun liveReport(report: String) {
+        var card: LinearLayout? = null
+        for (raw in report.lines()) {
+            val line = raw.trimEnd()
+            if (line.isBlank()) { card = null; continue }
+            val indented = line.startsWith(" ")
+            val colon = line.indexOf(": ")
+            if (!indented) {
+                card = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = Style.rounded(Style.SURFACE, dp(Style.R_CARD).toFloat())
+                    setPadding(dp(16), dp(10), dp(16), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+                    addView(TextView(ctx).apply {
+                        text = line.trim(); textSize = 13f; setTextColor(Style.TEXT2); typeface = Ui.MEDIUM
+                        setPadding(0, 0, 0, dp(4))
+                    })
+                }
+                root.addView(card)
+                continue
+            }
+            val c = card ?: run { text(line.trim()); null } ?: continue
+            if (colon < 0) { c.addView(TextView(ctx).apply { text = line.trim(); textSize = 14f; setTextColor(Style.TEXT) }); continue }
+            val label = line.substring(0, colon).trim(); val value = line.substring(colon + 2).trim()
+            if (value.length > 22) {
+                // A long value (a fault code's meaning): label on top, value under it, not squeezed right.
+                c.addView(TextView(ctx).apply { text = label; textSize = 15f; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; setPadding(0, dp(6), 0, 0) })
+                c.addView(TextView(ctx).apply { text = value; textSize = 14f; setTextColor(Style.TEXT2); setPadding(0, dp(2), 0, dp(4)) })
+                continue
+            }
+            c.addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(5), 0, dp(5))
+                addView(TextView(ctx).apply {
+                    text = label; textSize = 15f; setTextColor(Style.TEXT2)
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(TextView(ctx).apply {
+                    text = value; textSize = 15f; setTextColor(Style.TEXT)
+                    typeface = Ui.MEDIUM; gravity = android.view.Gravity.END
+                    fontFeatureSettings = "tnum"
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            })
+        }
+    }
 
 }
