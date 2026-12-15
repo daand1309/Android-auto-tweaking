@@ -9,7 +9,6 @@ import com.daand.drivemusic.DriveCar
 import com.daand.drivemusic.DriveCar3DView.Companion.NETWORK_DRAW_M
 import com.daand.drivemusic.DriveCar3DView.Companion.ROAD_FADE_SOLID
 import com.daand.drivemusic.DriveCar3DView.Companion.SIGNAL_SHOW_M
-import com.daand.drivemusic.DriveCar3DView
 
 /**
  * What the scene layers share (see [SceneLayer]): the ground helpers (a polygon on the ground into a path, many into
