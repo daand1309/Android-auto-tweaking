@@ -4,6 +4,8 @@ import com.daand.drivemusic.CarCheck
 import com.daand.drivemusic.DriveHold
 import com.daand.drivemusic.DriveUpdates
 import com.daand.drivemusic.MusicStatus
+import com.daand.drivemusic.ResumeToggle
+import com.daand.drivemusic.StartRules
 
 /**
  * What the drive does, decided in plain Kotlin: events in, commands out, time passed in (never read).
@@ -39,6 +41,16 @@ class DriveBrain(private val w: World) {
         data class StartAction(val gen: Int, val other: String?) : Tm()
         /** One look, a moment after asking for Drive Mode: did it come up? */
         data class DriveModeCheck(val gen: Int, val opened: Boolean) : Tm()
+        /** A stop is waiting out its grace (3 s, 12 s for an ERROR) before it counts as a pause. */
+        object PendingPause : Tm()
+        /** Auto-resume: waiting for its delay, then for calls/Assistant/other apps to be over. */
+        object Resume : Tm()
+        /** Play again 1.5 s after YouTube Music undid a play. */
+        data class BounceReplay(val gen: Int) : Tm()
+        /** One look, after our own voice finished, at whether the music is still on. */
+        object OwnSpeechCheck : Tm()
+        /** "Now playing ..." after the start; [waits] = how often it waited for the voice. */
+        data class SongAnnounce(val gen: Int, val waits: Int) : Tm()
     }
 
     // --------------------------------------------------------------------------------------- events
@@ -59,6 +71,17 @@ class DriveBrain(private val w: World) {
         data class CarCheckAnswer(val connected: Boolean, val name: String) : Event()
         /** The welcome has been said (or dropped). */
         data class WelcomeDone(val gen: Int, val pausedForWelcome: Boolean, val other: String?) : Event()
+        /** YouTube Music's playback state changed from [prev] to [s] (already filtered: they differ). */
+        data class YtmState(val prev: Int, val s: Int, val errorMessage: String?) : Event()
+        /** The start loop (the service's) found the music playing. */
+        object StartLoopSucceeded : Event()
+        /** The start loop stopped without success (gave up, or the car went away). */
+        object StartLoopEnded : Event()
+        /** You pressed pause / play / next / previous on a car screen. */
+        object UserPause : Event()
+        object UserPlay : Event()
+        /** Our own voice finished ([what] goes in the log); [gen] != null: only if that connection is still the one. */
+        data class OwnSpeechDone(val what: String, val gen: Int? = null) : Event()
         /** Start the music (the service's own start loop runs it): from the car screen, the greeting, a watchdog... */
         data class StartMusic(val reason: String, val delayMs: Long = 0L, val requireCar: Boolean = true) : Event()
     }
@@ -115,10 +138,11 @@ class DriveBrain(private val w: World) {
         object PlayMusicController : Command()
         data class BeginStart(val reason: String, val delayMs: Long, val requireCar: Boolean) : Command()
         object CancelStart : Command()
-        object CancelResume : Command()
-        object CancelPendingPause : Command()
+        object LogOtherSound : Command()
+        /** Press play on a fresh look at the sessions, if there is one (quietly). */
+        object PlayFreshAfterBounce : Command()
+        data class AnnounceSong(val song: Any, val gen: Int) : Command()
         object CheckDriveUpdates : Command()
-        object CancelOwnSpeechCheck : Command()
         /** The once-a-minute "is there music?" line. */
         object LogMusicStatus : Command()
     }
@@ -151,7 +175,17 @@ class DriveBrain(private val w: World) {
         fun obdEcuSilentMs(): Long
         fun obdAdapterSeen(): Boolean
         fun obdCarOffForMs(): Long
+        val autoResume: Boolean
+        val resumeDelaySec: Int
+        /** The tests set these to 0 (see DriveMonitorService). */
+        val startBounceMs: Long
+        val playBounceMs: Long
+        val deliberateAfterMs: Long
         fun radioOn(): Boolean
+        /** A reason not to resume right now (call, Assistant, another app), or null. */
+        fun resumeBlocker(): String?
+        /** Clues about why the music just paused ([suppressed]: our own speech is on). */
+        fun diagnose(suppressed: Boolean): List<String>
         fun voiceSpeaking(): Boolean
         /** Music is silent and nothing explains it ([MusicStatus.unexplainedSilence] on the service's facts). */
         fun silenceUnexplained(): Boolean
@@ -202,6 +236,15 @@ class DriveBrain(private val w: World) {
     var watchSilentLooks = 0
     val watchPlays = ArrayDeque<Long>()
     var watchGaveUpTold = false
+    var startActive = false
+    var pendingPause = false
+    var resumePending = false
+    var resumeWaits = 0
+    var bounceReplayPending = false
+    var playingBeforeOwnSpeech = false
+    var ownSpeechEndedAt = 0L
+    var ownSpeechWhat = ""
+    var ownSpeechGen = 0
 
     val inDrive get() = carConnected || holdingSince > 0
 
@@ -232,6 +275,12 @@ class DriveBrain(private val w: World) {
             }
             is Event.WelcomeDone -> onWelcomeDone(event)
             is Event.StartMusic -> startMusic(event.reason, event.delayMs, event.requireCar)
+            is Event.YtmState -> onYtmState(event.prev, event.s, event.errorMessage)
+            Event.StartLoopSucceeded -> { startActive = false; onMusicStarted() }
+            Event.StartLoopEnded -> startActive = false
+            Event.UserPause -> userPausedViaUi = true
+            Event.UserPlay -> userPausedViaUi = false
+            is Event.OwnSpeechDone -> if (event.gen == null || event.gen == connectGen) ownSpeechDone(event.what)
         }
         return out
     }
@@ -266,6 +315,19 @@ class DriveBrain(private val w: World) {
             Tm.HeldStart -> if (carConnected) startMusic("Android Auto came back")
             is Tm.Greet -> greet(t.gen, t.other)
             is Tm.StartAction -> startAction(t.gen, t.other)
+            Tm.PendingPause -> {
+                pendingPause = false
+                if (w.ytmState() != STATE_PLAYING) onConfirmedPause()
+            }
+            Tm.Resume -> resumeTimer()
+            is Tm.BounceReplay -> {
+                bounceReplayPending = false
+                if (!carConnected || t.gen != connectGen || userPausedViaUi || w.radioOn()) return
+                if (!w.ytmFound()) return
+                if (w.freshYtmState() != STATE_PLAYING) emit(Command.PlayFreshAfterBounce)
+            }
+            Tm.OwnSpeechCheck -> checkAfterOwnSpeech(ownSpeechWhat, ownSpeechGen)
+            is Tm.SongAnnounce -> songAnnounce(t.gen, t.waits)
             is Tm.DriveModeCheck -> {
                 if (t.gen != connectGen || driveEnded) return
                 if (t.opened && (w.driveModeOnScreen() || driveModeShown)) log("Drive Mode: opened directly")
@@ -313,7 +375,7 @@ class DriveBrain(private val w: World) {
         premiumHintGiven = false; premiumResetTried = false; selfRecoveredAt = 0L
         bounceTimes.clear(); lastPlayingAt = 0L; lastStopAt = 0L
         emit(Command.ResetDiagnostics)
-        emit(Command.CancelPendingPause)
+        cancelPendingPause()
         resumeTimes.clear()
         resumeThisDrive = null
         firstStartAt = 0L; quickRestarts = 0
@@ -428,9 +490,9 @@ class DriveBrain(private val w: World) {
         emit(Command.UpdatePromptCancel)
         cancel(Tm.DriveUpdate)
         cancel(Tm.IgnitionCheck)
-        emit(Command.CancelStart)
-        emit(Command.CancelResume)
-        emit(Command.CancelPendingPause)
+        cancelStart()
+        cancelResume()
+        cancelPendingPause()
         announceSongAfterStart = false
         suppressPauseUntil = 0L
         emit(Command.CancelDriveModeNotification)
@@ -524,9 +586,9 @@ class DriveBrain(private val w: World) {
         emit(Command.BriefingEnd)
         emit(Command.UpdatePromptCancel)
         cancel(Tm.DriveUpdate)
-        emit(Command.CancelStart)
-        emit(Command.CancelResume)
-        emit(Command.CancelPendingPause)
+        cancelStart()
+        cancelResume()
+        cancelPendingPause()
         announceSongAfterStart = false
         suppressPauseUntil = 0L
         emit(Command.CancelDriveModeNotification)
@@ -589,7 +651,7 @@ class DriveBrain(private val w: World) {
         emit(Command.CloseDriveMode)   // even when it's in the background (it used to wait until you unlocked)
         resumeThisDrive = null   // this drive's auto-resume choice ends with it
         emit(Command.DisconnectMusicBrowser)
-        emit(Command.CancelOwnSpeechCheck)   // nothing from this drive may fire into the next one
+        cancel(Tm.OwnSpeechCheck)   // nothing from this drive may fire into the next one
         driveModeOffered = false      // a new drive gets its own pop-up
         // The gap guard is about one drive's burst of requests, not about the clock: drive and park
         // again within three seconds and the next car would have been told "already on its way".
@@ -679,14 +741,334 @@ class DriveBrain(private val w: World) {
 
     /** Opens YouTube Music and presses play, retrying until it is really playing (the service runs the loop). */
     private fun startMusic(reason: String, delayMs: Long = 0L, requireCar: Boolean = true) {
-        emit(Command.CancelStart)
+        cancelStart()
         // The radio is playing: only you (a play button) may switch back to YouTube Music.
         if (w.radioOn() && listOf("play", "voice", "manual").none { it in reason }) { log("START: skipped ($reason) - the radio is on"); return }
         log("START: trying to start YouTube Music ($reason)" + if (delayMs > 0) " in ${delayMs / 1000}s" else "")
+        startActive = true
         emit(Command.BeginStart(reason, delayMs, requireCar))
     }
 
+    /** Called once when a start attempt succeeds: announces the song if the greeting couldn't. */
+    private fun onMusicStarted() {
+        if (!announceSongAfterStart) return
+        announceSongAfterStart = false
+        // Give the player a moment to publish the track info, then announce it.
+        after(Tm.SongAnnounce(connectGen, 0), 2_500, replace = false)
+    }
+
+    private fun songAnnounce(gen: Int, waits: Int) {
+        // The forecast you just said yes to may be talking: announce the song after it.
+        if (w.voiceSpeaking() && waits < 40) { after(Tm.SongAnnounce(gen, waits + 1), 500, replace = false); return }
+        val song = w.currentSong()
+        if (song != null && carConnected && gen == connectGen) {
+            suppressPauseUntil = now + 15_000
+            playingBeforeOwnSpeech = true   // the music has just started: this is what we announce
+            postOwnSpeechCheck("song announcement", 16_000L)   // fallback, if "done" never comes
+            emit(Command.AnnounceSong(song.handle, gen))
+        }
+    }
+
+    private fun cancelStart() {
+        startActive = false
+        emit(Command.CancelStart)
+    }
+
+    private fun cancelResume() {
+        cancel(Tm.Resume)
+        resumePending = false
+    }
+
+    private fun cancelPendingPause() {
+        cancel(Tm.PendingPause)
+        pendingPause = false
+    }
+
+    // -------------------------------------------------------------- YouTube Music's own state
+
+    private fun onYtmState(prev: Int, s: Int, errorMessage: String?) {
+        if (s == STATE_PLAYING && startActive) {
+            // Finish the start routine the moment music plays, so it can never
+            // "fight" a pause that happens right after (pause handling deals with that).
+            log("START: success - YouTube Music is playing")
+            // A fresh start gets one quick retry; the retry itself must not hand out another one,
+            // or something that keeps stopping the music (or you) would be fought forever.
+            lastStartedAt = now
+            if (firstStartAt == 0L) firstStartAt = lastStartedAt
+            if (bounceRetryPending) bounceRetryPending = false else bounceRetried = false
+            cancelStart()
+            onMusicStarted()
+        }
+        if (!carConnected) return
+        if (s == STATE_PLAYING) musicStartedThisDrive = true
+
+        val extra = if (s == STATE_ERROR) " error='$errorMessage'" else ""
+        log("YouTube Music: ${stateName(prev)} -> ${stateName(s)}$extra")
+        if (s == STATE_ERROR && !premiumHintGiven && StartRules.needsPremium(errorMessage)) {
+            premiumHintGiven = true
+            log("HINT: YouTube Music says this needs Premium - YouTube checking the patched app. It goes with " +
+                "the short stops while you drive; Bijrijder puts the music back on. If a newer Morphe patch " +
+                "comes out, updating may stop them.")
+        }
+
+        when (s) {
+            STATE_PLAYING -> {
+                lastPlayingAt = now
+                userPausedViaUi = false
+                if (pendingPause) {
+                    // It stopped and came right back (the Morphe "Premium" blip, a buffer hiccup):
+                    // never counted as a pause.
+                    cancelPendingPause()
+                    briefInterruptions++
+                    log("Brief interruption - playback recovered on its own (not counted)")
+                }
+                if (resumePending) {
+                    val since = now - unexplainedPauseAt
+                    if (unexplainedPauseAt > 0 && StartRules.selfRecovered(since)) {
+                        // Nobody pressed anything and it played on within seconds: the music app's own
+                        // hiccup (buffering, the Morphe "Premium" check), not you - uncount it.
+                        pausesThisDrive = maxOf(0, pausesThisDrive - 1)
+                        briefInterruptions++
+                        log("Music came back by itself after ${since / 1000}s - a music app hiccup, not counted as a pause after all")
+                        selfRecoveredAt = now
+                    } else log("Music came back by itself - auto-resume not needed")
+                }
+                unexplainedPauseAt = 0L
+                cancelResume()
+            }
+            STATE_PAUSED, STATE_STOPPED, STATE_ERROR, STATE_NONE -> {
+                if (userPausedViaUi) {
+                    // You paused it from the car screen / Drive Mode: not an interruption at all.
+                } else if (pendingPause) {
+                    // Already waiting to see whether this stop recovers. An ERROR is the slower
+                    // "Premium" blip, so it gets the full longer grace from here instead of the
+                    // short one that is still running.
+                    if (s == STATE_ERROR) schedulePendingPause(s)
+                } else if ((prev == STATE_PLAYING || prev == STATE_BUFFERING) &&
+                    !resumePending &&
+                    now >= suppressPauseUntil
+                ) {
+                    // Wait out a possible self-recovering blip before treating it as a real pause.
+                    schedulePendingPause(s)
+                }
+            }
+        }
+    }
+
+    /** Waits out the grace for a stop before calling it a real pause (ERROR stops get longer). */
+    private fun schedulePendingPause(stopState: Int) {
+        cancelPendingPause()
+        lastStopAt = now
+        // What else is sounding at the moment of the stop (a Waze prompt? an assistant?): the clue for stops
+        // that come back by themselves or stay unexplained.
+        if (carConnected && now >= suppressPauseUntil) emit(Command.LogOtherSound)
+        pendingPause = true
+        after(Tm.PendingPause, if (stopState == STATE_ERROR) ERROR_PAUSE_GRACE_MS else PAUSE_GRACE_MS)
+    }
+
+    /** A stop that lasted past the grace period: a genuine pause. */
+    private fun onConfirmedPause() {
+        if (userPausedViaUi) {
+            userPausedViaUi = false
+            log("Paused from the car screen - leaving it paused")
+            return
+        }
+        // Seen twice on the ASX: the music stops ~1 s after the app started it (YouTube Music / Android
+        // Auto settling). Press play again quickly, once per start - not a real pause.
+        val nowMs = now
+        if (lastStartedAt > 0 && StartRules.quickRestart(nowMs - firstStartAt, nowMs - lastStartedAt, quickRestarts, w.startBounceMs)) {
+            quickRestarts++; bounceRetried = true; bounceRetryPending = true
+            log("Music stopped right after starting - pressing play again in 1.5s (not counted, $quickRestarts of ${StartRules.MAX_QUICK_RESTARTS})")
+            scheduleResume(1_500L)
+            return
+        }
+        // YouTube Music stops ~1.1 s after almost every play - ours, auto-resume's and yours (26 Nov 18:19:08
+        // car-screen play -> paused 18:19:09.97). That is it undoing the play, not you: press play again in
+        // 1.5 s, not counted, never "deliberate", even with auto-resume off (the music was meant to be on).
+        // At most [StartRules.MAX_BOUNCES] per [StartRules.BOUNCE_WINDOW_MS], so it can't fight forever.
+        while (bounceTimes.isNotEmpty() && nowMs - bounceTimes.first() > StartRules.BOUNCE_WINDOW_MS) bounceTimes.removeFirst()
+        if (StartRules.isBounce(lastStopAt - lastPlayingAt, lastPlayingAt > 0, w.playBounceMs) && bounceTimes.size < StartRules.MAX_BOUNCES) {
+            bounceTimes.addLast(nowMs)
+            log("Music stopped ${(lastStopAt - lastPlayingAt) / 100 / 10.0}s after it started - pressing play again in 1.5s " +
+                "(not counted, ${bounceTimes.size} of ${StartRules.MAX_BOUNCES})")
+            replayAfterBounce()
+            return
+        }
+        // YouTube Music (Morphe) often stops once more ~1 s after it came back by itself (24 Nov 18:19, 18:38,
+        // 18:41, 18:45): that used to wait the full 8 s. Same settling stop - back on in 1.5 s, not counted.
+        if (StartRules.afterSelfRecovery(nowMs - selfRecoveredAt, selfRecoveredAt > 0)) {
+            selfRecoveredAt = 0L
+            log("Music stopped again right after coming back by itself - pressing play in 1.5s (not counted)")
+            scheduleResume(1_500L)
+            return
+        }
+        // The same ~1 s stop after YouTube Music comes back by itself when our voice is done (24 Nov 12:16:
+        // back at :18.0, stopped at :19.1, counted as "PAUSE #1, no clues" and 11 s of silence).
+        if (StartRules.afterOwnVoice(nowMs - ownSpeechEndedAt, ownSpeechEndedAt > 0)) {
+            ownSpeechEndedAt = 0L   // once per speech: a second stop is a normal pause
+            log("Music stopped right after our voice finished - pressing play again in 1.5s (not counted)")
+            scheduleResume(1_500L)
+            return
+        }
+        // Android Auto pauses the music once more while it settles after coming back (seen on the ASX
+        // after a restart): not a real pause - put it back quickly and don't count it.
+        if (reconnectedAt > 0 && now - reconnectedAt < SETTLE_MS) {
+            reconnectedAt = 0L   // once per reconnect: a second stop is a normal pause
+            log("Pause while Android Auto settles after reconnecting - resuming in 2s (not counted)")
+            scheduleResume(2_000L)
+            return
+        }
+        pausesThisDrive++
+        val clues = w.diagnose(now < suppressPauseUntil)
+        lastPauseClue = clues.joinToString("; ").ifEmpty { "no clues (pause button / steering wheel / Hey Google?)" }
+        log("!!! PAUSE #$pausesThisDrive while driving. Clues: $lastPauseClue")
+        // A voice heard at the stop (Waze) still lets a self-recovery uncount it - it's not you pausing.
+        unexplainedPauseAt = if (clues.isEmpty() || clues.all { it.endsWith(VOICE_CLUE) }) now else 0L
+        val sinceResume = now - lastAutoResumeAt
+        val sinceFirstStart = if (firstStartAt > 0) now - firstStartAt else Long.MAX_VALUE
+        // Never "deliberate" when it stopped right after starting (that's YouTube Music, see the bounce above).
+        if (lastAutoResumeAt > 0 && !StartRules.isBounce(lastStopAt - lastPlayingAt, lastPlayingAt > 0, w.playBounceMs) &&
+            StartRules.looksDeliberate(sinceResume, clues.isEmpty(), sinceFirstStart, w.deliberateAfterMs) && resumeThisDrive != false) {
+            resumeThisDrive = false
+            log("You paused again ${sinceResume / 1000}s after an auto-resume - looks deliberate. Auto-resume OFF until the next drive.")
+        }
+        scheduleResume()
+    }
+
+    /** Play again after YouTube Music undid a play - not an auto-resume (no resume settings, not counted). */
+    private fun replayAfterBounce() {
+        cancelResume()
+        bounceReplayPending = true
+        after(Tm.BounceReplay(connectGen), 1_500L, replace = false)
+    }
+
+    private fun autoResumeNow() = ResumeToggle.isOn(w.autoResume, resumeThisDrive)
+
+    private fun scheduleResume(delayOverrideMs: Long? = null) {
+        if (w.radioOn()) { log("The radio is on - leaving YouTube Music paused"); return }
+        if (!autoResumeNow()) {
+            log(if (resumeThisDrive == false) "Auto-resume paused for this drive - leaving it paused"
+                else "Auto-resume is off - leaving it paused")
+            return
+        }
+        cancelResume()
+        val delay = delayOverrideMs ?: (w.resumeDelaySec.coerceIn(2, 120) * 1000L)
+        resumeWaits = 0
+        resumePending = true
+        log("RESUME: will try to resume in ${if (delay % 1000 == 0L) "${delay / 1000}" else "%.1f".format(java.util.Locale.ROOT, delay / 1000.0)}s if still paused")
+        after(Tm.Resume, delay)
+    }
+
+    private fun resumeTimer() {
+        if (!carConnected || !autoResumeNow()) { resumePending = false; return }
+        if (w.freshYtmState() == STATE_PLAYING) { resumePending = false; return }
+
+        val blocker = w.resumeBlocker()
+        if (blocker != null) {
+            // Never resume over a call / Assistant / another app. Wait up to ~15 min, then give up.
+            resumeWaits++
+            if (resumeWaits > 300) {
+                log("RESUME: gave up - $blocker for too long")
+                resumePending = false
+                return
+            }
+            if (resumeWaits == 1 || resumeWaits % 20 == 0) log("RESUME: waiting - $blocker")
+            after(Tm.Resume, 3000)
+            return
+        }
+        while (resumeTimes.isNotEmpty() && now - resumeTimes.first() > RESUME_WINDOW_MS) resumeTimes.removeFirst()
+        if (resumeTimes.size >= RESUME_MAX_IN_WINDOW) {
+            log("RESUME: skipped - already auto-resumed $RESUME_MAX_IN_WINDOW times in 10 min (maybe you paused on purpose?)")
+            resumePending = false
+            return
+        }
+        resumeTimes.addLast(now)
+        lastAutoResumeAt = now
+        resumesThisDrive++
+        resumePending = false
+        log("RESUME: auto-resuming YouTube Music")
+        startMusic("auto-resume after pause")
+    }
+
+    // -------------------------------------------------------------------------- our own speech
+
+    /**
+     * Our own speech is over. While it ran, stops were ignored (a duck or a short pause is ours, not an
+     * interruption) - but the music app sometimes stays stopped afterwards (seen on real drives right
+     * after "Now playing" and "Ready to drive"). So look once more: if the music the app started is
+     * still not playing, treat that like any other stop (grace, then auto-resume).
+     */
+    private fun ownSpeechDone(what: String) {
+        suppressPauseUntil = 0L
+        ownSpeechEndedAt = if (playingBeforeOwnSpeech) now else 0L
+        postOwnSpeechCheck(what, 1_500L)
+    }
+
+    /**
+     * One pending check at a time, and it can be cancelled: three speeches in a drive used to leave
+     * three timers behind, and nothing could take them away when the drive ended.
+     */
+    private fun postOwnSpeechCheck(what: String, delayMs: Long) {
+        ownSpeechWhat = what
+        ownSpeechGen = connectGen
+        cancel(Tm.OwnSpeechCheck)
+        after(Tm.OwnSpeechCheck, delayMs)
+    }
+
+    private fun checkAfterOwnSpeech(what: String, gen: Int) {
+        if (!carConnected || gen != connectGen || !musicStartedThisDrive || userPausedViaUi) return
+        // Paused (by you, or never playing) before we started talking: not ours to restart.
+        if (!playingBeforeOwnSpeech) return
+        if (now < suppressPauseUntil) return   // something else is speaking now
+        if (pendingPause || resumePending || startActive) return
+        val state = w.ytmState() ?: return
+        if (state == STATE_PAUSED || state == STATE_STOPPED || state == STATE_ERROR) {
+            // It stopped while the app itself was talking - almost always the stop YouTube Music makes
+            // ~1 s after every start (normally caught by the start bounce, but stops are ignored while
+            // we speak). That is never you pausing: back on in 1.5 s, not counted. Real drive (11:17):
+            // counted as "PAUSE #1, no clues" and 28 s of silence before it came back.
+            log("Music stopped while we were speaking ($what) - putting it back on (not counted)")
+            scheduleResume(1_500L)
+        }
+    }
+
     companion object {
+        const val STATE_NONE = 0
+        const val STATE_STOPPED = 1
+        const val STATE_PAUSED = 2
+        const val STATE_BUFFERING = 6
+        const val STATE_ERROR = 7
+        const val STATE_CONNECTING = 8
+        const val STATE_SKIPPING_TO_PREVIOUS = 9
+        const val STATE_SKIPPING_TO_NEXT = 10
+        const val STATE_SKIPPING_TO_QUEUE_ITEM = 11
+        /** After Android Auto comes back, a pause this soon is it settling, not a real pause. */
+        const val SETTLE_MS = 15_000L
+        /** Wait this long before calling a stop a "pause": patched builds briefly flip to ERROR
+         *  (e.g. a "Premium" blip) and recover on their own within about a second. */
+        const val PAUSE_GRACE_MS = 3000L
+        /** A stop into ERROR can be the same "Premium" blip recovering slower than a buffer hiccup
+         *  (a few seconds, not one): wait longer before calling an ERROR stop a real pause. A user
+         *  pause shows up as PAUSED, which still uses the short grace. */
+        const val ERROR_PAUSE_GRACE_MS = 12_000L
+        const val RESUME_WINDOW_MS = 10 * 60 * 1000L
+        const val RESUME_MAX_IN_WINDOW = 4
+        const val VOICE_CLUE = " was speaking when it stopped"
+
+        /** The name the log uses for a playback state (PlaybackState's own numbers). */
+        fun stateName(s: Int?) = when (s) {
+            STATE_PLAYING -> "PLAYING"
+            STATE_PAUSED -> "PAUSED"
+            STATE_STOPPED -> "STOPPED"
+            STATE_BUFFERING -> "BUFFERING"
+            STATE_CONNECTING -> "CONNECTING"
+            STATE_ERROR -> "ERROR"
+            STATE_NONE -> "NONE"
+            STATE_SKIPPING_TO_NEXT, STATE_SKIPPING_TO_PREVIOUS, STATE_SKIPPING_TO_QUEUE_ITEM -> "SKIPPING"
+            null, -1 -> "no session"
+            else -> "state$s"
+        }
+
         const val STATE_PLAYING = 3   // PlaybackState.STATE_PLAYING
         /** An update installed mid-drive: the monitor coming back within this puts the music back on. */
         const val UPDATE_RESTART_MS = 180_000L

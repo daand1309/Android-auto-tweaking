@@ -37,6 +37,16 @@ class FakeWorld : DriveBrain.World {
     override fun obdEcuSilentMs() = ecuSilent
     override fun obdAdapterSeen() = adapterSeen
     override fun obdCarOffForMs() = carOffFor
+    override var autoResume = true
+    override var resumeDelaySec = 8
+    override var startBounceMs = 6_000L
+    override var playBounceMs = 2_500L
+    override var deliberateAfterMs = 60_000L
+    var blocker: String? = null
+    override fun resumeBlocker() = blocker
+    var clues: List<String> = emptyList()
+    var cluesAskedSuppressed: Boolean? = null
+    override fun diagnose(suppressed: Boolean): List<String> { cluesAskedSuppressed = suppressed; return clues }
     var radio = false
     override fun radioOn() = radio
     var speaking = false
@@ -88,6 +98,13 @@ class Harness(val w: FakeWorld = FakeWorld()) {
 
     fun car(connected: Boolean, first: Boolean? = false) =
         send(Event.CarState(connected, if (connected) "Android Auto connected" else "not connected", first))
+
+    /** YouTube Music's state changes to [s] (what the service's callback sends). */
+    fun ytm(s: Int, error: String? = null) {
+        val prev = w.ytm ?: -1
+        w.ytm = s
+        send(Event.YtmState(prev, s, error))
+    }
 
     fun pendingTimers(): List<Tm> = pending.map { it.timer }
     inline fun <reified T : Command> all(): List<T> = cmds.filterIsInstance<T>()
