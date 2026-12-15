@@ -90,4 +90,14 @@ class IssuesPage(host: PageHost) : SettingsPage(host) {
         com.daand.drivemusic.obd.CatalystLog.decode(prefs.catalystLog).lastOrNull()?.second
             ?.let { com.daand.drivemusic.obd.OnBoardTests.Catalyst(it, it <= 1.0) }
 
+
+    fun faultBox(): String {
+        val issues = watchIssues()
+        issues.firstOrNull { it.level == com.daand.drivemusic.obd.WatchList.Level.FAULT }?.code?.let { return it }
+        return when {
+            issues.isNotEmpty() -> "${issues.size} to watch"
+            !prefs.obdEnabled -> "–"
+            else -> "None"
+        }
+    }
 }

@@ -16,6 +16,8 @@ interface PageHost {
     /** Pages other pages call into (made once, kept). */
     val setupPage: SetupPage
     val carPage: CarPage
+    val servicePage: ServicePage
+    val issuesPage: IssuesPage
     val statsPage: StatsPage
     val tripsPage: TripsPage
     /** The page being shown. */
