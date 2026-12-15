@@ -73,6 +73,10 @@ object EasterEggs {
 
     const val FLAKES = 46
 
+    /** Snow and fireworks only brighten the first minute after parking, fading over the next 1.5 s: then Drive Mode stops drawing. */
+    const val AMBIENT_MS = 60_000L
+    fun ambient(stillMs: Long): Float = if (stillMs < AMBIENT_MS) 1f else ((AMBIENT_MS + 1_500L - stillMs) / 1_500f).coerceIn(0f, 1f)
+
     /**
      * Snowflake [i] at [tMs]: [out] = x, y (0..1 of the view, y down), radius (dp), opacity. Each falls at its own
      * pace (7..14 s top to bottom) and sways; nearer flakes (bigger) fall faster and are brighter.

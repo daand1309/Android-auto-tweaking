@@ -59,4 +59,20 @@ class EasterEggsTest {
         assertTrue(Math.abs(s.first().toInt()) < 200); assertTrue(Math.abs(s.last().toInt()) < 200)
         assertTrue(s.maxOf { Math.abs(it.toInt()) } < 30_000)   // not clipping with four notes ringing together
     }
+
+    @Test fun snowAndFireworksOnlyTheFirstMinuteAfterParking() {
+        assertEquals(1f, EasterEggs.ambient(0), 0f)
+        assertEquals(1f, EasterEggs.ambient(59_999), 0f)
+        assertTrue(EasterEggs.ambient(60_750) in 0.1f..0.9f)   // fading, still drawing
+        assertEquals(0f, EasterEggs.ambient(61_500), 0f)       // then nothing: no more frames
+        assertEquals(0f, EasterEggs.ambient(10 * 60_000L), 0f)
+    }
+
+    @Test fun carFramesDecodedAtTheSizeShown() {
+        assertEquals(1, Car3D.sampleSize(0f))      // before the first layout
+        assertEquals(1, Car3D.sampleSize(1.7f))    // the A57: ~1000 px for a 600 px frame
+        assertEquals(1, Car3D.sampleSize(0.75f))
+        assertEquals(2, Car3D.sampleSize(0.5f))
+        assertEquals(4, Car3D.sampleSize(0.2f))
+    }
 }

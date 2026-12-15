@@ -47,7 +47,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         set(v) { field = v; invalidate() }
     internal var labels: Map<String, DriveCar.Label> = emptyMap()
     internal var glowColor = 0
-    private var stillSince = 0L
+    internal var stillSince = 0L
     private var lastSpeed: Int? = null
     private var speedSeenAt = 0L
     private var lastRpm: Int? = null
@@ -120,6 +120,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (moving || stillSince == 0L) stillSince = now
         // The camera: from the front in the bay when parked, behind and zoomed out while driving. Never spins by
         // itself here; something open turns the car to show it (a finger can still turn it round).
+        cacheSmall(now - stillSince > 60_000L)
         chasing = DriveCar.chase(chasing, speedNow, newRpm != null, now - stillSince, body?.driverOpen == true)
         autoSpin = false
         if (doorsLayer.doorTarget.isEmpty()) glideTo(if (chasing && !benchFrontView) DriveCar.CHASE_FRAME else DriveCar.PARKED_FRAME, if (benchFrontView) 0L else DriveCar.SWING_MS)

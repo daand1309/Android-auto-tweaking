@@ -61,6 +61,8 @@ class PerfBaseline {
         current = p
         while (SystemClock.uptimeMillis() - start < seconds * 1000L) {
             ObdManager.setLiveForTest(reading(SystemClock.uptimeMillis() - start))
+            // The screen redraws the moment a reading arrives (as with the real adapter), not at its next tick.
+            ObdManager.onLiveChanged?.let { f -> instr.runOnMainSync { f() } }
             SystemClock.sleep(250)
         }
         current = null
@@ -90,14 +92,20 @@ class PerfBaseline {
     fun measureDriveModeCarTab() {
         val lines = StringBuilder()
         lines.appendLine("Bijrijder perf baseline - Drive Mode, Car tab (${android.os.Build.MODEL}, API ${android.os.Build.VERSION.SDK_INT}, " +
-            "system animators ${if (android.animation.ValueAnimator.areAnimatorsEnabled()) "on" else "off"})")
+            "animator scale forced to 1 for the run)")
         val prefs = Prefs(ctx)
         val animationsBefore = prefs.animations
+        val obdBefore = prefs.obdEnabled
+        // The first run measured 0 draws: with "OBD off" Drive Mode never shows a reading, and with the emulator's
+        // animator scale at 0 the car's continuous motion (road, shake) is switched off. Both are put back after.
+        val scaleBefore = shell("settings get global animator_duration_scale").trim().ifEmpty { "1" }
         try {
             // Earlier tests may have left the emulator's screen asleep: then nothing draws (the first runs measured 0 frames).
             shell("input keyevent KEYCODE_WAKEUP"); shell("wm dismiss-keyguard"); shell("svc power stayon true")
             shell("settings put secure immersive_mode_confirmations confirmed")
             prefs.animations = true
+            prefs.obdEnabled = true
+            shell("settings put global animator_duration_scale 1")
             prefs.showSplash = false
             ObdManager.setLiveForTest(null)
             ctx.startActivity(Intent(ctx, DriveModeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -126,6 +134,8 @@ class PerfBaseline {
             lines.appendLine("could not measure: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
             prefs.animations = animationsBefore
+            prefs.obdEnabled = obdBefore
+            runCatching { shell("settings put global animator_duration_scale ${scaleBefore.takeIf { it != "null" } ?: "1"}") }
             shell("svc power stayon false")
             ObdManager.setLiveForTest(null)
             write(lines.toString())

@@ -91,15 +91,19 @@ open class Car3DView(context: Context) : CarStage(context) {
     override fun nudge() = spinBy(Car3D.FRAMES_PER_NUDGE.toFloat())
 
     private fun decode(i: Int): Bitmap? = runCatching {
+        // Decoded at the size it is shown: a half or a quarter of the frame in a small view (never on the A57's full-width car).
+        val probe = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.assets.open("car3d/" + names[i]).use { BitmapFactory.decodeStream(it, null, probe) }
+        val sample = Car3D.sampleSize(fitScale(probe.outWidth, probe.outHeight))
         val b = context.assets.open("car3d/" + names[i]).use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inMutable = true })
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inMutable = true; inSampleSize = sample })
         } ?: return@runCatching null
         // The rendered shadow runs into the picture's edges: over the road, the bay or the buildings its cut-off
         // showed as a hard line and the picture's rectangle. Faded out towards the edges instead (car untouched).
         if (b.isMutable) {
             val px = IntArray(b.width * b.height)
             b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
-            if (Car3D.featherShadow(px, b.width, b.height)) b.setPixels(px, 0, b.width, 0, 0, b.width, b.height)
+            if (Car3D.featherShadow(px, b.width, b.height, Car3D.SHADOW_FEATHER_PX / sample)) b.setPixels(px, 0, b.width, 0, 0, b.width, b.height)
         }
         b
     }.getOrNull()
@@ -270,6 +274,16 @@ open class Car3DView(context: Context) : CarStage(context) {
         drawOver(canvas, dst, Math.round(pos).toFloat())   // lamps and labels on the frame shown
     }
 
+    /** How much a [bw] x [bh] frame is scaled to fit this view (zoom not included; 0 before the first layout). Read on the loader thread too. */
+    private fun fitScale(bw: Int, bh: Int): Float =
+        if (width == 0) 0f else minOf(width.toFloat() / bw, (height * (1 - bottomRoom) - topInset) / bh)
+
+    /** Frames decoded for another size are no use: start again (a rotation, a new layout). */
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { super.onSizeChanged(w, h, oldw, oldh); cache.evictAll() }
+
+    /** Half a turn in memory, a quarter while parked for a while (the car stays put; the frames are decoded again when it moves). */
+    fun cacheSmall(small: Boolean) { val n = if (small) Car3D.CACHE_FRAMES / 2 else Car3D.CACHE_FRAMES; if (cache.maxSize() != n) cache.resize(n) }
+
     /** Where a [bw] x [bh] frame is drawn in this view (fitted, centred, standing on the bottom less [bottomRoom]). */
     private fun imageRect(bw: Int, bh: Int, out: RectF) {
         val area = RectF(0f, topInset.toFloat(), width.toFloat(), height * (1 - bottomRoom))
@@ -327,6 +341,8 @@ object Car3D {
     const val START_FRAME = 6
     /** Half a turn in memory (~0.7 MB a frame). */
     const val CACHE_FRAMES = 36
+    /** Decode size divisor for a car shown at [fit] times the frame's width: full size above 0.5, then 1/2, 1/4 (power of two, as the decoder wants). */
+    fun sampleSize(fit: Float): Int = when { fit <= 0f || fit > 0.5f -> 1; fit > 0.25f -> 2; else -> 4 }
     /** Frames decoded ahead on each side of the one shown. */
     const val PRELOAD = 3
     /** Auto spin: one frame every 110 ms (a full turn in ~8 s), after 2 s, and 15 s after a touch. */

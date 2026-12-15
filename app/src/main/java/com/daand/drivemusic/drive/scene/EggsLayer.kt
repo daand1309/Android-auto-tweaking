@@ -16,6 +16,8 @@ class EggsLayer(v: DriveCar3DView) : SceneLayer(v) {
     private val eggPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val eggTmp = FloatArray(4)
     private fun standing() = v.speedKmh == 0 && moving()
+    /** How much of the season's snow / fireworks still shows: 1 for a minute after parking, then gone (nothing more drawn). */
+    private fun ambient(now: Long) = EasterEggs.ambient(if (v.stillSince == 0L) 0L else System.currentTimeMillis() - v.stillSince)
 
     /** Rainbow road: the ground under the car cycles through the colours for a while. False (nothing) when moving. */
     fun rainbow(): Boolean {
@@ -37,7 +39,8 @@ class EggsLayer(v: DriveCar3DView) : SceneLayer(v) {
         if (now - sceneAt > 60_000L || sceneAt == 0L) { scene = EasterEggs.scene(java.util.Calendar.getInstance()); sceneAt = now }
         if (!standing()) return
         var busy = now < rainbowUntil
-        if (scene == EasterEggs.Scene.FIREWORKS) {
+        val amb = ambient(now)
+        if (scene == EasterEggs.Scene.FIREWORKS && amb > 0f) {
             busy = true
             val w = width.toFloat(); val h = height.toFloat()
             for (b in 0 until EasterEggs.BURSTS) {
@@ -45,7 +48,7 @@ class EggsLayer(v: DriveCar3DView) : SceneLayer(v) {
                 for (k in 0 until EasterEggs.SPARKS) {
                     EasterEggs.spark(b, k, now, eggTmp)
                     if (eggTmp[2] <= 0.02f) continue
-                    eggPaint.alpha = (eggTmp[2].coerceAtMost(1f) * 230).toInt()
+                    eggPaint.alpha = (eggTmp[2].coerceAtMost(1f) * 230 * amb).toInt()
                     canvas.drawCircle(eggTmp[0] * w, eggTmp[1] * h, 1.8f * d, eggPaint)
                 }
             }
@@ -75,11 +78,13 @@ class EggsLayer(v: DriveCar3DView) : SceneLayer(v) {
     fun drawSnow(canvas: Canvas) {
         if (scene != EasterEggs.Scene.SNOW || !standing()) return
         val now = android.os.SystemClock.uptimeMillis()
+        val amb = ambient(now)
+        if (amb <= 0f) return
         val w = width.toFloat(); val h = height.toFloat()
         eggPaint.color = 0xFFFFFFFF.toInt()
         for (i in 0 until EasterEggs.FLAKES) {
             EasterEggs.flake(i, now, eggTmp)
-            eggPaint.alpha = (eggTmp[3] * 255).toInt()
+            eggPaint.alpha = (eggTmp[3] * 255 * amb).toInt()
             canvas.drawCircle(eggTmp[0] * w, eggTmp[1] * h, eggTmp[2] * d, eggPaint)
         }
         postInvalidateDelayed(16L)
