@@ -11,6 +11,8 @@ interface PageHost {
     val prefs: Prefs
     /** The column the current page is built into. */
     val root: LinearLayout
+    /** The page's scroll view. */
+    val scroll: android.widget.ScrollView
     /** The section card the next row goes into (shared, so a helper called from another page continues the same card). */
     var group: LinearLayout?
     /** Pages other pages call into (made once, kept). */
@@ -20,8 +22,12 @@ interface PageHost {
     val issuesPage: IssuesPage
     val statsPage: StatsPage
     val tripsPage: TripsPage
+    val updatesPage: UpdatesPage
+    val musicPage: MusicPage
     /** The page being shown. */
     val page: Page
+    /** The page being drawn glides in (a new page / app start). */
+    val entering: Boolean
     /** Navigate (a new page glides in). */
     fun go(page: Page, back: Boolean = false, section: String? = null)
     /** Draw the current page again. */
