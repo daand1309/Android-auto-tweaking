@@ -4,7 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import android.widget.LinearLayout
@@ -73,7 +72,7 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
                 if (it >= 20 && it <= 150) prefs.tankLitres = it else host.toast("Enter a size between 20 and 150 litres")
             }
         }
-        host.tripsPage.host.tripsPage.fuelPriceSection()
+        host.tripsPage.fuelPriceSection()
         host.servicePage.serviceSection()
         batterySection()
 
@@ -193,7 +192,7 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
         val c = com.daand.drivemusic.obd.BatteryLog.compare(events)
         text(when {
             c == null -> "Read with the ignition on before starting (lights and radio draw on it, so ~11.5-12.3 V is normal). " +
-                "Answer the 'take the adapter out' reminder and after a few nights parked with it in and out, ctx shows whether it drains the battery."
+                "Answer the 'take the adapter out' reminder and after a few nights parked with it in and out, this shows whether it drains the battery."
             c.drainSuspected -> "After 12 h+ parked: %.2f V with the adapter left in vs %.2f V taken out - it looks like the adapter drains the battery. Take it out when parking for longer."
                 .format(java.util.Locale.ROOT, c.leftIn, c.out)
             else -> "After 12 h+ parked: %.2f V with the adapter left in vs %.2f V taken out - no sign that it drains the battery."
