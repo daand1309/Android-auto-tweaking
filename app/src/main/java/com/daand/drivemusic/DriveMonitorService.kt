@@ -27,6 +27,10 @@ import android.view.KeyEvent
 import androidx.car.app.connection.CarConnection
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
+import com.daand.drivemusic.brain.DriveBrain
+import com.daand.drivemusic.brain.DriveBrain.Command
+import com.daand.drivemusic.brain.DriveBrain.Event
+import com.daand.drivemusic.brain.DriveBrain.Tm
 
 /**
  * Runs in the background as long as "Notification access" is granted.
@@ -41,7 +45,7 @@ class DriveMonitorService : NotificationListenerService() {
 
     companion object {
         /** An update installed mid-drive: the monitor coming back within this puts the music back on. */
-        const val UPDATE_RESTART_MS = 180_000L
+        const val UPDATE_RESTART_MS = DriveBrain.UPDATE_RESTART_MS
         // AudioManager's newer call modes, by value (named constants need a newer compile SDK for some).
         private const val MODE_CALL_SCREENING = 4
         private const val MODE_CALL_REDIRECT = 5
@@ -63,15 +67,6 @@ class DriveMonitorService : NotificationListenerService() {
         const val DRIVE_MODE_NOTIFICATION = 7
         private const val DRIVE_MODE_CHANNEL = "drive_mode_silent"
 
-        /**
-         * When the car connects while the phone is in use, Android shows a banner instead of letting the
-         * app take the screen. The screen going off lifts that, so Drive Mode gets one more try - but only
-         * shortly after the car connected, so it doesn't leap up mid-drive.
-         */
-        private const val DRIVE_MODE_RETRIES = 3
-        /** Two full-screen requests closer together than this are one intent, not two. */
-        private const val DRIVE_MODE_MIN_GAP_MS = 3_000L
-        private const val DRIVE_MODE_RETRY_WINDOW_MS = 5 * 60_000L
         private const val START_TICK_MS = 1500L
         private const val START_MAX_TICKS = 15
         private const val RESUME_WINDOW_MS = 10 * 60 * 1000L
@@ -80,13 +75,6 @@ class DriveMonitorService : NotificationListenerService() {
         /** Wait this long before calling a stop a "pause": patched builds briefly flip to ERROR
          *  (e.g. a "Premium" blip) and recover on their own within about a second. */
         private const val PAUSE_GRACE_MS = 3000L
-
-        /** How often the ignition is checked while driving (the car's computer going quiet = switched off). */
-        private const val IGNITION_CHECK_MS = 15_000L
-
-        /** Switched off this long with Android Auto still up: the drive is over. Short stops (a queue,
-         *  a level crossing, waiting to pick someone up) stay one drive. */
-        private const val IGNITION_END_DRIVE_MS = 10 * 60_000L
 
         /** A stop into ERROR can be the same "Premium" blip recovering slower than a buffer hiccup
          *  (a few seconds, not one): wait longer before calling an ERROR stop a real pause. A user
@@ -122,17 +110,43 @@ class DriveMonitorService : NotificationListenerService() {
     private lateinit var listenerComponent: ComponentName
 
     private var carConnection: CarConnection? = null
-    private var carConnected = false
-    private var carConnectedAt = 0L
-    /** When the app last got the music playing, and whether a stop right after was already retried. */
-    private var lastStartedAt = 0L
-    private var bounceRetried = false   // (kept for the bookkeeping below; StartRules decides)
-    /** When the music first started this drive, and how many quick restarts it has had (StartRules). */
-    private var firstStartAt = 0L
-    private var quickRestarts = 0
-    private var bounceRetryPending = false
-    /** When Android Auto came back after a drop (stall/restart); 0 = not recently. */
-    private var reconnectedAt = 0L
+    private val brain = DriveBrain(object : DriveBrain.World {
+        override val autoOpenDriveMode get() = prefs.autoOpenDriveMode
+        override val autoStart get() = prefs.autoStart
+        override val greetingEnabled get() = prefs.greetingEnabled
+        override val startDelaySec get() = prefs.startDelaySec
+        override val radioWasOn get() = prefs.radioWasOn
+        override val radioResume get() = prefs.radioResume
+        override val announceSong get() = prefs.announceSong
+        override val pauseOnDisconnect get() = prefs.pauseOnDisconnect
+        override val lastGreetingAt get() = prefs.lastGreetingAt
+        override val updateMidDriveAt get() = prefs.updateMidDriveAt
+        override fun wallMs() = System.currentTimeMillis()
+        override fun ytmState() = (ytm?.takeIf { isMusic(it) } ?: findYtm())?.playbackState?.state
+        override fun freshYtmState() = findYtm()?.playbackState?.state
+        override fun ytmFound() = findYtm() != null
+        override fun otherAppPlaying() = this@DriveMonitorService.otherAppPlaying()
+        override fun currentSong() = this@DriveMonitorService.currentSong()?.let { DriveBrain.SongRef("${it.title} - ${it.artist}", it) }
+        override fun driveModeOnScreen() = DriveModeActivity.onScreen
+        override fun obdConnected() = com.daand.drivemusic.obd.ObdManager.isConnected()
+        override fun obdEcuSilentMs() = com.daand.drivemusic.obd.ObdManager.ecuSilentMs()
+        override fun obdAdapterSeen() = com.daand.drivemusic.obd.ObdManager.let { it.connectedThisDrive || it.adapterReachedThisDrive }
+        override fun obdCarOffForMs() = com.daand.drivemusic.obd.ObdManager.carOffForMs()
+        override fun radioOn() = RadioPlayer.on
+        override fun voiceSpeaking() = Voice.speaking
+        override fun silenceUnexplained() = MusicStatus.unexplainedSilence(musicFacts())
+    })
+
+    // The drive's state lives in the brain (brain/DriveBrain.kt); these are the same fields, still read here by the
+    // parts of the service that have not moved yet.
+    private var carConnected by brain::carConnected
+    private var carConnectedAt by brain::carConnectedAt
+    private var lastStartedAt by brain::lastStartedAt
+    private var bounceRetried by brain::bounceRetried
+    private var firstStartAt by brain::firstStartAt
+    private var quickRestarts by brain::quickRestarts
+    private var bounceRetryPending by brain::bounceRetryPending
+    private var reconnectedAt by brain::reconnectedAt
 
     /** Re-read each time so changing the app in settings takes effect immediately. */
     private var cachedMusicPkg = ""
@@ -152,43 +166,51 @@ class DriveMonitorService : NotificationListenerService() {
     private var lastYtmState = -1
 
     // Diagnostics for the current drive
-    private var pausesThisDrive = 0
-    private var resumesThisDrive = 0
+    private var pausesThisDrive by brain::pausesThisDrive
+    private var resumesThisDrive by brain::resumesThisDrive
     private var lastNetworkLostAt = 0L
     private var lastBtDisconnectAt = 0L
     private var lastNotableAudio = ""
     private var lastInterruption = ""
     private var lastInterruptionAt = 0L
     private var pendingPauseRunnable: Runnable? = null
-    private var briefInterruptions = 0
+    private var briefInterruptions by brain::briefInterruptions
     /** Set when you pause from the car screen, so auto-resume doesn't fight you. */
-    private var userPausedViaUi = false
-    private var lastPauseClue = ""
+    private var userPausedViaUi by brain::userPausedViaUi
+    private var lastPauseClue by brain::lastPauseClue
     /** When the last pause with no clues was counted (0: none pending) - see [StartRules.selfRecovered]. */
-    private var unexplainedPauseAt = 0L
-    private var lastAutoResumeAt = 0L
-    /** Set when you pause again right after an auto-resume: we take the hint for the rest of the drive. */
+    private var unexplainedPauseAt by brain::unexplainedPauseAt
+    private var lastAutoResumeAt by brain::lastAutoResumeAt
     /** This drive's own auto-resume choice (a button in the car, or the app when your pauses look
      *  deliberate): on, off, or null = follow the setting. Cleared when a drive starts. */
-    var resumeThisDrive: Boolean? = null
+    var resumeThisDrive: Boolean? by brain::resumeThisDrive
     var resumeOffThisDrive: Boolean
         get() = resumeThisDrive == false
         set(v) { resumeThisDrive = if (v) false else null }
     /** Will a pause be resumed right now? This drive's choice first, else the setting. */
     private val autoResumeNow get() = ResumeToggle.isOn(prefs.autoResume, resumeThisDrive)
     /** In the car right now (connected, or holding the drive through an Android Auto restart). */
-    val inDrive get() = carConnected || holdingSince > 0
-    private var firstCarEvent = true
+    val inDrive get() = brain.inDrive
     /** Announce "Now playing ..." once music starts (when the song wasn't known before the greeting). */
-    private var announceSongAfterStart = false
+    private var announceSongAfterStart by brain::announceSongAfterStart
     /** Our own speech can briefly pause the music; pauses before this time are attributed to it. */
-    private var suppressPauseUntil = 0L  // ignore stops we/the greeting cause until this time
-    private val resumeTimes = ArrayDeque<Long>()
+    private var suppressPauseUntil by brain::suppressPauseUntil  // ignore stops we/the greeting cause until this time
+    private val resumeTimes get() = brain.resumeTimes
 
     /** Bumped on every connect/disconnect so delayed greeting/start tasks from an old connection are ignored. */
-    private var connectGen = 0
+    private val connectGen get() = brain.connectGen
     private var startRunnable: Runnable? = null
     private var resumeRunnable: Runnable? = null
+    private var holdingSince by brain::holdingSince
+    private var driveEnded by brain::driveEnded
+    private var pausedAtDrop by brain::pausedAtDrop
+    private var musicStartedThisDrive by brain::musicStartedThisDrive
+    private var selfRecoveredAt by brain::selfRecoveredAt
+    private var premiumHintGiven by brain::premiumHintGiven
+    private var premiumResetTried by brain::premiumResetTried
+    private var lastPlayingAt by brain::lastPlayingAt
+    private var lastStopAt by brain::lastStopAt
+    private val bounceTimes get() = brain.bounceTimes
 
     // ---------------------------------------------------------------- lifecycle
 
@@ -248,7 +270,7 @@ class DriveMonitorService : NotificationListenerService() {
         if (instance !== this) return
         // Stopped while a drive was on hold: wrap it up properly (else OBD keeps running and the app
         // keeps saying "reconnecting").
-        if (holdingSince > 0) endDrive("monitor stopped")
+        if (holdingSince > 0) dispatch(Event.EndDrive("monitor stopped"))
         instance = null
         // The adapter belongs to the monitor. A rebind re-arms it with the new instance (ObdManager.start),
         // but a monitor that is really going away must not leave a polling thread behind - it would keep
@@ -259,6 +281,7 @@ class DriveMonitorService : NotificationListenerService() {
         cancelResume()
         cancelPendingPause()
         handler.removeCallbacksAndMessages(null)  // includes updateCheck and any delayed greeting/start
+        timers.clear()
         carConnection?.type?.removeObserver(carObserver)
         carConnection = null
         runCatching { carCheckExecutor.shutdownNow() }
@@ -291,9 +314,9 @@ class DriveMonitorService : NotificationListenerService() {
     @androidx.annotation.VisibleForTesting
     fun simulateCarStateForTest(type: Int) {
         // A simulated monitor restart arms the flag; a normal simulated event is never a first event.
-        firstCarEvent = simulatedRestart
+        val first = simulatedRestart
         simulatedRestart = false
-        onCarState(type)
+        onCarState(type, firstOverride = first)
     }
 
     /**
@@ -301,7 +324,7 @@ class DriveMonitorService : NotificationListenerService() {
      * check takes, so the emulator can prove what happens to the radio.
      */
     @androidx.annotation.VisibleForTesting
-    fun simulateIgnitionOffForTest() = ignitionOff(IGNITION_END_DRIVE_MS)
+    fun simulateIgnitionOffForTest() = dispatch(Event.IgnitionOff(DriveBrain.IGNITION_END_DRIVE_MS))
 
     /** Test hook: pretend the monitor just (re)started, so the next car state is its first event. */
     @androidx.annotation.VisibleForTesting
@@ -312,41 +335,6 @@ class DriveMonitorService : NotificationListenerService() {
     /** Set by [simulateMonitorRestartForTest], consumed by the next [simulateCarStateForTest]. */
     private var simulatedRestart = false
 
-    // ------------------------------------------------- backup: ask Android Auto directly after a drop
-
-    /**
-     * 26 Nov 12:26: Android Auto dropped as the engine started (the Senzo restarts), came back and played
-     * music the whole drive - but never announced it, so the app ended the drive after 90 s and did nothing.
-     * (Android Auto had just updated to 18.1.) The connection state can also be asked for directly - the
-     * same question CarConnection asks after an announcement - so after a drop it's asked every
-     * [CarCheck.EVERY_MS] for [CarCheck.FOR_MS]; a "connected" answer brings the drive back.
-     */
-    private var carCheckSince = 0L
-    private val carCheckExecutor by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
-    private val carCheck = object : Runnable {
-        override fun run() {
-            if (carConnected || !CarCheck.keepAsking(SystemClock.elapsedRealtime() - carCheckSince)) { carCheckSince = 0L; return }
-            carCheckExecutor.execute {
-                val type = queryCarState()
-                handler.post {
-                    if (type != null && CarCheck.isConnected(type) && !carConnected && carCheckSince > 0) {
-                        DriveLog.log("CAR: Android Auto is connected (asked it directly) - its announcement never came; carrying on")
-                        onCarState(type)
-                    }
-                }
-            }
-            handler.postDelayed(this, CarCheck.EVERY_MS)
-        }
-    }
-
-    private fun startCarCheck() {
-        carCheckSince = SystemClock.elapsedRealtime()
-        handler.removeCallbacks(carCheck)
-        handler.postDelayed(carCheck, CarCheck.EVERY_MS)
-    }
-
-    private fun stopCarCheck() { carCheckSince = 0L; handler.removeCallbacks(carCheck) }
-
     /** Android Auto's own answer (androidx.car.app.connection, column CarConnectionState); null if it can't say. */
     private fun queryCarState(): Int? = runCatching {
         contentResolver.query(CarCheck.URI, arrayOf(CarCheck.COLUMN), null, null, null)?.use { c ->
@@ -354,377 +342,110 @@ class DriveMonitorService : NotificationListenerService() {
         }
     }.getOrNull()
 
-    private fun onCarState(type: Int) {
-        val name = when (type) {
-            CarConnection.CONNECTION_TYPE_PROJECTION -> "Android Auto connected"
-            CarConnection.CONNECTION_TYPE_NATIVE -> "Android Automotive"
-            else -> "not connected"
-        }
-        // A fresh instance that hears "connected" as its very first event didn't see the car
-        // connect: Android just re-delivered the current state on rebind (mid-drive).
-        prefs.lastCarState = name
+    private val carCheckExecutor by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
+
+    private fun carStateName(type: Int) = when (type) {
+        CarConnection.CONNECTION_TYPE_PROJECTION -> "Android Auto connected"
+        CarConnection.CONNECTION_TYPE_NATIVE -> "Android Automotive"
+        else -> "not connected"
+    }
+
+    private fun onCarState(type: Int, firstOverride: Boolean? = null) {
         val nowConnected = type == CarConnection.CONNECTION_TYPE_PROJECTION ||
             type == CarConnection.CONNECTION_TYPE_NATIVE
-        val wasFirstEvent = firstCarEvent
-        firstCarEvent = false
-        val startedMidDrive = wasFirstEvent && nowConnected
-        if (nowConnected == carConnected) return
-        carConnected = nowConnected
-        com.daand.drivemusic.obd.ObdManager.carScreenLostAt = if (nowConnected) 0L else System.currentTimeMillis()
-        val gen = ++connectGen
-        if (nowConnected) stopCarCheck() else startCarCheck()
+        dispatch(Event.CarState(nowConnected, carStateName(type), firstOverride))
+    }
 
-        if (nowConnected && holdingSince > 0) {
-            resumeHeldDrive(name)
-            return
-        }
-        if (nowConnected) {
-            handler.removeCallbacks(musicMinute)
-            handler.postDelayed(musicMinute, MusicStatus.EVERY_MS)
-            handler.removeCallbacks(musicWatch)
-            watchSilentLooks = 0; watchPlays.clear(); watchGaveUpTold = false
-            handler.postDelayed(musicWatch, MusicStatus.WATCH_EVERY_MS)
-            carConnectedAt = SystemClock.elapsedRealtime()
-            driveEnded = false
-            driveModeShown = false
-            driveModeRetries = 0
-            carOffLogged = false
-            pausesThisDrive = 0
-            resumesThisDrive = 0
-            briefInterruptions = 0
-            premiumHintGiven = false; premiumResetTried = false; selfRecoveredAt = 0L; stopVoice = null
-            bounceTimes.clear(); lastPlayingAt = 0L; lastStopAt = 0L
-            lastNotableAudio = ""
-            cancelPendingPause()
-            resumeTimes.clear()
-            resumeThisDrive = null
-            firstStartAt = 0L; quickRestarts = 0
-            lastAutoResumeAt = 0L
-            lastPauseClue = ""
-            unexplainedPauseAt = 0L
-            userPausedViaUi = false
-            announceSongAfterStart = false
-            musicStartedThisDrive = false
-            DriveLog.log("=== CAR: $name ===")
-            logEnvironment()
-            Parking.clear(this)  // you're driving: the old parked spot is no longer where the car is
-            DriveUpdates.newDrive()
-            driveDataStart = appBytes()
-            com.daand.drivemusic.obd.AdapterReminder.clear(this)   // driving again: last time's reminder is out of date
-            startObd()
-            handler.removeCallbacks(driveUpdate)
-            handler.postDelayed(driveUpdate, DriveUpdates.FIRST_CHECK_MS)
-            handler.removeCallbacks(ignitionCheck)
-            handler.postDelayed(ignitionCheck, IGNITION_CHECK_MS)
-            if (prefs.autoOpenDriveMode) {
-                if (startedMidDrive) {
-                    // Mid-drive service restart: the connection never ended, so Drive Mode was
-                    // already offered when it did. Don't pop it over the user again.
-                    DriveLog.log("Drive Mode: monitor started mid-drive - not opening it again")
-                    driveModeOffered = true
-                } else offerDriveMode("Android Auto connected")
-            }
-            if (wasFirstEvent && findYtm() != null) {
-                // Restarted by our own update, installed mid-drive: the restart stopped the music - put it back on.
-                val updatedAt = prefs.updateMidDriveAt
-                if (updatedAt > 0L) {
-                    prefs.updateMidDriveAt = 0L
-                    if (System.currentTimeMillis() - updatedAt in 0L..UPDATE_RESTART_MS) {
-                        DriveLog.log("Monitor started mid-drive after an update - putting the music back on")
-                        musicStartedThisDrive = true
-                        startMusic("after the update", delayMs = 1500L)
-                        return
-                    }
+    // ------------------------------------------------- the brain's adapter: events in, commands out
+
+    /** Delayed work the brain asked for: key -> what is posted (several only for [Command.After] without replace). */
+    private val timers = HashMap<Tm, ArrayList<Runnable>>()
+
+    /** Hands an event to the brain and does what it says, in order. */
+    private fun dispatch(event: Event) {
+        for (c in brain.on(event, SystemClock.elapsedRealtime())) execute(c)
+    }
+
+    private fun execute(c: Command) {
+        when (c) {
+            is Command.Log -> DriveLog.log(c.text)
+            is Command.After -> {
+                val list = timers.getOrPut(c.timer) { ArrayList() }
+                if (c.replace) { list.forEach { handler.removeCallbacks(it) }; list.clear() }
+                val r = object : Runnable {
+                    override fun run() { timers[c.timer]?.remove(this); dispatch(Event.Timer(c.timer)) }
                 }
-                // The monitor was (re)started by Android in the middle of a drive. Don't touch playback.
-                DriveLog.log("Monitor started mid-drive - not changing what's playing")
-                return
+                list.add(r)
+                handler.postDelayed(r, c.ms)
             }
-            applyConnectVolume()
-            val other = otherAppPlaying()
-            val startAction: () -> Unit = start@{
-                if (gen != connectGen) return@start  // stale: the car disconnected/reconnected since
-                // A greeting cut short at the end of the drive still continues (it has to release what
-                // it holds): this is the line that stops it starting the music.
-                if (driveEnded) {
-                    DriveLog.log("START: not starting - the drive is over")
-                    return@start
-                }
-                when {
-                    !prefs.autoStart -> DriveLog.log("Auto-start is turned off in settings")
-                    other != null -> DriveLog.log("START: skipped - $other is already playing, not taking over")
-                    prefs.radioWasOn && prefs.radioResume -> {
-                        // The radio was on when you parked: that again, not YouTube Music.
-                        prefs.radioWasOn = false
-                        DriveLog.log("START: the radio was on when you parked - starting it again")
-                        RadioPlayer.play(this, RadioPlayer.lastStation(this))
-                    }
-                    else -> startMusic("Android Auto connected")
+            is Command.Cancel -> timers.remove(c.timer)?.forEach { handler.removeCallbacks(it) }
+            is Command.SetLastCarState -> prefs.lastCarState = c.value
+            is Command.ObdCarScreen -> com.daand.drivemusic.obd.ObdManager.carScreenLostAt = if (c.connected) 0L else System.currentTimeMillis()
+            Command.ClearUpdateMidDrive -> prefs.updateMidDriveAt = 0L
+            Command.RadioWasOnOff -> prefs.radioWasOn = false
+            Command.RadioWasOnFromPlayer -> prefs.radioWasOn = RadioPlayer.onOrJustLost()
+            Command.RadioWasOnIfPlaying -> if (RadioPlayer.onOrJustLost()) prefs.radioWasOn = true
+            is Command.RadioStop -> RadioPlayer.stop(c.why)
+            Command.RadioPlayLast -> RadioPlayer.play(this, RadioPlayer.lastStation(this))
+            Command.ResetDiagnostics -> { lastNotableAudio = ""; stopVoice = null }
+            Command.LogEnvironment -> logEnvironment()
+            Command.ParkingClear -> Parking.clear(this)
+            Command.ParkingRememberDropSpot -> Parking.rememberDropSpot(this)
+            Command.ParkingForgetDropSpot -> Parking.forgetDropSpot()
+            Command.NewDriveUpdates -> DriveUpdates.newDrive()
+            Command.MarkDataStart -> driveDataStart = appBytes()
+            Command.ClearAdapterReminder -> com.daand.drivemusic.obd.AdapterReminder.clear(this)
+            Command.StartObd -> startObd()
+            Command.ApplyConnectVolume -> applyConnectVolume()
+            Command.AskCarState -> carCheckExecutor.execute {
+                val type = queryCarState()
+                handler.post {
+                    if (type != null && CarCheck.isConnected(type)) dispatch(Event.CarCheckAnswer(true, carStateName(type)))
                 }
             }
-            val recentlyGreeted = System.currentTimeMillis() - prefs.lastGreetingAt < 10 * 60 * 1000L
-            when {
-                !prefs.greetingEnabled -> handler.postDelayed(startAction, prefs.startDelaySec * 1000L)
-                recentlyGreeted -> {
-                    DriveLog.log("GREETING: skipped (already greeted in the last 10 min)")
-                    handler.postDelayed(startAction, prefs.startDelaySec * 1000L)
-                }
-                else -> handler.postDelayed({
-                    // Greeting first, then the music (startMusic checks we're still in the car).
-                    if (carConnected && gen == connectGen) {
-                        // Radio coming back: no "up first: <YouTube Music song>".
-                        val song = if (prefs.radioWasOn && prefs.radioResume) null else currentSong()
-                        announceSongAfterStart = song == null && prefs.announceSong && prefs.autoStart && other == null
-                        if (song != null) DriveLog.log("Queued song: ${song.title} - ${song.artist}")
-                        // If Android Auto auto-started music, pause it so the welcome is heard clearly,
-                        // and don't count that stop as a pause.
-                        suppressPauseUntil = SystemClock.elapsedRealtime() + 90_000L
-                        val c = ytm?.takeIf { isMusic(it) } ?: findYtm()
-                        val pausedForWelcome = c?.playbackState?.state == PlaybackState.STATE_PLAYING
-                        if (pausedForWelcome) {
-                            DriveLog.log("GREETING: music already playing (Android Auto auto-start?) - pausing it for the welcome")
-                            c?.transportControls?.pause()
+            is Command.OpenDriveMode -> openDriveModeScreen(c.afterScreenOff, c.gen)
+            Command.PostDriveModeNotification -> postDriveModeNotification()
+            Command.CancelDriveModeNotification -> getSystemService(NotificationManager::class.java).cancel(DRIVE_MODE_NOTIFICATION)
+            Command.CloseDriveMode -> DriveModeActivity.closeBecauseDriveEnded()
+            Command.BriefingEnd -> Briefing.endNow(this)
+            Command.UpdatePromptCancel -> UpdatePrompt.cancel(this)
+            Command.DisconnectMusicBrowser -> { runCatching { musicBrowser?.disconnect() }; musicBrowser = null }
+            Command.CancelOwnSpeechCheck -> handler.removeCallbacks(ownSpeechCheck)
+            is Command.WrapUp -> wrapUp(c)
+            is Command.VoiceStop -> Voice.stop(c.why)
+            is Command.WelcomeCancel -> WelcomeAnnouncer.cancel(c.why)
+            is Command.Welcome -> WelcomeAnnouncer.run(this, c.song?.handle as GreetingText.Song?) {
+                dispatch(Event.WelcomeDone(c.gen, c.pausedForWelcome, c.other))
+            }
+            Command.PauseMusic -> (ytm?.takeIf { isMusic(it) } ?: findYtm())?.transportControls?.pause()
+            Command.PauseMusicFresh -> findYtm()?.transportControls?.pause()
+            Command.PlayMusicController -> musicController()?.transportControls?.play()
+            is Command.BeginStart -> beginStart(c.reason, c.delayMs, c.requireCar)
+            Command.CancelStart -> cancelStart()
+            Command.CancelResume -> cancelResume()
+            Command.CancelPendingPause -> cancelPendingPause()
+            Command.CheckDriveUpdates -> {
+                val gen = connectGen
+                if (prefs.updatesWeather || prefs.updatesNews || prefs.followActive) {
+                    Thread {
+                        val found = try { DriveUpdates.check(this@DriveMonitorService) } catch (e: Throwable) {
+                            DriveLog.log("UPDATE CHECK: failed (${e.javaClass.simpleName}: ${e.message})"); null
                         }
-                        WelcomeAnnouncer.run(this, song) {
-                            suppressPauseUntil = 0L
-                            if (!carConnected || gen != connectGen) return@run
-                            if (pausedForWelcome && (!prefs.autoStart || other != null)) {
-                                // Auto-start won't run, so put back the music we paused for the welcome.
-                                musicController()?.transportControls?.play()
-                                DriveLog.log("GREETING: done - resumed the music we paused")
-                            } else startAction()
-                        }
-                    }
-                }, prefs.startDelaySec * 1000L)
-            }
-        } else {
-            // Android Auto dropped. Stop what needs the car right now, but don't end the drive yet:
-            // a stall + restart reboots the head unit (voltage dip) and Android Auto comes back.
-            Briefing.endNow(this)
-            UpdatePrompt.cancel(this)
-            handler.removeCallbacks(driveUpdate)
-            handler.removeCallbacks(ignitionCheck)
-            cancelStart()
-            cancelResume()
-            cancelPendingPause()
-            announceSongAfterStart = false
-            suppressPauseUntil = 0L
-            getSystemService(NotificationManager::class.java).cancel(DRIVE_MODE_NOTIFICATION)
-            pausedAtDrop = false
-            // The radio is a car thing: off when you leave, whatever the YouTube Music setting says.
-            // Android Auto dropping takes the sound a moment before we hear about the drop: count that as on.
-            prefs.radioWasOn = RadioPlayer.onOrJustLost()
-            RadioPlayer.stop("you left the car (or Android Auto dropped)")
-            // The greeting talks to whoever is in the car, and nobody is. Its continuation still runs -
-            // that is where WelcomeAnnouncer releases its busy flag - but it cannot start music:
-            // carConnected is false and connectGen moved on.
-            Voice.stop("the car disconnected")
-            // ...and if it had not started yet, it never will: the welcome prepares its text first.
-            WelcomeAnnouncer.cancel("the car disconnected")
-            if (prefs.pauseOnDisconnect) {
-                val c = findYtm()
-                if (c?.playbackState?.state == PlaybackState.STATE_PLAYING) {
-                    c.transportControls.pause()
-                    pausedAtDrop = true
-                    DriveLog.log("Paused music because you left the car (or Android Auto dropped)")
+                        if (found != null) handler.post { deliverUpdate(found, gen, attempt = 0) }
+                    }.start()
                 }
             }
-            if (driveEnded) {
-                // Already wrapped up (the car was switched off while Android Auto stayed up): there is
-                // no drive left to hold, so don't start a reconnect watch that would only end it again.
-                holdingSince = 0L
-                prefs.lastCarState = "not connected"
-                handler.removeCallbacks(holdCheck)
-                DriveLog.log("CAR: Android Auto dropped after the drive had already ended")
-                return
-            }
-            holdingSince = SystemClock.elapsedRealtime()
-            Parking.rememberDropSpot(this)  // where the car is NOW (by the time the hold ends you may have walked off)
-            prefs.lastCarState = DriveHold.STATE
-            DriveLog.log("CAR: Android Auto dropped - holding the drive in case it's a stall/restart " +
-                if (com.daand.drivemusic.obd.ObdManager.isConnected()) "(OBD will tell if the ignition is off)" else "(no OBD: waiting ${DriveHold.holdWithoutObdMs / 1000}s)")
-            handler.removeCallbacks(holdCheck)
-            handler.post(holdCheck)
+            Command.LogMusicStatus -> quietly("the music status line") { DriveLog.log(MusicStatus.line(musicFacts())) }
         }
     }
 
-    // ---------------------------------------------------------------- stall / head-unit reboot safeguard
-
-    /** >0 while Android Auto is gone but the drive is kept (stall + restart reboots the radio). */
-    private var holdingSince = 0L
-    /** We paused the music when Android Auto dropped - play it again if the drive continues. */
-    private var pausedAtDrop = false
-    /** The music has played at some point this drive. */
-    private var musicStartedThisDrive = false
-    /** The drive is wrapped up (so a late drop / cleanup doesn't wrap it up a second time). */
-    private var driveEnded = false
-
-    /**
-     * Drive Mode has been brought up for this drive already. The car reaches us twice - the adapter
-     * powers on with the ignition, Android Auto announces itself a moment later - and it must open
-     * once, not twice.
-     */
-    private var driveModeOffered = false
-    /** When the last full-screen request was posted (see [DRIVE_MODE_MIN_GAP_MS]). */
-    private var lastDriveModePostAt = 0L
-    /**
-     * Times we tried to put Drive Mode on screen while the phone was in use (where Android only shows a
-     * banner). Once the screen goes off we get one more try, which is when it really can take over.
-     */
-    private var driveModeRetries = 0
-    private var driveModeOfferedAt = 0L
-    /** Drive Mode has actually been on screen this drive (so it is never forced up twice). */
-    private var driveModeShown = false
-
-    /** Called by [DriveModeActivity] when it comes to the front: you've seen it, so stop pushing it. */
-    fun noteDriveModeOnScreen() { driveModeShown = true }
-
-    /**
-     * The car can be switched off while Android Auto stays up (head unit on accessory power, radio
-     * still on, door not opened yet). Then nothing else tells us the car is off, so the adapter's view
-     * of the ignition is watched: the adapter still answers, its car doesn't.
-     */
-    private var carOffLogged = false
-    private val ignitionCheck = object : Runnable {
-        override fun run() {
-            if (!carConnected || holdingSince > 0 || driveEnded) return
-            val obd = com.daand.drivemusic.obd.ObdManager
-            val off = obd.carOffForMs()
-            if (off == 0L) {
-                // Back on (or never off): the drive simply continues.
-                if (carOffLogged) {
-                    // A spot remembered while it stood still is not where the car is now: otherwise a
-                    // short stop would be saved as the parking place at the end of the drive.
-                    carOffLogged = false
-                    Parking.forgetDropSpot()
-                }
-            } else {
-                if (!carOffLogged) {
-                    carOffLogged = true
-                    DriveLog.log("=== CAR: switched off (the car's computer has been quiet for ${off / 1000}s) ===")
-                    // Save where the car is standing now: by the time the drive is wrapped up you may
-                    // have walked off, and a fresh fix then would be the wrong spot.
-                    Parking.rememberDropSpot(this@DriveMonitorService)
-                }
-                if (off >= IGNITION_END_DRIVE_MS) { ignitionOff(off); return }
-            }
-            handler.postDelayed(this, IGNITION_CHECK_MS)
-        }
-    }
-
-    /** Switched off long enough that the drive is over, even though Android Auto never dropped. */
-    private fun ignitionOff(silentMs: Long) {
-        DriveLog.log("=== CAR: quiet for ${silentMs / 60_000} min - wrapping up the drive (Android Auto stayed connected) ===")
-        if (prefs.pauseOnDisconnect) {
-            val c = findYtm()
-            if (c?.playbackState?.state == PlaybackState.STATE_PLAYING) {
-                c.transportControls.pause()
-                DriveLog.log("Paused music because the car was switched off")
-            }
-        }
-        Briefing.endNow(this)
-        UpdatePrompt.cancel(this)
-        handler.removeCallbacks(driveUpdate)
-        cancelStart()
-        cancelResume()
-        cancelPendingPause()
-        announceSongAfterStart = false
-        suppressPauseUntil = 0L
-        getSystemService(NotificationManager::class.java).cancel(DRIVE_MODE_NOTIFICATION)
-        carConnected = false   // out of the car: a new drive starts when Android Auto says so again
-        connectGen++
-        endDrive("ignition is off")
-    }
-
-    private val holdCheck = object : Runnable {
-        override fun run() {
-            if (holdingSince == 0L) return
-            val since = SystemClock.elapsedRealtime() - holdingSince
-            val obd = com.daand.drivemusic.obd.ObdManager
-            when (val d = DriveHold.decide(since, obd.isConnected(), obd.ecuSilentMs(), obd.connectedThisDrive || obd.adapterReachedThisDrive)) {
-                is DriveHold.Decision.End -> endDrive(d.reason)
-                DriveHold.Decision.Hold -> handler.postDelayed(this, 3_000)
-            }
-        }
-    }
-
-    /** Android Auto is back within the hold: same drive, nothing restarts. */
-    private fun resumeHeldDrive(name: String) {
-        val secs = (SystemClock.elapsedRealtime() - holdingSince) / 1000
-        holdingSince = 0L
-        handler.removeCallbacks(holdCheck)
-        prefs.lastCarState = name
-        DriveLog.log("=== CAR: Android Auto is back after ${secs}s - same drive continues (no new greeting) ===")
-        reconnectedAt = SystemClock.elapsedRealtime()
-        handler.postDelayed(driveUpdate, DriveUpdates.INTERVAL_MS)
-        // The ignition watcher stopped while the drive was on hold: it has to watch again now.
-        handler.removeCallbacks(ignitionCheck)
-        handler.postDelayed(ignitionCheck, IGNITION_CHECK_MS)
-        when {
-            pausedAtDrop -> {
-                pausedAtDrop = false
-                // Give Android Auto a moment to settle, then put the music back.
-                handler.postDelayed({
-                    if (carConnected) { musicController()?.transportControls?.play(); DriveLog.log("Music resumed after Android Auto came back") }
-                }, 5_000)
-            }
-            // The radio was on when Android Auto dropped: the radio again, not YouTube Music.
-            prefs.radioWasOn && prefs.radioResume -> handler.postDelayed({
-                if (carConnected && !RadioPlayer.on) {
-                    prefs.radioWasOn = false
-                    DriveLog.log("START: the radio was on before Android Auto dropped - back on")
-                    RadioPlayer.play(this, RadioPlayer.lastStation(this))
-                }
-            }, 3_000)
-            // Stalled before the music had even started (e.g. during the greeting): start it now.
-            !musicStartedThisDrive && prefs.autoStart && !userPausedViaUi && otherAppPlaying() == null ->
-                handler.postDelayed({ if (carConnected) startMusic("Android Auto came back") }, 3_000)
-        }
-    }
-
-    /** You really left (ignition off, or Android Auto stayed away): wrap up the drive. */
-    private fun endDrive(reason: String) {
-        val alreadyEnded = driveEnded
-        driveEnded = true
-        // First, before anything below logs "(the drive ended)": whoever reads the state then sees it ended.
-        prefs.lastCarState = "not connected"
-        // Whatever is being said belongs to this drive. Stopping also runs the continuation (the
-        // WelcomeAnnouncer/media-menu release); startAction refuses the music because driveEnded is
-        // set. Idempotent, so the disconnect path and the skip button are not disturbed.
-        Voice.stop("the drive ended")
-        WelcomeAnnouncer.cancel("the drive ended")
-        // The radio is a car thing too, and it is not only sound: its MediaPlayer holds a partial wake
-        // lock, so a radio left running after the ignition goes off keeps playing into an empty car and
-        // keeps the phone awake. Remember it was on, so the next drive can bring it back.
-        if (RadioPlayer.onOrJustLost()) prefs.radioWasOn = true
-        RadioPlayer.stop("the drive ended")
-        DriveModeActivity.closeBecauseDriveEnded()   // even when it's in the background (it used to wait until you unlocked)
-        resumeThisDrive = null   // this drive's auto-resume choice ends with it
-        runCatching { musicBrowser?.disconnect() }; musicBrowser = null
-        handler.removeCallbacks(ownSpeechCheck)   // nothing from this drive may fire into the next one
-        driveModeOffered = false      // a new drive gets its own pop-up
-        // The gap guard is about one drive's burst of requests, not about the clock: drive and park
-        // again within three seconds and the next car would have been told "already on its way".
-        lastDriveModePostAt = 0L
-        driveModeRetries = 0
-        driveModeShown = false
-        reconnectedAt = 0L
-        holdingSince = 0L
-        pausedAtDrop = false
-        handler.removeCallbacks(holdCheck)
-        handler.removeCallbacks(ignitionCheck)
-        handler.removeCallbacks(musicMinute)
-        handler.removeCallbacks(musicWatch)
-        prefs.lastCarState = "not connected"
-        if (alreadyEnded) return   // wrapped up already: only the state above still needs fixing
-        val mins = (SystemClock.elapsedRealtime() - carConnectedAt) / 60000
-        val brief = if (briefInterruptions > 0) ", $briefInterruptions brief blip(s) ignored" else ""
-        DriveLog.log("=== CAR: drive ended ($reason) after ${mins} min. Pauses: $pausesThisDrive, auto-resumes: $resumesThisDrive$brief ===")
+    /** What `endDrive` does after its log line: the parts that are all Android. */
+    private fun wrapUp(c: Command.WrapUp) {
         Rdw.checkIfDue(this)   // APK date / recalls, at most once a week (only the plate is sent)
         val tripLine = com.daand.drivemusic.obd.ObdManager.trip.summary(dutch = false).takeIf { it.isNotEmpty() }?.let { "\nCar: $it" } ?: ""
         prefs.lastDrive = java.text.SimpleDateFormat("EEE d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date()) +
-            " - ${mins} min, $pausesThisDrive pause(s), $resumesThisDrive auto-resume(s)" +
-            (if (lastPauseClue.isNotEmpty()) "\nLast pause: $lastPauseClue" else "") + tripLine
+            " - ${c.mins} min, ${c.pauses} pause(s), ${c.resumes} auto-resume(s)" +
+            (if (c.lastPauseClue.isNotEmpty()) "\nLast pause: ${c.lastPauseClue}" else "") + tripLine
         Parking.captureAtDrop(this)
         if (driveDataStart >= 0) {
             val used = appBytes() - driveDataStart
@@ -740,6 +461,9 @@ class DriveMonitorService : NotificationListenerService() {
         if (com.daand.drivemusic.obd.AdapterReminder.shouldRemind(prefs.obdUnplugReminder, adapterUsed))
             com.daand.drivemusic.obd.AdapterReminder.post(this)
     }
+
+    /** Called by [DriveModeActivity] when it comes to the front: you've seen it, so stop pushing it. */
+    fun noteDriveModeOnScreen() { dispatch(Event.DriveModeOnScreen) }
 
     /** Mobile/Wi-Fi bytes this app sent + received (Android's own count), or -1 if unavailable. */
     private var driveDataStart = -1L
@@ -797,15 +521,6 @@ class DriveMonitorService : NotificationListenerService() {
 
     // ---------------------------------------------------------------- updates during the drive
 
-    /** Once a minute during a drive: is there music, and if not, why (see [MusicStatus]). */
-    private val musicMinute = object : Runnable {
-        override fun run() {
-            if (!inDrive || driveEnded) return
-            quietly("the music status line") { DriveLog.log(MusicStatus.line(musicFacts())) }
-            handler.postDelayed(this, MusicStatus.EVERY_MS)
-        }
-    }
-
     private fun musicFacts(): MusicStatus.Facts {
         val c = ytm?.takeIf { isMusic(it) } ?: findYtm()
         val now = SystemClock.elapsedRealtime()
@@ -823,54 +538,6 @@ class DriveMonitorService : NotificationListenerService() {
             otherSound = activeUsages().takeIf { it.isNotEmpty() }?.joinToString { usageName(it) },
             carScreenGone = !carConnected && holdingSince > 0,
         )
-    }
-
-    /**
-     * The safety net under every other rule (see [MusicStatus.watchdogShouldPlay]): music meant to be on,
-     * silent for ~20 s with nothing explaining it -> press play. Not while we speak or before the music has
-     * started this drive (the greeting decides when it starts).
-     */
-    private var watchSilentLooks = 0
-    private val watchPlays = ArrayDeque<Long>()
-    private var watchGaveUpTold = false
-    private val musicWatch = object : Runnable {
-        override fun run() {
-            if (!inDrive || driveEnded) return
-            runCatching {
-                val now = SystemClock.elapsedRealtime()
-                val quietNow = carConnected && musicStartedThisDrive && !Voice.speaking && now >= suppressPauseUntil &&
-                    MusicStatus.unexplainedSilence(musicFacts())
-                watchSilentLooks = if (quietNow) watchSilentLooks + 1 else 0
-                while (watchPlays.isNotEmpty() && now - watchPlays.first() > MusicStatus.WATCH_WINDOW_MS) watchPlays.removeFirst()
-                if (MusicStatus.watchdogShouldPlay(watchSilentLooks, watchPlays.size)) {
-                    watchPlays.addLast(now); watchSilentLooks = 0; watchGaveUpTold = false
-                    DriveLog.log("MUSIC: silent ~${MusicStatus.WATCH_SILENT_LOOKS * MusicStatus.WATCH_EVERY_MS / 1000}s with nothing " +
-                        "bringing it back - pressing play (watchdog, ${watchPlays.size} of ${MusicStatus.WATCH_MAX} in 10 min)")
-                    startMusic("watchdog")
-                } else if (quietNow && watchPlays.size >= MusicStatus.WATCH_MAX && !watchGaveUpTold) {
-                    watchGaveUpTold = true
-                    DriveLog.log("MUSIC: watchdog pressed play ${MusicStatus.WATCH_MAX} times in 10 min - YouTube Music keeps stopping; leaving it for now")
-                }
-            }
-            handler.postDelayed(this, MusicStatus.WATCH_EVERY_MS)
-        }
-    }
-
-    /** Every so often during a drive: weather/road changes and breaking news (silent if nothing). */
-    private val driveUpdate = object : Runnable {
-        override fun run() {
-            if (!carConnected) return
-            val gen = connectGen
-            if (prefs.updatesWeather || prefs.updatesNews || prefs.followActive) {
-                Thread {
-                    val found = try { DriveUpdates.check(this@DriveMonitorService) } catch (e: Throwable) {
-                        DriveLog.log("UPDATE CHECK: failed (${e.javaClass.simpleName}: ${e.message})"); null
-                    }
-                    if (found != null) handler.post { deliverUpdate(found, gen, attempt = 0) }
-                }.start()
-            }
-            handler.postDelayed(this, DriveUpdates.INTERVAL_MS)
-        }
     }
 
     /**
@@ -1003,11 +670,11 @@ class DriveMonitorService : NotificationListenerService() {
     // ---------------------------------------------------------------- start music
 
     /** Opens YouTube Music and presses play, retrying until it is really playing. */
-    fun startMusic(reason: String, delayMs: Long = 0L, requireCar: Boolean = true) {
-        cancelStart()
-        // The radio is playing: only you (a play button) may switch back to YouTube Music.
-        if (RadioPlayer.on && listOf("play", "voice", "manual").none { it in reason }) { DriveLog.log("START: skipped ($reason) - the radio is on"); return }
-        DriveLog.log("START: trying to start YouTube Music ($reason)" + if (delayMs > 0) " in ${delayMs / 1000}s" else "")
+    fun startMusic(reason: String, delayMs: Long = 0L, requireCar: Boolean = true) =
+        dispatch(Event.StartMusic(reason, delayMs, requireCar))
+
+    /** The start loop itself (the brain decided to start: see [DriveBrain] startMusic). */
+    private fun beginStart(reason: String, delayMs: Long, requireCar: Boolean) {
         var tick = 0
         var playSentAtTick = -10
         val r = object : Runnable {
@@ -1301,32 +968,9 @@ class DriveMonitorService : NotificationListenerService() {
         }
     }
 
-    /**
-     * Brings Drive Mode up once per drive. Both the adapter and Android Auto announce the car; whichever
-     * comes first opens it and the second one is ignored, so it never pops twice.
-     */
-    private fun offerDriveMode(reason: String) {
-        if (!prefs.autoOpenDriveMode) return
-        if (driveModeOffered) {
-            DriveLog.log("Drive Mode: already opened for this drive ($reason)")
-            return
-        }
-        driveModeOffered = true
-        driveModeOfferedAt = SystemClock.elapsedRealtime()
-        DriveLog.log("Drive Mode: opening ($reason)")
-        openDriveMode()
-    }
-
     /** Fires a full-screen-intent notification that opens Drive Mode on the phone when the car
      *  connects. No overlay permission needed - the system launches it (or shows a heads-up to tap). */
-    private fun openDriveMode(afterScreenOff: Boolean = false) {
-        // The screen going off right after a connect used to fire a second full-screen request while the
-        // first was still being delivered, so Drive Mode started twice (two activities, two ticks).
-        if (SystemClock.elapsedRealtime() - lastDriveModePostAt < DRIVE_MODE_MIN_GAP_MS) {
-            DriveLog.log("Drive Mode: request already on its way - not asking again")
-            return
-        }
-        lastDriveModePostAt = SystemClock.elapsedRealtime()
+    private fun openDriveModeScreen(afterScreenOff: Boolean, gen: Int) {
         // One line per attempt, and it says which attempt it is. The connect line used to be written by
         // the notification path only, so going straight to the screen first left the log without it.
         DriveLog.log((if (afterScreenOff) "Drive Mode: opening after the screen went off" else "Drive Mode: opening on connect") +
@@ -1337,12 +981,7 @@ class DriveMonitorService : NotificationListenerService() {
             startActivity(Intent(this, DriveModeActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
         }.isSuccess
-        val gen = connectGen
-        handler.postDelayed({
-            if (gen != connectGen || driveEnded) return@postDelayed
-            if (opened && (DriveModeActivity.onScreen || driveModeShown)) DriveLog.log("Drive Mode: opened directly")
-            else postDriveModeNotification()
-        }, if (opened) 1_200L else 0L)
+        execute(Command.After(Tm.DriveModeCheck(gen, opened), if (opened) 1_200L else 0L, replace = false))
     }
 
     private fun postDriveModeNotification() {
@@ -1397,13 +1036,7 @@ class DriveMonitorService : NotificationListenerService() {
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != Intent.ACTION_SCREEN_OFF) return
-            if (!prefs.autoOpenDriveMode || !driveModeOffered || driveEnded) return
-            if (driveModeShown || DriveModeActivity.onScreen) return
-            if (SystemClock.elapsedRealtime() - driveModeOfferedAt > DRIVE_MODE_RETRY_WINDOW_MS) return
-            if (driveModeRetries >= DRIVE_MODE_RETRIES) return
-            driveModeRetries++
-            DriveLog.log("Drive Mode: screen went off with Drive Mode not on screen - opening it now")
-            openDriveMode(afterScreenOff = true)
+            dispatch(Event.ScreenOff)
         }
     }
 
@@ -1412,7 +1045,7 @@ class DriveMonitorService : NotificationListenerService() {
         // The adapter powers on with the ignition, usually before Android Auto announces itself. Either
         // one is enough to bring Drive Mode up - offerDriveMode() makes sure it only happens once.
         com.daand.drivemusic.obd.ObdManager.onLinked = {
-            handler.post { if (!driveEnded) offerDriveMode("adapter connected") }
+            handler.post { dispatch(Event.AdapterLinked) }
         }
         com.daand.drivemusic.obd.ObdManager.start(this) { alert -> handler.post { onCarAlert(alert, connectGen, 0) } }
     }
@@ -1594,11 +1227,8 @@ class DriveMonitorService : NotificationListenerService() {
     private val VOICE_CLUE = " was speaking when it stopped"
     @Volatile private var stopVoiceAt = 0L
     /** When the music last came back by itself after an unexplained stop (see [onConfirmedPause]). */
-    private var selfRecoveredAt = 0L
     /** "Needs Premium" from YouTube Music: explained once per drive. */
-    private var premiumHintGiven = false
     /** The stop-then-play start from that error: once per drive. */
-    private var premiumResetTried = false
 
     private fun schedulePendingPause(stopState: Int) {
         cancelPendingPause()
@@ -1692,9 +1322,6 @@ class DriveMonitorService : NotificationListenerService() {
     // ---------------------------------------------------------------- auto resume
 
     /** See [onConfirmedPause]: when the music last started playing / last stopped, and recent bounce replays. */
-    private var lastPlayingAt = 0L
-    private var lastStopAt = 0L
-    private val bounceTimes = ArrayDeque<Long>()
 
     /** Play again after YouTube Music undid a play - not an auto-resume (no resume settings, not counted). */
     private var bounceReplayPending = false

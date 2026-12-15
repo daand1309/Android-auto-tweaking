@@ -8,7 +8,7 @@ import android.net.Uri
  */
 object CarCheck {
     /** Where CarConnection itself asks (androidx.car.app CarConnectionTypeLiveData). */
-    val URI: Uri = Uri.Builder().scheme("content").authority("androidx.car.app.connection").build()
+    val URI: Uri by lazy { Uri.Builder().scheme("content").authority("androidx.car.app.connection").build() }
     const val COLUMN = "CarConnectionState"
 
     const val EVERY_MS = 20_000L
