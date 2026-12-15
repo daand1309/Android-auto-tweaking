@@ -16,6 +16,8 @@ interface PageHost {
     /** Pages other pages call into (made once, kept). */
     val setupPage: SetupPage
     val carPage: CarPage
+    val statsPage: StatsPage
+    val tripsPage: TripsPage
     /** The page being shown. */
     val page: Page
     /** Navigate (a new page glides in). */
@@ -26,6 +28,8 @@ interface PageHost {
     /** The one-line state under a feature's name (same line as on Home). */
     fun featureState(id: String): String
     fun askText(title: String, hint: String, initial: String, numeric: Boolean = false, onOk: (String) -> Unit)
+    /** A number input (comma or dot both fine); empty = 0; the page redraws afterwards. */
+    fun askNumber(title: String, hint: String, initial: Double, onOk: (Double) -> Unit)
     fun openAppSettings(pkg: String)
     fun pickDocument(intent: Intent, req: Int)
 }
