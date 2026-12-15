@@ -69,8 +69,10 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.car.app:app:1.7.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     testImplementation("org.robolectric:robolectric:4.14.1") {
         // Large native runtime only needed for SQLite/graphics tests; we use legacy mode instead.
         exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
