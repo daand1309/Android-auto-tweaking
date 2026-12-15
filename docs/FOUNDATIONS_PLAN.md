@@ -349,6 +349,50 @@ postInvalidateOnAnimation()` (this is also the hook Phase 5 needs). Allocation r
 - `simulate*ForTest` keep working (they feed events). Log lines unchanged (tests and the owner's log reading).
 - Test drive + drive log before Phase 3.
 
+### Phase 2 state table (`DriveMonitorService`, read 15 Dec 2026, 1,942 lines, before the move)
+
+"set" / "read" name the functions in the old service. **Brain** = moves into `brain/DriveBrain.kt`;
+**executor** = stays in the service because it is Android (controller, audio, notifications) or a pure log input.
+
+| State | Meaning | Set by | Read by | Goes to |
+|---|---|---|---|---|
+| `carConnected` | in the car (Android Auto up) | `onCarState`, `ignitionOff` | nearly everything | brain |
+| `connectGen` | bumped per connect / disconnect / ignition-off; delayed work from an older connection is dropped | `onCarState`, `ignitionOff` | greeting, start, alerts, updates, own-speech check, bounce replay, hold-music | brain |
+| `firstCarEvent`, `simulatedRestart` | first car event of this monitor = a rebind mid-drive, not a new drive | `onCarState`, test hooks | `onCarState` | brain (hook sets it) |
+| `carConnectedAt` | drive length for the end line | connect | `endDrive` | brain |
+| `holdingSince` / `inDrive` | Android Auto gone, drive held (stall + restart) | drop, `resumeHeldDrive`, `endDrive` | `holdCheck`, alerts, musicFacts, `cleanup`, `inDrive` (UI) | brain |
+| `driveEnded` | drive wrapped up (no 2nd wrap-up, no late music start) | connect, `endDrive` | start action, ignition/watch timers, drop | brain |
+| `reconnectedAt` | Android Auto came back (settling stop) | `resumeHeldDrive`, `endDrive`, confirmed pause | confirmed pause | brain |
+| `pausedAtDrop` | we paused when it dropped | drop, `resumeHeldDrive`, `endDrive` | `resumeHeldDrive` | brain |
+| `musicStartedThisDrive` | music has played this drive | connect, ytm PLAYING, mid-drive update | held drive, own-speech check, watchdog | brain |
+| `carOffLogged` + `ignitionCheck` timer (15 s) | car's computer quiet | connect, check | check | brain |
+| `holdCheck` timer (3 s) | decides hold vs end | drop, check | check | brain (`DriveHold` stays) |
+| `carCheckSince` + `carCheck` timer (20 s) | asks Android Auto directly after a drop | drop, connect | check | brain; the content query is executor |
+| `driveModeOffered/OfferedAt/Shown/Retries`, `lastDriveModePostAt` | Drive Mode pops up once per drive | connect, `offerDriveMode`, screen-off, `endDrive`, `noteDriveModeOnScreen` | same | brain; starting the activity / notification is executor |
+| `announceSongAfterStart` | say "Now playing" after the start | greeting, connect, drop, ignition-off | `onMusicStarted` | brain |
+| `lastStartedAt`, `firstStartAt`, `quickRestarts`, `bounceRetried`, `bounceRetryPending` | start-bounce bookkeeping (StartRules) | ytm PLAYING while starting, confirmed pause, connect | confirmed pause, say-over-music | brain |
+| `startRunnable` | the start loop (15 x 1.5 s) is running | `startMusic`, loop end, `cancelStart` | resume/own-speech/musicFacts, ytm PLAYING | brain flag; the loop (ticks, wake, keys) is executor |
+| `pendingPauseRunnable` | a stop waits out its 3 s / 12 s grace | `schedulePendingPause`, `cancelPendingPause` | ytm callback, own-speech check, musicFacts | brain (timer) |
+| `resumeRunnable` (+ `waits`) | auto-resume waiting | `scheduleResume`, `cancelResume`, itself | ytm callback, own-speech check, musicFacts | brain (timer) |
+| `bounceReplayPending` | 1.5 s replay after a bounce | `replayAfterBounce` | musicFacts | brain (timer) |
+| `userPausedViaUi` | you paused from a car screen | pause/play/skip buttons, ytm PLAYING, confirmed pause, connect | ytm callback, resume, own-speech, held drive | brain |
+| `resumeThisDrive` / `resumeOffThisDrive` | this drive's auto-resume choice | buttons (UI), deliberate pause, connect, `endDrive` | `autoResumeNow`, musicFacts | brain (UI reads/writes through the service) |
+| `resumeTimes`, `lastAutoResumeAt`, `resumesThisDrive` | auto-resume budget, 4 per 10 min | resume timer, connect | resume timer, deliberate check, end line | brain |
+| `pausesThisDrive`, `briefInterruptions`, `lastPauseClue`, `unexplainedPauseAt`, `selfRecoveredAt` | pause counting and the clues | confirmed pause, ytm PLAYING, connect | end line, `Prefs.lastDrive`, bounce rules | brain |
+| `lastPlayingAt`, `lastStopAt`, `bounceTimes` | YouTube Music's ~1 s undo of a play | ytm callback, confirmed pause, connect | `isBounce` | brain |
+| `premiumHintGiven`, `premiumResetTried` | once per drive | ytm ERROR / start loop, connect | same | brain (the loop reads `premiumResetTried` from it) |
+| `suppressPauseUntil` | stops until this time are our own speech | greeting, alerts, updates, say-over-music, song announce, drop | ytm callback, own-speech check, watchdog, `diagnose` | brain |
+| `playingBeforeOwnSpeech`, `ownSpeechEndedAt`, `ownSpeechWhat/Gen` + `ownSpeechCheck` timer | put the music back after we spoke | `ownSpeechStarts/Done`, song announce | own-speech check, confirmed pause | brain |
+| `watchSilentLooks`, `watchPlays`, `watchGaveUpTold` + `musicWatch` timer (10 s), `musicMinute` timer (60 s) | watchdog + minute line | connect, timers | timers | brain |
+| `driveUpdate` timer, `updateCheck` timer (3 h) | drive updates / daily check | connect, drop, held drive | themselves | brain (driveUpdate); updateCheck stays (not a drive decision) |
+| `ytm`, `lastYtmState`, `musicBrowser`, `cachedMusicPkg`, `coverCache` | controller handle and caches | session callbacks | everywhere | executor |
+| `stopVoice(At)`, `lastNotableAudio`, `lastInterruption(At)`, `lastNetworkLostAt`, `lastBtDisconnectAt` | inputs to `diagnose()` and log lines | audio / network / Bluetooth callbacks | `diagnose` | executor (reset by a command on connect) |
+| `driveDataStart` | data counter | connect, `endDrive` | `endDrive` | executor |
+
+Slice order: (1) drive start + held drive + ignition + Android Auto dropped (connection), (2) music watch / resume
+(ytm callback, pending pause, bounce rules, resume timer, watchdog, minute line, buttons), (3) own speech,
+(4) alerts + update delivery. `Greeting.kt` is **not** split here (see the Phase 2 report).
+
 ## Phase 3 — coroutines and flows (outline)
 
 - Add `org.jetbrains.kotlinx:kotlinx-coroutines-android` (and `-test` for unit tests). Check the version works with
