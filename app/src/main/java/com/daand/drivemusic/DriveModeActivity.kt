@@ -18,6 +18,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.daand.drivemusic.drive.tabs.DriveKit
 import com.daand.drivemusic.drive.tabs.GoTab
+import com.daand.drivemusic.drive.tabs.MusicTab
 import com.daand.drivemusic.drive.tabs.RadioTab
 import com.daand.drivemusic.drive.tabs.SheetItem
 import com.daand.drivemusic.drive.tabs.fitText
@@ -30,21 +31,13 @@ import com.daand.drivemusic.drive.tabs.obdOn
 @SuppressLint("SetTextI18n")
 class DriveModeActivity : Activity() {
 
-    private val handler = Handler(Looper.getMainLooper())
-    private lateinit var nowPlaying: TextView
-    /** The song's cover (from the music app itself - see CoverArt); hidden when it has none. */
-    private lateinit var cover: android.widget.ImageView
-    private var coverShown: android.graphics.Bitmap? = null
-    private lateinit var status: TextView
-    private lateinit var thumbs: LinearLayout
-    private val thumbButtons = mutableListOf<View>()
-    private lateinit var sourceBtn: Button
-    private lateinit var playBtn: android.widget.ImageButton
+    internal val handler = Handler(Looper.getMainLooper())
     internal lateinit var rootFrame: android.widget.FrameLayout
     /** Sizes and the shared tile builders for the tabs. */
     internal val kit = DriveKit(this)
     internal val go = GoTab(this)
     private val radio = RadioTab(this)
+    internal val music = MusicTab(this)
     private var promptView: View? = null
     /** The bottom-left button: plays the welcome - and cuts it short while it's talking. */
 
@@ -160,7 +153,7 @@ class DriveModeActivity : Activity() {
         override fun run() {
             if (closeIfLeftCar()) return
             val onCar = ::pager.isInitialized && pager.current == TAB_CAR
-            if (onCar) updateCarPage() else { updateDynamic(); car3d?.autoSpin = false }   // no turning on a hidden tab
+            if (onCar) updateCarPage() else { music.tick(); car3d?.autoSpin = false }   // no turning on a hidden tab
             updateStrip()
             // On the Radio tab: the stations near you follow you (looked up again when 10 minutes are up).
             if (::pager.isInitialized && pager.current == TAB_RADIO) radio.tick()
@@ -197,7 +190,7 @@ class DriveModeActivity : Activity() {
         // The tabs go at the bottom (added below): that's where the thumb is with the phone in a holder.
         pager = SwipePager(this)
         pager.addPage(buildCarPage())
-        pager.addPage(buildUi())
+        pager.addPage(music.build())
         pager.addPage(go.build())
         pager.addPage(radio.build())
         pager.onPageChanged = { i ->
@@ -260,7 +253,7 @@ class DriveModeActivity : Activity() {
     /** Test hook: which tab is showing / switch tab. */
     @androidx.annotation.VisibleForTesting internal fun currentTab() = pager.current
     @androidx.annotation.VisibleForTesting internal fun pagerForTest() = pager
-    @androidx.annotation.VisibleForTesting internal fun showMoreForTest() = showMore()
+    @androidx.annotation.VisibleForTesting internal fun showMoreForTest() = music.showMore()
     @androidx.annotation.VisibleForTesting internal fun closeSheetForTest() = go.closeSheet()
 
     // ---------------------------------------------------------------- live numbers above the tabs
@@ -789,7 +782,7 @@ class DriveModeActivity : Activity() {
     internal fun showSheet(title: String, items: List<SheetItem>) = go.showSheet(title, items)
 
     /** The radio changed (or a thumb was tapped): the song card redraws at once. */
-    internal fun songChanged() { lastShown = ""; updateDynamic() }
+    internal fun songChanged() = music.refreshNow()
 
     /** True once the car has been connected while this screen was open. */
     private var sawCarConnected = false
@@ -1114,116 +1107,6 @@ class DriveModeActivity : Activity() {
         }
     }
 
-    private fun svc() = DriveMonitorService.instance
-    private lateinit var songBar: SongProgressView
-
-    private fun buildUi(): View {
-        nowPlaying = TextView(this).apply {
-            setTextColor(Style.TEXT); typeface = Ui.MEDIUM
-            gravity = Gravity.CENTER; fitText(16, 28, 3)
-        }
-        songBar = SongProgressView(this).apply { visibility = View.INVISIBLE }
-        cover = SquareImage(this, if (wide) 1f else 0.62f).apply {
-            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-            background = Style.rounded(Style.SURFACE2, dp(Style.R_BIG).toFloat()); clipToOutline = true
-            contentDescription = "Cover"; visibility = View.GONE
-        }
-        status = TextView(this).apply {
-            setTextColor(Style.TEXT2); textSize = 13f; gravity = Gravity.CENTER; maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        // The song card: cover, title and artist, one small status line.
-        val songCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            background = Style.rounded(Style.SURFACE, dp(Style.R_BIG).toFloat()); setPadding(dp(12), dp(12), dp(12), dp(10))
-            addView(cover, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 0, 1.2f).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(8) })
-            addView(nowPlaying, LinearLayout.LayoutParams(-1, 0, 0.8f))
-            addView(songBar, LinearLayout.LayoutParams(-1, dp(4)).apply { setMargins(dp(24), dp(6), dp(24), dp(8)) })
-            addView(status, LinearLayout.LayoutParams(-1, -2))
-        }
-
-        // Big transport row (horizontal: weight drives WIDTH, height fills the row).
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        // The same three buttons for whatever is playing: songs for YouTube Music, stations for the radio.
-        controls.addView(bigButton(LineIcon(LineIcon.Kind.PREV, Color.WHITE), "Previous", accent = false) {
-            if (RadioPlayer.on) RadioPlayer.step(this, -1) else svc()?.skipPrevious(); flash() }, hLp(1f))
-        playBtn = bigButton(getDrawable(R.drawable.ic_play)!!, "Play", accent = true) {
-            if (RadioPlayer.on) RadioPlayer.stop("you pressed pause") else svc()?.playPause()
-            handler.postDelayed({ updateDynamic() }, 300) }
-        controls.addView(playBtn, hLp(1.4f))
-        controls.addView(bigButton(LineIcon(LineIcon.Kind.NEXT, Color.WHITE), "Next", accent = false) {
-            if (RadioPlayer.on) RadioPlayer.step(this, 1) else svc()?.skipNext(); flash() }, hLp(1f))
-
-        // One row: like · radio switch · dislike · ⋯ (Welcome, auto-resume and Close live behind ⋯).
-        thumbs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        fun chipLp(w: Float) = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, w).apply { setMargins(dp(5), 0, dp(5), 0) }
-        fun thumb(up: Boolean) = Button(this).apply {
-            Ui.secondary(this)
-            setCompoundDrawablesRelative(LineIcon(if (up) LineIcon.Kind.THUMB_UP else LineIcon.Kind.THUMB_DOWN, Style.TEXT)
-                .apply { setBounds(0, 0, dp(if (wide) 26 else 30), dp(if (wide) 26 else 30)) }, null, null, null)
-            contentDescription = if (up) "Like this song" else "Dislike this song and skip it"
-            setOnClickListener {
-                val ok = svc()?.rate(up, "Drive Mode") == true
-                status.text = when { !ok -> "YouTube Music didn't take the ${if (up) "like" else "dislike"}"; up -> "Liked"; else -> "Disliked - skipping" }
-                lastShown = ""; handler.postDelayed({ updateDynamic() }, 2_500)
-            }
-            Feel.press(this)
-        }.also { thumbButtons += it }
-        thumbs.addView(thumb(true), chipLp(1f))
-        // One tap between the two: "Radio 2" <-> "Music" (YouTube Music keeps its place).
-        sourceBtn = Button(this).apply {
-            isAllCaps = false; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; fitText(11, if (wide) 15 else 17, 1)
-            background = Style.button(Style.SURFACE2, dp(Style.R_CARD).toFloat()); stateListAnimator = null
-            setOnClickListener {
-                if (RadioPlayer.on) RadioPlayer.backToMusic(this@DriveModeActivity)
-                else RadioPlayer.play(this@DriveModeActivity, RadioPlayer.lastStation(this@DriveModeActivity))
-                lastShown = ""; handler.postDelayed({ updateDynamic() }, 400)
-            }
-            Feel.press(this)
-        }
-        thumbs.addView(sourceBtn, chipLp(2f))
-        thumbs.addView(thumb(false), chipLp(1f))
-        thumbs.addView(Button(this).apply {
-            text = "⋯"; textSize = 24f; setTextColor(Style.TEXT); contentDescription = "More: welcome, auto-resume, close"
-            background = Style.button(Style.SURFACE2, dp(Style.R_CARD).toFloat()); stateListAnimator = null
-            setOnClickListener { showMore() }; Feel.press(this)
-        }, chipLp(1f))
-
-        val pad = if (wide) dp(10) else dp(14)
-        if (wide) {
-            // Landscape: the song on the left, the buttons on the right - nothing gets squashed.
-            val root = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Style.BG); setPadding(pad, pad, pad, pad) }
-            val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            right.addView(controls, vLp(weight = 2f))
-            right.addView(thumbs, vLp(weight = 0.8f))
-            root.addView(songCard, LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
-            root.addView(right, LinearLayout.LayoutParams(0, -1, 1.3f))
-            return root
-        }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Style.BG); setPadding(pad, dp(6), pad, dp(4)) }
-        root.addView(songCard, vLp(weight = 2.4f))
-        root.addView(controls, vLp(weight = 2f))
-        root.addView(thumbs, LinearLayout.LayoutParams(-1, dp(58)).apply { val m = dp(6); setMargins(m, m, m, m) })
-        return root
-    }
-
-    /** ⋯ : what used to be the bottom row - Welcome (or Skip while it talks), auto-resume for this drive, Close. */
-    private fun showMore() {
-        val dutch = Prefs(this).greetingDutch
-        val speaking = Voice.speaking
-        val resumeOn = ResumeToggle.isOnNow(this)
-        showSheet(if (dutch) "Meer" else "More", listOf(
-            if (speaking) SheetItem(LineIcon.Kind.NEXT, if (dutch) "Stem overslaan" else "Skip the voice", "") { Voice.stop("skip button in Drive Mode"); updateDynamic() }
-            else SheetItem(LineIcon.Kind.SPEAKER, if (dutch) "Welkom opnieuw" else "Welcome", if (dutch) "Begroeting, weer en wegen" else "Greeting, weather and roads") {
-                WelcomeAnnouncer.run(this, svc()?.currentSong(), recordAsGreeted = false); updateDynamic() },
-            SheetItem(LineIcon.Kind.REPEAT, (if (dutch) "Automatisch hervatten: " else "Auto-resume: ") + (if (resumeOn) (if (dutch) "aan" else "on") else (if (dutch) "uit" else "off")),
-                if (dutch) "Tik om te wisselen (deze rit)" else "Tap to switch (this drive)") { ResumeToggle.tapNow(this, "Drive Mode"); updateDynamic() },
-            SheetItem(LineIcon.Kind.CLOSE, if (dutch) "Drive Mode sluiten" else "Close Drive Mode", "") { finish() },
-        ))
-    }
-
-    private var lastShown = ""
-
     companion object {
         /** How often the PERF line goes into the drive log while Drive Mode shows. */
         const val PERF_EVERY_MS = 60_000L
@@ -1250,8 +1133,8 @@ class DriveModeActivity : Activity() {
         fun mediaChanged() {
             val a = open?.get() ?: return
             a.runOnUiThread {
-                if (a.isFinishing || a.isDestroyed || !a.built()) return@runOnUiThread
-                a.updateDynamic()
+                if (a.isFinishing || a.isDestroyed || !a.music.built()) return@runOnUiThread
+                a.music.update()
             }
         }
         // In this order on screen (3 Dec: the car first - it's the tab Drive Mode opens on).
@@ -1264,109 +1147,6 @@ class DriveModeActivity : Activity() {
         const val EXTRA_CAR_HANDOFF = "car_handoff"
         /** Open as the demo drive ([com.daand.drivemusic.drive.DemoDrive]): a mock ASX on a loop through Noordwijk. */
         const val EXTRA_DEMO = "demo"
-    }
-
-    private fun built() = ::nowPlaying.isInitialized && ::status.isInitialized && ::playBtn.isInitialized && ::cover.isInitialized && ::sourceBtn.isInitialized
-
-    /** Refreshes song / status / buttons - only touching the views when something changed (saves redraws). */
-    private fun updateDynamic() {
-        val s = svc()
-        val prefs = Prefs(this)
-        val song = s?.currentSong()
-        val songText = song?.let { "${it.title}${if (it.artist.isNotBlank()) "\n${it.artist}" else ""}" }
-            ?: if (s == null) "Monitor not running" else "Nothing playing"
-        val statusText = if (s == null) "Open the app and grant Notification access" else when (prefs.lastCarState) {
-            "not connected", "" -> "Not connected to the car"
-            DriveHold.STATE -> "Android Auto reconnecting…"
-            else -> prefs.lastCarState
-        }
-        val radio = RadioPlayer.station?.takeIf { RadioPlayer.on }
-        val statusText2 = when {
-            radio == null -> statusText
-            RadioPlayer.state == RadioPlayer.State.CONNECTING -> if (RadioPlayer.problem.isNotBlank()) "Signal lost - ${RadioPlayer.problem}…"
-                else "Tuning in… YouTube Music plays until it's there"
-            else -> "Radio · previous and next change station · YouTube Music waits in the background"
-        }
-        val songText2 = if (radio != null) "${radio.name}\n${RadioPlayer.nowPlaying ?: "Radio"}" else songText
-        val playing = s?.isPlaying() == true || radio != null
-        val resumeOn = ResumeToggle.isOnNow(this)
-        val speaking = Voice.speaking
-        val art = s?.currentArt()
-        // The song's progress line (not for the radio: a live stream has no length). Cheap: checked every time.
-        if (::songBar.isInitialized) {
-            val prog = if (radio == null) s?.songProgress() else null
-            val was = songBar.song
-            if (prog?.positionMs != was?.positionMs || prog?.playing != was?.playing || prog?.durationMs != was?.durationMs) songBar.song = prog
-        }
-        val key = "$songText2|$statusText2|$playing|${RadioPlayer.lastStation(this).name}|$resumeOn|$speaking|${System.identityHashCode(art)}"
-        if (key == lastShown) return
-        lastShown = key
-        Motion.swapText(nowPlaying, songText2)
-        if (::sourceBtn.isInitialized) {
-            sourceBtn.text = if (RadioPlayer.switchingToMusic()) "Music…" else if (radio != null) "Music" else RadioPlayer.lastStation(this).name.removePrefix("NPO ")
-            sourceBtn.contentDescription = if (radio != null) "Switch back to YouTube Music" else "Switch to the radio"
-            // Like / dislike are for YouTube Music's songs: not while the radio plays.
-            thumbButtons.forEach { it.visibility = if (radio != null) View.GONE else View.VISIBLE }
-        }
-        val shownArt = if (radio != null) null else art
-        if (shownArt !== coverShown) {
-            coverShown = shownArt
-            cover.setImageBitmap(shownArt)
-            cover.visibility = if (shownArt == null) View.GONE else View.VISIBLE
-            if (shownArt != null) Motion.fadeIn(cover)
-        }
-        status.text = statusText2
-        val icon = if (playing) R.drawable.ic_pause else R.drawable.ic_play
-        if (playBtn.tag != icon) { if (playBtn.tag != null) Motion.pop(playBtn); playBtn.tag = icon }
-        playBtn.setImageResource(icon)
-        playBtn.contentDescription = if (playing) "Pause" else "Play"
-    }
-
-    private fun flash() = handler.postDelayed({ updateDynamic() }, 400)
-
-    /** Big icon-only transport button. Only play gets the accent colour; the rest stay calm. */
-    private fun bigButton(icon: android.graphics.drawable.Drawable, desc: String, accent: Boolean, onClick: () -> Unit) = android.widget.ImageButton(this).apply {
-        setImageDrawable(icon); contentDescription = desc
-        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        imageTintList = Style.tint(if (accent) Style.ON_PRIMARY else Color.WHITE)
-        background = Style.button(if (accent) Style.PRIMARY else Style.SURFACE2, dp(Style.R_BIG).toFloat())
-        // Icon about half the button, whatever its size (portrait, landscape, small phones).
-        addOnLayoutChangeListener { v, l, t, r, btm, _, _, _, _ ->
-            val pad = (minOf(r - l, btm - t) * 0.27f).toInt()
-            // Applied on the next frame: changing padding in the middle of a layout pass is ignored/warned about.
-            if (v.paddingLeft != pad) v.post { v.setPadding(pad, pad, pad, pad) }
-        }
-        setOnClickListener { onClick() }
-        Feel.press(this)
-    }
-
-    /** Smaller button: icon on top, one short label underneath (shrinks to fit, never split mid-word). */
-    private fun smallButton(icon: Int, label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label; isAllCaps = false
-        // Landscape rows are short: icon beside the label (not above it), so the label can stay readable.
-        // One line, shrinking to fit: with two lines allowed, auto-size happily broke a word in half
-        // ("Welcom/e", "Auto-resu/me on" in the screenshots).
-        // Landscape caps the size lower, so the three labels come out (nearly) the same size.
-        fitText(9, if (wide) 14 else 17, 1); setPadding(dp(6), dp(6), dp(6), dp(6))
-        val d = getDrawable(icon)!!.mutate().apply { setBounds(0, 0, dp(26), dp(26)) }
-        if (wide) setCompoundDrawablesRelative(d, null, null, null) else setCompoundDrawablesRelative(null, d, null, null)
-        compoundDrawablePadding = dp(if (wide) 8 else 2)
-        compoundDrawableTintList = Style.tint(Style.TEXT)
-        setTextColor(Style.TEXT); background = Style.button(Style.SURFACE2, dp(Style.R_CARD).toFloat()); stateListAnimator = null
-        setOnClickListener { onClick() }
-        Feel.press(this)
-    }
-
-    /**
-     * A square picture: as tall as its row in portrait (but at most [maxShare] of the width, so the
-     * song text keeps room), as large as its column allows in landscape.
-     */
-    private class SquareImage(ctx: android.content.Context, private val maxShare: Float) : android.widget.ImageView(ctx) {
-        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-            val w = MeasureSpec.getSize(widthSpec); val h = MeasureSpec.getSize(heightSpec)
-            val side = minOf(if (h > 0) h else w, (w * maxShare).toInt()).coerceAtLeast(0)
-            setMeasuredDimension(side, side)
-        }
     }
 
     private fun vLp(weight: Float = 0f, height: Int = LinearLayout.LayoutParams.WRAP_CONTENT) = kit.vLp(weight, height)
