@@ -51,7 +51,7 @@ open class Car3DView(context: Context) : CarStage(context) {
     /** The user's zoom on top of [zoom] (1 = none), and how far the view has become the flat map (0..1). */
     protected val userZoom get() = PinchZoom.userZoom(pinch)
     protected val birdsAmount get() = if (pinchEnabled) PinchZoom.birdsEye(pinch) else 0f
-    protected val zoomNow get() = zoom * userZoom
+    internal val zoomNow get() = zoom * userZoom
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScaleBegin(d: ScaleGestureDetector): Boolean { resetting = false; parent?.requestDisallowInterceptTouchEvent(true); return pinchEnabled }
         override fun onScale(d: ScaleGestureDetector): Boolean {
