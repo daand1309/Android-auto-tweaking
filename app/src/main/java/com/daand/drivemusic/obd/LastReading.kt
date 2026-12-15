@@ -1,5 +1,6 @@
 package com.daand.drivemusic.obd
 
+import com.daand.drivemusic.AtomicText
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -70,9 +71,7 @@ object LastReading {
 
     @Synchronized private fun write(ctx: Context, name: String, saved: Saved) {
         val f = File(ctx.filesDir, name)
-        val tmp = File(ctx.filesDir, "$name.tmp")
-        tmp.writeText(toJson(saved))
-        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        AtomicText.write(f, toJson(saved))
     }
 
     @Synchronized fun save(ctx: Context, saved: Saved) {
@@ -89,7 +88,7 @@ object LastReading {
         if (!f.exists()) return null
         val stamp = f.lastModified()
         cache?.takeIf { stamp == cacheStamp }?.let { return it }
-        return runCatching { fromJson(f.readText()) }.getOrNull().also { cache = it; cacheStamp = stamp }
+        return runCatching { fromJson(AtomicText.read(f)) }.getOrNull().also { cache = it; cacheStamp = stamp }
     }
 
     /**
@@ -101,7 +100,7 @@ object LastReading {
         val last = load(ctx) ?: return null
         val base = File(ctx.filesDir, BASELINE)
         if (firstAt - last.snapshot.at < SAME_DRIVE_MS)
-            return base.takeIf { it.exists() }?.let { runCatching { fromJson(it.readText()) }.getOrNull() }
+            return base.takeIf { it.exists() }?.let { runCatching { fromJson(AtomicText.read(it)) }.getOrNull() }
         write(ctx, BASELINE, last)
         return last
     }

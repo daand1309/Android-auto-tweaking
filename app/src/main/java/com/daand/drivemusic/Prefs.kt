@@ -6,11 +6,26 @@ class Prefs(context: Context) {
     private val ctx = context.applicationContext
     private val sp = context.applicationContext.getSharedPreferences("drive_music", Context.MODE_PRIVATE)
 
-    private companion object {
+    init { watch(sp) }
+
+    companion object {
+        private val _changes = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 64)
+        /** Keys of settings as they change (any Prefs instance, any thread), so a screen can follow instead of polling. */
+        val changes: kotlinx.coroutines.flow.SharedFlow<String> = _changes
+
+        // Held strongly here: SharedPreferences keeps its listeners weakly. One per prefs object, in a process.
+        private var watched: android.content.SharedPreferences? = null
+        private val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k != null) _changes.tryEmit(k) }
+        @Synchronized private fun watch(sp: android.content.SharedPreferences) {
+            if (watched === sp) return
+            watched?.unregisterOnSharedPreferenceChangeListener(listener)
+            sp.registerOnSharedPreferenceChangeListener(listener); watched = sp
+        }
+
         /** How long a detected music app is trusted (see [musicPackage]). */
-        const val DETECT_TTL_MS = 60_000L
+        private const val DETECT_TTL_MS = 60_000L
         /** package + when it was found, shared across Prefs instances (one is made per call site). */
-        @Volatile var detected: Pair<String, Long>? = null
+        @Volatile private var detected: Pair<String, Long>? = null
         /** The fallback [detected] holds when the scan found no music app at all (else null). */
         @Volatile private var noneFound: String? = null
     }
@@ -755,7 +770,7 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString("parked_spot", v).apply()
 
     /** Your own choices only - not run-time state like the last drive or update checks. */
-    private val notBackedUp = setOf(
+    internal val notBackedUp = setOf(
         "last_car_state", "last_drive", "last_greeting", "last_weather", "last_weather_at",
         "last_update_check", "update_mid_drive_at", "notified_update", "update_status", "last_seen_music_app", "last_music_change_at",
         "parked_spot", "told_news", "follow_topic", "follow_until", "obd_told",
@@ -774,13 +789,17 @@ class Prefs(context: Context) {
         "apk_date", "recalls", "rdw_checked_at", "last_rdw_reminder", "crank_log", "last_crank_prompt",
         "fuel_log", "last_fuel_pct", "gear_learned", "mode_fuel", "radio_last", "radio_was_on", "last_month_summary",
         "odo_km", "odo_at", "road_checked_at", "buildings_checked_at", "signals_checked_at", "parking_checked_at", "garages_checked_at", "markings_checked_at", "cycles_checked_at", "signs_checked_at", "land_checked_at", "trees_checked_at", "sidewalks_checked_at",
+        // Found by BackupRoundTripTest: never in a backup so far (restorable never listed them). Kept that way; some look
+        // like your own choices - to be decided one by one, then moved to [restorable].
+        "update_changelog", "update_changelog_for", "fuel_type_by_user", "show_turntable", "prefer_own_photo",
+        "teach_map", "teach_report", "steering_report", "places_checked_at", "weather_ask", "greeting_short",
     )
 
     /**
      * The settings a backup may restore, with their type. Anything else in a file is ignored, so a
      * damaged or edited backup can't plant a wrong-typed value that would crash the app on start.
      */
-    private val restorable = mapOf(
+    internal val restorable = mapOf(
         "announce_song" to "bool", "auto_open_drive_mode" to "bool", "auto_resume" to "bool", "auto_start" to "bool",
         "auto_update" to "bool", "greeting" to "bool", "greeting_dutch" to "bool", "pause_on_disconnect" to "bool",
         "remember_parking" to "bool", "road_conditions" to "bool", "set_volume" to "bool", "show_splash" to "bool",

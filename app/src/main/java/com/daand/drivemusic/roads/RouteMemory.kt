@@ -1,5 +1,6 @@
 package com.daand.drivemusic.roads
 
+import com.daand.drivemusic.AtomicText
 import android.content.Context
 import java.io.File
 import kotlin.math.roundToInt
@@ -86,10 +87,8 @@ class RouteMemory(private val file: File?) {
             for (i in w.indices) if (w[i] >= 0.01f) sb.append(' ').append(i).append(':').append((w[i] * 100).roundToInt())
             sb.append('\n')
         }
-        val tmp = File(f.path + ".tmp")
         runCatching {
-            tmp.writeText(sb.toString())
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            AtomicText.write(f, sb.toString())
             dirty = false
         }
     }
@@ -100,7 +99,7 @@ class RouteMemory(private val file: File?) {
         val f = file ?: return
         if (!f.exists()) return
         runCatching {
-            val lines = f.readLines()
+            val lines = AtomicText.read(f).lines()
             if (lines.firstOrNull() != HEADER) return
             for (line in lines.drop(1)) {
                 val p = line.split(' ')

@@ -5,10 +5,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.nio.file.Files
 
 /** Learning the owner's usual way at junctions ([RouteMemory], [RoadTracker.learn]) and the road ahead following it. */
+@RunWith(RobolectricTestRunner::class)   // AtomicFile is an Android class
 class RouteMemoryTest {
     @Test fun saysNothingUntilDrivenTwice() {
         val m = RouteMemory(null)

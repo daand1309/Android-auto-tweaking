@@ -1,5 +1,6 @@
 package com.daand.drivemusic.obd
 
+import com.daand.drivemusic.AtomicText
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -69,14 +70,12 @@ object TripHistory {
         if (!f.exists()) return emptyList()
         val (mod, len) = f.lastModified() to f.length()
         cached?.let { (m, l, list) -> if (m == mod && l == len) return list }
-        return fromJson(f.readText()).also { cached = Triple(mod, len, it) }
+        return fromJson(AtomicText.read(f)).also { cached = Triple(mod, len, it) }
     }
 
     @Synchronized fun add(ctx: Context, t: TripRecord) {
         val all = load(ctx) + t
-        val tmp = File(ctx.filesDir, "$FILE.tmp")
-        tmp.writeText(toJson(all))
-        tmp.renameTo(file(ctx))
+        AtomicText.write(file(ctx), toJson(all))
         cached = null   // written by us: never trust the file's timestamp alone
     }
 
@@ -95,14 +94,12 @@ object TripHistory {
      */
     @Synchronized fun saveDraft(ctx: Context, t: TripRecord, now: Long = System.currentTimeMillis()) {
         runCatching {
-            val tmp = File(ctx.filesDir, "$DRAFT.tmp")
-            tmp.writeText(JSONObject().put("at", t.at).put("min", t.minutes).put("km", t.km).put("l", t.litres)
+            AtomicText.write(draftFile(ctx), JSONObject().put("at", t.at).put("min", t.minutes).put("km", t.km).put("l", t.litres)
                 .put("score", t.score ?: -1).put("maxC", t.maxCoolant ?: -999)
                 .put("codes", t.codes.joinToString(",")).put("p", t.price).put("sv", t.scoreVersion).put("upd", now)
                 // The health sample belongs to the drive: without it a drive that survives a killed
                 // process comes back without its charging/idle/warm-up numbers, for good.
                 .apply { t.health?.takeIf { !it.isEmpty }?.let { put("h", it.toJson()) } }.toString())
-            tmp.renameTo(draftFile(ctx))
         }
     }
 
@@ -118,7 +115,7 @@ object TripHistory {
         val f = draftFile(ctx)
         if (!f.exists()) return null
         val rec = try {
-            val o = JSONObject(f.readText())
+            val o = JSONObject(AtomicText.read(f))
             val updatedAt = o.optLong("upd", 0L)
             if (updatedAt > 0 && now - updatedAt < staleAfterMs) return null   // still driving
             TripRecord(o.optLong("at"), o.optInt("min"),
