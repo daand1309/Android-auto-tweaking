@@ -502,6 +502,11 @@ compare to a known value". Odometer + steering angle are very likely; temps like
   dashes. Order: edge underlay -> network tarmac -> network lane lines (faint, <= `MARKS_DRAW_M`) -> route surface and its
   own lines, so the route covers its own road's lines. All behind `SKIP_AROUND`. Lines run through junctions (not clipped).
 - **Pinch zoom + bird's-eye (11 Dec 2026)**: owner: "zoom out like Google Maps ... when you get to a certain point it becomes a bird's-eye view". Pinch in Drive Mode's 3D view (`Car3DView` `ScaleGestureDetector`, only `pinchEnabled` = `showRoad`): `drive/BirdsEye.kt` `PinchZoom` maps the pinch to `userZoom` 0.35..1 (multiplies `zoom` = `zoomNow`, fade ovals use it) and then `birdsEye` 0..1 over the next 2x; two fingers never turn the car. Past the 3D limit the flat heading-up map (`BirdsEye`: roads around, route, water/green/wood, car parks, building footprints, one cached path per colour per fix, the picture's pose + metres driven since as one matrix, car arrow in the lower third, 150 m -> 450 m view height) fades in over the whole view from `DriveCar3DView.drawOver`. Capped at the 3D limit without a map (`birdsAllowed` = real road on). Double tap or 20 s untouched eases back (`easePinch`). Not done: the 3D scene is still drawn under the full map (cost), no labels/street names, no settings switch. Tests `BirdsEyeTest`.
+- **Foundations phases 4-6 released in 1.505 (15 Dec 2026, owner "continue with the remaining phases", no drive log in between)**:
+  4 = `AtomicText` (AtomicFile) for trips/draft/last reading/route memory, `Prefs.changes` flow, `BackupRoundTripTest` (five own
+  choices were never backed up - now are); 5 = snow/fireworks only the first minute parked (`EasterEggs.AMBIENT_MS`), car frames
+  decoded at shown size, half cache parked, `PerfBaseline` fixed (real numbers in perf.txt); 6 = `:core` module (pure logic, plain
+  JUnit; DriveBrain/Trip/RoadAhead stayed in :app), lint baseline + warningsAsErrors (version-nag checks off), `showSplash` gone.
 - **Foundations phases 1-3 released in 1.495 (15 Dec 2026)** - screens split (`ui/pages`, `drive/tabs`, `drive/scene`),
   drive brain (`brain/DriveBrain`, the service is its adapter), coroutines/flows for OBD and the map feeds. Not yet driven:
   read the next drive log for the start/music/OBD/MAP/trip lines before phase 4.
