@@ -34,6 +34,11 @@ class MainActivity : Activity(), PageHost {
     private val kit = PageKit(this)
     override val activity: Activity get() = this
 
+    // The pages that live in ui/pages (made on first use, then kept).
+    private val helpPage by lazy { HelpPage(this) }
+    private val backupPage by lazy { BackupPage(this) }
+    private val themesPage by lazy { ThemesPage(this) }
+
     override lateinit var prefs: Prefs
     override lateinit var root: LinearLayout
     private lateinit var scroll: ScrollView
@@ -300,13 +305,13 @@ class MainActivity : Activity(), PageHost {
             Page.VOICE -> renderVoice()
             Page.DRIVE_MODE -> renderDriveMode()
             Page.UPDATES -> renderUpdates()
-            Page.HELP -> renderHelp()
+            Page.HELP -> helpPage.render()
             Page.OBD -> renderObd()
             Page.STATS -> renderStats()
             Page.TRIPS -> renderTrips()
             Page.CAR -> renderCar()
-            Page.BACKUP -> renderBackup()
-            Page.THEMES -> renderThemes()
+            Page.BACKUP -> backupPage.render()
+            Page.THEMES -> themesPage.render()
             Page.SERVICE -> renderService()
             Page.ISSUES -> renderIssues()
         }
@@ -1628,23 +1633,6 @@ class MainActivity : Activity(), PageHost {
         return (if (dutch) "Nederland" else "Netherlands") + ", $size, ${r.buildDate % 100} ${months[m]}"
     }
 
-    /** Themes and animations: how the whole app looks. A new theme shows up here by itself (Style.ALL_THEMES). */
-    private fun renderThemes() {
-        kit.pageHeader()
-        kit.header("Theme")
-        Style.ALL_THEMES.forEach { t ->
-            val current = Style.theme(prefs.theme).id == t.id
-            kit.stepperLike(t.name, if (current) "In use" else "Use", swatch = t, inUse = current) {
-                if (!current) { prefs.theme = t.id; Style.apply(t.id); recreate() }
-            }
-        }
-        kit.header("Animations")
-        kit.switch("Animations (launch, pages, power-up sweep)", prefs.animations) {
-            prefs.animations = it; Motion.enabled = it; render()
-        }
-        kit.text("The Drive Mode intro has its own switch under Drive Mode.")
-    }
-
     /** Everything the app keeps an eye on: confirmed codes, codes being checked, early codes, trends. */
     private fun watchIssues(): List<com.daand.drivemusic.obd.WatchList.Issue> {
         // One snapshot for both: the codes and the count that backs them must come from the same read.
@@ -1836,41 +1824,6 @@ class MainActivity : Activity(), PageHost {
         kit.switch("Check automatically (daily)", prefs.autoUpdateCheck) { prefs.autoUpdateCheck = it }
     }
 
-    private fun renderHelp() {
-        kit.pageHeader()
-
-        kit.header("If the music keeps pausing")
-        kit.text("• Samsung: put YouTube Music, Android Auto, MicroG and Bijrijder in 'Never sleeping apps'.\n" +
-            "• YouTube Music: turn on Smart downloads; turn off 'Remind me to take a break'.\n" +
-            "• Logs show GOOGLE ASSISTANT before pauses? Lower 'Hey Google' sensitivity.\n" +
-            "• Wired Android Auto dropping? Try a short, good USB cable.\n" +
-            "• Music doesn't start at all? Music & driving → check which app it plays from.")
-        kit.button("Open the drive logs") { startActivity(Intent(this, LogActivity::class.java)) }
-
-        kit.header("The car screen")
-        kit.navRow("Car screen setup", "Show Bijrijder in Android Auto") { go(Page.CAR) }
-
-        kit.header("Privacy")
-        kit.text("• Internet only for update checks (GitHub), weather (Open-Meteo, location rounded to ~10 km; in NL/BE also the Buienradar rain radar, rounded to ~5 km; MET Norway and wttr.in as backups, ~10 km - MET Norway is told the app's name and GitHub page), fuel prices " +
-            "(ANWB's station database: a box of about 15 km around a position rounded to ~1 km) and, if on, " +
-            "internet radio (the station you play; adding one searches radio-browser.info with the words you type), " +
-            "drive news (NU.nl, NOS, NL Times and regional newsrooms; Google News is searched for your town name).\n" +
-            "• Notifications are never read. Logs stay on the phone unless you share them.\n" +
-            "• Where's my car (optional): your parked spot is saved on the phone only, never sent anywhere.\n" +
-            "• The premium voice (if you set it up) sends the spoken text to Microsoft, and nothing else.\n" +
-            "• APK & recalls (if you enter your plate): the plate is sent to the RDW's open data, weekly - never logged.\n" +
-            "• FM tip: worked out on the phone from a built-in list of Dutch FM transmitters (frequencies: radios.nl; " +
-            "places: © OpenStreetMap contributors) - nothing is sent.\n" +
-            "• Traffic jams (Drive Mode, real road, if on): NDW's list for the whole country, every 2 minutes - your position is never sent.\n" +
-            "• Car screen shortcuts: Home / Work and up to 3 favourite contacts you pick yourself - stored on the phone only, never logged.\n" +
-            "• No overlay, accessibility, SMS or storage access, and no access to your contact list (only a contact you pick).")
-
-        kit.header("Still stuck?")
-        kit.text("Home → Music & driving is where the music settings live; Home → Setup runs the checklist again and " +
-            "explains a greyed-out switch.\nFor help from someone else: Home → Logs → Share sends a file with what " +
-            "happened, your Android version and your music app.")
-    }
-
     private fun renderCar() {
         kit.pageHeader()
         kit.text("Android Auto hides apps that aren't from the Play Store until you allow them once. " +
@@ -2046,33 +1999,6 @@ class MainActivity : Activity(), PageHost {
         } catch (e: Exception) {
             toast("Open Settings → Connected devices → Connection preferences → Android Auto")
         }
-    }
-
-    private fun renderBackup() {
-        kit.pageHeader()
-        kit.header("What a backup holds")
-        kit.text("Your name, voice, location, car and adapter details, service intervals and every switch - " +
-            "so you don't have to set the app up again after a reinstall or a new phone.\n" +
-            "Your radio stations are in it too.\n" +
-            "Not in it: your trips, battery history, fuel log, logs and pictures (those stay on the phone), and nothing " +
-            "personal - no number plate, no Home / Work, no favourite contacts (set those again on a new phone).")
-
-        kit.header("Save")
-        kit.button("Save settings to a file", accent = true) {
-            @Suppress("DEPRECATION")
-            pickDocument(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE); type = "application/json"
-                putExtra(Intent.EXTRA_TITLE, "drive-music-settings.json")
-            }, REQ_EXPORT)
-        }
-        kit.header("Restore")
-        kit.button("Restore settings from a file") {
-            @Suppress("DEPRECATION")
-            pickDocument(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
-            }, REQ_IMPORT)
-        }
-        kit.text("A restore only changes what the file contains - anything it doesn't mention stays as it is on this phone.")
     }
 
     @Deprecated("Deprecated in Java")
@@ -3301,18 +3227,6 @@ class MainActivity : Activity(), PageHost {
 
     // ---------------------------------------------------------------- helpers
 
-    private fun pickTheme() {
-        val ids = Style.THEMES.keys.toList()
-        AlertDialog.Builder(this)
-            .setTitle("Theme")
-            .setItems(Style.THEMES.values.toTypedArray()) { _, i ->
-                prefs.theme = ids[i]
-                Style.apply(prefs.theme)
-                recreate()  // redraw everything, including the status bar colours
-            }
-            .show()
-    }
-
     private fun pickMusicApp() {
         val candidates = MusicApps.youtubeMusicCandidates(this)
         val others = MusicApps.launchableApps(this).filter { a -> candidates.none { it.pkg == a.pkg } }
@@ -3343,8 +3257,8 @@ class MainActivity : Activity(), PageHost {
         private const val REQ_ROAD_GPS = 41
         private const val REQ_PARKING = 14
         private const val REQ_BT_OBD = 15
-        private const val REQ_EXPORT = 10
-        private const val REQ_IMPORT = 11
+        internal const val REQ_EXPORT = 10
+        internal const val REQ_IMPORT = 11
         private const val REQ_CAR_PHOTO = 13
         private const val REQ_CONTACT = 31
         private const val REQ_CALL = 32
