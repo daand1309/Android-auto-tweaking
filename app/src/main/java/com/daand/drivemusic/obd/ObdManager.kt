@@ -33,7 +33,9 @@ object ObdManager {
     const val SLOW_RETRY_MS = 60_000L
 
     /** Latest reading (null = none this drive). */
-    @Volatile var latest: CarSnapshot? = null; private set
+    var latest: CarSnapshot?
+        get() = CarState.live.value
+        private set(v) { CarState.setLive(v) }
     /** Short status for the settings page / log. */
     @Volatile var status: String = "Off"; private set
     @Volatile private var running = false
@@ -451,7 +453,9 @@ object ObdManager {
     fun cancelExplore() { exploreCancel = true }
 
     /** The doors and lamps ([Body]), read while something wants them ([wantBody]); null when not known (or stale). */
-    @Volatile private var body: Body? = null
+    private var body: Body?
+        get() = CarState.body.value
+        set(v) { CarState.setBody(v) }
     @Volatile private var bodyWantedAt = 0L
     fun body(): Body? = com.daand.drivemusic.drive.DemoDrive.body() ?: body?.takeIf { System.currentTimeMillis() - it.at < Body.STALE_MS }
     /** A 3D car is on screen: keep reading the doors and lamps for the next [BODY_WANTED_MS]. */
