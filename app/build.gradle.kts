@@ -67,6 +67,8 @@ android {
     lint {
         baseline = file("lint-baseline.xml")
         warningsAsErrors = true
+        // "A newer version is out" checks depend on the day the build runs, not on the code.
+        disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
     }
     kotlinOptions {
         jvmTarget = "17"
