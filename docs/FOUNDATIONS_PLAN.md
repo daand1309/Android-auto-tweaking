@@ -176,7 +176,9 @@ New features can carry on between phases, ideally in the newly split files, so t
 
 # Runbook — how each phase is done
 
-*Status: **Phase 1 built** (15 Dec 2026, owner "go phase 1"; then "make phase 2 and 3 as well"): MainActivity 3757 -> 484,
+*Status: **Phases 1-3 released in 1.495** (15 Dec 2026; phase 2 = `brain/DriveBrain`, phase 3 = coroutines + `CarState` flows,
+`ObdConnection`/`ObdPoller`/`TeachSession`; each Haiku-reviewed, fixes in). Waiting for a real drive log on 1.495 before phase 4.
+**Phase 1 built** (15 Dec 2026, owner "go phase 1"; then "make phase 2 and 3 as well"): MainActivity 3757 -> 484,
 DriveModeActivity 1684 -> 638, DriveCar3DView 1939 -> 399 lines (`ui/pages/`, `drive/tabs/`, `drive/scene/`); still over 800:
 DriveMonitorService (phase 2), ObdManager (phase 3), Greeting (phase 2), RoadAhead and Prefs (pure data / logic, left as they are).
 **Phase 0 built** (owner, 8 Dec 2026: "if you can build phase 0 and it doesn't affect the current app I
