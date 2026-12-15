@@ -16,6 +16,11 @@ import android.widget.TextView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.daand.drivemusic.drive.tabs.DriveKit
+import com.daand.drivemusic.drive.tabs.GoTab
+import com.daand.drivemusic.drive.tabs.SheetItem
+import com.daand.drivemusic.drive.tabs.fitText
+import com.daand.drivemusic.drive.tabs.obdOn
 
 /**
  * Big-button, full-screen dashboard for the phone in its holder. Large touch targets, high
@@ -34,13 +39,15 @@ class DriveModeActivity : Activity() {
     private val thumbButtons = mutableListOf<View>()
     private lateinit var sourceBtn: Button
     private lateinit var playBtn: android.widget.ImageButton
-    private lateinit var rootFrame: android.widget.FrameLayout
+    internal lateinit var rootFrame: android.widget.FrameLayout
+    /** Sizes and the shared tile builders for the tabs. */
+    internal val kit = DriveKit(this)
+    internal val go = GoTab(this)
     private var promptView: View? = null
     /** The bottom-left button: plays the welcome - and cuts it short while it's talking. */
 
     /** Opened as the demo drive (see [EXTRA_DEMO]). */
     private var demo = false
-    private val Prefs.obdOn get() = obdEnabled || com.daand.drivemusic.drive.DemoDrive.active
 
     /**
      * The demo's badge, top middle: "Demo drive · Noordwijk" with a line that fills as the drive goes; at the end
@@ -189,14 +196,14 @@ class DriveModeActivity : Activity() {
         pager = SwipePager(this)
         pager.addPage(buildCarPage())
         pager.addPage(buildUi())
-        pager.addPage(buildGoPage())
+        pager.addPage(go.build())
         pager.addPage(buildRadioPage())
         pager.onPageChanged = { i ->
             highlightTab(i)
             // Only the Car tab asks the car fast: the numbers above the tabs are fine at the normal pace
             // (fast everywhere overloaded the ELM327 - 37% unanswered on 18 Nov).
             com.daand.drivemusic.obd.ObdManager.liveView = i == TAB_CAR
-            if (i == TAB_GO) refreshGo()
+            if (i == TAB_GO) go.refresh()
             if (i == TAB_RADIO) refreshRadio()
             handler.removeCallbacks(tick); handler.post(tick)
         }
@@ -252,7 +259,7 @@ class DriveModeActivity : Activity() {
     @androidx.annotation.VisibleForTesting internal fun currentTab() = pager.current
     @androidx.annotation.VisibleForTesting internal fun pagerForTest() = pager
     @androidx.annotation.VisibleForTesting internal fun showMoreForTest() = showMore()
-    @androidx.annotation.VisibleForTesting internal fun closeSheetForTest() = closeSheet()
+    @androidx.annotation.VisibleForTesting internal fun closeSheetForTest() = go.closeSheet()
 
     // ---------------------------------------------------------------- live numbers above the tabs
 
@@ -771,222 +778,13 @@ class DriveModeActivity : Activity() {
 
     // ---------------------------------------------------------------- Go tab: fuel, places, calls
 
-    private lateinit var goList: LinearLayout
-    /** Find fuel's answer: a Choice, a message, or null while looking / not looked yet. */
-    private var fuelResult: Any? = null
-    private var fuelAt = 0L
-    private var fuelLooking = false
-
-    private fun buildGoPage(): View {
-        // Four big tiles that fill the page: nothing to scroll.
-        goList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Style.BG); setPadding(dp(10), dp(8), dp(10), dp(4)) }
-        return goList
-    }
-
-    /** One big row: icon, title, a smaller line under it. No [onClick] = just information. */
-    private fun goRow(icon: LineIcon.Kind?, title: String, sub: String, accent: Int? = null, titleLines: Int = 1, onClick: (() -> Unit)?) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(18), dp(10), dp(18), dp(10))
-        background = if (onClick != null) Style.button(Style.SURFACE, dp(Style.R_BIG).toFloat()) else Style.rounded(Style.SURFACE, dp(Style.R_BIG).toFloat())
-        // The line icon in a fixed column (blank when there is none), so the titles line up.
-        addView(android.widget.FrameLayout(this@DriveModeActivity).apply {
-            if (icon != null) addView(Ui.icon(this@DriveModeActivity, icon, if (wide) 32 else 40, Style.TEXT),
-                android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        }, LinearLayout.LayoutParams(dp(if (wide) 46 else 56), -2))
-        addView(LinearLayout(this@DriveModeActivity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(this@DriveModeActivity).apply {
-                text = title; setTextColor(accent ?: Style.TEXT); typeface = Ui.MEDIUM
-                textSize = if (wide) 18f else if (titleLines > 1) 19f else 21f; maxLines = titleLines; ellipsize = android.text.TextUtils.TruncateAt.END
-            })
-            if (sub.isNotBlank()) addView(TextView(this@DriveModeActivity).apply {
-                text = sub; setTextColor(Style.TEXT2); textSize = if (wide) 13f else 15f; maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END; fontFeatureSettings = Style.TABULAR
-            })
-        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
-        if (onClick != null) { setOnClickListener { onClick() }; Feel.press(this, 0.98f) }
-        contentDescription = "$title. $sub"
-    }
-
-    /** Fills the Go tab; the fuel search starts by itself the first time (and again after 10 minutes). */
-    private fun refreshGo() {
-        if (!::goList.isInitialized) return
-        val p = Prefs(this)
-        val dutch = p.greetingDutch
-        if (!fuelLooking && (fuelResult == null || System.currentTimeMillis() - fuelAt > 10 * 60_000L)) lookForFuel()
-        goList.removeAllViews()
-
-        val fuelTile = when (val r = fuelResult) {
-            is FuelStops.Choice -> {
-                val good = if (dutch) "Dichtbij, goede prijs" else "Nearest good price"
-                val cheap = if (dutch) "Goedkoopste" else "Cheapest"
-                fun line(st: FuelStops.Stop) = "%s · €%.3f · %.1f km".format(java.util.Locale.ROOT, st.station.name, st.price, st.km)
-                tile(LineIcon.Kind.FUEL, if (dutch) "Tanken" else "Fuel", "%s €%.3f\n%.1f km".format(java.util.Locale.ROOT, r.nearestGood.station.name, r.nearestGood.price, r.nearestGood.km)) {
-                    if (r.nearestGood == r.cheapest) navigate(r.cheapest, "$good · $cheap")
-                    else showSheet(if (dutch) "Tanken" else "Fuel", listOf(
-                        SheetItem(LineIcon.Kind.FUEL, good, line(r.nearestGood)) { navigate(r.nearestGood, good) },
-                        SheetItem(null, cheap, line(r.cheapest)) { navigate(r.cheapest, cheap) }))
-                }
-            }
-            is String -> tile(LineIcon.Kind.FUEL, if (dutch) "Tanken" else "Fuel", if (dutch) "Lukt nu niet - tik opnieuw" else "Not now - tap to retry") { fuelResult = null; refreshGo() }
-            else -> tile(LineIcon.Kind.FUEL, if (dutch) "Tanken" else "Fuel", if (dutch) "Zoeken…" else "Looking…", onClick = null)
-        }
-        fun placeTile(icon: LineIcon.Kind, label: String, enc: String) = Shortcuts.decodePlace(enc).let { place ->
-            if (place == null) tile(icon, label, if (dutch) "Nog niet ingesteld (app → Car screen)" else "Not set (app → Car screen)", onClick = null)
-            else tile(icon, label, if (dutch) "Waze, autoscherm" else "Waze, car screen") { navigate(place.lat, place.lon, "NAVIGATE: to $label") }
-        }
-        val favs = Shortcuts.decodeFavourites(p.favourites)
-        val callTile = tile(LineIcon.Kind.PHONE, if (dutch) "Bellen" else "Call",
-            favs.joinToString(" · ") { it.name }.ifEmpty { if (dutch) "Kies favorieten in de app" else "Pick favourites in the app" }) {
-            if (favs.isEmpty()) showSheet(if (dutch) "Bellen" else "Call", listOf(SheetItem(LineIcon.Kind.PHONE,
-                if (dutch) "Nog geen favorieten" else "No favourites yet", if (dutch) "Kies er tot 3 in de app → Car screen" else "Pick up to 3 in the app → Car screen", null)))
-            else showSheet(if (dutch) "Bellen" else "Call", favs.mapIndexed { i, fav ->
-                SheetItem(LineIcon.Kind.PHONE, fav.name, if (dutch) "Handsfree via de auto" else "Hands-free through the car") { call(fav, i) } })
-        }
-        val four = listOf(fuelTile, placeTile(LineIcon.Kind.HOME, if (dutch) "Naar huis" else "Home", p.placeHome),
-            placeTile(LineIcon.Kind.WORK, if (dutch) "Naar werk" else "Work", p.placeWork), callTile)
-        // Portrait: 2 x 2. Landscape: one row of four, so the tiles are tall enough for their text.
-        val rows = four.chunked(if (wide) 4 else 2)
-        for (row in rows) {
-            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (t in row) r.addView(t, hLp(1f))
-            goList.addView(r, LinearLayout.LayoutParams(-1, 0, 1f))
-        }
-    }
-
-    /** A big square-ish tile: icon, word, one or two small lines. No [onClick] = just information. */
-    private fun tile(icon: LineIcon.Kind?, label: String, sub: String, selected: Boolean = false, onClick: (() -> Unit)?) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(8))
-        val r = dp(Style.R_BIG).toFloat()
-        background = when {
-            selected -> android.graphics.drawable.GradientDrawable().apply { setColor(Style.SURFACE); cornerRadius = r; setStroke(dp(3), Style.GREEN) }
-            onClick != null -> Style.button(Style.SURFACE, r)
-            else -> Style.rounded(Style.SURFACE, r)
-        }
-        if (icon != null) addView(Ui.icon(this@DriveModeActivity, icon, if (wide) 32 else 40, Style.TEXT),
-            LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6); gravity = Gravity.CENTER_HORIZONTAL })
-        addView(TextView(this@DriveModeActivity).apply {
-            text = label; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; gravity = Gravity.CENTER
-            maxLines = 2; textSize = if (wide) 17f else 21f; ellipsize = android.text.TextUtils.TruncateAt.END
-        }, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-        if (sub.isNotBlank()) addView(TextView(this@DriveModeActivity).apply {
-            text = sub; setTextColor(if (selected) Style.GREEN else Style.TEXT2); textSize = if (wide) 12f else 13f; gravity = Gravity.CENTER
-            maxLines = if (wide) 1 else 2; ellipsize = android.text.TextUtils.TruncateAt.END; fontFeatureSettings = Style.TABULAR
-        })
-        if (onClick != null) { setOnClickListener { onClick() }; Feel.press(this, 0.97f) }
-        contentDescription = "$label. $sub"
-    }
-
-    // ---------------------------------------------------------------- the pop-up panel (⋯, Call, Near you, All stations)
-
-    private class SheetItem(val icon: LineIcon.Kind?, val title: String, val sub: String, val onClick: (() -> Unit)?)
-    private var sheetView: View? = null
-
-    private fun closeSheet() { sheetView?.let { rootFrame.removeView(it) }; sheetView = null }
-
     /** Back (gesture or button) closes an open panel first, Drive Mode only after that. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (sheetView != null) closeSheet() else @Suppress("DEPRECATION") super.onBackPressed()
+        if (go.sheetView != null) go.closeSheet() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
-    /** Full-screen panel with big rows; a tap acts and closes it. One big Close at the bottom (thumb reach). */
-    private fun showSheet(title: String, items: List<SheetItem>) {
-        closeSheet()
-        val dutch = Prefs(this).greetingDutch
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(Style.BG); setPadding(dp(14), dp(18), dp(14), dp(12))
-            isClickable = true   // taps don't fall through to Drive Mode underneath
-        }
-        box.addView(TextView(this).apply { text = title; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; textSize = 24f; setPadding(dp(6), 0, dp(6), dp(12)) })
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        for (it in items) list.addView(goRow(it.icon, it.title, it.sub, titleLines = 2, onClick = it.onClick?.let { act -> { closeSheet(); act() } }).apply {
-                minimumHeight = dp(if (wide) 64 else 80) },
-            LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
-        box.addView(android.widget.ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        box.addView(Button(this).apply {
-            text = if (dutch) "Sluiten" else "Close"; isAllCaps = false; textSize = 20f; setTextColor(Style.TEXT); typeface = Ui.MEDIUM
-            setCompoundDrawablesRelative(LineIcon(LineIcon.Kind.CLOSE, Style.TEXT).apply { setBounds(0, 0, dp(24), dp(24)) }, null, null, null)
-            compoundDrawablePadding = dp(12)
-            background = Style.button(Style.SURFACE2, dp(Style.R_BIG).toFloat()); stateListAnimator = null
-            setOnClickListener { closeSheet() }; Feel.press(this)
-        }, LinearLayout.LayoutParams(-1, dp(if (wide) 56 else 68)).apply { topMargin = dp(8) })
-        sheetView = box
-        rootFrame.addView(box, android.widget.FrameLayout.LayoutParams(-1, -1))
-    }
-
-    private fun lookForFuel() {
-        fuelLooking = true
-        val dutch = Prefs(this).greetingDutch
-        val fuel = FuelPrices.Fuel.of(Prefs(this).fuelType)
-        Thread({
-            val here = currentPosition()
-            val result: Any = when {
-                here == null -> if (dutch) "Je locatie is niet bekend. Sta locatie toe voor Bijrijder." else "Your position isn't known. Allow location for Bijrijder."
-                else -> try {
-                    FuelStops.choose(FuelPrices.stationsAround(here.first, here.second), here.first, here.second, fuel)
-                        ?: (if (dutch) "Geen tankstation met ${fuel.nl} binnen 15 km." else "No station selling ${fuel.en} within 15 km.")
-                } catch (e: Exception) {
-                    DriveLog.log("FUEL: station lookup failed (${e.javaClass.simpleName}: ${e.message})")
-                    if (dutch) "De prijzen zijn nu niet op te halen (geen bereik?)." else "Couldn't get the prices right now (no signal?)."
-                }
-            }
-            runOnUiThread {
-                fuelLooking = false
-                fuelResult = result; fuelAt = System.currentTimeMillis()
-                if (!isDestroyed) refreshGo()
-            }
-        }, "find-fuel").start()
-    }
-
-    /** Your position for the fuel search, on the phone only: a recent fix, else a fresh one (≤ 10 s). */
-    private fun currentPosition(): Pair<Double, Double>? = Here.position(this)
-
-    private fun navigate(stop: FuelStops.Stop, why: String) = navigate(stop.station.lat, stop.station.lon,
-        "FUEL: navigating to ${stop.station.name}", " ($why, €%.3f, %.1f km)".format(java.util.Locale.ROOT, stop.price, stop.km))
-
-    /** Turn-by-turn in Waze (shows on the car screen too); Google Maps, then any maps app, if it isn't there. */
-    private fun navigate(lat: Double, lon: Double, what: String, detail: String = "") {
-        // Best: Android Auto opens your navigation app (Waze) on the car screen; the phone stays here.
-        if (com.daand.drivemusic.car.CarLink.navigate(lat, lon)) {
-            DriveLog.log("$what on the car screen$detail")
-            return
-        }
-        val tries = listOf(
-            "Waze" to android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(FuelStops.wazeUri(lat, lon))).setPackage("com.waze"),
-            "Google Maps" to android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(FuelStops.navUri(lat, lon))).setPackage("com.google.android.apps.maps"),
-            "a maps app" to android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:$lat,$lon?q=$lat,$lon")),
-        )
-        for ((app, intent) in tries) {
-            try {
-                startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                // The route reaches Waze (also on the car screen when it runs there); Drive Mode goes straight
-                // back on top of the phone - same moment, while we're still in front (that's what allows it).
-                startActivity(android.content.Intent(this, DriveModeActivity::class.java)
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-                DriveLog.log("$what with $app, Drive Mode kept in front$detail")
-                return
-            } catch (e: android.content.ActivityNotFoundException) { /* next one */ }
-        }
-        DriveLog.log("$what: no maps app to navigate with")
-    }
-
-    /** A favourite: through the car's own phone screen when Bijrijder runs there, else straight from the phone (audio goes to the car). */
-    private fun call(f: Shortcuts.Favourite, index: Int) {
-        val where = when {
-            com.daand.drivemusic.car.CarLink.call(f.number) -> "on the car screen"
-            else -> {
-                val direct = checkSelfPermission(android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                val uri = android.net.Uri.parse(Shortcuts.telUri(f.number))
-                try {
-                    startActivity(android.content.Intent(if (direct) android.content.Intent.ACTION_CALL else android.content.Intent.ACTION_DIAL, uri)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                    if (direct) "from the phone" else "dialer opened (allow calls in the app for one tap)"
-                } catch (e: Exception) { "failed (${e.javaClass.simpleName})" }
-            }
-        }
-        DriveLog.log("CALL: favourite ${index + 1} from Drive Mode - $where")   // no name, no number
-    }
+    private fun showSheet(title: String, items: List<SheetItem>) = go.showSheet(title, items)
 
     // ---------------------------------------------------------------- Radio tab
 
@@ -1050,7 +848,7 @@ class DriveModeActivity : Activity() {
             val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (s in pair) {
                 val playing = RadioPlayer.on && s == st
-                r.addView(tile(null, s.name.removePrefix("NPO ").removePrefix("Radio ").ifBlank { s.name }.let { if (it.length <= 3) s.name else it },
+                r.addView(kit.tile(null, s.name.removePrefix("NPO ").removePrefix("Radio ").ifBlank { s.name }.let { if (it.length <= 3) s.name else it },
                     if (playing) (if (dutch) "speelt nu" else "on now") else "", selected = playing) { RadioPlayer.toggle(this, s) }, hLp(1f))
             }
             repeat(perRow - pair.size) { r.addView(View(this), hLp(1f)) }
@@ -1657,28 +1455,8 @@ class DriveModeActivity : Activity() {
         }
     }
 
-    /** Vertical child: full width, weighted height (0 so the weight controls it). */
-    private fun vLp(weight: Float = 0f, height: Int = LinearLayout.LayoutParams.WRAP_CONTENT) =
-        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, if (weight > 0) 0 else height, weight).apply {
-            val m = dp(6); setMargins(m, m, m, m)
-        }
-
-    /** Horizontal child: weighted width (0 so the weight controls it), full row height. */
-    private fun hLp(weight: Float) =
-        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, weight).apply {
-            val m = dp(6); setMargins(m, m, m, m)
-        }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    /** Wide screen (landscape phone / car mount): side-by-side layouts instead of stacked ones. */
-    private val wide get() = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-
-    /** Shrinks the text until it fits the button - whole words only, never "Welco/me". */
-    private fun TextView.fitText(minSp: Int, maxSp: Int, lines: Int) {
-        maxLines = lines
-        breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
-        hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-        setAutoSizeTextTypeUniformWithConfiguration(minSp, maxSp, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-    }
+    private fun vLp(weight: Float = 0f, height: Int = LinearLayout.LayoutParams.WRAP_CONTENT) = kit.vLp(weight, height)
+    private fun hLp(weight: Float) = kit.hLp(weight)
+    private fun dp(v: Int) = kit.dp(v)
+    private val wide get() = kit.wide
 }
