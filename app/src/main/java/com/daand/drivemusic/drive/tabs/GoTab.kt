@@ -1,7 +1,6 @@
 package com.daand.drivemusic.drive.tabs
 
 import android.annotation.SuppressLint
-import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout

@@ -3,7 +3,6 @@ package com.daand.drivemusic
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -16,7 +15,7 @@ import android.widget.TextView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.daand.drivemusic.drive.tabs.CoachRow
+import com.daand.drivemusic.drive.tabs.CarTab
 import com.daand.drivemusic.drive.tabs.DriveKit
 import com.daand.drivemusic.drive.tabs.GoTab
 import com.daand.drivemusic.drive.tabs.MusicTab
@@ -38,12 +37,13 @@ class DriveModeActivity : Activity() {
     internal val kit = DriveKit(this)
     internal val go = GoTab(this)
     private val radio = RadioTab(this)
+    private val carTab = CarTab(this)
     internal val music = MusicTab(this)
     private var promptView: View? = null
     /** The bottom-left button: plays the welcome - and cuts it short while it's talking. */
 
     /** Opened as the demo drive (see [EXTRA_DEMO]). */
-    private var demo = false
+    internal var demo = false
 
     /**
      * The demo's badge, top middle: "Demo drive · Noordwijk" with a line that fills as the drive goes; at the end
@@ -154,12 +154,12 @@ class DriveModeActivity : Activity() {
         override fun run() {
             if (closeIfLeftCar()) return
             val onCar = ::pager.isInitialized && pager.current == TAB_CAR
-            if (onCar) updateCarPage() else { music.tick(); car3d?.autoSpin = false }   // no turning on a hidden tab
-            updateStrip()
+            if (onCar) carTab.tick() else { music.tick(); carTab.car3d?.autoSpin = false }   // no turning on a hidden tab
+            carTab.updateStrip()
             // On the Radio tab: the stations near you follow you (looked up again when 10 minutes are up).
             if (::pager.isInitialized && pager.current == TAB_RADIO) radio.tick()
             // Live car data (car tab, or the numbers above the tabs): every second. Otherwise every 3 s.
-            val live = (onCar || stripShown) && Prefs(this@DriveModeActivity).obdOn && com.daand.drivemusic.obd.ObdManager.live() != null
+            val live = (onCar || carTab.stripShown) && Prefs(this@DriveModeActivity).obdOn && com.daand.drivemusic.obd.ObdManager.live() != null
             handler.postDelayed(this, if (live) 1000L else 3000L)
         }
     }
@@ -187,10 +187,10 @@ class DriveModeActivity : Activity() {
             tabLabels += tv
             bar.addView(tv, LinearLayout.LayoutParams(0, tabHeight, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
         }
-        column.addView(buildStrip(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
+        column.addView(carTab.buildStrip(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
         // The tabs go at the bottom (added below): that's where the thumb is with the phone in a holder.
         pager = SwipePager(this)
-        pager.addPage(buildCarPage())
+        pager.addPage(carTab.build())
         pager.addPage(music.build())
         pager.addPage(go.build())
         pager.addPage(radio.build())
@@ -253,80 +253,13 @@ class DriveModeActivity : Activity() {
 
     /** Test hook: which tab is showing / switch tab. */
     @androidx.annotation.VisibleForTesting internal fun currentTab() = pager.current
+    internal fun goToTab(i: Int) = pager.goTo(i)
+    internal val pagerReady get() = ::pager.isInitialized
+    /** The road last handed to the 3D car (memory only; the emulator's road test bench reads it). */
+    val lastRoad get() = carTab.lastRoad
     @androidx.annotation.VisibleForTesting internal fun pagerForTest() = pager
     @androidx.annotation.VisibleForTesting internal fun showMoreForTest() = music.showMore()
     @androidx.annotation.VisibleForTesting internal fun closeSheetForTest() = go.closeSheet()
-
-    // ---------------------------------------------------------------- live numbers above the tabs
-
-    private lateinit var strip: LinearLayout
-    private val stripValues = mutableListOf<TextView>()
-    private var stripShown = false
-
-    /** Speed · range · engine · battery: visible on every tab while the adapter gives data; tap = Car tab. */
-    private fun buildStrip(): View {
-        strip = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), dp(10), dp(12), 0); visibility = View.GONE
-            setOnClickListener { pager.goTo(TAB_CAR) }
-            contentDescription = "Live car numbers. Tap for all car data"
-        }
-        for (unit in listOf("km/h", "km range", "engine", "volt")) {
-            val v = TextView(this).apply {
-                setTextColor(Style.TEXT); typeface = Ui.MEDIUM; textSize = if (wide) 18f else 22f
-                gravity = Gravity.CENTER; fontFeatureSettings = Style.TABULAR; maxLines = 1; text = "—"
-            }
-            stripValues += v
-            // Quiet: no boxes, just the numbers (status colours stay) and their grey labels.
-            strip.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setPadding(dp(4), dp(6), dp(4), dp(6))
-                isDuplicateParentStateEnabled = true
-                setOnClickListener { pager.goTo(TAB_CAR) }
-                addView(v)
-                addView(TextView(this@DriveModeActivity).apply { text = unit; textSize = 12f; setTextColor(Style.TEXT2); gravity = Gravity.CENTER })
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
-        }
-        return strip
-    }
-
-    private fun updateStrip() {
-        if (!::strip.isInitialized) return
-        val p = Prefs(this)
-        val obd = com.daand.drivemusic.obd.ObdManager
-        val s = if (p.obdOn) obd.live() else null
-        // On the car tab the big tiles say it all; without data the strip would only show dashes.
-        val show = s != null && pager.current != TAB_CAR
-        if (show != stripShown) {
-            stripShown = show
-            strip.visibility = if (show) View.VISIBLE else View.GONE
-            obd.liveView = pager.current == TAB_CAR
-        }
-        if (!show) return
-        val v = CarDash.values(s, obd.trip, p.greetingDutch, obd.rangeKm(s))
-        val texts = listOf(
-            s!!.speedKmh?.toString() ?: "—",
-            obd.rangeKm(s)?.toString() ?: "—",
-            s.coolantC?.let { "$it°" } ?: "—",
-            s.volts?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "—",
-        )
-        val colors = listOf(null, null, v["coolant"]?.second, v["battery"]?.second)
-        texts.forEachIndexed { i, t ->
-            val tv = stripValues[i]
-            if (Motion.target(tv) != t) Motion.rollTo(tv, t)
-            val c = colors[i] ?: Style.TEXT
-            if (tv.currentTextColor != c) tv.setTextColor(c)
-        }
-    }
-
-    // ---------------------------------------------------------------- car tab (live OBD data)
-
-    private val carValues = HashMap<String, TextView>()
-    private val carSubs = HashMap<String, TextView>()
-    private val carLabels = HashMap<String, TextView>()
-    private lateinit var carWarning: TextView
-    private lateinit var carStatus: TextView
-    /** The 3D car with live values; null when switched off or the frames are missing. */
-    private var car3d: DriveCar3DView? = null
 
     /**
      * Drive Mode at 60 Hz, not the A57's 120: the 3D scene (road, buildings, markings) is redrawn every frame, and at
@@ -382,7 +315,7 @@ class DriveModeActivity : Activity() {
             issue = frameIssueNs; gpu = frameGpuNs; frameIssueNs = 0L; frameGpuNs = 0L
             frameMs.copyOf(frameN).also { frameN = 0 }
         }
-        val parts = car3d?.takePerf()
+        val parts = carTab.car3d?.takePerf()
         if (times.size < 30) return
         times.sort()
         fun pct(p: Int) = times[((times.size - 1) * p / 100)] / 10f
@@ -398,229 +331,6 @@ class DriveModeActivity : Activity() {
         DriveLog.log(String.format(java.util.Locale.ROOT, "PERF: Drive Mode %d frames in the last minute at %d Hz - p50 %.1f ms, p90 %.1f ms, p99 %.1f ms, %d%% slow%s%s",
             times.size, hz, pct(50), pct(90), pct(99), slow, draw, rt))
     }
-    /** The tile rows: hidden while the adapter isn't set up (eight empty "—" tiles said nothing). */
-    private val tileRows = mutableListOf<View>()
-
-    private fun buildCarPage(): View {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Style.BG); setPadding(dp(14), dp(8), dp(14), dp(14)) }
-        carWarning = TextView(this).apply {
-            setTextColor(Color.WHITE); textSize = 16f; typeface = Ui.MEDIUM
-            background = Style.rounded(0xFFB71C1C.toInt(), dp(12).toFloat()); setPadding(dp(14), dp(10), dp(14), dp(10))
-            visibility = View.GONE
-        }
-        root.addView(carWarning, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-        val all = listOf(
-            "speed" to "Speed", "rpm" to "RPM", "coolant" to "Engine", "fuel" to "Fuel now",
-            "trip" to "This trip", "battery" to "Battery", "load" to "Throttle · load", "temps" to "Outside · intake",
-        )
-        // The 3D car with live values (DriveCar3DView), unless it's switched off ("Hide the turning car").
-        val p = Prefs(this)
-        car3d = if ((p.showTurntable || demo) && Car3DView.frameNames(this).size >= Car3D.MIN_FRAMES) DriveCar3DView(this).apply {
-            onTap = {
-                nudge()
-                // Easter egg: 7 quick taps (standing still) - the rainbow road.
-                if (eggTaps.tap(android.os.SystemClock.uptimeMillis()) && rainbow()) {
-                    DriveLog.log("Drive Mode: rainbow road")
-                    DoorChime.play(this@DriveModeActivity, DoorChime.RAINBOW)
-                }
-            }
-            showRoad = true
-            roadAround = { roadNow() }
-        } else null
-        // With the car: the calm look of a car's own screen - the speed big over the car on its road, the
-        // other numbers as plain text underneath (no boxes). Portrait: speed, car, 2 rows of 3. Landscape: speed
-        // and car on the left, 3 rows of 2 beside them. Outside temperature is on the car itself.
-        if (car3d != null) {
-            val quiet = listOf("rpm" to "RPM", "coolant" to "Engine", "fuel" to "Fuel now",
-                "trip" to "This trip", "battery" to "Battery", "load" to "Throttle · load")
-            // Landscape is short: the speed sits in the corner over the car (as on a car's own screen) rather
-            // than above it, which left the car a thumbnail.
-            val hero = speedHero()
-            // Landscape: the car has the whole left side; the speed heads the numbers on the right.
-            val carCol: android.view.ViewGroup = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                if (!wide) addView(hero, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-                if (!wide) addView(coachRow(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
-                addView(car3d, vLp(weight = 1f))
-                // Landscape: under the car (the numbers' column is short; there it squeezed them half out of sight).
-                if (wide) addView(coachRow(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
-            }
-            val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            if (wide) grid.addView(hero, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-            if (wide) {
-                val side = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                side.addView(carCol, LinearLayout.LayoutParams(0, -1, 1.6f).apply { marginEnd = dp(12) })
-                side.addView(grid, LinearLayout.LayoutParams(0, -1, 1f))
-                root.addView(side, vLp(weight = 1f))
-            } else {
-                root.addView(carCol, vLp(weight = 2.2f))
-                root.addView(grid, vLp(weight = 1.1f))
-            }
-            for (row in quiet.chunked(3)) {
-                val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                // Tight margins in landscape: there the rows only just fit under the speed.
-                for ((key, label) in row) r.addView(quietTile(key, label),
-                    if (wide) LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(2), 0, dp(2), 0) } else hLp(1f))
-                grid.addView(r, if (wide) LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(2) } else vLp(weight = 1f))
-                tileRows += r
-            }
-            tileRows += hero
-            carStatus = TextView(this).apply { setTextColor(Style.TEXT2); textSize = 14f; gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) }
-            root.addView(carStatus, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-            return root
-        }
-        root.addView(coachRow(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-        // Without the car: 4 rows of 2 (2 rows of 4 in landscape), so every tile stays tall enough to read.
-        val tileHost: LinearLayout = if (wide && car3d != null) {
-            val side = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            side.addView(car3d, LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(8) })
-            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            side.addView(col, LinearLayout.LayoutParams(0, -1, 1.25f))
-            root.addView(side, vLp(weight = 1f))
-            col
-        } else {
-            car3d?.let { root.addView(it, vLp(weight = 1.7f)) }
-            root
-        }
-        val tiles = all.chunked(if (wide && car3d == null) 4 else 2)
-        for (row in tiles) {
-            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for ((key, label) in row) r.addView(carTile(key, label), hLp(1f))
-            tileHost.addView(r, vLp(weight = 1f))
-            tileRows += r
-        }
-        carStatus = TextView(this).apply { setTextColor(Style.TEXT2); textSize = 14f; gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) }
-        root.addView(carStatus, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-        return root
-    }
-
-    // ---------------------------------------------------------------- drive modes + gear advice
-
-    private var coach: CoachRow? = null
-    private fun coachRow(): View = CoachRow(this, { mapRoad }, { car3d }).also { coach = it }
-
-    private val eggTaps = EasterEggs.Taps()
-    /** The speed, big and light, "km/h" small under it: the first thing the eye finds. */
-    private fun speedHero() = LinearLayout(this).apply {
-        // Landscape is short: "72 km/h" on one line; portrait: the number big with km/h under it.
-        orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        gravity = if (wide) Gravity.CENTER or Gravity.BOTTOM else Gravity.CENTER_HORIZONTAL
-        setPadding(dp(4), dp(2), dp(4), 0)
-        val value = TextView(this@DriveModeActivity).apply {
-            text = "—"; textSize = if (wide) 40f else 68f; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-            setTextColor(Style.TEXT); gravity = Gravity.CENTER; fontFeatureSettings = Style.TABULAR; includeFontPadding = false
-            maxLines = 1
-        }
-        carValues["speed"] = value
-        addView(value)
-        addView(TextView(this@DriveModeActivity).apply {
-            text = "km/h"; textSize = 13f; setTextColor(Style.TEXT2); gravity = Gravity.CENTER; letterSpacing = 0.08f
-            if (wide) setPadding(dp(6), 0, 0, dp(6))
-        }.also { carLabels["speed"] = it })
-    }
-
-    /**
-     * A number as plain text with no box around it: what it is in small grey letters on top, the value under it
-     * (as in a car maker's stats screen). The value takes whatever height is left, so nothing is cut off.
-     */
-    private fun quietTile(key: String, label: String) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(2), if (wide) 0 else dp(2), dp(2), if (wide) 0 else dp(2))
-        addView(TextView(this@DriveModeActivity).apply {
-            text = label; textSize = 12f; setTextColor(Style.TEXT2); gravity = Gravity.CENTER; letterSpacing = 0.04f; maxLines = 1
-        }.also { carLabels[key] = it }, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-        val value = TextView(this@DriveModeActivity).apply {
-            text = "—"; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); setTextColor(Style.TEXT)
-            gravity = Gravity.CENTER; fontFeatureSettings = Style.TABULAR; maxLines = 1; includeFontPadding = false
-            setAutoSizeTextTypeUniformWithConfiguration(10, 28, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-        }
-        carValues[key] = value
-        addView(value, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(2) })
-    }
-
-    private fun carTile(key: String, label: String) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER
-        background = Style.rounded(Style.SURFACE, dp(Style.R_CARD).toFloat())
-        setPadding(dp(8), dp(8), dp(8), dp(8))
-        addView(TextView(this@DriveModeActivity).apply { text = label; textSize = 14f; setTextColor(Style.TEXT2); gravity = Gravity.CENTER }
-            .also { carLabels[key] = it })
-        val value = TextView(this@DriveModeActivity).apply {
-            text = "—"; typeface = Ui.MEDIUM; setTextColor(Style.TEXT); gravity = Gravity.CENTER
-            fontFeatureSettings = Style.TABULAR
-            maxLines = 1
-            // Fill the tile as large as the text allows, on any screen and in portrait or landscape.
-            setAutoSizeTextTypeUniformWithConfiguration(12, 48, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-        }
-        carValues[key] = value
-        addView(value, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        // Optional second, smaller line (e.g. the trip's average consumption under its distance).
-        val sub = TextView(this@DriveModeActivity).apply {
-            setTextColor(Style.TEXT2); textSize = 15f; gravity = Gravity.CENTER; maxLines = 1
-            fontFeatureSettings = Style.TABULAR; visibility = View.GONE
-        }
-        carSubs[key] = sub
-        addView(sub)
-    }
-
-    private fun updateCarPage() {
-        val p = Prefs(this)
-        val obd = com.daand.drivemusic.obd.ObdManager
-        val s = if (p.obdOn) obd.live() else null
-        val range = if (s != null) obd.rangeKm(s) else null
-        val v = CarDash.values(s, obd.trip, p.greetingDutch, range)
-        // The motion sensors want the speed (curvature = turning rate / speed; still = learn the gyro's drift).
-        carMotion.setSpeedKmh(s?.speedKmh, android.os.SystemClock.elapsedRealtime() - (System.currentTimeMillis() - (s?.at ?: 0L)).coerceAtLeast(0L))
-        car3d?.update(s, range, obd.engineResting(), p.greetingDutch)
-        coach?.update()
-        carLabels["load"]?.let { val l = CarDash.loadLabel(range, p.greetingDutch); if (it.text != l) it.text = l }
-        for ((key, sub) in carSubs) {
-            // Landscape tiles are too short for a second line: it would shrink the main number.
-            val t = if (wide) "" else v["${key}_sub"]?.first ?: ""
-            if (sub.text != t) sub.text = t
-            val vis = if (t.isEmpty()) View.GONE else View.VISIBLE
-            if (sub.visibility != vis) sub.visibility = vis
-        }
-        for ((key, tv) in carValues) {
-            val (text, color) = v[key] ?: ("—" to null)
-            // First value after "—": count up like a dashboard waking up; after that just update.
-            if (Motion.target(tv) != text) {
-                // Then numbers roll to each new reading (several a second while driving) rather than jump.
-                if (tv.text == "—" && text != "—") Motion.countUp(tv, text) else Motion.rollTo(tv, text)
-            }
-            val c = color ?: Style.TEXT
-            if (tv.currentTextColor != c) tv.setTextColor(c)
-        }
-        val warning = CarDash.warning(s, p.greetingDutch)
-        // The warning slides in and fades out, rather than popping (it moves the car below it).
-        Motion.showIf(carWarning, warning != null)
-        if (warning != null && carWarning.text != warning) carWarning.text = warning
-        // Red only for "stop / be careful"; amber with dark text for "get it checked".
-        val severe = CarDash.warningIsSevere(s)
-        if (warning != null && carWarning.tag != severe) {
-            carWarning.tag = severe
-            carWarning.background = Style.rounded(if (severe) Style.DANGER else Style.AMBER, dp(Style.R_SMALL).toFloat())
-            carWarning.setTextColor(if (severe) Color.WHITE else Style.ON_BRIGHT)
-        }
-        val statusText = when {
-            !p.obdOn -> "Set up \"Car data (OBD)\" in the app to see live engine data here."
-            s == null -> "Waiting for the car… (${obd.status})"
-            else -> ""  // live: the numbers say it all
-        }
-        if (carStatus.text != statusText) carStatus.text = statusText
-        carStatus.visibility = if (statusText.isEmpty()) View.GONE else View.VISIBLE
-        // Not set up: the explanation takes the tiles' place (Find fuel works without the adapter).
-        val tilesVis = if (p.obdOn) View.VISIBLE else View.GONE
-        tileRows.forEach { if (it.visibility != tilesVis) it.visibility = tilesVis }
-        val statusLp = carStatus.layoutParams as LinearLayout.LayoutParams
-        val wantWeight = if (p.obdOn) 0f else 1f
-        if (statusLp.weight != wantWeight) {
-            statusLp.weight = wantWeight; statusLp.height = if (p.obdOn) LinearLayout.LayoutParams.WRAP_CONTENT else 0
-            carStatus.textSize = if (p.obdOn) 14f else 20f
-            carStatus.layoutParams = statusLp
-        }
-    }
-
-    // ---------------------------------------------------------------- Go tab: fuel, places, calls
 
     /** Back (gesture or button) closes an open panel first, Drive Mode only after that. */
     @Deprecated("Deprecated in Java")
@@ -684,7 +394,7 @@ class DriveModeActivity : Activity() {
         // Opened by tapping the car on the home screen: the car carries straight on (no intro in between).
         val handoff = if (intent.getBooleanExtra(EXTRA_CAR_HANDOFF, false)) DriveCar3DView.toDriveMode?.takeIf { it.fresh() } else null
         DriveCar3DView.toDriveMode = null
-        val car = car3d
+        val car = carTab.car3d
         if (handoff != null && car != null && Motion.enabled) arrive(car, handoff)
         // Otherwise a calm arrival, no intro screen in between (not again after a rotation).
         else if (savedInstanceState == null && Motion.enabled) fadeIn(frame)
@@ -752,7 +462,7 @@ class DriveModeActivity : Activity() {
      */
     private fun flyHome(): Boolean {
         val h = cameFrom ?: return false
-        val car = car3d ?: return false
+        val car = carTab.car3d ?: return false
         val to = h.rect ?: return false
         if (!Motion.enabled || !hasWindowFocus() || pager.current != TAB_CAR || !car.isShown ||
             resources.configuration.orientation != cameInOrientation) return false
@@ -783,7 +493,7 @@ class DriveModeActivity : Activity() {
      */
     private fun fadeIn(frame: android.widget.FrameLayout) {
         val content = frame.getChildAt(0) ?: return
-        val car = car3d
+        val car = carTab.car3d
         val rise = dp(24).toFloat()
         content.alpha = 0f; content.translationY = rise; content.scaleX = 0.97f; content.scaleY = 0.97f
         car?.let { it.alpha = 0f; it.scaleX = 0.9f; it.scaleY = 0.9f }
@@ -815,89 +525,12 @@ class DriveModeActivity : Activity() {
         goImmersive()
         watchBars()
         handler.post(tick)
-        // A door or lamp changed: the car shows it now, not at the next once-a-second tick.
-        com.daand.drivemusic.obd.ObdManager.onBodyChanged = { handler.post(bodyNow) }
-        com.daand.drivemusic.obd.ObdManager.onLiveChanged = { handler.removeCallbacks(liveNow); handler.post(liveNow) }
-        com.daand.drivemusic.obd.ObdManager.onSteeringChanged = { handler.removeCallbacks(steerNow); handler.post(steerNow) }
-        carMotion.start(this)
-        // The road map: for the 3D car's road, and for the gear advice's look-ahead (also with the car hidden).
-        if (car3d != null || Prefs(this).gearAdvice) mapRoad.start()
-    }
-
-    private val bodyNow = Runnable { if (onScreen) updateCarPage() }
-    /** A fresh reading: the Car tab (or the strip above the tabs) shows it straight away. */
-    private val liveNow = Runnable {
-        if (!onScreen || !::pager.isInitialized) return@Runnable
-        if (pager.current == TAB_CAR) updateCarPage() else if (stripShown) updateStrip()
-    }
-    private val steerNow = Runnable { car3d?.steeringDeg = com.daand.drivemusic.obd.ObdManager.steeringDeg() }
-
-    /** How the car is moving (phone gyroscope + GPS heading): bends the road under the 3D car. */
-    private val carMotion = com.daand.drivemusic.drive.CarMotion()
-    /** The road map (when the owner turned "Real road around the car" on and a map is installed). */
-    private val mapRoad by lazy { com.daand.drivemusic.drive.MapRoadFeed(this, carMotion) }
-
-    /**
-     * The road around the car for the 3D view: bending with the steering wheel (once taught; immediate) or the
-     * phone's turning rate, the car's own path behind it.
-     */
-    private val mapGlide = com.daand.drivemusic.drive.MapRoad.Glide()
-
-    /** The road last handed to the 3D car (memory only; the emulator's road test bench reads it). */
-    @Volatile var lastRoad: com.daand.drivemusic.drive.RoadAround? = null; private set
-
-    private fun roadNow(): com.daand.drivemusic.drive.RoadAround = roadNowBuilt().also { lastRoad = it }
-
-    private fun roadNowBuilt(): com.daand.drivemusic.drive.RoadAround {
-        val steer = com.daand.drivemusic.obd.ObdManager.steeringDeg()
-        val k = if (steer != null && (com.daand.drivemusic.obd.ObdManager.live()?.speedKmh ?: 0) > 0) DriveCar.steeringCurvature(steer)
-            else carMotion.curvature()
-        val trail = carMotion.trailInCarFrame().takeIf { it.size >= 3 }
-        // The map's road, moved on by what the car drove since its GPS fix (fixes come once a second).
-        val fixed = mapRoad.fresh()
-        val map = fixed?.result
-        val mr = com.daand.drivemusic.drive.MapRoad
-        // The car's own speed, else the GPS speed at the fix (no adapter): driven along the road since the fix.
-        val speedMs = com.daand.drivemusic.obd.ObdManager.live()?.speedKmh?.let { it / 3.6f } ?: fixed?.speedMs ?: 0f
-        // Driven along the road since the fix; a new fix's picture glides in from where the last one was drawn,
-        // rather than jumping by the GPS error.
-        // Moved on by the gyro's heading (dead reckoning) once it has one: turns the picture with the car, also
-        // where the map's predicted road went another way.
-        val heading = if (carMotion.hasHeading()) Math.toDegrees(carMotion.heading().toDouble()) else null
-        val pose = mapGlide.shown(map, fixed?.atMs ?: 0L, speedMs, android.os.SystemClock.elapsedRealtime(), heading)
-        val ahead = map?.let { mr.aheadLine(it, pose) }?.takeIf { it.size >= 2 }
-        val centre = com.daand.drivemusic.drive.RoadShape.build(k, trail, ahead)
-        return com.daand.drivemusic.drive.RoadAround(centre,
-            map?.let { mr.layout(it) } ?: com.daand.drivemusic.drive.RoadLayout.TWO_WAY,
-            map?.let { mr.sideRoads(it, pose) }.orEmpty(),
-            map?.let { mr.buildings(it) }.orEmpty(), pose,
-            fromMap = map != null, speedLimitKmh = map?.maxSpeedKmh ?: 0,
-            signals = map?.let { mr.signals(it, pose, com.daand.drivemusic.drive.MapRoad.Glide.moved(speedMs, android.os.SystemClock.elapsedRealtime() - (fixed?.atMs ?: 0L))) }.orEmpty(),
-            jam = fixed?.jam?.let { j ->
-                // Moved on by what the car drove since the fix, like the traffic lights.
-                val on = com.daand.drivemusic.drive.MapRoad.Glide.moved(speedMs, android.os.SystemClock.elapsedRealtime() - fixed.atMs)
-                com.daand.drivemusic.traffic.JamAhead(if (j.inJam) 0f else (j.aheadM - on).coerceAtLeast(0f),
-                    if (j.inJam) (j.lengthM - on).toInt().coerceAtLeast(1) else j.lengthM, j.delayS, j.kind, j.fromM - on, j.toM - on)
-            }, step = mapGlide.step, network = map?.let { mr.network(it) }.orEmpty(),
-                networkEdges = map?.let { mr.networkEdges(it) }.orEmpty(),
-                networkSolid = map?.let { mr.networkArt(it).solid }.orEmpty(), networkDashes = map?.let { mr.networkArt(it).dashes }.orEmpty(),
-                parking = map?.parking.orEmpty(), land = map?.land ?: com.daand.drivemusic.roads.LandAround.NONE, marks = map?.marks ?: com.daand.drivemusic.roads.MarksAround.NONE, garage = fixed?.garage,
-                streetName = map?.streetName,
-                trees = map?.let { mr.trees(it, pose) } ?: com.daand.drivemusic.roads.RoadAhead.NO_TREES,
-                places = map?.places.orEmpty(), placesNow = map?.let { mr.places(it, pose) } ?: com.daand.drivemusic.roads.RoadAhead.NO_TREES,
-                signs = map?.let { mr.signs(it, pose, com.daand.drivemusic.drive.MapRoad.Glide.moved(speedMs, android.os.SystemClock.elapsedRealtime() - (fixed?.atMs ?: 0L))) }.orEmpty())
+        carTab.onResume()
     }
 
     override fun onPause() {
         super.onPause()
-        com.daand.drivemusic.obd.ObdManager.onBodyChanged = null
-        handler.removeCallbacks(bodyNow)
-        com.daand.drivemusic.obd.ObdManager.onLiveChanged = null
-        handler.removeCallbacks(liveNow)
-        com.daand.drivemusic.obd.ObdManager.onSteeringChanged = null
-        handler.removeCallbacks(steerNow)
-        carMotion.stop()
-        mapRoad.stop()
+        carTab.onPause()
         onScreen = false
         handler.removeCallbacks(reHide)
         handler.removeCallbacks(tick)
