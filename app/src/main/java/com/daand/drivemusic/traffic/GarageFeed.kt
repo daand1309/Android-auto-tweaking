@@ -71,6 +71,7 @@ object GarageFeed {
             kick.receive()   // nothing is fetched until a garage comes near
             while (isActive) {
                 for (id in wanted) {
+                    if (!isActive) break   // stopped: no more fetches
                     runCatching { load(id) }.onFailure {
                         if (!logged) { logged = true; DriveLog.log("PARKING: garage spaces fetch failed: ${it.javaClass.simpleName}") }
                     }

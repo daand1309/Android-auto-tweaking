@@ -592,7 +592,7 @@ object ObdPoller {
     // --- per-drive set-up and tear-down, called by ObdConnection.start / stop -------------------------------------------
 
     /** A new drive: forget what the last one read. */
-    internal fun resetReadings() {
+    @Synchronized internal fun resetReadings() {   // shares the lock with saveLastReading (end-of-drive save vs a new start)
         stopGo = StopGo.Watch(); lastAnswered = null; lastReadingSavedAt = 0L; readingBefore = null
         lastDraftAt = 0L
     }
