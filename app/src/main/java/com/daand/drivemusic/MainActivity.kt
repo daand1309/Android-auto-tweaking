@@ -42,6 +42,7 @@ class MainActivity : Activity(), PageHost {
     private val servicePage by lazy { ServicePage(this) }
     internal val updatesPage by lazy { UpdatesPage(this) }
     private val statsPage by lazy { StatsPage(this) }
+    private val carPage by lazy { CarPage(this) }
 
     override lateinit var prefs: Prefs
     override lateinit var root: LinearLayout
@@ -311,7 +312,7 @@ class MainActivity : Activity(), PageHost {
             Page.OBD -> renderObd()
             Page.STATS -> statsPage.render()
             Page.TRIPS -> renderTrips()
-            Page.CAR -> renderCar()
+            Page.CAR -> carPage.render()
             Page.BACKUP -> backupPage.render()
             Page.THEMES -> themesPage.render()
             Page.SERVICE -> servicePage.render()
@@ -728,7 +729,7 @@ class MainActivity : Activity(), PageHost {
                 render()
             }
         }
-        if (stations.size < Radio.MAX_STATIONS) kit.button("Add a station") { addRadioStation() }
+        if (stations.size < Radio.MAX_STATIONS) kit.button("Add a station") { carPage.addRadioStation() }
         if (prefs.radioStations.isNotBlank()) kit.button("Back to the Dutch stations") {
             // Wipes every station you added or removed: ask first.
             AlertDialog.Builder(this).setTitle("Back to the Dutch stations?")
@@ -1366,7 +1367,7 @@ class MainActivity : Activity(), PageHost {
             val names = CompanionLink.linkedNames(this)
             if (names.isEmpty()) {
                 kit.warnCard("While you're using the phone, Android only shows a banner to tap. Link your OBD adapter (or the " +
-                    "screen in the car) once and Drive Mode opens by itself every time.", action = "Link") { linkCompanion() }
+                    "screen in the car) once and Drive Mode opens by itself every time.", action = "Link") { carPage.linkCompanion() }
             } else kit.statRow("Opens by itself", "yes - linked to " + names.joinToString())
         }
         if (prefs.autoOpenDriveMode) {
@@ -1592,183 +1593,6 @@ class MainActivity : Activity(), PageHost {
         return (if (dutch) "Nederland" else "Netherlands") + ", $size, ${r.buildDate % 100} ${months[m]}"
     }
 
-    private fun renderCar() {
-        kit.pageHeader()
-        kit.text("Android Auto hides apps that aren't from the Play Store until you allow them once. " +
-            "This takes a minute and survives updates.")
-        kit.button("Open Android Auto settings", accent = true) { openAndroidAutoSettings() }
-        kit.header("In Android Auto")
-        kit.stepRow(1, "Scroll down to Version (Versie) and tap it about 10 times → OK.")
-        kit.stepRow(2, "Tap ⋮ (top right) → Developer settings (Ontwikkelaarsinstellingen).")
-        kit.stepRow(3, "Tick Unknown sources (Onbekende bronnen).")
-        kit.stepRow(4, "Back in the Android Auto settings → Customise launcher (Launcher aanpassen) → tick Bijrijder.")
-        kit.stepRow(5, "Unplug the phone and reconnect it.")
-        kit.header("What you get")
-        kit.text("Bijrijder in the car's app grid, so the phone can stay in its holder: play / next, Find fuel " +
-            "(Waze on the car screen), Navigate home or to work, Call a favourite, and under More: previous, " +
-            "like / dislike, auto-resume and the weather. The Welcome button replays the greeting (or skips it).")
-
-        kit.header("FM to the car")
-        kit.text("No Bluetooth or AUX in the car: the screen sends the sound to the car radio over FM. A real station " +
-            "on (or next to) that frequency means crackle. This finds a frequency nobody uses where you drive " +
-            "(here, Home and Work) - set it on the screen and on the car radio.")
-        val fm = prefs.fmFrequency
-        kit.stepperLike("Your FM frequency: " + (if (fm > 0) "%.1f MHz".format(java.util.Locale.ROOT, fm) else "not set"), if (fm > 0) "Change" else "Set") {
-            askText("FM frequency", "87.5 - 108.0, e.g. 107.9", if (fm > 0) "%.1f".format(java.util.Locale.ROOT, fm) else "", numeric = true) { v ->
-                val f = FmTip.parseMhz(v)
-                if (f == null) toast("FM runs from 87.5 to 108.0 MHz - check the number on the screen") else { prefs.fmFrequency = f; render() }
-            }
-        }
-        kit.button("Find the best FM frequency here", accent = true) { findFmFrequency() }
-
-        kit.header("Navigate (Home / Work)")
-        for ((label, enc) in listOf("Home" to prefs.placeHome, "Work" to prefs.placeWork)) {
-            val place = Shortcuts.decodePlace(enc)
-            kit.stepperLike("$label: ${place?.name ?: "not set"}", if (place == null) "Set" else "Change") { askPlace(label) }
-        }
-
-        kit.header("Call (up to ${Shortcuts.MAX_FAVOURITES} favourites)")
-        val favs = Shortcuts.decodeFavourites(prefs.favourites)
-        favs.forEachIndexed { i, f ->
-            kit.stepperLike(f.name, "Remove") {
-                prefs.favourites = Shortcuts.encodeFavourites(favs.filterIndexed { j, _ -> j != i }); render()
-            }
-        }
-        if (favs.size < Shortcuts.MAX_FAVOURITES) kit.button("Pick a contact") {
-            try {
-                @Suppress("DEPRECATION")
-                startActivityForResult(Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI), REQ_CONTACT)
-            } catch (e: Exception) { toast("No contacts app to pick from") }
-        }
-        kit.text("Only the contact you pick is read (Android hands over just that one), and it stays on this phone. " +
-            "Calls go through the car, hands-free - from the car screen or Drive Mode's Go tab. Allow phone calls " +
-            "when asked, so one tap starts the call.")
-    }
-
-    /** Search radio-browser.info by name (only the words you type are sent) and pick one. */
-    private fun addRadioStation() = askText("Add a station", "e.g. Joe, Radio West, BBC Radio 2", "") { q ->
-        if (q.isBlank()) return@askText
-        toast("Searching...")
-        Thread {
-            val found = Radio.search(q)
-            runOnUiThread {
-                if (found.isEmpty()) { toast("No station found for \"$q\" (or no signal)"); return@runOnUiThread }
-                AlertDialog.Builder(this).setTitle("Pick a station")
-                    .setItems(found.map { it.name }.toTypedArray()) { _, i -> addCheckedStation(found[i]) }.show()
-            }
-        }.start()
-    }
-
-    /**
-     * Android only plays encrypted (https) streams. Many stations list an http address but answer on
-     * https too: try that; a station that really only streams unencrypted can't be added.
-     */
-    private fun addCheckedStation(found: Radio.Station) {
-        toast("Checking ${found.name}...")
-        Thread {
-            // The same filter as "near you": it must answer, in a format Android plays (MP3 / plain AAC);
-            // an AAC+ stream is swapped for the station's MP3 stream if it has one.
-            val first = Radio.Station(found.name, Radio.httpsVariant(found.url))
-            val st = when (Radio.probe(first.url)) {
-                Radio.Probe.PLAYS -> first
-                Radio.Probe.AAC_PLUS -> Radio.findMp3(first)?.takeIf { Radio.probe(it.url) == Radio.Probe.PLAYS }?.copy(name = found.name)
-                Radio.Probe.NO -> null
-            }
-            runOnUiThread {
-                if (st == null) { toast("${found.name} doesn't answer, or streams in a format Android can't play - try another."); return@runOnUiThread }
-                prefs.radioStations = Radio.encode(Radio.add(Radio.decode(prefs.radioStations), st))
-                DriveLog.log("Setting changed: radio station '${st.name}' added")
-                toast("${st.name} added"); render()
-            }
-        }.start()
-    }
-
-    /** Checks your frequency and suggests the three quietest - everything worked out on the phone. */
-    private fun findFmFrequency() {
-        toast("Checking the FM band where you drive...")
-        Thread {
-            val here = Here.position(this)
-            val where = listOfNotNull(here) + listOf(prefs.placeHome, prefs.placeWork).mapNotNull { Shortcuts.decodePlace(it) }.map { it.lat to it.lon }
-            val txs = FmTip.transmitters(this)
-            runOnUiThread {
-                if (where.isEmpty()) { toast("Your position isn't known - allow location, or set Home on this page"); return@runOnUiThread }
-                if (txs.isEmpty()) { toast("The FM list is missing from this version"); return@runOnUiThread }
-                val mine = prefs.fmFrequency.takeIf { it > 0 }?.let { FmTip.verdict(it, where, txs) }
-                val picks = FmTip.best(where, txs)
-                DriveLog.log("FM: checked ${where.size} place(s) - yours ${mine?.let { FmTip.describe(it, false) } ?: "not set"}; best " +
-                    picks.joinToString { "%.1f".format(java.util.Locale.ROOT, it.mhz) })
-                val msg = (mine?.let { "Yours now: ${FmTip.describe(it, prefs.greetingDutch)}\n\n" } ?: "") +
-                    "Quietest here" + (if (where.size > 1) ", Home and Work" else "") + ":\n" +
-                    picks.joinToString("\n") { "•  " + FmTip.describe(it, prefs.greetingDutch) } +
-                    "\n\nSet the same frequency on the screen and on the car radio, then save it here."
-                fun use(v: FmTip.Verdict) {
-                    prefs.fmFrequency = v.mhz
-                    toast("Saved - now set %.1f on the screen and the car radio".format(java.util.Locale.ROOT, v.mhz)); render()
-                }
-                AlertDialog.Builder(this).setTitle("Best FM frequency").setMessage(msg)
-                    .setPositiveButton("Use %.1f".format(java.util.Locale.ROOT, picks.first().mhz)) { _, _ -> use(picks.first()) }
-                    .setNeutralButton("Pick another") { _, _ ->
-                        AlertDialog.Builder(this).setTitle("Use which?")
-                            .setItems(picks.map { "%.1f MHz  (%s)".format(java.util.Locale.ROOT, it.mhz, FmTip.word(it.score, prefs.greetingDutch)) }.toTypedArray()) { _, i -> use(picks[i]) }
-                            .show()
-                    }
-                    .setNegativeButton("Close", null).show()
-            }
-        }.start()
-    }
-
-    /** Android's own "link this device" dialog; afterwards Drive Mode may open by itself. */
-    private fun linkCompanion() {
-        val obd = prefs.obdDevice.takeIf { it.isNotBlank() }
-        if (obd == null) toast("Pick the screen in the car (or another Bluetooth device that's always in the car)")
-        CompanionLink.link(this, obd, show = { sender ->
-            try {
-                @Suppress("DEPRECATION")
-                startIntentSenderForResult(sender, REQ_COMPANION, null, 0, 0, 0)
-            } catch (e: Exception) { toast("Couldn't open Android's link dialog") }
-        }) { ok, what -> runOnUiThread { toast(if (ok) "Linked to $what - Drive Mode will open by itself" else "Not linked: $what"); render() } }
-    }
-
-    /** Home / Work: where you are now, or an address (looked up by Android's own geocoder). */
-    private fun askPlace(label: String) {
-        val save = { name: String, lat: Double, lon: Double ->
-            val enc = Shortcuts.Place(name.ifBlank { label }, lat, lon).encode()
-            if (label == "Home") prefs.placeHome = enc else prefs.placeWork = enc
-            DriveLog.log("Setting changed: $label set for the car screen")   // never where it is
-            toast("$label saved"); render()
-        }
-        AlertDialog.Builder(this).setTitle(label)
-            .setItems(arrayOf("Where I am now", "Type an address", "Clear")) { _, i ->
-                when (i) {
-                    0 -> { toast("Finding your location..."); Thread {
-                        val here = Here.position(this)
-                        runOnUiThread { if (here == null) toast("Couldn't get your location (allowed?)") else save(label, here.first, here.second) }
-                    }.start() }
-                    1 -> askText("$label address", "e.g. Kerkstraat 1, Noordwijk", "") { q ->
-                        if (q.isBlank()) return@askText
-                        Thread {
-                            val a = try {
-                                @Suppress("DEPRECATION")
-                                android.location.Geocoder(this).getFromLocationName(q, 1)?.firstOrNull()
-                            } catch (e: Exception) { null }
-                            runOnUiThread { if (a == null) toast("Address not found") else save(q, a.latitude, a.longitude) }
-                        }.start()
-                    }
-                    else -> { if (label == "Home") prefs.placeHome = "" else prefs.placeWork = ""; render() }
-                }
-            }.show()
-    }
-
-    private fun openAndroidAutoSettings() {
-        val aa = DriveMonitorService.ANDROID_AUTO
-        val launch = packageManager.getLaunchIntentForPackage(aa)
-        try {
-            if (launch != null) startActivity(launch) else openAppSettings(aa)
-        } catch (e: Exception) {
-            toast("Open Settings → Connected devices → Connection preferences → Android Auto")
-        }
-    }
-
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
@@ -1782,23 +1606,7 @@ class MainActivity : Activity(), PageHost {
                     toast("Settings saved")
                     DriveLog.log("Settings backed up")
                 }
-                REQ_CAR_PHOTO -> { prefs.preferOwnPhoto = true; saveImageInBackground(uri, IntroImage.HERO, "Car photo set") }
-                REQ_CONTACT -> {
-                    val p = android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
-                    val n = android.provider.ContactsContract.Contacts.DISPLAY_NAME
-                    contentResolver.query(uri, arrayOf(n, p), null, null, null)?.use { c ->
-                        if (!c.moveToFirst()) return
-                        val number = c.getString(1).orEmpty()
-                        if (!Shortcuts.validNumber(number)) { toast("That contact has no usable number"); return }
-                        val fav = Shortcuts.Favourite(c.getString(0).orEmpty().ifBlank { number }, number)
-                        prefs.favourites = Shortcuts.encodeFavourites(Shortcuts.addFavourite(Shortcuts.decodeFavourites(prefs.favourites), fav))
-                        DriveLog.log("Setting changed: a favourite contact added for the car screen")   // no name, no number
-                        toast("${fav.name} added"); render()
-                        // One tap from Drive Mode starts the call (without it, the dialer opens and needs another tap).
-                        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED)
-                            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), REQ_CALL)
-                    }
-                }
+                REQ_CAR_PHOTO, REQ_CONTACT -> carPage.onResult(requestCode, data)
                 REQ_IMPORT -> {
                     // A settings backup is a few KB; refuse anything big (picked the wrong file?).
                     val bytes = contentResolver.openInputStream(uri)!!.use { it.readNBytesCompat(256 * 1024 + 1) }
@@ -1813,23 +1621,6 @@ class MainActivity : Activity(), PageHost {
         } catch (e: Exception) {
             toast("Couldn't ${when (requestCode) { REQ_EXPORT -> "save"; REQ_CAR_PHOTO -> "use that image"; else -> "restore" }}: ${e.message}")
         }
-    }
-
-    /** Decoding/scaling a big photo can take a moment - don't freeze the screen while it does. */
-    private fun saveImageInBackground(uri: android.net.Uri, name: String?, done: String) {
-        toast("Processing image...")
-        Thread {
-            val error = try {
-                if (name == null) IntroImage.save(this, uri) else IntroImage.save(this, uri, name)
-                null
-            } catch (e: Exception) { e.message ?: e.javaClass.simpleName
-            } catch (e: OutOfMemoryError) { "image is too big" }
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                toast(if (error == null) done else "Couldn't use that image: $error")
-                render()
-            }
-        }.start()
     }
 
     private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
@@ -1978,7 +1769,7 @@ class MainActivity : Activity(), PageHost {
                 .setItems(arrayOf("Show the 3D car", "Change photo", "Remove photo")) { _, i ->
                     when (i) {
                         0 -> { prefs.preferOwnPhoto = false; prefs.showTurntable = true; render() }
-                        1 -> pickCarPhoto()
+                        1 -> carPage.pickCarPhoto()
                         else -> { IntroImage.clear(this, IntroImage.HERO); render() }
                     }
                 }.show()
@@ -1997,7 +1788,7 @@ class MainActivity : Activity(), PageHost {
                     .setItems(arrayOf(first, "Hide the turning car")) { _, i ->
                         if (i == 1) { prefs.showTurntable = false; render() }
                         else if (photo != null) { prefs.preferOwnPhoto = true; render() }
-                        else pickCarPhoto()
+                        else carPage.pickCarPhoto()
                     }.show(); true
             }
             updateHomeCar()
@@ -2010,7 +1801,7 @@ class MainActivity : Activity(), PageHost {
                 text = "📷  Add a photo of your car\nstays on your phone"; textSize = 13f; setTextColor(Style.TEXT)
                 gravity = android.view.Gravity.CENTER; minHeight = kit.dp(48)
                 background = Style.button(Style.SURFACE2, kit.dp(Style.R_CARD).toFloat()); setPadding(kit.dp(14), kit.dp(8), kit.dp(14), kit.dp(8))
-                setOnClickListener { pickCarPhoto() }
+                setOnClickListener { carPage.pickCarPhoto() }
             }, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
                 android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER).apply { topMargin = kit.dp(28) })
         }
@@ -2291,13 +2082,6 @@ class MainActivity : Activity(), PageHost {
         } catch (e: android.content.ActivityNotFoundException) {
             toast("No file app found on this phone")
         }
-    }
-
-    private fun pickCarPhoto() {
-        @Suppress("DEPRECATION")
-        pickDocument(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
-        }, REQ_CAR_PHOTO)
     }
 
 
@@ -2818,10 +2602,10 @@ class MainActivity : Activity(), PageHost {
         private const val REQ_BT_OBD = 15
         internal const val REQ_EXPORT = 10
         internal const val REQ_IMPORT = 11
-        private const val REQ_CAR_PHOTO = 13
-        private const val REQ_CONTACT = 31
-        private const val REQ_CALL = 32
-        private const val REQ_COMPANION = 33
+        internal const val REQ_CAR_PHOTO = 13
+        internal const val REQ_CONTACT = 31
+        internal const val REQ_CALL = 32
+        internal const val REQ_COMPANION = 33
         /** Utterance id for a voice sample on the Voice page. */
         private const val SAMPLE_ID = "sample"
         /** Key for the "Automatic" row (it has no voice name of its own). */
