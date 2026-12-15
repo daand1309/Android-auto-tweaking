@@ -651,6 +651,7 @@ class DriveMonitorService : NotificationListenerService() {
     private fun cancelStart() {
         startRunnable?.let { handler.removeCallbacks(it) }
         startRunnable = null
+        brain.startActive = false   // the brain's copy of "a start is running" (cleanup() calls this directly)
     }
 
     /**
