@@ -238,6 +238,8 @@ class DriveBrain(private val w: World) {
     var driveEnded = false
     var reconnectedAt = 0L
     var pausedAtDrop = false
+    /** A stop this close before Android Auto drops counts as the drop's. */
+    private val DROP_STOP_MS = 2_000L
     var musicStartedThisDrive = false
     var carOffLogged = false
     var carCheckSince = 0L
@@ -559,6 +561,10 @@ class DriveBrain(private val w: World) {
                 emit(Command.PauseMusicFresh)
                 pausedAtDrop = true
                 log("Paused music because you left the car (or Android Auto dropped)")
+            } else if (!userPausedViaUi && lastStopAt >= lastPlayingAt && lastPlayingAt > 0 && now - lastStopAt < DROP_STOP_MS) {
+                // YouTube Music often stops itself a moment before we hear of the drop (15 Dec: 0.24 s): same thing.
+                pausedAtDrop = true
+                log("Music stopped with Android Auto dropping - it comes back with it")
             }
         }
         if (driveEnded) {

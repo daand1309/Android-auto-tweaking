@@ -12,6 +12,7 @@ import org.junit.Test
 /** Slice 1: the drive starts, Android Auto drops and returns, the ignition goes off, the drive ends. */
 class DriveBrainConnectionTest {
     private val PLAYING = DriveBrain.STATE_PLAYING
+    private val PAUSED = android.media.session.PlaybackState.STATE_PAUSED
 
     private fun harness(config: FakeWorld.() -> Unit = {}) = Harness(FakeWorld().apply(config))
     private fun Harness.starts() = all<Command.BeginStart>()
@@ -239,6 +240,27 @@ class DriveBrainConnectionTest {
         h.advance(1)
         assertEquals(1, h.all<Command.PlayMusicController>().size)
         assertTrue(h.logged("Music resumed after Android Auto came back"))
+    }
+
+    @Test fun musicThatStoppedItselfJustBeforeTheDropComesBackWithAndroidAuto() {
+        val h = harness { ytm = PLAYING; greetingEnabled = false; autoStart = false }
+        h.car(true); h.ytm(PLAYING)
+        h.now += 10_000
+        h.ytm(PAUSED)               // YouTube Music stops itself first...
+        h.now += 240; h.car(false)  // ...then Android Auto drops
+        assertTrue(h.brain.pausedAtDrop)
+        assertTrue(h.all<Command.PauseMusicFresh>().isEmpty())
+        h.now += 26_000; h.car(true)
+        h.advance(5_000)
+        assertEquals(1, h.all<Command.PlayMusicController>().size)
+    }
+
+    @Test fun aStopLongBeforeTheDropStaysStopped() {
+        val h = harness { ytm = PLAYING; greetingEnabled = false; autoStart = false }
+        h.car(true); h.ytm(PLAYING)
+        h.now += 10_000; h.ytm(PAUSED)
+        h.now += 5_000; h.car(false)
+        assertFalse(h.brain.pausedAtDrop)
     }
 
     @Test fun nothingIsPausedAtTheDropWhenTheSettingIsOff() {
