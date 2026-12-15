@@ -789,10 +789,7 @@ class Prefs(context: Context) {
         "apk_date", "recalls", "rdw_checked_at", "last_rdw_reminder", "crank_log", "last_crank_prompt",
         "fuel_log", "last_fuel_pct", "gear_learned", "mode_fuel", "radio_last", "radio_was_on", "last_month_summary",
         "odo_km", "odo_at", "road_checked_at", "buildings_checked_at", "signals_checked_at", "parking_checked_at", "garages_checked_at", "markings_checked_at", "cycles_checked_at", "signs_checked_at", "land_checked_at", "trees_checked_at", "sidewalks_checked_at",
-        // Found by BackupRoundTripTest: never in a backup so far (restorable never listed them). Kept that way; some look
-        // like your own choices - to be decided one by one, then moved to [restorable].
-        "update_changelog", "update_changelog_for", "fuel_type_by_user", "show_turntable", "prefer_own_photo",
-        "teach_map", "teach_report", "steering_report", "places_checked_at", "weather_ask", "greeting_short",
+        "update_changelog", "update_changelog_for", "teach_map", "teach_report", "steering_report", "places_checked_at",
     )
 
     /**
@@ -800,6 +797,7 @@ class Prefs(context: Context) {
      * damaged or edited backup can't plant a wrong-typed value that would crash the app on start.
      */
     internal val restorable = mapOf(
+        "fuel_type_by_user" to "bool", "show_turntable" to "bool", "prefer_own_photo" to "bool", "weather_ask" to "bool", "greeting_short" to "bool",
         "announce_song" to "bool", "auto_open_drive_mode" to "bool", "auto_resume" to "bool", "auto_start" to "bool",
         "auto_update" to "bool", "greeting" to "bool", "greeting_dutch" to "bool", "pause_on_disconnect" to "bool",
         "remember_parking" to "bool", "road_conditions" to "bool", "set_volume" to "bool", "show_splash" to "bool",
