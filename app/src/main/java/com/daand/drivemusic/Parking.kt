@@ -103,7 +103,8 @@ object Parking {
             Handler(Looper.getMainLooper()).postDelayed({ cancel.cancel() }, 30_000)
             lm.getCurrentLocation(provider, cancel, ctx.mainExecutor) { loc ->
                 when {
-                    loc != null -> save(ctx, loc, "new fix")
+                    // A cold fix can be ±400 m (18 Dec); a fresher-cached better one wins.
+                    loc != null && (last == null || loc.accuracy <= last.accuracy) -> save(ctx, loc, "new fix")
                     last != null -> save(ctx, last, "last fix")
                     else -> miss()
                 }

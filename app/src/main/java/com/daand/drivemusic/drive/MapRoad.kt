@@ -646,7 +646,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             "roundabouts ahead ${ringsAhead}x, traffic lights ahead ${lightsAhead}x, jams ahead ${jamsAhead}x" +
             (if (garages != null) ", garage spaces shown ${garagesNear}x" else "") +
             ", lane changes followed ${tracker?.lanes?.changes ?: 0}x")
-        else if (scope != null) com.daand.drivemusic.DriveLog.log("MAP: no GPS fix at all while Drive Mode showed")
+        // Under 10 s is Drive Mode reopening over the lock screen, not a GPS problem.
+        else if (scope != null && SystemClock.elapsedRealtime() - startedAt > 10_000) com.daand.drivemusic.DriveLog.log("MAP: no GPS fix at all while Drive Mode showed")
         generation++
         tracker = null
         // What was learned this drive: written on the worker thread, after the fix it may be in the middle of. ATOMIC: it
