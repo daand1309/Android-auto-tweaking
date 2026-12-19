@@ -35,4 +35,10 @@ class FpsMeterTest {
         m.frame(0, false); m.frame(16, false); m.frame(60_000, false); m.frame(60_016, false)
         assertTrue(m.summary(), m.summary().contains("worst gap 16 ms"))
     }
+
+    @Test fun screenTicksAreReportedWhenCounted() {
+        val m = FpsMeter()
+        for (i in 0..30) m.tick(i * 100L, false); for (i in 0..30) m.frame(i * 100L, false)
+        assertTrue(m.summary(), m.summary().contains("screen refreshed 10x a second"))
+    }
 }

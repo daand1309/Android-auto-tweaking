@@ -184,6 +184,14 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
 
     /** The frames this view really draws, told apart by a finger on the car (the demo shows it and logs it at the end). */
     internal val fps = com.daand.drivemusic.drive.FpsMeter()
+    private var ticking = false
+    private val tick = object : android.view.Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!isAttachedToWindow || !com.daand.drivemusic.drive.DemoDrive.active) { ticking = false; return }
+            fps.tick(android.os.SystemClock.uptimeMillis(), held)
+            android.view.Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
 
     private fun drawUnderTimed(canvas: Canvas, dst: RectF) {
         val now = android.os.SystemClock.uptimeMillis()
@@ -222,7 +230,13 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                 // Driving: a frame on every screen refresh. Without this the scene drew only when an OBD reading or an ease
                 // asked for it - 28-45 frames a second on the phone's own log (19 Dec 2026), the road stepping forward at
                 // the reading rate. Stops by itself when the car does (and with "remove animations").
-                if (moving() && isShown && (speedKmh > 0 || speedShown > 0.5f)) postInvalidateOnAnimation()
+                if (moving() && isShown && (speedKmh > 0 || speedShown > 0.5f)) {
+                    postInvalidateOnAnimation()
+                    // Android 17 lowered the frame rate of an app that redraws without a touch (19 Dec 2026 demo log: 59 fps with a
+                    // finger on the car, 11 fps let go, 2 ms of drawing per frame): ask for 60 outright.
+                    if (android.os.Build.VERSION.SDK_INT >= 35 && requestedFrameRate != 60f) requestedFrameRate = 60f
+                    if (com.daand.drivemusic.drive.DemoDrive.active && !ticking) { ticking = true; android.view.Choreographer.getInstance().postFrameCallback(tick) }
+                }
                 if (roadShown * (1f - bay) > 0.01f) { val t0 = System.nanoTime(); road.drawRoad(canvas, dst, gr, frame, roadShown * (1f - bay)); perfNs[0] += System.nanoTime() - t0 }
             }
             if (roadShown * (1f - bay) > 0.01f && benchSkip and SKIP_SIGNS == 0) signals.draw(canvas, dst, frame, roadShown * (1f - bay))
