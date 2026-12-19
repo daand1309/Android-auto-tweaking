@@ -156,12 +156,19 @@ object MapRoad {
         private fun withCarry(own: Pose, nowMs: Long): Pose {
             val c = carry ?: return own
             val k = Math.pow(1.0 - SHARE_PER_100MS, (nowMs - carryAt).coerceAtLeast(0L) / 100.0).toFloat()
-            if (k < 0.01f) { carry = null; return own }
-            return then(own, c.scaled(k))
+            val keep = keepAlong
+            if (k < 0.01f && keep <= 0f) { carry = null; return own }
+            // Across the road and the turn the hand-over shrinks away (the map knows the lane and the gyro the heading).
+            // Along the road a share [keepAlong] of it stays for good: where the car is along the way comes from the
+            // speed driven since the last fix and the fix only corrects it a little, instead of every fix's few metres
+            // of GPS noise being drawn in full (19 Dec 2026: a house stood 8 m off, and lurched 1.5 m in one frame).
+            return then(own, Pose(c.ox * k, c.oy * (keep + (1f - keep) * k), c.turn * k))
         }
 
         companion object {
             const val SHARE_PER_100MS = 0.3
+            /** The share of a fix's along-the-road hand-over that is kept (not corrected): see [withCarry]. */
+            @Volatile @JvmStatic internal var keepAlong = 0.8f
             /** Driven since a fix: speed x time, at most [MAX_AGE_MS] (an older picture isn't drawn anyway). */
             fun moved(speedMs: Float, ageMs: Long) = speedMs * ageMs.coerceIn(0L, MAX_AGE_MS) / 1000f
             const val MAX_AGE_MS = 3_000L
@@ -179,7 +186,7 @@ object MapRoad {
         val x = (px - r.carOffsetM).toDouble(); val y = py.toDouble()
         return (-cs * x - sn * y) to (sn * x - cs * y)
     }
-    private fun toCar(r: RoadAhead.Result, e: Double, n: Double): FloatArray {
+    internal fun toCar(r: RoadAhead.Result, e: Double, n: Double): FloatArray {
         val th = heading(r); val sn = kotlin.math.sin(th); val cs = kotlin.math.cos(th)
         return floatArrayOf(((-e * cs + n * sn) + r.carOffsetM).toFloat(), (-(e * sn + n * cs)).toFloat())
     }

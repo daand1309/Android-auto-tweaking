@@ -210,6 +210,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             if (roadShown > 0f) {
                 if (moving()) travelled += DriveCar.roadMove(speedShown, dt)
                 if (Math.abs(speedShown - speedKmh) > 0.2f) postInvalidateOnAnimation()
+                // Driving: a frame on every screen refresh. Without this the scene drew only when an OBD reading or an ease
+                // asked for it - 28-45 frames a second on the phone's own log (19 Dec 2026), the road stepping forward at
+                // the reading rate. Stops by itself when the car does (and with "remove animations").
+                if (moving() && isShown && (speedKmh > 0 || speedShown > 0.5f)) postInvalidateOnAnimation()
                 if (roadShown * (1f - bay) > 0.01f) { val t0 = System.nanoTime(); road.drawRoad(canvas, dst, gr, frame, roadShown * (1f - bay)); perfNs[0] += System.nanoTime() - t0 }
             }
             if (roadShown * (1f - bay) > 0.01f && benchSkip and SKIP_SIGNS == 0) signals.draw(canvas, dst, frame, roadShown * (1f - bay))
@@ -354,7 +358,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         internal const val DASH_COLOR = 0xFFE6E6E6.toInt()
         /** How often the road's shape is asked for again (it follows the car's turning about 10 times a second). */
         /** The road asked for about 30 times a second: the map, the buildings and the bend move smoothly. */
-        const val ROAD_EVERY_MS = 33L
+        const val ROAD_EVERY_MS = 16L
         /** The red of a Dutch speed-limit sign's ring (a road sign, not a status colour). */
         const val SIGN_RED = 0xFFD6252B.toInt()
         /** Traffic lights are shown from this far ahead along the road (and the chip counts down from here). */

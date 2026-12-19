@@ -21,7 +21,8 @@ import kotlin.math.sin
 @RunWith(RobolectricTestRunner::class)
 class RoadDriveSimTest {
     private class Drive(val lagM: Float, val worstMapJumpM: Float, val worstDrawnJumpM: Float, val foldFrames: Int,
-                        val emptyFrames: Int, val bigJumps: List<Long>)
+                        val emptyFrames: Int, val bigJumps: List<Long>, val report: String = "",
+                        val alongP99: Double = 0.0, val stepFixP99: Double = 0.0)
 
     /** Car on CURVE: east along y=-1.75 to x=0, a left circle round (0,150), then north. */
     private fun curve(s: Double): DoubleArray {
@@ -88,11 +89,22 @@ class RoadDriveSimTest {
 
     /** Drive [path] at [v] m/s for [durMs]; the indicator on left within [indicateM] of the T junction. */
     private fun drive(path: (Double) -> DoubleArray, v: Float, durMs: Long, indicateM: Double = -1.0,
-                      gpsLagS: Double = 1.0, noiseM: Double = 4.0): Drive {
+                      gpsLagS: Double = 1.0, noiseM: Double = 4.0, frameMs: Long = 33L): Drive {
         val tracker = RoadTracker(TestScene.pack, null, null, null)
         val glide = MapRoad.Glide()
         val rnd = java.util.Random(7)
-        val frameMs = 33L
+        // Steadiness (19 Dec 2026): where the drawn road is against where the car's path really goes, 10 / 30 / 60 m
+        // ahead, and how much that error changes from one frame to the next - on frames with a new GPS fix and on the rest.
+        val aheadM = intArrayOf(10, 30, 60)
+        val prevErr = arrayOfNulls<Double>(3)
+        val errs = Array(3) { ArrayList<Double>() }
+        val stepFix = Array(3) { ArrayList<Double>() }; val stepRest = Array(3) { ArrayList<Double>() }
+        var fixFrames = 0
+        // A thing fixed in the world (a building, a side road): where it is drawn against where it really is, along the car's way (dy) and across it (dx).
+        val frameLL = com.daand.drivemusic.roads.LocalFrame(TestScene.LAT0, TestScene.LON0)
+        val wDy = ArrayList<Double>(); val wDx = ArrayList<Double>()
+        val wStepFixDy = ArrayList<Double>(); val wStepRestDy = ArrayList<Double>(); val wStepFixDx = ArrayList<Double>(); val wStepRestDx = ArrayList<Double>()
+        var wPrevK = -1; var wPrevDy = 0.0; var wPrevDx = 0.0
         var map: com.daand.drivemusic.roads.RoadAhead.Result? = null; var fixAt = 0L
         var eased: FloatArray? = null; var prevT: FloatArray? = null; var prevE: FloatArray? = null
         var lag = 0f; var jumpT = 0f; var jumpE = 0f; var foldFrames = 0; var empty = 0
@@ -106,7 +118,9 @@ class RoadDriveSimTest {
             val diff = ((c[2] - hdg + 540) % 360) - 180
             hdg = (hdg + diff.coerceIn(-60.0 * frameMs / 1000, 60.0 * frameMs / 1000) + 360) % 360
             val k = Math.toRadians(((c[2] - c2[2] + 540) % 360) - 180).toFloat()
-            if (t == 0L || t / 1000L != (t - frameMs) / 1000L) {
+            val fixNow = t == 0L || t / 1000L != (t - frameMs) / 1000L
+            if (fixNow) fixFrames = 4
+            if (fixNow) {
                 val hint = if (hypot(c[0] + 200, c[1]) < indicateM && c[1] < 3) -1 else 0
                 val turning = when { k > 1f / 35 -> -1; k < -1f / 35 -> 1; else -> 0 }
                 // As MapRoadFeed: matched with the gyro's heading, not the GPS bearing (which lags [gpsLagS] behind:
@@ -144,9 +158,45 @@ class RoadDriveSimTest {
                 jumpT = maxOf(jumpT, jt); jumpE = maxOf(jumpE, jump(e, pe))
             }
             prevT = target.copyOf(); prevE = e.copyOf()
+            if (map != null && t > 3000L) for (j in 0..2) {
+                val p = path(s + aheadM[j]); val h = Math.toRadians(c[2])
+                val err = e[2 * (RoadShape.CAR_INDEX + aheadM[j] / 2)] - ((p[1] - c[1]) * sin(h) - (p[0] - c[0]) * cos(h))   // the car frame counts left as plus
+                prevErr[j]?.let { (if (fixFrames > 0) stepFix[j] else stepRest[j]).add(kotlin.math.abs(err - it)) }
+                prevErr[j] = err; errs[j].add(err)
+            }
+            val m = map
+            if (m != null && t > 3000L) {
+                val h = Math.toRadians(c[2])
+                var kk = -1; var ty = 0.0; var tx = 0.0; var wp = path(0.0)
+                for (k in 0..400) {
+                    val q = path(80.0 * k); val dE = q[0] - c[0]; val dN = q[1] - c[1]
+                    val fwd = dE * sin(h) + dN * cos(h)
+                    if (fwd in 20.0..60.0) { kk = k; wp = q; ty = -fwd; tx = dN * sin(h) - dE * cos(h); break }
+                }
+                if (kk >= 0) {
+                    val ex = wp[0] - frameLL.east(m.originLon); val ny = wp[1] - frameLL.north(m.originLat)
+                    val q = MapRoad.toCar(m, ex, ny)
+                    val dx = pose.x(q[0], q[1]) - tx; val dy = pose.y(q[0], q[1]) - ty
+                    if (kk == wPrevK) {
+                        (if (fixFrames > 0) wStepFixDy else wStepRestDy).add(kotlin.math.abs(dy - wPrevDy))
+                        (if (fixFrames > 0) wStepFixDx else wStepRestDx).add(kotlin.math.abs(dx - wPrevDx))
+                    }
+                    wPrevK = kk; wPrevDy = dy; wPrevDx = dx; wDy.add(dy); wDx.add(dx)
+                }
+            }
+            if (fixFrames > 0) fixFrames--
             t += frameMs
         }
-        return Drive(lag, jumpT, jumpE, foldFrames, empty, big)
+        fun q(l: List<Double>, f: Double) = if (l.isEmpty()) 0.0 else l.sorted()[((l.size - 1) * f).toInt()]
+        val rep = (0..2).joinToString("\n") { j ->
+            val spread = q(errs[j].map { kotlin.math.abs(it - q(errs[j], 0.5)) }, 0.99)
+            "%2d m ahead: error p99 %.2f m | per-frame change: fix frames p99 %.2f max %.2f, other p99 %.2f max %.2f".format(
+                aheadM[j], spread, q(stepFix[j], 0.99), q(stepFix[j], 1.0), q(stepRest[j], 0.99), q(stepRest[j], 1.0))
+        }
+        val rep2 = rep + "\nworld point 20-60 m ahead: along-way error p99 %.2f | step fix p99 %.2f max %.2f, other p99 %.2f max %.2f ;; across-way error p99 %.2f | step fix p99 %.2f max %.2f, other p99 %.2f max %.2f".format(
+            q(wDy.map { kotlin.math.abs(it) }, 0.99), q(wStepFixDy, 0.99), q(wStepFixDy, 1.0), q(wStepRestDy, 0.99), q(wStepRestDy, 1.0),
+            q(wDx.map { kotlin.math.abs(it) }, 0.99), q(wStepFixDx, 0.99), q(wStepFixDx, 1.0), q(wStepRestDx, 0.99), q(wStepRestDx, 1.0))
+        return Drive(lag, jumpT, jumpE, foldFrames, empty, big, rep2, q(wDy.map { kotlin.math.abs(it) }, 0.99), q(wStepFixDy, 0.99))
     }
 
     @Test fun inABendTheRoadKeepsUpWithTheMap() {
@@ -174,4 +224,20 @@ class RoadDriveSimTest {
         assertEquals(0, d.emptyFrames)
         assertEquals(0, d.foldFrames)
     }
+
+    /**
+     * A thing fixed in the world (a house, a side road) drawn against where it really is, with 4 m of GPS noise a
+     * second and frames at 60 Hz. Before (19 Dec 2026) every fix's noise was drawn in full: 8.5-9.6 m off, and 0.8-0.9 m
+     * lurching in the one frame a fix landed in (natural motion 0.1-0.2 m a frame); now the speed driven carries the
+     * position and a fix corrects it by a fifth.
+     */
+    @Test fun theWorldStaysSteadyBetweenFixes() {
+        for ((name, path, v, dur) in listOf(Quad("curve", ::curve, 14f, 45_000L), Quad("left turn", ::leftTurn, 7f, 25_000L), Quad("roundabout", ::ring, 7f, 30_000L))) {
+            val d = drive(path, v, dur, if (name == "left turn") 50.0 else -1.0, frameMs = 17L)
+            println("STEADY $name\n" + d.report)
+            assertTrue("$name: along-the-way error p99 ${d.alongP99}", d.alongP99 < 5.5)
+            assertTrue("$name: lurch at a fix p99 ${d.stepFixP99}", d.stepFixP99 < 0.3)
+        }
+    }
+    private data class Quad(val a: String, val b: (Double) -> DoubleArray, val c: Float, val d: Long)
 }

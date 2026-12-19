@@ -59,6 +59,25 @@ class MapGlideTest {
     }
 
     @Test fun theGlideStartsWhereTheOldPictureWasAndSettlesOnTheNewFix() {
+        // Whole hand-over (nothing kept): see [alongTheRoadOnlyAFifthOfAFixIsTaken] for what the app does.
+        val was = MapRoad.Glide.keepAlong
+        MapRoad.Glide.keepAlong = 0f
+        try { settles() } finally { MapRoad.Glide.keepAlong = was }
+    }
+
+    @Test fun alongTheRoadOnlyAFifthOfAFixIsTaken() {
+        val g = MapRoad.Glide()
+        val old = at(-300.0); val new = at(-287.0)   // the new fix is 3 m further along than the speed driven says
+        g.shown(old, 0L, 10f, 0L)
+        g.shown(old, 0L, 10f, 1000L)
+        g.shown(new, 1000L, 10f, 1000L)
+        val later = g.shown(new, 1000L, 10f, 3000L)   // long after: the glide is over
+        val own = MapRoad.pose(new, 20f)   // as the new fix alone would draw it: 20 m driven since it
+        // The picture takes 0.6 m (a fifth of the 3 m) of the way to it, and stays 2.4 m where the speed had it.
+        assertEquals(2.4f, kotlin.math.abs(own.oy - later.oy), 0.2f)
+    }
+
+    private fun settles() {
         val g = MapRoad.Glide()
         val old = at(-300.0); val new = at(-287.0)
         val v = 10f
