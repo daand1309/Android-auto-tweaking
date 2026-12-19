@@ -234,7 +234,26 @@ object DemoDrive {
 
     fun snapshot(): CarSnapshot? { val s = now() ?: return null; return synchronized(lock) { car.snapshot(s, System.currentTimeMillis()) } }
     fun body(): Body? { val s = now() ?: return null; return car.body(s, System.currentTimeMillis()) }
-    fun headingRad(): Float? = now()?.let { Math.toRadians(it.headingDeg).toFloat() }
+    fun headingRad(): Float? = now()?.let { Math.toRadians(it.headingDeg + gyroDriftDeg(it.tMs)).toFloat() }
+
+    /**
+     * Make the demo behave like a real phone (19 Dec 2026): until then the demo's fixes were exact, so it looked fine
+     * while real drives jumped. GPS: 4 m of noise a second plus about 3 m of drift over 15 s; gyro heading: about 2
+     * degrees of slow drift. Off only for tests that need the exact route.
+     */
+    @Volatile @JvmStatic var realisticPhone = true
+    private val noise = java.util.Random(19)
+    private var driftE = 0.0; private var driftN = 0.0
+
+    private fun gyroDriftDeg(tMs: Long) = if (!realisticPhone) 0.0 else 1.3 * Math.sin(tMs / 9_000.0) + 0.9 * Math.sin(tMs / 23_000.0 + 1.0)
+
+    /** The next GPS fix's offset (east, north) in metres: the noise, and the drift moved on by one second. */
+    private fun gpsError(): Pair<Double, Double> {
+        if (!realisticPhone) return 0.0 to 0.0
+        val a = Math.exp(-1.0 / 15.0); val k = 3.0 * Math.sqrt(1 - a * a)
+        driftE = driftE * a + k * noise.nextGaussian(); driftN = driftN * a + k * noise.nextGaussian()
+        return (driftE + 4.0 * noise.nextGaussian()) to (driftN + 4.0 * noise.nextGaussian())
+    }
     fun curvature(): Float? = now()?.takeIf { it.speedMs > 2.5f }?.curvature
     fun yawRate(): Float? = now()?.let { it.curvature * it.speedMs }
     fun trail(): List<PointF>? { val s = now() ?: return null; return route?.trail(s) }
@@ -262,7 +281,9 @@ object DemoDrive {
             val s = now()
             if (s != null) {
                 val at = SystemClock.elapsedRealtime()
-                for (f in feeds) f.deliver(s.lat, s.lon, if (s.speedMs > 0.5f) s.headingDeg.toFloat() else null, s.speedMs, 4f, at)
+                val (e, n) = gpsError()
+                val lat = s.lat + n / 111_195.0; val lon = s.lon + e / (111_195.0 * Math.cos(Math.toRadians(s.lat)))
+                for (f in feeds) f.deliver(lat, lon, if (s.speedMs > 0.5f) s.headingDeg.toFloat() else null, s.speedMs, 4f, at)
             }
             main.postDelayed(this, FIX_EVERY_MS)
         }

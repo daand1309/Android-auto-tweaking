@@ -126,4 +126,102 @@ class DemoFilmTest {
         // the roads around draw exactly - two roads where there is one. On the map the route is the map's road.
         org.junit.Assert.assertEquals("frames with the route beside its own street", 0, ghosts.count { it > 0.5f })
     }
+
+    /** A slowly wandering error (Ornstein-Uhlenbeck): sigma standing, tau seconds to forget. */
+    private class Wander(private val rnd: java.util.Random, private val sigma: Double, private val tauS: Double) {
+        private var v = rnd.nextGaussian() * sigma
+        fun step(dtS: Double): Double { val a = Math.exp(-dtS / tauS); v = v * a + sigma * Math.sqrt(1 - a * a) * rnd.nextGaussian(); return v }
+    }
+
+    private class Steady(val alongP99: Double, val acrossP99: Double, val lurchFixP99: Double, val lurchRestP99: Double, val lurchOver05: Int, val frames: Int)
+
+    /**
+     * The demo through a real phone's eyes (19 Dec 2026): the demo's own fixes are exact, which is why it looked fine
+     * while real drives jumped. Here the GPS has 4 m of noise a second plus 3 m of slow drift, the gyro heading 2 deg
+     * of drift, the speed 1.5% scale error. Measures a thing fixed in the world 20-60 m ahead (a house, a side road):
+     * where it is drawn against where it really is, along the way and across it, and how much that moves in a frame
+     * (60 Hz frames), on the frame a fix lands in and the others.
+     */
+    private fun realPhone(pack: RoadPack, keep: Float, noisy: Boolean): Steady {
+        val was = MapRoad.Glide.keepAlong
+        MapRoad.Glide.keepAlong = keep
+        try {
+            val tracker = RoadTracker(pack)
+            val glide = MapRoad.Glide()
+            val rnd = java.util.Random(11)
+            val driftE = Wander(rnd, 3.0, 15.0); val driftN = Wander(rnd, 3.0, 15.0); val gyro = Wander(rnd, 2.0, 30.0)
+            val frameMs = 17L
+            var map: com.daand.drivemusic.roads.RoadAhead.Result? = null; var fixAt = 0L
+            val along = ArrayList<Double>(); val across = ArrayList<Double>()
+            val stepFix = ArrayList<Double>(); val stepRest = ArrayList<Double>()
+            val offs = ArrayList<Double>()
+            var prevK = -1; var prevDx = 0.0; var prevDy = 0.0; var fixFrames = 0
+            var t = 0L
+            while (t < route.totalMs) {
+                val s = route.state(t)
+                val hdgErr = if (noisy) gyro.step(frameMs / 1000.0) else 0.0
+                val hdg = (s.headingDeg + hdgErr + 360.0) % 360.0
+                if (t % 1000L < frameMs) {
+                    fixFrames = 4
+                    val nE = if (noisy) rnd.nextGaussian() * 4.0 + driftE.step(1.0) else 0.0
+                    val nN = if (noisy) rnd.nextGaussian() * 4.0 + driftN.step(1.0) else 0.0
+                    val lat = s.lat + nN / 111_320.0; val lon = s.lon + nE / (111_320.0 * Math.cos(Math.toRadians(s.lat)))
+                    val turning = when { s.speedMs < 2.5f -> 0; s.curvature > 1f / 35 -> -1; s.curvature < -1f / 35 -> 1; else -> 0 }
+                    val r = tracker.onFix(MapMatcher.Fix(lat, lon, hdg, s.speedMs.toDouble(), 5.0, headingTrusted = true), hdg, s.indicator, turning)
+                    if (r == null) map = null else if (r !== map) { map = r; fixAt = t }
+                    if (r != null) {
+                        val fr0 = com.daand.drivemusic.roads.LocalFrame(s.lat, s.lon)
+                        val off = hypot(fr0.east(r.originLon), fr0.north(r.originLat))
+                        offs += off
+                    }
+                }
+                val kmh = Math.round(route.state(t - t % 250).speedMs * 3.6f * (if (noisy) 1.015f else 1f))
+                val pose = glide.shown(map, fixAt, kmh / 3.6f, t, hdg)
+                val m = map
+                if (m != null && t > 4000L && s.speedMs > 3f) {
+                    val fr = com.daand.drivemusic.roads.LocalFrame(s.lat, s.lon)
+                    val h = Math.toRadians(s.headingDeg)
+                    var kk = -1; var tx = 0.0; var ty = 0.0; var pe = 0.0; var pn = 0.0
+                    for (k in 1..60) {
+                        val w = route.state((4000L * k).coerceAtMost(route.totalMs))
+                        val dE = fr.east(w.lon); val dN = fr.north(w.lat)
+                        val fwd = dE * Math.sin(h) + dN * Math.cos(h)
+                        if (fwd in 20.0..60.0 && kotlin.math.abs(dN * Math.sin(h) - dE * Math.cos(h)) < 12.0) { kk = k; ty = -fwd; tx = dN * Math.sin(h) - dE * Math.cos(h); pe = dE; pn = dN; break }
+                    }
+                    if (kk >= 0) {
+                        val q = MapRoad.toCar(m, pe - fr.east(m.originLon), pn - fr.north(m.originLat))
+                        val dx = pose.x(q[0], q[1]) - tx; val dy = pose.y(q[0], q[1]) - ty
+                        along += kotlin.math.abs(dy); across += kotlin.math.abs(dx)
+                        if (kk == prevK) (if (fixFrames > 0) stepFix else stepRest) += hypot(dy - prevDy, dx - prevDx)
+                        prevK = kk; prevDx = dx; prevDy = dy
+                    } else prevK = -1
+                }
+                if (fixFrames > 0) fixFrames--
+                t += frameMs
+            }
+            offs.sort(); println("DEMOSTEADY ${if (noisy) "noisy" else "exact"} keep $keep: picture origin from the car: median %.1f m, p90 %.1f, p99 %.1f, over 30 m: %d of %d fixes".format(offs[offs.size / 2], offs[offs.size * 9 / 10], offs[offs.size * 99 / 100], offs.count { it > 30.0 }, offs.size))
+            fun q(l: List<Double>, f: Double) = if (l.isEmpty()) 0.0 else l.sorted()[((l.size - 1) * f).toInt()]
+            return Steady(q(along, 0.99), q(across, 0.99), q(stepFix, 0.99), q(stepRest, 0.99), (stepFix + stepRest).count { it > 0.5 }, along.size)
+        } finally { MapRoad.Glide.keepAlong = was }
+    }
+
+    @Test fun theWorldStaysSteadyOnARealMapWithARealPhone() {
+        val f = File(System.getProperty("demo.roads") ?: "/tmp/claude-0/s/644402674415/scratchpad/roads-nl.bin")
+        assumeTrue("no road map at ${f.path}", f.exists())
+        val pack = RoadPack.open(f)!!
+        val results = HashMap<String, Steady>()
+        for ((label, keep, noisy) in listOf(Triple("exact phone", 0.8f, false), Triple("real phone, whole fix taken", 0f, true), Triple("real phone, as the app is", 0.8f, true))) {
+            val r = realPhone(pack, keep, noisy)
+            println("DEMOSTEADY %-28s along p99 %.2f m, across p99 %.2f m | lurch per frame: fix p99 %.2f, other p99 %.2f, over 0.5 m: %d of %d".format(
+                label, r.alongP99, r.acrossP99, r.lurchFixP99, r.lurchRestP99, r.lurchOver05, r.frames))
+            results[label] = r
+        }
+        // Whole fix taken (what the app did before 19 Dec 2026): 15 m off along the road, 272 frames of 11606 lurching
+        // over half a metre. As the app is now: half that error, and the lurches gone.
+        val before = results.getValue("real phone, whole fix taken"); val now = results.getValue("real phone, as the app is")
+        org.junit.Assert.assertTrue("lurch at a fix ${now.lurchFixP99}", now.lurchFixP99 < 0.6)
+        org.junit.Assert.assertTrue("lurch between fixes ${now.lurchRestP99}", now.lurchRestP99 < 0.3)
+        org.junit.Assert.assertTrue("frames lurching over 0.5 m: ${now.lurchOver05} (was ${before.lurchOver05})", now.lurchOver05 <= 30)
+        org.junit.Assert.assertTrue("along the way ${now.alongP99} against ${before.alongP99}", now.alongP99 < before.alongP99 * 0.7)
+    }
 }
