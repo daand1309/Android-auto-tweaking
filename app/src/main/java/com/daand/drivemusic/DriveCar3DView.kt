@@ -177,8 +177,12 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         try { drawUnderTimed(canvas, dst) } finally { perfNs[2] += System.nanoTime() - t0; perfNs[3]++ }
     }
 
+    /** The frames this view really draws, told apart by a finger on the car (the demo shows it and logs it at the end). */
+    internal val fps = com.daand.drivemusic.drive.FpsMeter()
+
     private fun drawUnderTimed(canvas: Canvas, dst: RectF) {
         val now = android.os.SystemClock.uptimeMillis()
+        fps.frame(now, held)
         val dt = if (lastDrawAt == 0L) 0L else minOf(now - lastDrawAt, 100L)
         lastDrawAt = now
         // Eases are tuned per 60 Hz frame: scaled by the real time between draws, so they run at the same pace

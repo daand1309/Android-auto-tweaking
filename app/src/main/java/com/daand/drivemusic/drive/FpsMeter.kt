@@ -1,0 +1,38 @@
+package com.daand.drivemusic.drive
+
+/**
+ * Frames per second the 3D scene really draws, told apart by whether a finger is on the car (owner, 19 Dec 2026:
+ * "when i hold the car to look around it is fast, when i release it follows the car at 5 fps"). Fed one call per
+ * draw; main thread. A pause of over [IDLE_MS] between two draws is the scene resting (parked), not a slow frame.
+ */
+class FpsMeter {
+    private class Tally { var frames = 0; var ms = 0L; var worstGapMs = 0L; var slow = 0 }
+    private val held = Tally(); private val free = Tally()
+    private var last = 0L
+    private val recent = LongArray(RING); private var n = 0
+
+    fun frame(nowMs: Long, fingerOn: Boolean) {
+        val gap = if (last == 0L) 0L else nowMs - last
+        last = nowMs
+        recent[n++ % RING] = nowMs
+        if (gap <= 0L || gap > IDLE_MS) return
+        val t = if (fingerOn) held else free
+        t.frames++; t.ms += gap; t.worstGapMs = maxOf(t.worstGapMs, gap)
+        if (gap > SLOW_MS) t.slow++
+    }
+
+    /** Draws in the last second. */
+    fun fps(nowMs: Long): Float {
+        var c = 0
+        for (i in 0 until minOf(n, RING)) if (nowMs - recent[i] <= 1000L) c++
+        return c.toFloat()
+    }
+
+    private fun Tally.text(name: String) = if (frames == 0) null else
+        "$name ${"%.0f".format(frames * 1000f / ms)} fps over ${ms / 1000} s (worst gap $worstGapMs ms, $slow frames over $SLOW_MS ms)"
+
+    /** For the drive log: both states, whichever had frames. */
+    fun summary(): String = listOfNotNull(held.text("finger on the car"), free.text("let go")).joinToString("; ").ifEmpty { "no frames drawn" }
+
+    companion object { const val RING = 128; const val IDLE_MS = 1000L; const val SLOW_MS = 50L }
+}

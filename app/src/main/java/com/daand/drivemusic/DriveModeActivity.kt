@@ -75,7 +75,8 @@ class DriveModeActivity : Activity() {
             override fun run() {
                 val d = com.daand.drivemusic.drive.DemoDrive
                 label.text = if (d.finished()) (if (dutch) "Demo klaar · tik om opnieuw te rijden" else "Demo finished · tap to drive again")
-                    else (if (dutch) "Demorit · Noordwijk" else "Demo drive · Noordwijk")
+                    else (if (dutch) "Demorit · Noordwijk" else "Demo drive · Noordwijk") + carTab.car3d?.let {
+                        " · ${it.fps.fps(android.os.SystemClock.uptimeMillis()).toInt()} fps" + (if (it.held) " (held)" else "") }.orEmpty()
                 (bar.layoutParams as LinearLayout.LayoutParams).let { lp ->
                     val w = (label.width * d.progress()).toInt()
                     if (lp.width != w) { lp.width = w; bar.layoutParams = lp }
@@ -100,7 +101,10 @@ class DriveModeActivity : Activity() {
     override fun onDestroy() {
         if (open?.get() === this) open = null
         stopFrameWatch()
-        if (demo && !isChangingConfigurations) { com.daand.drivemusic.drive.DemoDrive.stop(); DriveLog.log("DEMO: ended") }
+        if (demo && !isChangingConfigurations) {
+            carTab.car3d?.let { DriveLog.log("DEMO: fps - ${it.fps.summary()}") }
+            com.daand.drivemusic.drive.DemoDrive.stop(); DriveLog.log("DEMO: ended")
+        }
         UpdatePrompt.removeListener(promptChanged)
         radio.onDestroy()
         handler.removeCallbacksAndMessages(null)   // nothing scheduled may run on a closed screen

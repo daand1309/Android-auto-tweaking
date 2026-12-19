@@ -43,6 +43,8 @@ open class Car3DView(context: Context) : CarStage(context) {
     private var pinch = 1f
     private var resetting = false
     private var touching = false
+    /** A finger is on the car (for the demo's fps readout). */
+    internal val held get() = touching
     private var multi = false
     private var lastTapAt = 0L
     protected open val pinchEnabled get() = false
