@@ -550,6 +550,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             val moved = if (pos != null && before != null) doubleArrayOf(pos[0] - before[0], pos[1] - before[1]) else null
             val movedMs = now0 - lastPosAt
             lastPos = pos; lastPosAt = now0
+            if (!DemoDrive.active) TraceRecorder.fix(lat, lon, (accuracy ?: 25f), speed ?: 0f, bearing, heading, hint, turning)
             val r = com.daand.drivemusic.quietly("map matching") { t.onFix(fix, heading, hint, turning, slowing, moved, movedMs, now0) }
             // The learned junctions are written now and then (and when Drive Mode closes), not on every pass.
             val now = SystemClock.elapsedRealtime()
@@ -598,6 +599,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         if (jams) com.daand.drivemusic.traffic.TrafficFeed.start()
         // The demo drive teaches nothing: the owner's usual routes stay theirs.
         memory = if (prefs.learnRoutes && !DemoDrive.active) com.daand.drivemusic.roads.RouteMemory.get(ctx) else null
+        // The owner's own drives only, and only with the setting on: the demo's positions are not worth keeping.
+        if (!DemoDrive.active) TraceRecorder.begin(ctx)
         val parking = if (prefs.parking || DemoDrive.active) com.daand.drivemusic.roads.ParkingPackStore.also {
             com.daand.drivemusic.quietly("updating the car parks map") { it.maybeUpdate(ctx) }
         }.open(ctx) else null
@@ -648,6 +651,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     }
 
     fun stop() {
+        TraceRecorder.end()
         if (scope != null && fixes > 0) com.daand.drivemusic.DriveLog.log("MAP: $fixes GPS fixes, ${onMap * 100 / fixes}% on the map" +
             (if (fixes > onMap) " (off it while driving: ${offMapMoving}x)" else "") + "; " +
             "roundabouts ahead ${ringsAhead}x, traffic lights ahead ${lightsAhead}x, jams ahead ${jamsAhead}x" +

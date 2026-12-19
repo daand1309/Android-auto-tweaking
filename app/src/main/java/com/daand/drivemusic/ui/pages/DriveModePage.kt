@@ -152,6 +152,7 @@ class DriveModePage(host: PageHost) : SettingsPage(host) {
             text(if (dutch) "Winkels, tankstations, laadpunten, eten en apotheken uit OpenStreetMap, als klein bordje naast de weg."
                  else "Shops, fuel, charging points, food and pharmacies from OpenStreetMap, as small labels beside the road.")
         }
+        traceRows(dutch)
         switch(if (dutch) "Leer mijn vaste routes" else "Learn my usual routes", prefs.learnRoutes) { prefs.learnRoutes = it; host.refresh() }
         if (prefs.learnRoutes) {
             val learned = com.daand.drivemusic.roads.RouteMemory.get(ctx).size
@@ -174,6 +175,38 @@ class DriveModePage(host: PageHost) : SettingsPage(host) {
             if (dutch) "Download de gebouwenkaart" else "Download the buildings map", dutch)
         text(if (dutch) "Gebouwen uit OpenStreetMap, met hun hoogte waar die bekend is. De kaart is groter dan de wegenkaart: download hem via wifi."
              else "Buildings from OpenStreetMap, with their height where it is known. The map is bigger than the road map: download it on Wi-Fi.")
+    }
+
+    /**
+     * "Record my drives' GPS" (owner's wish, 19 Dec 2026): to replay the road on what the phone really did. Positions
+     * stay on this phone, off until switched on; shared only with the button below, without the first and last 200 m.
+     */
+    private fun traceRows(dutch: Boolean) {
+        switch(if (dutch) "Neem mijn ritten op (GPS)" else "Record my drives (GPS)", prefs.recordTraces) { prefs.recordTraces = it; host.refresh() }
+        text(if (dutch) "Bewaart per rit de GPS-punten en de snelheid op deze telefoon, om de weg erop na te kunnen spelen en te verbeteren. " +
+                "Staat standaard uit, wordt niet gelogd of verstuurd, en alleen als je zelf op Deel tikt, zonder de eerste en laatste 200 m (thuis, werk)."
+             else "Keeps each drive's GPS points and speed on this phone, so the road can be replayed on what really happened and improved. " +
+                "Off by default, never logged or sent - only when you tap Share, without the first and last 200 m (home, work).")
+        val n = com.daand.drivemusic.drive.TraceRecorder.files(ctx).size
+        if (n > 0) {
+            statRow(if (dutch) "Opgeslagen" else "Saved", if (dutch) "$n ritten" else if (n == 1) "1 drive" else "$n drives")
+            button(if (dutch) "Deel laatste rit" else "Share last drive") {
+                Thread({
+                    val f = com.daand.drivemusic.drive.TraceRecorder.exportLast(ctx)
+                    (ctx as? android.app.Activity)?.runOnUiThread {
+                        if (f == null) android.widget.Toast.makeText(ctx, if (dutch) "Geen rit lang genoeg om te delen" else "No drive long enough to share", android.widget.Toast.LENGTH_LONG).show()
+                        else {
+                            val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f)
+                            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), if (dutch) "Deel rit" else "Share drive"))
+                        }
+                    }
+                }, "trace-share").start()
+            }
+            button(if (dutch) "Verwijder opgeslagen ritten" else "Delete saved drives", danger = true) {
+                com.daand.drivemusic.drive.TraceRecorder.clear(ctx); host.refresh()
+            }
+        }
     }
 
     /** A map pack's status row and download button ([store]: the road map or the buildings map). */

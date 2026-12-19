@@ -2204,6 +2204,17 @@
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        set(v) = sp.edit().putBoolean(&quot;record_traces&quot;, v).apply()"
+        errorLine2="                 ~~~~~~~~~">
+        <location
+            file="src/main/java/com/daand/drivemusic/Prefs.kt"
+            line="515"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
         errorLine1="        set(v) = sp.edit().putString(&quot;parked_spot&quot;, v).apply()"
         errorLine2="                 ~~~~~~~~~">
         <location

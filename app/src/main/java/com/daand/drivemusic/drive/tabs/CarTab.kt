@@ -347,6 +347,7 @@ internal class CarTab(private val a: DriveModeActivity) {
         // Moved on by the gyro's heading (dead reckoning) once it has one: turns the picture with the car, also
         // where the map's predicted road went another way.
         val heading = if (carMotion.hasHeading()) Math.toDegrees(carMotion.heading().toDouble()) else null
+        if (heading != null && !com.daand.drivemusic.drive.DemoDrive.active) com.daand.drivemusic.drive.TraceRecorder.motion(heading, Math.round(speedMs * 3.6f))
         val pose = mapGlide.shown(map, fixed?.atMs ?: 0L, speedMs, android.os.SystemClock.elapsedRealtime(), heading)
         val ahead = map?.let { mr.aheadLine(it, pose) }?.takeIf { it.size >= 2 }
         val centre = com.daand.drivemusic.drive.RoadShape.build(k, trail, ahead)

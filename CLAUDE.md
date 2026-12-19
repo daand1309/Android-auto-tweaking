@@ -38,6 +38,11 @@ seems to want otherwise.
   central locking — never an OBD/immobiliser bypass.
 - **Diagnostic sessions (`10 92`) are not built.** A session isn't a write but it changes how a
   computer behaves; it's the owner's explicit call, only ever parked, engine off or idling.
+- **GPS traces (owner's explicit OK, 19 Dec 2026)**: `drive/TraceRecorder` + `roads/Trace` keep a drive's GPS fixes and
+  heading/speed on the phone *only while* the setting "Record my drives (GPS)" is on (default off, not backed up, no
+  restore turns it on), in `filesDir/traces` (last 3 drives). Never logged, never sent by the app; shared only by the
+  owner's tap on "Share last drive", with the first and last 200 m cut. A shared trace is for replaying the road
+  pipeline in a scratch folder - **never commit one** (it is the owner's real route).
 - **Privacy.** Never store, log, commit, or send to any service: the VIN, number plate, names,
   Home/Work addresses, or favourites' phone numbers. The plate is never stored or shown anywhere.
   No example VINs/plates in docs. Logs say "Home"/"Work"/"favourite 2", never the value. The owner's
