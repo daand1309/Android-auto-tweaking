@@ -137,11 +137,25 @@ open class Car3DView(context: Context) : CarStage(context) {
     private fun frameOrNearest(i: Int): Bitmap? {
         cache.get(i)?.let { return it }
         val n = names.size
-        for (d in 1..4) {
+        // The nearest decoded one, whichever way (19 Dec 2026): swinging round to the chase view the angle moves a step
+        // every ~50 ms, faster than one loader thread decodes, and a frame more than 4 steps from any cached one was then
+        // decoded right here on the main thread - 100 ms and more each, the demo's 10 fps after letting go of the car.
+        for (d in 1..n / 2) {
             cache.get(Math.floorMod(i + d, n))?.let { preload(i); return it }
             cache.get(Math.floorMod(i - d, n))?.let { preload(i); return it }
         }
-        return frame(i)
+        return frame(i)   // nothing cached at all: the very first frame
+    }
+
+    /** Decode the frames from where the car is turned now to [target] (the shortest way) in the background, in that order. */
+    protected fun warm(target: Int) {
+        val n = names.size
+        if (n == 0) return
+        val from = Car3D.frameAt(pos, n)
+        val d = Math.round(Car3D.shortestTurn(from.toFloat(), target, n))
+        val step = if (d >= 0) 1 else -1
+        for (k in 0..Math.abs(d)) preload(from + k * step)
+        for (k in 1..Car3D.PRELOAD) { preload(target + k); preload(target - k) }
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {

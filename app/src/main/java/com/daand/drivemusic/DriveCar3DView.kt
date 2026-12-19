@@ -120,9 +120,14 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (moving || stillSince == 0L) stillSince = now
         // The camera: from the front in the bay when parked, behind and zoomed out while driving. Never spins by
         // itself here; something open turns the car to show it (a finger can still turn it round).
-        cacheSmall(now - stillSince > 60_000L)
+        // The whole cache while the engine runs (the swing round to the chase view needs its 37 pictures; a quarter turn
+        // is only kept after a minute parked with the engine off).
+        val engineOn = s != null && com.daand.drivemusic.obd.LastReading.worthKeeping(s)
+        cacheSmall(!engineOn && now - stillSince > 60_000L)
         chasing = DriveCar.chase(chasing, speedNow, newRpm != null, now - stillSince, body?.driverOpen == true)
         autoSpin = false
+        // The pictures for the swing round behind the car are decoded before it starts, not as it goes.
+        if (engineOn && showRoad && !benchFrontView) warm(DriveCar.CHASE_FRAME)
         if (doorsLayer.doorTarget.isEmpty()) glideTo(if (chasing && !benchFrontView) DriveCar.CHASE_FRAME else DriveCar.PARKED_FRAME, if (benchFrontView) 0L else DriveCar.SWING_MS)
         // The bay: there when parked with the engine off, already gone if this screen opens on the move.
         if (bayOffset < 0f) bayOffset = if (speedKmh >= DriveCar.MOVING_KMH) DriveCar.BAY_FADE else 0f
@@ -174,7 +179,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
 
     override fun drawUnder(canvas: Canvas, dst: RectF) {
         val t0 = System.nanoTime()
-        try { drawUnderTimed(canvas, dst) } finally { perfNs[2] += System.nanoTime() - t0; perfNs[3]++ }
+        try { drawUnderTimed(canvas, dst) } finally { val dt = System.nanoTime() - t0; perfNs[2] += dt; perfNs[3]++; fps.cost(dt) }
     }
 
     /** The frames this view really draws, told apart by a finger on the car (the demo shows it and logs it at the end). */
@@ -182,7 +187,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
 
     private fun drawUnderTimed(canvas: Canvas, dst: RectF) {
         val now = android.os.SystemClock.uptimeMillis()
-        fps.frame(now, held)
+        fps.frame(now, held, speedShown > 0.5f)
         val dt = if (lastDrawAt == 0L) 0L else minOf(now - lastDrawAt, 100L)
         lastDrawAt = now
         // Eases are tuned per 60 Hz frame: scaled by the real time between draws, so they run at the same pace

@@ -6,20 +6,27 @@ package com.daand.drivemusic.drive
  * draw; main thread. A pause of over [IDLE_MS] between two draws is the scene resting (parked), not a slow frame.
  */
 class FpsMeter {
-    private class Tally { var frames = 0; var ms = 0L; var worstGapMs = 0L; var slow = 0 }
+    private class Tally { var frames = 0; var ms = 0L; var worstGapMs = 0L; var slow = 0; var costNs = 0L; var worstCostNs = 0L }
     private val held = Tally(); private val free = Tally()
+    private var cur: Tally? = null
     private var last = 0L
     private val recent = LongArray(RING); private var n = 0
 
-    fun frame(nowMs: Long, fingerOn: Boolean) {
+    /** One draw; [driving] false (parked, easing to a stop) is not counted: the scene rests then on purpose. */
+    fun frame(nowMs: Long, fingerOn: Boolean, driving: Boolean = true) {
         val gap = if (last == 0L) 0L else nowMs - last
         last = nowMs
         recent[n++ % RING] = nowMs
-        if (gap <= 0L || gap > IDLE_MS) return
+        cur = null
+        if (!driving || gap <= 0L || gap > IDLE_MS) return
         val t = if (fingerOn) held else free
+        cur = t
         t.frames++; t.ms += gap; t.worstGapMs = maxOf(t.worstGapMs, gap)
         if (gap > SLOW_MS) t.slow++
     }
+
+    /** What the draw just counted took on the main thread (ns). */
+    fun cost(ns: Long) { cur?.let { it.costNs += ns; it.worstCostNs = maxOf(it.worstCostNs, ns) } }
 
     /** Draws in the last second. */
     fun fps(nowMs: Long): Float {
@@ -29,10 +36,10 @@ class FpsMeter {
     }
 
     private fun Tally.text(name: String) = if (frames == 0) null else
-        "$name ${"%.0f".format(frames * 1000f / ms)} fps over ${ms / 1000} s (worst gap $worstGapMs ms, $slow frames over $SLOW_MS ms)"
+        "$name ${"%.0f".format(frames * 1000f / ms)} fps over ${ms / 1000} s (worst gap $worstGapMs ms, $slow frames over $SLOW_MS ms; drawing ${"%.1f".format(costNs / 1e6f / frames)} ms each on the main thread, worst ${worstCostNs / 1_000_000} ms)"
 
     /** For the drive log: both states, whichever had frames. */
-    fun summary(): String = listOfNotNull(held.text("finger on the car"), free.text("let go")).joinToString("; ").ifEmpty { "no frames drawn" }
+    fun summary(): String = listOfNotNull(held.text("driving, finger on the car"), free.text("driving, let go")).joinToString("; ").ifEmpty { "no frames drawn" }
 
     companion object { const val RING = 128; const val IDLE_MS = 1000L; const val SLOW_MS = 50L }
 }

@@ -9,7 +9,7 @@ class FpsMeterTest {
         val m = FpsMeter()
         for (i in 0..120) m.frame(i * 1000L / 60, false)
         assertEquals(60f, m.fps(2000L), 2f)
-        assertTrue(m.summary(), m.summary().startsWith("let go 60 fps"))
+        assertTrue(m.summary(), m.summary().startsWith("driving, let go 60 fps"))
     }
 
     @Test fun heldAndLetGoAreToldApart() {
@@ -19,6 +19,15 @@ class FpsMeterTest {
         repeat(10) { t += 200; m.frame(t, false) }    // 5 fps after letting go
         val s = m.summary()
         assertTrue(s, s.contains("finger on the car 12") && s.contains("let go 5 fps") && s.contains("worst gap 200 ms"))
+    }
+
+    @Test fun parkedFramesAreNotCountedAndTheDrawCostIs() {
+        val m = FpsMeter()
+        var t = 0L
+        repeat(20) { t += 250; m.frame(t, false, driving = false); m.cost(1_000_000) }   // parked: 4 fps by design
+        repeat(60) { t += 16; m.frame(t, false); m.cost(3_000_000) }
+        val s = m.summary()
+        assertTrue(s, s.startsWith("driving, let go 63 fps") && s.contains("drawing 3.0 ms each"))
     }
 
     @Test fun aLongRestIsNotASlowFrame() {
