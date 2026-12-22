@@ -39,11 +39,25 @@ Screen edges 24. Nothing that can be tapped is under 56.
 
 The car's own fingers: `CarTab.window`, the part of the page it is seen through. Everywhere else a swipe changes tabs.
 
+## The phone's pages
+- Every page has the sky behind its top, up behind the clock (`MainActivity.render`, `SkyDrawable(tall)`): Home and Trips the
+  whole sky, a settings page only the deep of it (`haze = false`), so the cards stay calm.
+- **Home**: the parked car on the road in the same scene (`DriveCar3DView.atHome`), three quarters from the front, up to the
+  screen's edges (`PageKit.addBleed`); its foot runs into the page (`Style.BG`). Name 44 and one line on the sky, then range and
+  fuel as one line, four glass pills (icon only), rows of 62 and up with a white icon, a title of 17 and a line of 14. Tapping
+  the car fades the world and carries the car into Drive Mode. No 3D car: the same page on the sky alone; your own photo
+  fades away at its edges.
+- **Trips**: the last drive's score at 104 with two words for it (`TripStats.style`), its speed as one white line across the
+  screen (`SpeedLineView`; speeds only, never where, kept for the newest drive alone), this month in three numbers, then the week,
+  the months and the totals.
+- Settings keep their cards on the dark page. Cards are for settings only.
+
 ## Movement
 `Motion` only. What drives (road, camera, fades) hangs on `flowing()`; decoration on `moving()`. The car flies in from the
 home screen and back (`Car3DView.flyTo` / `flown`) while the world comes up around it (`worldShown`).
 
 ## Look before you push
 `LookPreview` draws the real Drive Mode on this machine:
-`./gradlew testDebugUnitTest --tests '*LookPreview*' -Ppreview=...` (see the file). Check day, dusk and night, both ways up.
+`./gradlew testDebugUnitTest --tests '*LookPreview.driveMode' -Ppreview=...`, and `.pages` for the phone's pages (see the file).
+Check day, dusk and night, both ways up, large text (`big...`), Dutch (`nl...`) and a black theme (`black...`).
 `[no release]` in the body of a commit message (not its first line, that is the changelog): CI builds, tests and makes the emulator's pictures, but nothing goes to the phone.

@@ -12,7 +12,7 @@ import android.view.View
 
 /**
  * Your car photo for the home screen. A cut-out (transparent background) is shown whole; a normal
- * photo is cropped to a wide frame around the car (found automatically) and fades into the page.
+ * photo is cropped to a wide frame around the car (found automatically), its edges fading away into whatever is behind.
  */
 class CarPhotoView(context: Context, private val photo: Bitmap) : View(context) {
 
@@ -20,9 +20,6 @@ class CarPhotoView(context: Context, private val photo: Bitmap) : View(context) 
     private val cutout = photo.getPixel(0, 0) ushr 24 == 0 && photo.getPixel(photo.width - 1, 0) ushr 24 == 0
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-
-    /** The colour the photo fades into: the page, or the card it sits in. */
-    var fadeTo: Int = Style.BG
 
     /** Tall (phone wallpaper) photos get a slightly taller frame so the whole car fits. */
     private val frameRatio = if (photo.height > photo.width) 0.72f else 0.56f
@@ -53,13 +50,18 @@ class CarPhotoView(context: Context, private val photo: Bitmap) : View(context) 
         setMeasuredDimension(w, h)
     }
 
-    // Reused every draw (lint DrawAllocation): the rectangles, and the fade shaders, remade only on a new size or colour.
+    // Reused every draw (lint DrawAllocation): the rectangles, and the fade shaders, remade only on a new size.
     private val srcRect = Rect()
     private val dstRect = RectF()
-    private val fade = Paint()
+    private val fade = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
     private var fadeV: Shader? = null
     private var fadeH: Shader? = null
-    private var fadeKey = 0L
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        val edge = intArrayOf(0, -1, -1, 0)
+        fadeV = LinearGradient(0f, 0f, 0f, h.toFloat(), edge, floatArrayOf(0f, 0.14f, 0.8f, 1f), Shader.TileMode.CLAMP)
+        fadeH = LinearGradient(0f, 0f, w.toFloat(), 0f, edge, floatArrayOf(0f, 0.06f, 0.94f, 1f), Shader.TileMode.CLAMP)
+    }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
@@ -84,21 +86,13 @@ class CarPhotoView(context: Context, private val photo: Bitmap) : View(context) 
             srcRect.set(0, top, photo.width, top + ch)
         }
         dstRect.set(0f, 0f, w, h)
+        canvas.saveLayer(dstRect, null)
         canvas.drawBitmap(photo, srcRect, dstRect, paint)
-
-        // Fade into the background (page or card) at the top, bottom and sides.
-        val bg = fadeTo
-        val key = (width.toLong() shl 48) xor (height.toLong() shl 32) xor (bg.toLong() and 0xFFFFFFFFL)
-        if (key != fadeKey || fadeV == null) {
-            val clear = bg and 0x00FFFFFF
-            fadeV = LinearGradient(0f, 0f, 0f, h, intArrayOf(bg, clear, clear, bg), floatArrayOf(0f, 0.14f, 0.8f, 1f), Shader.TileMode.CLAMP)
-            fadeH = LinearGradient(0f, 0f, w, 0f, intArrayOf(bg, clear, clear, bg), floatArrayOf(0f, 0.06f, 0.94f, 1f), Shader.TileMode.CLAMP)
-            fadeKey = key
-        }
         fade.shader = fadeV
         canvas.drawRect(0f, 0f, w, h, fade)
         fade.shader = fadeH
         canvas.drawRect(0f, 0f, w, h, fade)
+        canvas.restore()
     }
 }
 

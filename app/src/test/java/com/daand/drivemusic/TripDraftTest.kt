@@ -116,4 +116,10 @@ class TripDraftTest {
         com.daand.drivemusic.obd.TripHistory.clear(ctx)
         org.junit.Assert.assertEquals(0, com.daand.drivemusic.obd.TripHistory.load(ctx).size)
     }
+
+    @Test fun onlyTheNewestDriveKeepsItsSpeeds() {
+        fun drive(at: Long, vararg v: Int) = TripRecord(at, 10, 5.0, 0.4, 95, 90, speeds = v.toList())
+        val back = TripHistory.fromJson(TripHistory.toJson(listOf(drive(1, 1, 2), drive(2, 0, 50, 117))))
+        assertEquals(listOf(emptyList(), listOf(0, 50, 117)), back.map { it.speeds })
+    }
 }

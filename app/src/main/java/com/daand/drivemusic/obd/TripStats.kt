@@ -42,6 +42,15 @@ object TripStats {
         return (count - 1 downTo 0).map { thisMonth.minusMonths(it.toLong()) }.map { it to (km[it] ?: 0.0) }
     }
 
+    /** How a drive with [score] felt, in two words. */
+    fun style(score: Int?, dutch: Boolean): String = when {
+        score == null -> if (dutch) "Laatste rit" else "Last drive"
+        score >= 95 -> if (dutch) "Rustig gereden" else "Calm drive"
+        score >= 85 -> if (dutch) "Soepel gereden" else "Smooth drive"
+        score >= 70 -> if (dutch) "Vlot gereden" else "Brisk drive"
+        else -> if (dutch) "Onrustig gereden" else "Restless drive"
+    }
+
     /** The average driving score of the last 30 days (today's rules only), or null with no scored drive then. */
     fun recentScore(trips: List<TripRecord>, now: Long): Int? =
         TripHistory.averageScore(trips.filter { it.at >= now - 30L * 24 * 60 * 60 * 1000 })

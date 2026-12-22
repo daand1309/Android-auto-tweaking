@@ -60,13 +60,13 @@ class SkyLayer(v: DriveCar3DView) : SceneLayer(v) {
         canvas.withClip(0f, 0f, width.toFloat(), horizon) { drawCircle(x, y, r, sun) }
     }
 
-    /** The dark at the top and bottom that white words need; [deep] = how high the bottom one reaches (px), in colour [ink]. */
-    fun drawInk(canvas: Canvas, deep: Float, ink: Int, alpha: Float) {
+    /** The dark at the top and bottom that white words need; [deep] = how high the bottom one reaches (px), in colour [ink], [foot] = how thick it ends. */
+    fun drawInk(canvas: Canvas, deep: Float, ink: Int, alpha: Float, foot: Int = 0xF4) {
         if (inkTop == null || tint != ink) {
             tint = ink
             val rgb = ink and 0xFFFFFF
             inkTop = down(intArrayOf(0x660E1A30, 0x000E1A30), null)
-            inkLow = down(intArrayOf(rgb, rgb or (0xD9 shl 24), rgb or (0xF4 shl 24)), floatArrayOf(0f, 0.5f, 1f))
+            inkLow = down(intArrayOf(rgb, rgb or (0xD9 shl 24), rgb or (foot shl 24)), floatArrayOf(0f, 0.5f, 1f))
         }
         val w = width.toFloat(); val h = height.toFloat()
         dark.alpha = (alpha * 255).toInt()

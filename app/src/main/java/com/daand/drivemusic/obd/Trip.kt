@@ -38,10 +38,23 @@ class Trip {
     private var accelerating = false
     private var idleStint = 0.0
 
+    /** The speed all through the drive, evenly spaced: the line on the Trips page. Speeds only, never where. */
+    val speeds = ArrayList<Int>()
+    private var speedEveryMs = 5_000L
+    private var speedDue = 0L
+
+    private fun keepSpeed(at: Long, kmh: Int) {
+        if (at < speedDue) return
+        speeds += kmh
+        // A long drive: every other one goes, and from here on half as often.
+        if (speeds.size >= MAX_SPEEDS) { val half = speeds.filterIndexed { i, _ -> i % 2 == 0 }; speeds.clear(); speeds += half; speedEveryMs *= 2 }
+        speedDue = at + speedEveryMs
+    }
+
     fun add(s: CarSnapshot) {
         val prev = last
         last = s
-        s.speedKmh?.let { maxSpeed = maxOf(maxSpeed, it) }
+        s.speedKmh?.let { maxSpeed = maxOf(maxSpeed, it); keepSpeed(s.at, it) }
         s.coolantC?.let { c -> if (c <= CarAlerts.MAX_PLAUSIBLE_C) maxCoolant = maxOf(maxCoolant ?: c, c) }
         if (prev == null) { health.add(s, 0.0); s.speedKmh?.let { smoothSpeed(s.at, it) }; return }
         // Gaps (adapter reconnecting) aren't counted as driving.
@@ -164,6 +177,8 @@ class Trip {
     ).joinToString(", ")
 
     companion object {
+        /** Points on the speed line at most (a phone's width has no room for more). */
+        const val MAX_SPEEDS = 360
         /** Bump when the scoring rules change, so old and new scores are never mixed (TripRecord.scoreVersion). */
         const val SCORE_VERSION = 3
         // The ASX's 1.6 MIVEC (4A92) has little pull low down - peak torque at 4,000 rpm, power at

@@ -344,6 +344,8 @@ object DriveCar {
     fun belowHorizon(m: Float) = 1.141f / (1f + 0.0814f * m)
     /** The car's size behind it while driving, against parked (more road and town round it). */
     const val CHASE_ZOOM = 0.92f
+    /** On the home screen: three quarters from the front. */
+    const val HOME_FRAME = 8
     /** The same with the phone on its side: small enough that the horizon stays in view. */
     const val WIDE_ZOOM = 0.54f
     /** How long the camera takes to swing round (ms). */

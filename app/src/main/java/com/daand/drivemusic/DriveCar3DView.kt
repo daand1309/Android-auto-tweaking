@@ -40,10 +40,13 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     var worldShown = 1f
         set(v) { field = v; invalidate() }
     private val wide get() = width > height
+    /** At the top of the home screen: parked on a plain road, its foot running into the page ([Style.BG]). */
+    var atHome = false
+        set(v) { field = v; showRoad = v; showLabels = !v; topInset = 0; frame() }
     /** The car's place in the screen: the horizon at a third of the height, the wheels at two thirds. */
-    private fun frame() { bottomRoom = if (!showRoad || ground == null) 0f else if (wide) 0.20f else 0.33f + 0.12f * behindMusic }
+    private fun frame() { bottomRoom = if (!showRoad || ground == null) 0f else if (atHome) 0.16f else if (wide) 0.20f else 0.33f + 0.12f * behindMusic }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { super.onSizeChanged(w, h, oldw, oldh); frame() }
-    private fun restZoom() = if (!showRoad) 1f else if (wide) DriveCar.WIDE_ZOOM else if (chasing) DriveCar.CHASE_ZOOM else 1f
+    private fun restZoom() = if (!showRoad || atHome && !wide) 1f else if (wide) DriveCar.WIDE_ZOOM else if (chasing) DriveCar.CHASE_ZOOM else 1f
     /** Road and car are drawn by Rust under this view ([com.daand.drivemusic.drive.RustSceneView]): it draws nothing itself. */
     var rustScene = false
         set(v) { field = v; invalidate() }
@@ -151,7 +154,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         autoSpin = false
         // The pictures for the swing round behind the car are decoded before it starts, not as it goes.
         if (engineOn && showRoad && !benchFrontView && !rustScene) warm(DriveCar.CHASE_FRAME)
-        if (doorsLayer.doorTarget.isEmpty()) glideTo(if (chasing && !benchFrontView) DriveCar.CHASE_FRAME else DriveCar.PARKED_FRAME, if (benchFrontView) 0L else DriveCar.SWING_MS)
+        if (doorsLayer.doorTarget.isEmpty()) glideTo(if (chasing && !benchFrontView) DriveCar.CHASE_FRAME else if (atHome) DriveCar.HOME_FRAME else DriveCar.PARKED_FRAME, if (benchFrontView) 0L else DriveCar.SWING_MS)
         // The bay: there when parked with the engine off, already gone if this screen opens on the move.
         if (bayOffset < 0f) bayOffset = if (speedKmh >= DriveCar.MOVING_KMH) DriveCar.BAY_FADE else 0f
         else if (s != null && newRpm == null && !resting && speedKmh == 0 && bayOffset > 0f) { bayOffset = 0f; invalidate() }
@@ -172,6 +175,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (now < brakeUntil || brake > 0f) invalidate()
         // On the move the numbers stand under the car: only what is open is pinned to it.
         val l = if (showLabels && !chasing) DriveCar.labels(s, rangeKm, resting, dutch, b) else DriveCar.openLabels(b, dutch)
+        if (showRoad && com.daand.drivemusic.drive.Outside.light() !== light) invalidate()   // the day goes on
         val g = DriveCar.glow(s, b)
         if (l != labels || g != glowColor) { labels = l; glowColor = g; invalidate() }
     }
@@ -248,9 +252,9 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             // slides away behind as the car drives out, and the road takes over.
             val n = frameCount
             val frame = Car3D.frameAt(pos, n)
-            val want = if (powered && (rpm != null || speedKmh > 0)) 1f else 0f
+            val want = if (atHome || powered && (rpm != null || speedKmh > 0)) 1f else 0f
             roadShown = if (flowing()) (roadShown + (want - roadShown) * fk(0.08f)).let { if (Math.abs(it - want) < 0.01f) want else it } else want
-            val parkWant = if (powered) 1f else 0f
+            val parkWant = if (powered && !atHome) 1f else 0f
             parkShown = if (flowing()) (parkShown + (parkWant - parkShown) * fk(0.08f)).let { if (Math.abs(it - parkWant) < 0.01f) parkWant else it } else parkWant
             val off = bayOffset.coerceAtLeast(0f)
             // The speed comes every second or so: the road speeds up and slows down smoothly in between.
@@ -300,7 +304,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** Turbo: stars streak past behind the car for a while (parked). */
     fun warp() = eggs.warp()
 
-    override val pinchEnabled get() = showRoad
+    override val pinchEnabled get() = showRoad && !atHome
     override val birdsAllowed get() = roadNow?.fromMap == true
     private val birdsEye = com.daand.drivemusic.drive.BirdsEye()
 
@@ -322,12 +326,13 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private fun drawInk(canvas: Canvas) {
         if (!showRoad) return
         val m = behindMusic
-        sky.drawInk(canvas, height * (if (wide) 0.55f + 0.35f * m else 0.42f + 0.18f * m),
+        if (atHome) sky.drawInk(canvas, height * 0.4f, Style.BG, worldShown, 255)
+        else sky.drawInk(canvas, height * (if (wide) 0.55f + 0.35f * m else 0.42f + 0.18f * m),
             com.daand.drivemusic.drive.Daylight.mix(com.daand.drivemusic.drive.Outside.INK, musicInk, m), worldShown)
     }
 
     private fun drawOverCar(canvas: Canvas, dst: RectF, pos: Float) {
-        eggs.drawSnow(canvas)
+        if (!atHome) eggs.drawSnow(canvas)
         if (birdsAmount <= 0.01f || roadNow == null) { drawInk(canvas); if (worldShown > 0.9f) chips.draw(canvas, dst) }   // else over the bird's-eye map in drawOver
         if (anchors.isEmpty()) return
         // Lamps first (under the labels), then the callouts over them.

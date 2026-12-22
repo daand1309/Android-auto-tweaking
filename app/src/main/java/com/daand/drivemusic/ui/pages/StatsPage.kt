@@ -52,41 +52,46 @@ class StatsPage(host: PageHost) : SettingsPage(host) {
     }
 
     /**
-     * The top of the Trips page, like a car maker's stats screen: the driving score in a ring with this month's
-     * km and consumption beside it, this week's drive days (and the streak), then km per month as bars.
+     * The top of the Trips page: the last drive's score large on the sky, its speed as a line, this month in three numbers,
+     * then this week's drive days (and the streak) and km per month as bars.
      */
     fun tripStatsHeader(trips: List<com.daand.drivemusic.obd.TripRecord>, now: Long) {
         val stats = com.daand.drivemusic.obd.TripStats
         val dutch = prefs.greetingDutch
+        val loc = if (dutch) java.util.Locale("nl") else java.util.Locale.ENGLISH
+        val last = trips.maxBy { it.at }
+        fun words(t: String, sp: Float, c: Int = Style.TEXT) = TextView(ctx).apply { text = t; textSize = sp; typeface = Ui.MEDIUM; setTextColor(c); fontFeatureSettings = Style.TABULAR }
+        addCard(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.BOTTOM; setPadding(dp(8), 0, dp(8), dp(8))
+            last.score?.let { score ->
+                addView(TextView(ctx).apply {
+                    text = "$score"; setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 104f); typeface = Ui.LIGHT; letterSpacing = -0.05f
+                    setTextColor(Style.TEXT); includeFontPadding = false; contentDescription = (if (dutch) "Rijstijl " else "Driving score ") + score
+                }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(16) })
+            }
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(16))
+                addView(words(stats.style(last.score, dutch), 20f))
+                addView(words("%.1f km ".format(loc, last.km) + if (dutch) "in ${last.minutes} minuten" else "in ${last.minutes} minutes", 15f, Style.SOFT))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        })
+        if (last.speeds.size > 5) addBleed(SpeedLineView(ctx).apply { speeds = last.speeds; this.dutch = dutch }, dp(190))
         val monthStart = java.time.LocalDate.now().withDayOfMonth(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val month = com.daand.drivemusic.obd.TripHistory.totals(trips, monthStart)
-        fun big(label: String, value: String, color: Int) = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, dp(6))
-            addView(TextView(ctx).apply { text = label; textSize = 14f; setTextColor(Style.TEXT2) })
-            addView(TextView(ctx).apply {
-                text = value; textSize = 26f; setTextColor(color); fontFeatureSettings = Style.TABULAR
-                typeface = Ui.MEDIUM
-            })
-        }
+        val price = prefs.fuelPriceForCosts
+        val cost = trips.filter { it.at >= monthStart }.sumOf { it.cost(price) }
+        val per100 = month.per100 ?: com.daand.drivemusic.obd.TripHistory.typicalPer100(trips)
         addCard(LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(12), dp(4), dp(4))
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL
-                addView(ScoreRingView(ctx).apply { value = stats.recentScore(trips, now) },
-                    LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-                addView(TextView(ctx).apply {
-                    text = if (dutch) "Rijstijl · 30 dagen" else "Driving score · 30 days"; textSize = 12f; setTextColor(Style.TEXT2)
-                    gravity = android.view.Gravity.CENTER; setPadding(0, dp(6), 0, 0)
-                })
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(20) })
-            addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(18), dp(8), dp(4))
+            fun value(label: String, number: String, unit: String, w: Float) = addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(big(if (dutch) "Deze maand" else "This month", "%.0f km".format(java.util.Locale.ROOT, month.km), Style.GREEN))
-                addView(big(if (dutch) "Verbruik" else "Consumption",
-                    (month.per100 ?: com.daand.drivemusic.obd.TripHistory.typicalPer100(trips))?.let { "%.1f L/100".format(java.util.Locale.ROOT, it) } ?: "–",
-                    Style.TEXT))
-                addView(big(if (dutch) "Ritten" else "Drives", "${month.trips}", Style.TEXT))
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(words(label, 14f, Style.SOFT))
+                addView(LinearLayout(ctx).apply { addView(words(number, 24f)); addView(words(" $unit", 15f, Style.SOFT)) })
+            }, LinearLayout.LayoutParams(if (w > 0) 0 else -2, -2, w))
+            value(java.time.LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, loc).replaceFirstChar { it.uppercase() }, "%.0f".format(loc, month.km), "km", 1f)
+            value(if (dutch) "Verbruik" else "Consumption", per100?.let { "%.1f".format(loc, it) } ?: "–", "L/100", 1f)
+            if (cost > 0) value(if (dutch) "Brandstof" else "Fuel", "€ %.0f".format(loc, cost), "", 0f)
+            else value(if (dutch) "Ritten" else "Drives", "${month.trips}", "", 0f)
         })
         val streak = stats.streak(trips, now)
         addCard(TextView(ctx).apply {

@@ -56,6 +56,7 @@ class TripsPage(host: PageHost) : SettingsPage(host) {
                 ?.let { header("Last month"); text(it) }
         }
         header("Totals")
+        com.daand.drivemusic.obd.TripStats.recentScore(trips, now)?.let { statRow("Driving score, 30 days", "$it / 100") }
         line("This week", weekStart)
         line("This month", monthStart)
         line("All time", 0)

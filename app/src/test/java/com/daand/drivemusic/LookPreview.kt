@@ -38,6 +38,7 @@ class LookPreview {
         p.realRoad = true; p.animations = true
         for (shot in System.getProperty("shots")!!.split(",")) {
             val (name, s, way, tab) = shot.trim().split(" ")
+            p.realRoad = !name.startsWith("nomap")
             RuntimeEnvironment.setQualifiers(if (way == "land") "w891dp-h411dp-land-420dpi" else "w411dp-h891dp-port-420dpi")
             val c = Robolectric.buildActivity(DriveModeActivity::class.java, Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, true)).setup()
             val a = c.get()
@@ -54,6 +55,42 @@ class LookPreview {
             run(150)
             File(out!!, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
             println("PREVIEW $name ${b.width}x${b.height} road from the map: ${a.lastRoad?.fromMap}")
+            c.pause().stop().destroy()
+        }
+    }
+
+    /** The phone app's own pages: shots "name hour port|land PAGE", with a made-up month of drives. Run with `--tests '*LookPreview.pages'`. */
+    @Test fun pages() {
+        val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        val p = Prefs(ctx)
+        p.animations = true; p.showTurntable = true; p.carName = "ASX"; p.obdEnabled = true; p.lastFuelPct = 41
+        for (shot in System.getProperty("shots")!!.split(",")) {
+            val (name, hour, way, page) = shot.trim().split(" ")
+            RuntimeEnvironment.setQualifiers(if (way == "land") "w891dp-h411dp-land-420dpi" else "w411dp-h891dp-port-420dpi")
+            // What a name starts with: "big" text, "nl", "black" theme, "flat" = no 3D car, "photo" = your own picture.
+            RuntimeEnvironment.setFontScale(if (name.startsWith("big")) 1.5f else 1f)
+            p.greetingDutch = name.startsWith("nl"); p.showTurntable = !name.startsWith("flat")
+            p.theme = if (name.startsWith("black")) "midnight" else Style.THEME_RED
+            Style.apply(p.theme)
+            // "photo": your own car picture (any picture given with -Dphoto) instead of the 3D car.
+            IntroImage.clear(ctx, IntroImage.HERO); p.preferOwnPhoto = name.startsWith("photo")
+            System.getProperty("photo")?.takeIf { name.startsWith("photo") }?.let { File(it).copyTo(IntroImage.file(ctx, IntroImage.HERO), overwrite = true) }
+            val noon = java.time.LocalDate.of(2026, 12, 22).atTime(hour.toInt(), 30).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            com.daand.drivemusic.drive.Outside.preview = noon
+            p.lastWeatherSummary = "6°, light rain later"; p.lastWeatherAt = System.currentTimeMillis()
+            com.daand.drivemusic.obd.TripHistory.clear(ctx)
+            for (i in 20 downTo 0) com.daand.drivemusic.obd.TripHistory.add(ctx, com.daand.drivemusic.obd.TripRecord(System.currentTimeMillis() - i * 86_400_000L, 35, 31.6 - i % 3, 2.4, 98 - i % 5, 95, price = 2.1,
+                speeds = (0..300).map { t -> val a = Math.abs(Math.sin(t / 9.0)); if (t in 130..190) (90 + 27 * a).toInt() else (50 * Math.sqrt(a)).toInt() }))
+            val c = Robolectric.buildActivity(MainActivity::class.java, Intent(ctx, MainActivity::class.java)).setup()
+            val root = c.get().window.decorView
+            while (root.width == 0) ShadowLooper.idleMainLooper(33, TimeUnit.MILLISECONDS)
+            val b = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            fun run(frames: Int) = repeat(frames) { ShadowLooper.idleMainLooper(33, TimeUnit.MILLISECONDS); Thread.sleep(8); root.draw(Canvas(b)) }
+            run(30); c.get().openPageForTest(page); run(60)
+            File(out!!, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            println("PREVIEW $name ${b.width}x${b.height}")
             c.pause().stop().destroy()
         }
     }

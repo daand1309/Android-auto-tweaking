@@ -144,8 +144,8 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         root.addView(android.widget.EditText(ctx).apply {
             hint = "Search settings…"; setSingleLine(); textSize = 15f
             setTextColor(Style.TEXT); setHintTextColor(Style.TEXT2)
-            background = Style.rounded(Style.SURFACE2, dp(24).toFloat())
-            setPadding(dp(18), dp(12), dp(18), dp(12)); minHeight = dp(48)
+            background = Style.rounded(Style.GLASS, dp(28).toFloat())
+            setPadding(dp(20), dp(12), dp(20), dp(12)); minHeight = dp(56)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(12) }
@@ -209,7 +209,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
             orientation = LinearLayout.VERTICAL
             addView(TextView(ctx).apply { text = f.title; Ui.title(this, 17f) })
             featureState(f.id).takeIf { it.isNotBlank() }?.let { st ->
-                addView(TextView(ctx).apply { text = st; textSize = 13f; setTextColor(Style.TEXT2); maxLines = 1
+                addView(TextView(ctx).apply { text = st; textSize = 14f; setTextColor(Style.SOFT); maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END })
             }
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -314,54 +314,31 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         val obd = com.daand.drivemusic.obd.ObdManager
         val car = if (prefs.obdEnabled) obd.live() else null
         val saved = if (prefs.obdEnabled) com.daand.drivemusic.obd.LastReading.load(ctx) else null
-        val column = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(4) }
-        }
-
-        // Name, fuel and range, status.
-        column.addView(TextView(ctx).apply {
-            // Big and calm, like a car maker's app: medium weight, a touch of spacing, no bold.
-            text = prefs.carName.ifBlank { "My car" }; textSize = 32f; typeface = Ui.MEDIUM
-            letterSpacing = 0.02f; setTextColor(Style.TEXT)
-            setPadding(dp(4), dp(8), dp(4), 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-        })
+        val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val fuel = car?.fuelPct ?: saved?.snapshot?.fuelPct ?: prefs.lastFuelPct.takeIf { it in 0..100 }
         val range = car?.let { obd.rangeKm(it) } ?: saved?.rangeKm
-        // Only once the car has shared a fuel level or range (the 2011 ASX may not report one): no empty gauge.
-        if (prefs.obdEnabled && (fuel != null || range != null)) column.addView(LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(4), 0, dp(4), 0)
-            minimumHeight = dp(44)   // a fingertip, even though the bar itself is slim
-            isClickable = true; setOnClickListener { host.go(Page.STATS) }
-            addView(FuelBarView(ctx).apply { pct = fuel })
-            addView(TextView(ctx).apply {
-                // Like the battery in Tesla's app: the percentage beside it; the range after it, quieter.
-                text = android.text.SpannableStringBuilder().apply {
-                    append(when { fuel != null -> "$fuel%"; range != null -> "$range km"; else -> "–" })
-                    if (fuel != null && range != null) {
-                        val start = length; append("   $range km")
-                        setSpan(android.text.style.ForegroundColorSpan(Style.TEXT2), start, length, 0)
-                    }
-                }
-                textSize = 17f; typeface = Ui.MEDIUM
-                setTextColor(fuel?.let { FuelBarView.colorFor(it) } ?: FuelBarView.QUIET)
-                fontFeatureSettings = Style.TABULAR; setPadding(dp(10), 0, 0, 0)
-            })
-        })
         val weatherFresh = System.currentTimeMillis() - prefs.lastWeatherAt < 3 * 60 * 60 * 1000L
-        val weather = if (weatherFresh && prefs.lastWeatherSummary.isNotBlank()) "  ·  ${prefs.lastWeatherSummary}" else ""
-        column.addView(TextView(ctx).apply {
-            text = when {
-                svc == null -> "Setup needed"
-                driving -> "Driving" + obd.trip.km.let { km -> if (km >= 0.5) "  ·  %.0f km so far".format(java.util.Locale.ROOT, km) else "" }
-                holding -> "Android Auto reconnecting…"
-                else -> "Parked$weather"
-            }
-            textSize = 14f; setPadding(dp(4), dp(4), dp(4), 0)
-            setTextColor(when { svc == null || holding -> Style.AMBER; driving -> Style.GREEN; else -> Style.TEXT2 })
-            if (driving || holding) Motion.pulse(this)
-        })
+        val weather = if (weatherFresh && prefs.lastWeatherSummary.isNotBlank()) " · ${prefs.lastWeatherSummary}" else ""
+        // Name and status, straight on the sky.
+        val words = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(8), 0)
+            addView(TextView(ctx).apply {
+                text = prefs.carName.ifBlank { "My car" }; textSize = 44f; typeface = Ui.MEDIUM; letterSpacing = -0.025f
+                setTextColor(Style.TEXT); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; includeFontPadding = false
+            })
+            addView(TextView(ctx).apply {
+                text = when {
+                    svc == null -> "Setup needed"
+                    driving -> "Driving" + obd.trip.km.let { km -> if (km >= 0.5) " · %.0f km so far".format(java.util.Locale.ROOT, km) else "" }
+                    holding -> "Android Auto reconnecting…"
+                    else -> "Parked$weather"
+                }
+                textSize = 16f; typeface = Ui.MEDIUM; setPadding(dp(1), dp(2), 0, 0); maxLines = 2;
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextColor(if (svc == null || holding) Style.AMBER else Style.TEXT)
+                if (driving || holding) Motion.pulse(this)
+            })
+        }
 
         // The car, big.
         val photo = IntroImage.load(ctx, IntroImage.HERO)
@@ -376,7 +353,6 @@ class HomePage(host: PageHost) : SettingsPage(host) {
                 }.show()
         }
         val top: View = if (photo != null && CarScreen.showOwnPhoto(true, prefs.preferOwnPhoto, prefs.showTurntable)) CarPhotoView(ctx, photo).apply {
-            fadeTo = Style.BG
             if (host.entering) Motion.settle(this)
             setOnClickListener { host.go(Page.STATS) }
             setOnLongClickListener { photoMenu(); true }
@@ -396,12 +372,9 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         } else android.widget.FrameLayout(ctx).apply {
             minimumHeight = dp(180)
             addView(TextView(ctx).apply {
-                text = "🚗"; textSize = 96f; alpha = 0.12f; gravity = android.view.Gravity.CENTER
-            }, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, dp(180)))
-            addView(TextView(ctx).apply {
-                text = "📷  Add a photo of your car\nstays on your phone"; textSize = 13f; setTextColor(Style.TEXT)
+                text = "Add a photo of your car\nstays on your phone"; textSize = 13f; setTextColor(Style.TEXT)
                 gravity = android.view.Gravity.CENTER; minHeight = dp(48)
-                background = Style.button(Style.SURFACE2, dp(Style.R_CARD).toFloat()); setPadding(dp(14), dp(8), dp(14), dp(8))
+                background = Style.button(Style.GLASS, dp(28).toFloat()); setPadding(dp(20), dp(8), dp(20), dp(8))
                 setOnClickListener { host.carPage.pickCarPhoto() }
             }, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
                 android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER).apply { topMargin = dp(28) })
@@ -409,27 +382,51 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         (top.parent as? android.view.ViewGroup)?.removeView(top)
         // Back from Drive Mode: the kept car is still where the opening move left it.
         top.animate().cancel(); top.translationX = 0f; top.translationY = 0f; top.scaleX = 1f; top.scaleY = 1f; top.alpha = 1f
-        column.addView(top)
         // Back from Drive Mode: the car carries on as it arrived (turned the same way, lamps as lit).
         val back = DriveCar3DView.toHome?.takeIf { it.fresh() }
         DriveCar3DView.toHome = null
-        if (back != null) (top as? DriveCar3DView)?.takeOver(back)
-        if (top is DriveCar3DView) column.addView(TextView(ctx).apply {
-            text = "Tap the car for Drive Mode"; textSize = 13f; setTextColor(Style.TEXT2); gravity = android.view.Gravity.CENTER
-            setPadding(0, 0, 0, dp(6))
-            isClickable = true; minHeight = dp(48); setOnClickListener { openDriveMode() }
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        val hero = if (top is DriveCar3DView) android.widget.FrameLayout(ctx).apply {
+            // The parked car in the world outside, up to the edges and behind the clock; the page begins at its foot.
+            addView(top, -1, -1)
+            words.setPadding(dp(24), root.paddingTop + dp(12), dp(24), dp(56))
+            // White words over the bright haze by day.
+            words.background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x4D0E1A30, 0x590E1A30, 0x000E1A30))
+            addView(words, -1, -2)
+            addView(TextView(ctx).apply {
+                text = "Tap the car for Drive Mode"; textSize = 14f; setTextColor(Style.SOFT); gravity = android.view.Gravity.CENTER
+                isClickable = true; setOnClickListener { openDriveMode() }
+            }, android.widget.FrameLayout.LayoutParams(-1, dp(48), android.view.Gravity.BOTTOM))
+            top.worldShown = 1f
+            if (back != null) { top.takeOver(back); if (Motion.enabled) Motion.play(420, update = { top.worldShown = it }, end = { top.worldShown = 1f }) }
+            val m = ctx.resources.displayMetrics
+            addBleed(this, (m.heightPixels * if (m.widthPixels > m.heightPixels) 0.8f else 0.56f).toInt())
+        } else null
+        if (hero == null) { column.addView(words); column.addView(top) }
         returningFromDriveMode = back != null
+
+        // Range and fuel, only once the car has shared one (the 2011 ASX may not report a level): no empty gauge.
+        if (prefs.obdEnabled && (fuel != null || range != null)) column.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0)
+            minimumHeight = dp(56)
+            isClickable = true; setOnClickListener { host.go(Page.STATS) }; Feel.press(this, 0.98f)
+            addView(Ui.icon(ctx, LineIcon.Kind.FUEL, color = Style.TEXT), LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(12) })
+            fun word(t: String, sp: Float, c: Int) = TextView(ctx).apply { text = t; textSize = sp; typeface = Ui.MEDIUM; setTextColor(c); fontFeatureSettings = Style.TABULAR }
+            val low = fuel?.let { FuelBarView.colorFor(it) } ?: Style.TEXT
+            if (range != null) { addView(word("$range", 22f, Style.TEXT)); addView(word(" km", 17f, Style.SOFT)) }
+            addView(FuelBarView(ctx).apply { pct = fuel; visibility = if (fuel == null) View.INVISIBLE else View.VISIBLE },
+                LinearLayout.LayoutParams(0, dp(5), 1f).apply { setMargins(if (range != null) dp(14) else 0, 0, dp(14), 0) })
+            if (fuel != null) addView(word("$fuel%", 17f, low))
+        })
 
         // While driving: the song (cover + title on one line, full width), its controls on a line of
         // their own underneath - side by side, the three buttons squeezed the title to a letter or two.
         val song = svc?.currentSong()
         if (driving && svc != null) column.addView(LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = Style.rounded(Style.SURFACE2, dp(12).toFloat())
-            setPadding(dp(8), dp(8), dp(8), dp(2))
+            background = Style.rounded(Style.GLASS, dp(28).toFloat())
+            setPadding(dp(12), dp(12), dp(12), dp(2))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { setMargins(dp(12), 0, dp(12), dp(8)) }
+                .apply { setMargins(dp(8), dp(4), dp(8), dp(8)) }
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
                 isClickable = true; setOnClickListener { openMusicApp() }
@@ -437,7 +434,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
                 svc.currentArt()?.let { art ->
                     addView(android.widget.ImageView(ctx).apply {
                         setImageBitmap(art); scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                        background = Style.rounded(Style.SURFACE, dp(8).toFloat()); clipToOutline = true
+                        background = Style.rounded(Style.GLASS, dp(12).toFloat()); clipToOutline = true
                         contentDescription = "Cover"
                     }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) })
                 }
@@ -457,31 +454,27 @@ class HomePage(host: PageHost) : SettingsPage(host) {
             })
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
-                listOf("⏮" to { svc.skipPrevious() }, "⏯" to { svc.playPause() }, "⏭" to { svc.skipNext() }).forEach { (sym, act) ->
-                    addView(TextView(ctx).apply {
-                        text = sym; textSize = 22f; setTextColor(Style.TEXT); gravity = android.view.Gravity.CENTER
-                        background = Style.button(android.graphics.Color.TRANSPARENT, dp(10).toFloat())
-                        contentDescription = when (sym) { "⏮" -> "Previous"; "⏯" -> "Play or pause"; else -> "Next" }
+                listOf(Triple(LineIcon.Kind.PREV, "Previous") { svc.skipPrevious() }, Triple(LineIcon.Kind.PLAY, "Play or pause") { svc.playPause() },
+                    Triple(LineIcon.Kind.NEXT, "Next") { svc.skipNext() }).forEach { (icon, name, act) ->
+                    addView(android.widget.ImageView(ctx).apply {
+                        setImageDrawable(LineIcon(icon, Style.TEXT)); setPadding(0, dp(14), 0, dp(14))
+                        background = Style.button(android.graphics.Color.TRANSPARENT, dp(28).toFloat())
+                        contentDescription = name
                         setOnClickListener { act(); handler.postDelayed({ refreshIfOn(Page.HOME) }, 600) }
-                    }, LinearLayout.LayoutParams(0, dp(48), 1f))
+                    }, LinearLayout.LayoutParams(0, dp(56), 1f))
                 }
             })
         })
 
         // Round quick buttons, like a car app's: music, greeting, find the car, the car's numbers.
         column.addView(LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(10))
-            fun round(icon: LineIcon.Kind, label: String, action: () -> Unit) = addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL; setPadding(dp(4), dp(6), dp(4), dp(12))
+            // Just the icon, no caption (TalkBack reads the name).
+            fun round(icon: LineIcon.Kind, label: String, action: () -> Unit) = addView(android.widget.ImageView(ctx).apply {
+                setImageDrawable(LineIcon(icon, Style.TEXT, 1.6f)); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                setPadding(0, dp(16), 0, dp(16)); background = Style.button(Style.GLASS, dp(28).toFloat())
                 isClickable = true; contentDescription = label; setOnClickListener { action() }; Feel.press(this, 0.94f)
-                // Tesla-style: just the icon, no circle and no caption (the name is read out by TalkBack).
-                addView(android.widget.ImageView(ctx).apply {
-                    setImageDrawable(LineIcon(icon, Style.TEXT, 1.6f)); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                    setPadding(dp(15), dp(15), dp(15), dp(15))
-                    background = Style.button(android.graphics.Color.TRANSPARENT, dp(28).toFloat())
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, LinearLayout.LayoutParams(dp(56), dp(56)))
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }, LinearLayout.LayoutParams(0, dp(56), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
             round(LineIcon.Kind.PLAY, "Music") {
                 if (svc == null) host.toast("Allow notification access first (Setup)")
                 else { svc.startMusic("manual test button", requireCar = false); host.toast("Starting...") }
@@ -512,35 +505,35 @@ class HomePage(host: PageHost) : SettingsPage(host) {
                 isClickable = true; setOnClickListener { action() }; Feel.press(this, 0.98f)
                 background = Style.button(android.graphics.Color.TRANSPARENT, dp(Style.R_CARD).toFloat())
                 addView(android.widget.ImageView(ctx).apply {
-                    setImageDrawable(LineIcon(icon, when { warn -> Style.AMBER; accent -> Style.PRIMARY; else -> Style.TEXT2 }))
+                    setImageDrawable(LineIcon(icon, when { warn -> Style.AMBER; accent -> Style.PRIMARY; else -> Style.TEXT }))
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
                 addView(LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(TextView(ctx).apply {
-                        text = title; textSize = 18f; typeface = Ui.MEDIUM
+                        text = title; textSize = 17f; typeface = Ui.MEDIUM
                         setTextColor(if (accent) Style.PRIMARY else Style.TEXT)
                     })
                     if (sub.isNotBlank()) addView(TextView(ctx).apply {
-                        text = sub; textSize = 13f; setTextColor(if (warn) Style.AMBER else Style.TEXT2); maxLines = 2
+                        text = sub; textSize = 14f; setTextColor(if (warn) Style.AMBER else Style.SOFT); maxLines = 2
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                addView(TextView(ctx).apply { text = "›"; textSize = 20f; setTextColor(Style.TEXT2); alpha = 0.6f; setPadding(dp(8), 0, 0, 0) })
+                addView(Ui.icon(ctx, LineIcon.Kind.CHEVRON, 16).apply { alpha = 0.6f }, LinearLayout.LayoutParams(dp(16), dp(16)))
             })
         }
         // Drive Mode without the 3D car (switched off, or a photo instead): a row to open it.
         if (homeStage !is DriveCar3DView || !prefs.showTurntable || top !is DriveCar3DView)
             row(LineIcon.Kind.CAR, "Drive Mode", "Big buttons and live car data for the drive", accent = true) { openDriveMode() }
         if (prefs.obdEnabled) row(LineIcon.Kind.CHART, "Car stats", when {
-            car != null && com.daand.drivemusic.obd.LastReading.worthKeeping(car) -> "Live" + CarScreen.volts(car.volts).let { if (it == "–") "" else "  ·  $it" }
-            saved != null -> com.daand.drivemusic.obd.LastReading.glance(saved).take(2).joinToString("  ·  ") { it.second.substringBefore(" (") } +
-                "  ·  " + com.daand.drivemusic.obd.LastReading.ago(System.currentTimeMillis() - saved.snapshot.at)
+            car != null && com.daand.drivemusic.obd.LastReading.worthKeeping(car) -> "Live" + CarScreen.volts(car.volts).let { if (it == "–") "" else " · $it" }
+            saved != null -> com.daand.drivemusic.obd.LastReading.glance(saved).take(2).joinToString(" · ") { it.second.substringBefore(" (") } +
+                " · " + com.daand.drivemusic.obd.LastReading.ago(System.currentTimeMillis() - saved.snapshot.at)
             else -> "After your next drive with the adapter"
         }) { host.go(Page.STATS) }
         val lastMins = Regex("""- (\d+) min""").find(prefs.lastDrive)?.groupValues?.get(1)
         row(LineIcon.Kind.CLOCK, "Last drive", when (lastMins) { null -> "No drives yet"; "0" -> "Under a minute"; else -> "$lastMins min" } +
-            obd.trip.takeIf { !driving && it.km >= 0.1 }?.let { "  ·  %.1f km".format(java.util.Locale.ROOT, it.km) }.orEmpty()) { lastDriveDetails() }
+            obd.trip.takeIf { !driving && it.km >= 0.1 }?.let { " · %.1f km".format(java.util.Locale.ROOT, it.km) }.orEmpty()) { lastDriveDetails() }
         val spot = Parking.spot(ctx)
         row(LineIcon.Kind.PIN, "Location", spot?.let { "Parked " + CarScreen.since(it.time, System.currentTimeMillis()) }
             ?: if (prefs.rememberParking) "Saved when you next park" else "Not remembered - tap to turn on") { whereIsMyCar() }
@@ -553,7 +546,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         // Back from Drive Mode: the car is already in place; everything around it fades back in.
         if (returningFromDriveMode && Motion.enabled) {
             returningFromDriveMode = false
-            for (i in 0 until column.childCount) column.getChildAt(i).takeIf { it !== top }?.let { v ->
+            (listOfNotNull(hero) + column).flatMap { g -> (0 until g.childCount).map { g.getChildAt(it) } }.filter { it !== top }.forEach { v ->
                 v.alpha = 0f; v.animate().alpha(1f).setStartDelay(60).setDuration(320).start()
             }
         }
@@ -576,6 +569,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         if (!Motion.enabled || car == null || rect == null) { ctx.startActivity(intent); return }
         if (openingDriveMode) return
         openingDriveMode = true
+        if (car.showRoad) Motion.play(180, update = { car.worldShown = 1f - it }, end = { car.worldShown = 0f })
         val column = car.parent as? android.view.ViewGroup
         column?.let { c -> for (i in 0 until c.childCount) c.getChildAt(i).takeIf { it !== car }?.animate()?.alpha(0f)?.setDuration(180)?.start() }
         for (i in 0 until root.childCount) root.getChildAt(i).takeIf { it !== column }?.animate()?.alpha(0f)?.setDuration(180)?.start()
@@ -593,7 +587,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
     private var homeStage: CarStage? = null
 
     private fun homeCar(): CarStage = homeStage ?: (
-        if (Car3DView.frameNames(ctx).size >= Car3D.MIN_FRAMES) DriveCar3DView(ctx).apply { showLabels = false; topInset = 0 }
+        if (Car3DView.frameNames(ctx).size >= Car3D.MIN_FRAMES) DriveCar3DView(ctx).apply { atHome = true }
         else CarStage.create(ctx)
     ).also { homeStage = it }
 

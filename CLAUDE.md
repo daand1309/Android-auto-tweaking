@@ -207,6 +207,12 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   clues and isn't right after a play is the owner's (steering wheel, the music app): `DriveBrain.onConfirmedPause` sets `userPausedViaUi`, cleared
   by the next PLAYING or a new drive. YouTube Music's own stops say STOPPED / ERROR or are back within ~1 s (76 stops, 8-22 Dec) and are still
   undone. In tests a stop "by itself" is STATE_STOPPED. Not told apart: "Hey Google, pause" and a pause while a voice talks. "Looks deliberate" is gone.
+- **The look is written down in `docs/DESIGN.md`** (light, words, sizes, layers, Home, Trips): read it before touching a screen. Built 22 Dec 2026:
+  `core/drive/Daylight` (sun height -> every colour outside), `drive/Outside` + `SkyDrawable`, `drive/scene/SkyLayer`, font Hanken Grotesk, houses and
+  trees in one mesh (`Buildings3D`), Drive Mode's scene behind the pages (`CarTab.stage` / `window` / `strip`), Home on the same scene (`atHome`), Trips
+  with the last drive's speed line (`Trip.speeds` -> `TripRecord.speeds`, newest drive only). `LookPreview` draws the real screens on this machine (`-Ppreview`).
+  `[no release]` in a commit's body = CI without a release. Editing `.github/workflows` while an older build still runs makes that build's release
+  fail with 403 (seen with 1.526): the next one from the tip goes through.
 - **Look chosen: 1, "Outside"** (22 Dec 2026): the real sky behind everything, no cards. Rust trial on the phone: 60 fps held and let go; its real cost per frame is measured from the version after 1.525 on (CPU time of its thread, GPU timer).
 - Android reported animations off on the owner's phone (20:13, 22 Dec), the owner says they are on: the log now adds the animator scale and power saving.
 - After the Assistant's last sound the app waits 10 s before pressing play (`ASSISTANT_QUIET_MS`); a tapped answer cuts the question short.

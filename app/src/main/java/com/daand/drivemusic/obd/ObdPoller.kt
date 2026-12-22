@@ -491,7 +491,7 @@ object ObdPoller {
         val price = appCtx?.let { c -> runCatching { Prefs(c).fuelPriceForCosts }.getOrDefault(0.0) } ?: 0.0
         return TripRecord(t.startedAt,
             ((t.drivingSeconds + t.idleSeconds) / 60).toInt(), t.km, t.litres,
-            t.score(), t.maxCoolant, latest?.codes ?: emptyList(), t.health.sample(), price = price)
+            t.score(), t.maxCoolant, latest?.codes ?: emptyList(), t.health.sample(), price = price, speeds = t.speeds.toList())
     }
 
     /** The drive is over: keep it for the Trips page and tell the phone (a quiet notification). */

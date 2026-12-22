@@ -21,6 +21,5 @@ class ThemesPage(host: PageHost) : SettingsPage(host) {
         switch("Animations (launch, pages, power-up sweep)", prefs.animations) {
             prefs.animations = it; Motion.enabled = it; host.refresh()
         }
-        text("The Drive Mode intro has its own switch under Drive Mode.")
     }
 }

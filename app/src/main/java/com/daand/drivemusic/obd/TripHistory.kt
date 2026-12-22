@@ -16,6 +16,8 @@ data class TripRecord(
     /** Which scoring rules [score] was made with (1 = before 17 Nov 2026: hard moments only). Scores of
      *  different versions aren't comparable - see [TripHistory.averageScore]. */
     val scoreVersion: Int = Trip.SCORE_VERSION,
+    /** The speed through the drive ([Trip.speeds]); only the newest drive keeps it. */
+    val speeds: List<Int> = emptyList(),
 ) {
     val per100: Double? get() = if (km >= 1 && litres > 0) litres / km * 100 else null
 
@@ -35,11 +37,12 @@ object TripHistory {
     private const val MAX = 500
 
     fun toJson(list: List<TripRecord>): String = JSONArray().apply {
-        list.takeLast(MAX).forEach { t ->
+        list.takeLast(MAX).forEachIndexed { i, t ->
             put(JSONObject().put("at", t.at).put("min", t.minutes).put("km", t.km).put("l", t.litres)
                 .put("score", t.score ?: -1).put("maxC", t.maxCoolant ?: -999).put("codes", t.codes.joinToString(","))
                 .put("p", t.price).put("sv", t.scoreVersion)
-                .apply { t.health?.takeIf { !it.isEmpty }?.let { put("h", it.toJson()) } })
+                .apply { t.health?.takeIf { !it.isEmpty }?.let { put("h", it.toJson()) } }
+                .apply { if (t.speeds.isNotEmpty() && i == minOf(list.size, MAX) - 1) put("v", t.speeds.joinToString(",")) })
         }
     }.toString()
 
@@ -52,7 +55,7 @@ object TripHistory {
                 o.optInt("score", -1).takeIf { it in 0..100 }, o.optInt("maxC", -999).takeIf { it > -100 },
                 o.optString("codes").split(',').filter { it.isNotBlank() }, HealthSample.fromJson(o.optJSONObject("h")),
                 o.optDouble("p", 0.0).takeIf { it.isFinite() && it in 0.0..20.0 } ?: 0.0,
-                o.optInt("sv", 1))
+                o.optInt("sv", 1), o.optString("v").split(',').mapNotNull { it.toIntOrNull()?.takeIf { v -> v in 0..300 } }.take(Trip.MAX_SPEEDS))
         }
     } catch (e: Exception) { emptyList() }
 

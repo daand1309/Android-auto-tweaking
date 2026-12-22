@@ -60,6 +60,12 @@ open class PageKit(val host: PageHost) {
     /** A view that stands on its own (a warning, a big button): closes the current card. */
     fun addCard(v: View) { group = null; root.addView(v) }
 
+    /** A view [h] px high up to the screen's edges, through the page's margins (the first on a page: up behind the clock too). */
+    fun addBleed(v: View, h: Int) {
+        v.tag = BLEED
+        group = null; root.addView(v, LinearLayout.LayoutParams(-1, h)); fitBleeds(root)
+    }
+
     /**
      * Explanation text. Inside a card it becomes the card's footnote; long ones fold to their first
      * sentence + "More ›" (tap to read it all, tap again to fold).
@@ -230,7 +236,7 @@ open class PageKit(val host: PageHost) {
             }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(4) })
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(TextView(ctx).apply { text = host.page.title; Ui.title(this, 24f) })
+                addView(TextView(ctx).apply { text = host.page.title; Ui.title(this, 28f) })
                 if (f != null) addView(TextView(ctx).apply {
                     text = state ?: host.featureState(f.id); textSize = 13f; setTextColor(Style.TEXT2)
                 })
@@ -452,4 +458,15 @@ open class PageKit(val host: PageHost) {
         }
     }
 
+
+    companion object {
+        private const val BLEED = "bleed"
+
+        /** The page's margins changed (clock, camera hole, turned): the [addBleed] views reach through the new ones. */
+        fun fitBleeds(root: LinearLayout) {
+            for (i in 0 until root.childCount) root.getChildAt(i).takeIf { it.tag == BLEED }?.let { v ->
+                v.layoutParams = (v.layoutParams as LinearLayout.LayoutParams).apply { setMargins(-root.paddingLeft, if (i == 0) -root.paddingTop else topMargin, -root.paddingRight, bottomMargin) }
+            }
+        }
+    }
 }

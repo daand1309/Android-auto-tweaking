@@ -4,6 +4,7 @@ import com.daand.drivemusic.obd.TripRecord
 import com.daand.drivemusic.obd.TripStats
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDateTime
@@ -47,5 +48,14 @@ class TripStatsTest {
         assertEquals(500, TripStats.scaleTop(412.0))
         assertEquals(1000, TripStats.scaleTop(1000.0))
         assertEquals(15000, TripStats.scaleTop(12000.0))
+    }
+
+    /** The Trips page's line: evenly spaced, never too many, from the first metre to the last. */
+    @Test fun aLongDriveKeepsItsSpeedsEvenlySpaced() {
+        val t = com.daand.drivemusic.obd.Trip()
+        for (i in 0..7_200) t.add(com.daand.drivemusic.obd.CarSnapshot(i * 1_000L, rpm = 2000, speedKmh = i / 60))   // two hours, 0 to 120
+        assertTrue("${t.speeds.size}", t.speeds.size in 180..359)
+        assertEquals(0, t.speeds.first()); assertTrue(t.speeds.last() >= 119)
+        assertTrue("in even steps", t.speeds.zipWithNext().all { (a, b) -> b - a in 0..1 })
     }
 }

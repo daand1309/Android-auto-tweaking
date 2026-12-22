@@ -76,7 +76,7 @@ android {
             test.dependsOn(syncRobolectricRuntime)
             test.systemProperty("robolectric.offline", "true")
             test.systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
-            for (k in listOf("preview", "maps", "shots")) project.findProperty(k)?.let { test.systemProperty(k, it) }
+            for (k in listOf("preview", "maps", "shots", "photo")) project.findProperty(k)?.let { test.systemProperty(k, it) }
             if (!project.hasProperty("preview")) test.exclude("**/LookPreview*")   // really draws: needs the runtime left out below
         }
     }

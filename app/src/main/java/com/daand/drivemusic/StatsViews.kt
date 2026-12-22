@@ -12,42 +12,40 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /*
- * The Trips page's stats header, drawn like a car maker's stats screen: a thin ring around one big number,
+ * The Trips page's stats header, drawn like a car maker's stats screen: the drive's speed as one line,
  * the week as a row of days (a tick where you drove), and the km per month as rounded bars. Only drawn;
  * the numbers come from obd.TripStats (tested).
  */
 
-/** A ring filled to [value] of 100, the number big and thin in the middle. Null = an empty ring and "–". */
-class ScoreRingView(context: Context) : View(context) {
-    var value: Int? = null
-        set(v) { field = v; contentDescription = v?.let { "Driving score $it of 100" } ?: "No driving score yet"; invalidate() }
+/** The last drive's speed from start to end: one white line across the screen, a glow under it, the highest speed at its top. */
+class SpeedLineView(context: Context) : View(context) {
+    var speeds: List<Int> = emptyList()
+        set(v) { field = v; contentDescription = "Speed during the last drive, at most ${v.maxOrNull() ?: 0} km/h"; invalidate() }
+    var dutch = false
     private val d = resources.displayMetrics.density
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = 0xFF3A3B3E.toInt() }
-    private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
-    private val number = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Style.TEXT; textAlign = Paint.Align.CENTER; typeface = Ui.LIGHT
-        fontFeatureSettings = Style.TABULAR
-    }
-    private val r = RectF()
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * d; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND; color = Style.TEXT }
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Style.TEXT; typeface = Ui.MEDIUM; textSize = 14f * resources.displayMetrics.scaledDensity }
+    private val path = Path()
 
-    override fun onMeasure(w: Int, h: Int) {
-        val size = MeasureSpec.getSize(w)
-        setMeasuredDimension(size, size)
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        glow.shader = android.graphics.LinearGradient(0f, 34 * d, 0f, h.toFloat(), 0x59FFFFFF, 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP)
     }
 
     override fun onDraw(canvas: Canvas) {
-        val stroke = 7 * d
-        track.strokeWidth = stroke; arc.strokeWidth = stroke
-        r.set(stroke, stroke, width - stroke, height - stroke)
-        canvas.drawArc(r, 0f, 360f, false, track)
-        val v = value
-        if (v != null && v > 0) {
-            arc.color = Style.PRIMARY
-            // From the bottom, round clockwise: the gap of a ring that isn't full yet sits at the bottom.
-            canvas.drawArc(r, 90f, 360f * v.coerceIn(0, 100) / 100f, false, arc)
-        }
-        number.textSize = width * 0.30f
-        canvas.drawText(v?.toString() ?: "–", width / 2f, height / 2f - (number.descent() + number.ascent()) / 2, number)
+        val top = speeds.maxOrNull()?.takeIf { it > 0 && speeds.size > 1 } ?: return
+        val up = 34 * d; val foot = height - 2 * d
+        fun x(i: Int) = width * i / (speeds.size - 1f)
+        fun y(v: Int) = foot - (foot - up) * v / top
+        path.rewind(); path.moveTo(0f, y(speeds[0]))
+        // Rounded: every reading is a bend's control point, the curve runs through the middles.
+        for (i in 1 until speeds.size) path.quadTo(x(i - 1), y(speeds[i - 1]), (x(i - 1) + x(i)) / 2, (y(speeds[i - 1]) + y(speeds[i])) / 2)
+        path.lineTo(width.toFloat(), y(speeds.last()))
+        canvas.drawPath(path, line)
+        path.lineTo(width.toFloat(), height.toFloat()); path.lineTo(0f, height.toFloat()); path.close()
+        canvas.drawPath(path, glow)
+        val t = "$top km/" + if (dutch) "u" else "h"; val w = label.measureText(t)
+        canvas.drawText(t, (x(speeds.indexOf(top)) - w / 2).coerceIn(24 * d, width - w - 24 * d), up - 12 * d, label)
     }
 }
 
@@ -62,7 +60,7 @@ class WeekDotsView(context: Context) : View(context) {
     private val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = 0xFFFFFFFF.toInt()
     }
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Style.TEXT2; textAlign = Paint.Align.CENTER }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Style.SOFT; textAlign = Paint.Align.CENTER; typeface = Ui.MEDIUM }
     private val path = Path()
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (78 * d).toInt())
@@ -120,8 +118,8 @@ class MonthBarsView(context: Context) : View(context) {
         style = Paint.Style.STROKE; color = 0xFF2C2D30.toInt(); pathEffect = DashPathEffect(floatArrayOf(4f, 4f), 0f)
     }
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val axis = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Style.TEXT2; textAlign = Paint.Align.RIGHT }
-    private val month = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val axis = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Style.SOFT; textAlign = Paint.Align.RIGHT; typeface = Ui.MEDIUM }
+    private val month = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Ui.MEDIUM }
     private val chip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF2C2D30.toInt() }
     private val chipText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Style.TEXT; textAlign = Paint.Align.CENTER; typeface = Ui.MEDIUM

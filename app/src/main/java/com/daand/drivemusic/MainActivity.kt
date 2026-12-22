@@ -71,6 +71,7 @@ class MainActivity : Activity(), PageHost {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(kit.dp(16), kit.dp(20), kit.dp(16), kit.dp(40))
+            clipToPadding = false
         }
         // The home search box must not grab focus (and the keyboard, and scroll the page to it) on open.
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
@@ -104,7 +105,8 @@ class MainActivity : Activity(), PageHost {
         }
         // With the phone's animations off Android shows no launch animation at all: play our own.
         if (savedInstanceState == null && prefs.animations && !android.animation.ValueAnimator.areAnimatorsEnabled()) playLaunchIntro()
-        window.statusBarColor = Style.BG
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)   // the sky goes on behind the clock
         window.navigationBarColor = Style.BG
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { handleBack() }
@@ -119,6 +121,7 @@ class MainActivity : Activity(), PageHost {
             // into view (home search results sat hidden behind the keyboard).
             val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom
             root.setPadding(kit.dp(16) + bars.left, kit.dp(16) + bars.top, kit.dp(16) + bars.right, kit.dp(40) + maxOf(bars.bottom, ime))
+            com.daand.drivemusic.ui.pages.PageKit.fitBleeds(root)
             if (ime > 0) homePage.keyboardOpened()
             insets
         }
@@ -241,6 +244,7 @@ class MainActivity : Activity(), PageHost {
         if (page != Page.VOICE) voicePage.releaseVoiceEngine()
         val y = scroll.scrollY  // keep scroll position when re-drawing after a button tap
         root.removeAllViews()
+        root.background = com.daand.drivemusic.drive.SkyDrawable(Style.BG, kit.dp(when (page) { Page.HOME -> 330; Page.TRIPS -> 470; else -> 260 }), haze = page == Page.HOME || page == Page.TRIPS)
         if (page != Page.HOME) homePage.leaveHome()
         when (page) {
             Page.HOME -> { lastHomeSignature = homePage.signature(); homePage.render() }
