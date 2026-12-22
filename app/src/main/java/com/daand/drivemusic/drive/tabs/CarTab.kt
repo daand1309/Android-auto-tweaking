@@ -199,7 +199,10 @@ internal class CarTab(private val a: DriveModeActivity) {
         }
     }
 
+    private var hero: View? = null
+
     private fun speedHero(size: Int): View = speedNumber(size, 17f).also {
+        hero = it
         carValues["speed"] = it.getChildAt(0) as TextView
         tileRows += it
     }
@@ -217,7 +220,7 @@ internal class CarTab(private val a: DriveModeActivity) {
                     if (kit.wide) {
                         gravity = Gravity.CENTER_VERTICAL
                         addView(name, LinearLayout.LayoutParams(0, -2, 1f)); addView(value)
-                    } else { orientation = LinearLayout.VERTICAL; addView(name); addView(value, LinearLayout.LayoutParams(-2, -2).apply { topMargin = kit.dp(2) }) }
+                    } else { orientation = LinearLayout.VERTICAL; addView(name, LinearLayout.LayoutParams(-2, -2)); addView(value, LinearLayout.LayoutParams(-2, -2).apply { topMargin = kit.dp(2) }) }
                 }, if (kit.wide) LinearLayout.LayoutParams(-1, kit.dp(if (of.size > 3) 34 else 42))
                     else if (i < of.size - 1) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-2, -2))
             }
@@ -305,6 +308,8 @@ internal class CarTab(private val a: DriveModeActivity) {
             val vis = if (t.isEmpty()) View.GONE else View.VISIBLE
             if (sub.visibility != vis) sub.visibility = vis
         }
+        // No speed known: nothing there, rather than a dash as wide as the numbers are tall.
+        hero?.alpha = if (v["speed"] == null) 0f else 1f
         for ((key, tv) in carValues) {
             var (text, color) = v[key] ?: ("—" to null)
             carUnits[key]?.let { u ->

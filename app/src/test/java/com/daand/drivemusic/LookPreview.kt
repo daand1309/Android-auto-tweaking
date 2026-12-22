@@ -25,6 +25,14 @@ import java.util.concurrent.TimeUnit
 class LookPreview {
     private val out = System.getProperty("preview")
 
+    /** What a picture's name starts with: "big" text, "nl" = Dutch, "black" theme. */
+    private fun dress(name: String, p: Prefs) {
+        RuntimeEnvironment.setFontScale(if (name.startsWith("big")) 1.5f else 1f)
+        p.greetingDutch = name.startsWith("nl")
+        p.theme = if (name.startsWith("black")) "midnight" else Style.THEME_RED
+        Style.apply(p.theme)
+    }
+
     @Test fun driveMode() {
         val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
         File(System.getProperty("maps")!!).listFiles()!!.filter { it.name.endsWith("-nl.bin") }.forEach {
@@ -40,7 +48,10 @@ class LookPreview {
             val (name, s, way, tab) = shot.trim().split(" ")
             p.realRoad = !name.startsWith("nomap")
             RuntimeEnvironment.setQualifiers(if (way == "land") "w891dp-h411dp-land-420dpi" else "w411dp-h891dp-port-420dpi")
-            val c = Robolectric.buildActivity(DriveModeActivity::class.java, Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, true)).setup()
+            dress(name, p)
+            // "off": really parked, no demo, the car switched off.
+            p.obdEnabled = true
+            val c = Robolectric.buildActivity(DriveModeActivity::class.java, Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, !name.startsWith("off"))).setup()
             val a = c.get()
             val root = a.window.decorView
             while (root.width == 0) ShadowLooper.idleMainLooper(33, TimeUnit.MILLISECONDS)
@@ -50,7 +61,7 @@ class LookPreview {
                 root.draw(Canvas(b))
             }
             run(20)
-            DemoDrive.jumpTo((s.toFloat() * 1000).toLong() - 5_000)
+            if (!name.startsWith("off")) DemoDrive.jumpTo((s.toFloat() * 1000).toLong() - 5_000)
             a.pagerForTest().goTo(tab.toInt(), animate = false)
             run(150)
             File(out!!, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -69,12 +80,9 @@ class LookPreview {
         for (shot in System.getProperty("shots")!!.split(",")) {
             val (name, hour, way, page) = shot.trim().split(" ")
             RuntimeEnvironment.setQualifiers(if (way == "land") "w891dp-h411dp-land-420dpi" else "w411dp-h891dp-port-420dpi")
-            // What a name starts with: "big" text, "nl", "black" theme, "flat" = no 3D car, "photo" = your own picture.
-            RuntimeEnvironment.setFontScale(if (name.startsWith("big")) 1.5f else 1f)
-            p.greetingDutch = name.startsWith("nl"); p.showTurntable = !name.startsWith("flat")
-            p.theme = if (name.startsWith("black")) "midnight" else Style.THEME_RED
-            Style.apply(p.theme)
-            // "photo": your own car picture (any picture given with -Dphoto) instead of the 3D car.
+            dress(name, p)
+            p.showTurntable = !name.startsWith("flat")   // no 3D car
+            // "photo": your own car picture (-Pphoto=<any picture>) instead of the 3D car.
             IntroImage.clear(ctx, IntroImage.HERO); p.preferOwnPhoto = name.startsWith("photo")
             System.getProperty("photo")?.takeIf { name.startsWith("photo") }?.let { File(it).copyTo(IntroImage.file(ctx, IntroImage.HERO), overwrite = true) }
             val noon = java.time.LocalDate.of(2026, 12, 22).atTime(hour.toInt(), 30).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
