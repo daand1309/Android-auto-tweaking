@@ -211,6 +211,8 @@ internal class CarTab(private val a: DriveModeActivity) {
     /** Engine, fuel now and range; a tap shows the other four, another tap these again. */
     private fun numbers(): View {
         val dutch = Prefs(a).greetingDutch
+        // On its side: name and value on one line, but not on a small screen (the name was cut to two letters there).
+        val beside = kit.wide && a.resources.configuration.screenWidthDp >= 720
         fun set(vararg of: Pair<String, String>) = LinearLayout(a).apply {
             orientation = if (kit.wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             of.forEachIndexed { i, (key, label) ->
@@ -219,11 +221,11 @@ internal class CarTab(private val a: DriveModeActivity) {
                 carValues[key] = value.getChildAt(0) as TextView; carUnits[key] = value.getChildAt(1) as TextView
                 val name = TextView(a).apply { text = label; textSize = 14f; setTextColor(Style.SOFT); maxLines = 1 }.also { carLabels[key] = it }
                 addView(LinearLayout(a).apply {
-                    if (kit.wide) {
+                    if (beside) {
                         gravity = Gravity.CENTER_VERTICAL
                         addView(name, LinearLayout.LayoutParams(0, -2, 1f)); addView(value)
                     } else { orientation = LinearLayout.VERTICAL; addView(name, LinearLayout.LayoutParams(-2, -2)); addView(value, LinearLayout.LayoutParams(-2, -2).apply { topMargin = kit.dp(2) }) }
-                }, if (kit.wide) LinearLayout.LayoutParams(-1, kit.dp(if (of.size > 3) 34 else 42))
+                }, if (kit.wide) LinearLayout.LayoutParams(-1, if (beside) kit.dp(if (of.size > 3) 34 else 42) else -2)
                     // Equal parts, so nothing shifts when a number grows; on a tight screen each gets what it needs first.
                     else if (i < of.size - 1) LinearLayout.LayoutParams(if (kit.tight) -2 else 0, -2, 1f) else LinearLayout.LayoutParams(-2, -2))
             }

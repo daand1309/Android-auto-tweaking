@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.get
 import androidx.core.graphics.scale
+import androidx.core.view.isVisible
 import com.daand.drivemusic.*
 
 /** The Music tab: the song card (cover, title, progress), the transport buttons, like / radio switch / dislike / more. */
@@ -52,7 +53,7 @@ internal class MusicTab(private val a: DriveModeActivity) {
         // The line, its times under it, and between the times one small line about the car or the last tap.
         val line = android.widget.FrameLayout(a).apply {
             addView(songBar, -1, -1)
-            addView(status, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { marginStart = kit.dp(52); marginEnd = kit.dp(52) })
+            addView(status, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         }
 
         // The same three buttons for whatever is playing: songs for YouTube Music, stations for the radio.
@@ -190,6 +191,9 @@ internal class MusicTab(private val a: DriveModeActivity) {
             tint(shownArt)
         }
         status.text = statusText2
+        // Between the song's two times only when there are times: else a longer line was cut off on a narrow phone.
+        val room = if (::songBar.isInitialized && songBar.isVisible) kit.dp(52) else 0
+        (status.layoutParams as android.widget.FrameLayout.LayoutParams).let { if (it.leftMargin != room) { it.leftMargin = room; it.rightMargin = room; status.layoutParams = it } }
         val icon = if (playing) R.drawable.ic_pause else R.drawable.ic_play
         if (playBtn.tag != icon) { if (playBtn.tag != null) Motion.pop(playBtn); playBtn.tag = icon }
         playBtn.setImageResource(icon)

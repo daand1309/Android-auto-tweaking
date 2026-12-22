@@ -83,7 +83,7 @@ internal class DriveKit(private val ctx: Activity) {
         }, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
         if (sub.isNotBlank()) addView(TextView(ctx).apply {
             text = sub; setTextColor(if (selected) Style.GREEN else Style.SOFT); textSize = if (wide) 12f else 13f; gravity = Gravity.CENTER
-            maxLines = if (wide) 1 else 2; ellipsize = android.text.TextUtils.TruncateAt.END; fontFeatureSettings = Style.TABULAR
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; fontFeatureSettings = Style.TABULAR
         })
         if (onClick != null) { setOnClickListener { onClick() }; Feel.press(this, 0.97f) }
         contentDescription = "$label. $sub"

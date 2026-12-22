@@ -74,7 +74,7 @@ class ChipsLayer(v: DriveCar3DView) : SceneLayer(v) {
         signRing.strokeWidth = (if (over) 7.5f else 5.5f) * d
         canvas.drawCircle(cx, cy, r - signRing.strokeWidth / 2, signRing)
         signText.alpha = a
-        signText.textSize = (if (limitKmh >= 100) 18f else 22f) * resources.displayMetrics.scaledDensity
+        signText.textSize = (if (limitKmh >= 100) 18f else 22f) * d   // the sign is a fixed size: larger text ran into its ring
         canvas.drawText(limitKmh.toString(), cx, cy - (signText.ascent() + signText.descent()) / 2, signText)
     }
     private val wide get() = width > height
