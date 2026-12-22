@@ -6,7 +6,6 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.view.View
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -26,7 +25,7 @@ class ScoreRingView(context: Context) : View(context) {
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = 0xFF3A3B3E.toInt() }
     private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val number = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Style.TEXT; textAlign = Paint.Align.CENTER; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        color = Style.TEXT; textAlign = Paint.Align.CENTER; typeface = Ui.LIGHT
         fontFeatureSettings = Style.TABULAR
     }
     private val r = RectF()
@@ -125,7 +124,7 @@ class MonthBarsView(context: Context) : View(context) {
     private val month = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val chip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF2C2D30.toInt() }
     private val chipText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Style.TEXT; textAlign = Paint.Align.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        color = Style.TEXT; textAlign = Paint.Align.CENTER; typeface = Ui.MEDIUM
         fontFeatureSettings = Style.TABULAR
     }
 

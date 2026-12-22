@@ -76,6 +76,8 @@ android {
             test.dependsOn(syncRobolectricRuntime)
             test.systemProperty("robolectric.offline", "true")
             test.systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
+            for (k in listOf("preview", "maps", "shots")) project.findProperty(k)?.let { test.systemProperty(k, it) }
+            if (!project.hasProperty("preview")) test.exclude("**/LookPreview*")   // really draws: needs the runtime left out below
         }
     }
     // New lint issues fail the build; the ones already there are recorded in lint-baseline.xml.
@@ -100,8 +102,8 @@ dependencies {
     testImplementation(testFixtures(project(":core")))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     testImplementation("org.robolectric:robolectric:4.14.1") {
-        // Large native runtime only needed for SQLite/graphics tests; we use legacy mode instead.
-        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
+        // Large native runtime only needed to really draw (LookPreview: -Ppreview=<folder>); the tests use legacy mode instead.
+        if (!project.hasProperty("preview")) exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
     }
     testImplementation("androidx.test:core:1.6.1")
     // Android 15 runtime used by Robolectric (matches targetSdk 35).

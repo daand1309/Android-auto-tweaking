@@ -4,13 +4,13 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import com.daand.drivemusic.DriveCar
-import com.daand.drivemusic.DriveCar3DView.Companion.BAY_LINE_COLOR
 import com.daand.drivemusic.DriveCar3DView
+import com.daand.drivemusic.drive.Tint
 
 /** The parking bay on the ground: tarmac and painted lines that slide back as the car drives off. */
 class BayLayer(v: DriveCar3DView) : SceneLayer(v) {
-    private val bayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BAY_LINE_COLOR }
-    private val bayGround = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E2227.toInt() }
+    private val bayPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bayGround = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bayQuad = FloatArray(8)
     private val bayPts = floatArrayOf(-1.9f, 0f, 1.9f, 0f, 1.9f, 0f, -1.9f, 0f)   // y set per frame: no allocation
     /**
@@ -22,11 +22,12 @@ class BayLayer(v: DriveCar3DView) : SceneLayer(v) {
         val orx = dst.width() * 0.62f / zoomNow; val ory = dst.height() * 0.75f / zoomNow
         val layer = canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory), minOf(width.toFloat(), ocx + orx),
             minOf(height.toFloat(), ocy + ory), (alpha * 255).toInt())
+        bayGround.color = v.light[Tint.PARKING]
         val off = v.bayOffset.coerceAtLeast(0f)
         // The tarmac round the bays (it moves with them, so the ground itself is seen to slide away).
         bayPts[1] = DriveCar.BAY_FRONT - 0.5f + off; bayPts[3] = bayPts[1]; bayPts[5] = DriveCar.BAY_BACK + 0.6f + off; bayPts[7] = bayPts[5]
         kit.groundPath(g, frame, dst, bayPts)?.let { canvas.drawPath(it, bayGround) }
-        bayPaint.color = v.eggs.rainbowNow() ?: BAY_LINE_COLOR
+        bayPaint.color = v.eggs.rainbowNow() ?: v.light[Tint.LINE]
         val hw = DriveCar.BAY_LINE / 2
         for (l in DriveCar.bayLines(off)) {
             // Each line as a strip on the ground, so it narrows into the distance like a painted line does.

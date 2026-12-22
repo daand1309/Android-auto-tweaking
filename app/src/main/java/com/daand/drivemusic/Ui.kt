@@ -19,8 +19,17 @@ import android.widget.TextView
  * - Shapes: cards [Style.SURFACE] with [Style.R_CARD] corners; no outlines.
  */
 object Ui {
-    val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    val LIGHT: Typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+    /** Hanken Grotesk (res/font, one file with every weight; its digits are all the same width). The phone's own until [load]. */
+    var MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); private set
+    var LIGHT: Typeface = Typeface.create("sans-serif-light", Typeface.NORMAL); private set
+
+    /** Once, at the app's start. */
+    fun load(c: Context) = quietly("the font") {
+        fun weight(w: Int): Typeface = Typeface.CustomFallbackBuilder(android.graphics.fonts.FontFamily.Builder(
+            android.graphics.fonts.Font.Builder(c.resources, R.font.hanken_grotesk).setFontVariationSettings("'wght' $w").build()).build())
+            .setSystemFallback("sans-serif").build()
+        MEDIUM = weight(560); LIGHT = weight(300)
+    }
     /** The main action's fill: near-white, with dark text on it. */
     const val MAIN_BG = 0xFFE9E9EB.toInt()
     /** Text for a "delete / clear" kind of action: a soft red, on a dark button. */

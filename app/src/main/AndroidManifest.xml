@@ -130,7 +130,7 @@
             android:label="Drive mode"
             android:configChanges="uiMode|keyboard|keyboardHidden|navigation"
             android:screenOrientation="fullUser"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+            android:theme="@style/Theme.DriveMode" />
 
         <activity
             android:name=".DiagnosticsActivity"

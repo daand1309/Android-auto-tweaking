@@ -38,6 +38,7 @@ object CarDash {
         if (rangeKm != null) out["load"] = "≈ $rangeKm km" to (if (rangeKm < 60) HOT else null)
         else if (throttle != null || load != null) out["load"] = listOfNotNull(throttle?.let { "$it%" }, load?.let { "$it%" }).joinToString(" · ") to null
         val outside = s.ambientC
+        outside?.let { out["outside"] = "$it °C" to (if (it <= 3) COLD else null) }
         val intake = s.extra[0x0F]?.let { Math.round(it).toInt() }
         if (outside != null || intake != null) out["temps"] = listOfNotNull(outside?.let { "$it°" }, intake?.let { "$it°" }).joinToString(" · ") to
             (if ((outside ?: 99) <= 3) COLD else null)

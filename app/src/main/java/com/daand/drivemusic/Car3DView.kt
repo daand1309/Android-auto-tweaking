@@ -299,12 +299,28 @@ open class Car3DView(context: Context) : CarStage(context) {
     /** Half a turn in memory, a quarter while parked for a while (the car stays put; the frames are decoded again when it moves). */
     fun cacheSmall(small: Boolean) { val n = if (small) Car3D.CACHE_FRAMES / 2 else Car3D.CACHE_FRAMES; if (cache.maxSize() != n) cache.resize(n) }
 
-    /** Where a [bw] x [bh] frame is drawn in this view (fitted, centred, standing on the bottom less [bottomRoom]). */
+    /**
+     * Where a [bw] x [bh] frame is drawn in this view (fitted, centred, standing on the bottom less [bottomRoom]) - or, on
+     * the way from or to the home screen, that far towards where the car stands there ([flyTo], [flown] 1 = there).
+     */
     private fun imageRect(bw: Int, bh: Int, out: RectF) {
         val area = RectF(0f, topInset.toFloat(), width.toFloat(), height * (1 - bottomRoom))
         val scale = minOf(area.width() / bw, area.height() / bh) * zoomNow
         val w = bw * scale; val h = bh * scale
         out.set(area.centerX() - w / 2, area.bottom - h, area.centerX() + w / 2, area.bottom)
+        val to = there ?: return
+        fun mix(a: Float, b: Float) = a + (b - a) * flown
+        out.set(mix(out.left, to.left), mix(out.top, to.top), mix(out.right, to.right), mix(out.bottom, to.bottom))
+    }
+
+    private var there: RectF? = null
+    /** 1 = the car stands where it does on the home screen, 0 = in its own place here. */
+    var flown = 0f
+        set(v) { field = v; if (v == 0f) there = null; invalidate() }
+    /** The home screen's spot for the car's picture, on the screen (before setting [flown]). */
+    fun flyTo(onScreen: RectF) {
+        val loc = IntArray(2); getLocationOnScreen(loc)
+        there = RectF(onScreen).apply { offset(-loc[0].toFloat(), -loc[1].toFloat()) }
     }
 
     /**
@@ -317,15 +333,6 @@ open class Car3DView(context: Context) : CarStage(context) {
         val r = RectF(); imageRect(b.width, b.height, r)
         val loc = IntArray(2); getLocationOnScreen(loc)
         return RectF(loc[0] + r.left * scaleX, loc[1] + r.top * scaleY, loc[0] + r.right * scaleX, loc[1] + r.bottom * scaleY)
-    }
-
-    /** Where the car picture would be with no move or scaling applied (where a hand-off lands). */
-    fun imageAtRest(): RectF? {
-        val r = imageOnScreen() ?: return null
-        val loc = IntArray(2); getLocationOnScreen(loc)
-        // Undo this view's own translation and scale (pivot at 0,0 while handing off).
-        val ox = loc[0] - translationX; val oy = loc[1] - translationY
-        return RectF(ox + (r.left - loc[0]) / scaleX, oy + (r.top - loc[1]) / scaleY, ox + (r.right - loc[0]) / scaleX, oy + (r.bottom - loc[1]) / scaleY)
     }
 
     /** How far to move the car picture down this frame (Drive Mode: the engine running). */
@@ -345,7 +352,7 @@ open class Car3DView(context: Context) : CarStage(context) {
             Thread(r, "car3d-frames").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 }
         }
         fun frameNames(context: Context): List<String> =
-            runCatching { context.assets.list("car3d")?.filter { it.endsWith(".webp") }?.sorted() }.getOrNull().orEmpty()
+            runCatching { context.assets.list("car3d")?.filter { it.startsWith("f_") }?.sorted() }.getOrNull().orEmpty()
     }
 }
 
@@ -373,17 +380,28 @@ object Car3D {
     const val SHADOW_FEATHER_PX = 24
     /** Shadow is rendered pure black: brighter than this (any channel) is the car itself, never faded. */
     private const val SHADOW_MAX_RGB = 20
+    /** How far from the car its shadow is gone, as a share of the frame's width. */
+    private const val SHADOW_REACH = 0.14f
     /** Fainter shadow than this is the shadow catcher's speckle: dropped (invisible on black, dots on the road). */
     private const val SHADOW_MIN_ALPHA = 6
 
     /**
      * Fades the car's shadow in a frame's [px] (ARGB, not premultiplied, [w] x [h]) out towards the frame's edges
-     * over [band] px, smoothly, and drops speckles. The car's own (non-black) pixels are left as they are.
+     * over [band] px and away from the car itself (its own box, [SHADOW_REACH] of the frame's width), smoothly, and drops
+     * speckles: on a light road the whole dark rectangle showed. The car's own (non-black) pixels are left as they are.
      * Returns whether anything changed.
      */
     fun featherShadow(px: IntArray, w: Int, h: Int, band: Int = SHADOW_FEATHER_PX): Boolean {
         var changed = false
+        var left = w; var right = -1; var foot = -1
+        for (i in px.indices) {
+            val c = px[i]
+            if (c ushr 24 < 128 || maxOf((c shr 16) and 0xFF, (c shr 8) and 0xFF, c and 0xFF) <= SHADOW_MAX_RGB) continue
+            val x = i % w; if (x < left) left = x; if (x > right) right = x; foot = i / w
+        }
+        val reach = w * SHADOW_REACH
         for (y in 0 until h) {
+            val below = maxOf(0, y - foot) * 2f   // lying flat, seen from low: half as long towards the eye
             val dy = minOf(y, h - 1 - y)
             for (x in 0 until w) {
                 val i = y * w + x
@@ -392,13 +410,12 @@ object Car3D {
                 if (a == 0) continue
                 if (maxOf((c shr 16) and 0xFF, (c shr 8) and 0xFF, c and 0xFF) > SHADOW_MAX_RGB) continue
                 val d = minOf(dy, x, w - 1 - x)
+                var t = minOf(1f, (d + 0.5f) / band)
+                if (right >= 0) t = minOf(t, 1f - Math.hypot(maxOf(0, left - x, x - right).toDouble(), below.toDouble()).toFloat() / reach)
                 val na = when {
-                    a < SHADOW_MIN_ALPHA -> 0
-                    d >= band -> a
-                    else -> {
-                        val t = (d + 0.5f) / band
-                        (a * t * t * (3f - 2f * t) + 0.5f).toInt()
-                    }
+                    a < SHADOW_MIN_ALPHA || t <= 0f -> 0
+                    t >= 1f -> a
+                    else -> (a * t * t * (3f - 2f * t) + 0.5f).toInt()
                 }
                 if (na != a) { px[i] = (na shl 24) or (c and 0xFFFFFF); changed = true }
             }

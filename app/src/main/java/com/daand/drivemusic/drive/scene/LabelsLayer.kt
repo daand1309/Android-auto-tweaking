@@ -3,11 +3,11 @@ package com.daand.drivemusic.drive.scene
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Typeface
 import com.daand.drivemusic.CarDoors
 import com.daand.drivemusic.DriveCar
 import com.daand.drivemusic.Motion
 import com.daand.drivemusic.Style
+import com.daand.drivemusic.Ui
 import com.daand.drivemusic.DriveCar3DView
 
 /** The callouts: live values pinned to the car with a hairline, and the open doors named on the roof when out of sight. */
@@ -16,7 +16,7 @@ class LabelsLayer(v: DriveCar3DView) : SceneLayer(v) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1f * d; style = Paint.Style.STROKE }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = 14 * resources.displayMetrics.scaledDensity; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textSize = 14 * resources.displayMetrics.scaledDensity; typeface = Ui.MEDIUM
         fontFeatureSettings = Style.TABULAR
     }
     private val shownLabels = HashMap<String, DriveCar.Label>()
@@ -63,10 +63,10 @@ class LabelsLayer(v: DriveCar3DView) : SceneLayer(v) {
             val alpha = (a * v.labelAlpha * 255).toInt()
             // Like Tesla's callouts: just the words and a hairline down to the spot - no bubble. A soft shadow
             // keeps the words readable where they cross the car or the road.
-            line.color = Style.TEXT2; line.alpha = (alpha * 0.6f).toInt()
+            line.color = Style.TEXT; line.alpha = (alpha * 0.6f).toInt()
             canvas.drawLine(px, py, px.coerceIn(r.left + padH, r.right - padH), r.bottom - 4 * d, line)
             dot.color = label.color ?: Style.TEXT; dot.alpha = alpha; canvas.drawCircle(px, py, 2.4f * d, dot)
-            text.setShadowLayer(6 * d, 0f, 0f, Style.BG)
+            text.setShadowLayer(6 * d, 0f, 0f, 0xB0000000.toInt())
             text.color = label.color ?: Style.TEXT; text.alpha = alpha
             canvas.drawText(label.text, r.left + padH, r.centerY() - (text.descent() + text.ascent()) / 2, text)
         }

@@ -43,7 +43,7 @@ internal class DriveKit(private val ctx: Activity) {
     fun goRow(icon: LineIcon.Kind?, title: String, sub: String, accent: Int? = null, titleLines: Int = 1, onClick: (() -> Unit)?) = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(18), dp(10), dp(18), dp(10))
-        background = if (onClick != null) Style.button(Style.SURFACE, dp(Style.R_BIG).toFloat()) else Style.rounded(Style.SURFACE, dp(Style.R_BIG).toFloat())
+        background = if (onClick != null) Style.button(Style.GLASS, dp(Style.R_BIG).toFloat()) else Style.rounded(Style.GLASS, dp(Style.R_BIG).toFloat())
         // The line icon in a fixed column (blank when there is none), so the titles line up.
         addView(android.widget.FrameLayout(ctx).apply {
             if (icon != null) addView(Ui.icon(ctx, icon, if (wide) 32 else 40, Style.TEXT),
@@ -56,7 +56,7 @@ internal class DriveKit(private val ctx: Activity) {
                 textSize = if (wide) 18f else if (titleLines > 1) 19f else 21f; maxLines = titleLines; ellipsize = android.text.TextUtils.TruncateAt.END
             })
             if (sub.isNotBlank()) addView(TextView(ctx).apply {
-                text = sub; setTextColor(Style.TEXT2); textSize = if (wide) 13f else 15f; maxLines = 2
+                text = sub; setTextColor(Style.SOFT); textSize = if (wide) 13f else 15f; maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END; fontFeatureSettings = Style.TABULAR
             })
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
@@ -69,9 +69,9 @@ internal class DriveKit(private val ctx: Activity) {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(8))
         val r = dp(Style.R_BIG).toFloat()
         background = when {
-            selected -> android.graphics.drawable.GradientDrawable().apply { setColor(Style.SURFACE); cornerRadius = r; setStroke(dp(3), Style.GREEN) }
-            onClick != null -> Style.button(Style.SURFACE, r)
-            else -> Style.rounded(Style.SURFACE, r)
+            selected -> android.graphics.drawable.GradientDrawable().apply { setColor(Style.GLASS); cornerRadius = r; setStroke(dp(3), Style.GREEN) }
+            onClick != null -> Style.button(Style.GLASS, r)
+            else -> Style.rounded(Style.GLASS, r)
         }
         if (icon != null) addView(Ui.icon(ctx, icon, if (wide) 32 else 40, Style.TEXT),
             LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6); gravity = Gravity.CENTER_HORIZONTAL })
@@ -80,7 +80,7 @@ internal class DriveKit(private val ctx: Activity) {
             maxLines = 2; textSize = if (wide) 17f else 21f; ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
         if (sub.isNotBlank()) addView(TextView(ctx).apply {
-            text = sub; setTextColor(if (selected) Style.GREEN else Style.TEXT2); textSize = if (wide) 12f else 13f; gravity = Gravity.CENTER
+            text = sub; setTextColor(if (selected) Style.GREEN else Style.SOFT); textSize = if (wide) 12f else 13f; gravity = Gravity.CENTER
             maxLines = if (wide) 1 else 2; ellipsize = android.text.TextUtils.TruncateAt.END; fontFeatureSettings = Style.TABULAR
         })
         if (onClick != null) { setOnClickListener { onClick() }; Feel.press(this, 0.97f) }

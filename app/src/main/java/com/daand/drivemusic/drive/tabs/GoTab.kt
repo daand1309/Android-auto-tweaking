@@ -20,7 +20,7 @@ internal class GoTab(private val a: DriveModeActivity) {
 
     fun build(): View {
         // Four big tiles that fill the page: nothing to scroll.
-        goList = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Style.BG); setPadding(kit.dp(10), kit.dp(8), kit.dp(10), kit.dp(4)) }
+        goList = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(kit.dp(14), a.topRoom, kit.dp(14), kit.dp(4)) }
         return goList
     }
 
@@ -82,7 +82,7 @@ internal class GoTab(private val a: DriveModeActivity) {
         closeSheet()
         val dutch = Prefs(a).greetingDutch
         val box = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(Style.BG); setPadding(kit.dp(14), kit.dp(18), kit.dp(14), kit.dp(12))
+            orientation = LinearLayout.VERTICAL; background = com.daand.drivemusic.drive.SkyDrawable(); setPadding(kit.dp(14), kit.dp(18), kit.dp(14), kit.dp(12))
             isClickable = true   // taps don't fall through to Drive Mode underneath
         }
         box.addView(TextView(a).apply { text = title; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; textSize = 24f; setPadding(kit.dp(6), 0, kit.dp(6), kit.dp(12)) })
@@ -95,7 +95,7 @@ internal class GoTab(private val a: DriveModeActivity) {
             text = if (dutch) "Sluiten" else "Close"; isAllCaps = false; textSize = 20f; setTextColor(Style.TEXT); typeface = Ui.MEDIUM
             setCompoundDrawablesRelative(LineIcon(LineIcon.Kind.CLOSE, Style.TEXT).apply { setBounds(0, 0, kit.dp(24), kit.dp(24)) }, null, null, null)
             compoundDrawablePadding = kit.dp(12)
-            background = Style.button(Style.SURFACE2, kit.dp(Style.R_BIG).toFloat()); stateListAnimator = null
+            background = Style.button(Style.GLASS, kit.dp(Style.R_BIG).toFloat()); stateListAnimator = null
             setOnClickListener { closeSheet() }; Feel.press(this)
         }, LinearLayout.LayoutParams(-1, kit.dp(if (kit.wide) 56 else 68)).apply { topMargin = kit.dp(8) })
         sheetView = box
@@ -176,6 +176,7 @@ internal class GoTab(private val a: DriveModeActivity) {
     }
 
     fun tick() {}
+    fun room(top: Int) = goList.setPadding(goList.paddingLeft, top, goList.paddingRight, goList.paddingBottom)
     fun onResume() {}
     fun onPause() {}
     fun onDestroy() {}

@@ -829,20 +829,23 @@ class DriveFlowTest {
         SystemClock.sleep(5_000)
         val problems = mutableListOf<String>()
         var tiles = 0
-        onMain {
+        // Twice: the second time with the other numbers, which a tap brings up.
+        for (round in 1..2) onMain {
+            var numbers: android.view.View? = null
             fun check(v: android.view.View) {
-                if (v is android.widget.TextView && v.isShown && v.maxLines == 1 && v.text.isNotEmpty() && v.text != "—" && v.text.length >= 2 &&
-                    v.autoSizeTextType == android.widget.TextView.AUTO_SIZE_TEXT_TYPE_UNIFORM) {
+                if (v is android.widget.TextView && v.isShown && v.maxLines == 1 && v.text.isNotEmpty() && v.text != "—" && v.text.length >= 2) {
                     tiles++
-                    val fits = v.paint.measureText(v.text.toString()) <= v.width - v.paddingLeft - v.paddingRight + 1
+                    val fits = v.paint.measureText(v.text.toString()) <= v.width - v.compoundPaddingLeft - v.compoundPaddingRight + 1
                     val layout = v.layout
                     if (!fits || (layout != null && layout.getEllipsisCount(0) > 0)) problems += "'${v.text}' (${v.width}px)"
                 }
+                if (v.contentDescription == "Tap for the other numbers") numbers = v
                 if (v is android.view.ViewGroup) for (i in 0 until v.childCount) check(v.getChildAt(i))
             }
             check(a.window.decorView)
+            assertTrue("the numbers can be tapped", numbers!!.performClick())
         }
-        assertTrue("expected the live tiles to show values, saw $tiles", tiles >= 6)
+        assertTrue("expected the live numbers to show, saw $tiles", tiles >= 12)
         assertTrue("values cut off: $problems", problems.isEmpty())
         com.daand.drivemusic.obd.ObdManager.setLiveForTest(null)
         prefs.obdEnabled = false

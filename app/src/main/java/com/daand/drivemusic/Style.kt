@@ -61,6 +61,10 @@ object Style {
     var TEXT = 0; private set
     var TEXT2 = 0; private set       // secondary text
     var ON_PRIMARY = 0; private set  // text/icons on an accent fill
+    /** Words next to the main ones, over the sky and the road (docs/DESIGN.md). */
+    const val SOFT = 0xC7FFFFFF.toInt()
+    /** What a button stands on there: a touch of white, no card. */
+    const val GLASS = 0x1FFFFFFF
     const val GREEN = 0xFF32D74B.toInt()
     /** Dark text for bright fills (green/amber): white on them is hard to read. */
     const val ON_BRIGHT = 0xFF0A0A0B.toInt()

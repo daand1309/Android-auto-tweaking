@@ -323,7 +323,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         // Name, fuel and range, status.
         column.addView(TextView(ctx).apply {
             // Big and calm, like a car maker's app: medium weight, a touch of spacing, no bold.
-            text = prefs.carName.ifBlank { "My car" }; textSize = 32f; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            text = prefs.carName.ifBlank { "My car" }; textSize = 32f; typeface = Ui.MEDIUM
             letterSpacing = 0.02f; setTextColor(Style.TEXT)
             setPadding(dp(4), dp(8), dp(4), 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
         })
@@ -344,7 +344,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
                         setSpan(android.text.style.ForegroundColorSpan(Style.TEXT2), start, length, 0)
                     }
                 }
-                textSize = 17f; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                textSize = 17f; typeface = Ui.MEDIUM
                 setTextColor(fuel?.let { FuelBarView.colorFor(it) } ?: FuelBarView.QUIET)
                 fontFeatureSettings = Style.TABULAR; setPadding(dp(10), 0, 0, 0)
             })
@@ -518,7 +518,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
                 addView(LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(TextView(ctx).apply {
-                        text = title; textSize = 18f; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                        text = title; textSize = 18f; typeface = Ui.MEDIUM
                         setTextColor(if (accent) Style.PRIMARY else Style.TEXT)
                     })
                     if (sub.isNotBlank()) addView(TextView(ctx).apply {

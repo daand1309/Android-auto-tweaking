@@ -92,10 +92,11 @@ class GroundFxLayer(v: DriveCar3DView) : SceneLayer(v) {
         val layered = sceneA < 0.99f
         val layer = if (!layered) canvas.save() else canvas.saveLayerAlpha(maxOf(0f, ocx - orx), maxOf(0f, ocy - ory),
             minOf(width.toFloat(), ocx + orx), minOf(height.toFloat(), ocy + ory), (sceneA * 255).toInt())
-        // Headlights.
-        if (lowS > 0.01f) for (q in lowQ) cone(canvas, dst, g, frame, q, 0xFFFFD9A0.toInt(), lowS)
-        if (v.high > 0.01f) for (q in highQ) cone(canvas, dst, g, frame, q, 0xFFEAF1FF.toInt(), v.high * 0.9f)
-        if (v.fogGround > 0.01f) cone(canvas, dst, g, frame, fogQ, 0xFFFFE9B8.toInt(), v.fogGround * 0.8f)
+        // Headlights: they light the road at night and hardly show by day.
+        val night = 1f - 0.88f * v.light.day
+        if (lowS > 0.01f) for (q in lowQ) cone(canvas, dst, g, frame, q, 0xFFFFD9A0.toInt(), lowS * night)
+        if (v.high > 0.01f) for (q in highQ) cone(canvas, dst, g, frame, q, 0xFFEAF1FF.toInt(), v.high * 0.9f * night)
+        if (v.fogGround > 0.01f) cone(canvas, dst, g, frame, fogQ, 0xFFFFE9B8.toInt(), v.fogGround * 0.8f * night)
         // Rain: the lamps mirrored in the wet road, streaking towards the camera.
         if (wetK > 0.01f) {
             val head = maxOf(lowS, v.high, v.fogGround * 0.6f)

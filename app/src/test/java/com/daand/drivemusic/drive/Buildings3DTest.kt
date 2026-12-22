@@ -34,6 +34,8 @@ class Buildings3DTest {
         assertNull(Buildings3D.block(floatArrayOf(0f, 0f, 0f, 10f, 10f, 10f, 10f, 0f), 0f))
     }
 
+    private val paint = Buildings3D.Paint(0xFF5C6570.toInt(), 0xFF7A838E.toInt(), 0xFF6B5744.toInt(), 0xFF5C8246.toInt(), 0xFFDCE6EC.toInt())
+
     @Test fun theCameraCentreIsWhereEveryRayMeets() {
         for (f in listOf(0, 9, 18, 36)) {
             val p = cam.of(f)!!
@@ -51,15 +53,15 @@ class Buildings3DTest {
         val m = Buildings3D.Mesh()
         // Far behind the car (away from the camera), on the far side: seen.
         val behind = Buildings3D.block(floatArrayOf(10f, 30f, 20f, 30f, 20f, 40f, 10f, 40f), 9f)!!
-        m.build(listOf(behind), 0f, p, u, 0xFF5C6570.toInt(), 0xFF7A838E.toInt())
+        m.build(listOf(behind), 0f, p, u, paint)
         assertTrue(m.vertCount > 0)
         // Between the car and the camera, over the car in the picture: not drawn.
         val cx = c[0] * u * 0.5f; val cy = c[1] * u * 0.5f
         val between = Buildings3D.block(floatArrayOf(cx - 2f, cy - 2f, cx + 2f, cy - 2f, cx + 2f, cy + 2f, cx - 2f, cy + 2f), 9f)!!
-        m.build(listOf(between), 0f, p, u, 0xFF5C6570.toInt(), 0xFF7A838E.toInt())
+        m.build(listOf(between), 0f, p, u, paint)
         assertEquals(0, m.vertCount)
         // Standing on the car's own spot: left out.
-        m.build(listOf(Buildings3D.block(floatArrayOf(-3f, -3f, 3f, -3f, 3f, 3f, -3f, 3f), 9f)!!), 0f, p, u, 0xFF5C6570.toInt(), 0xFF7A838E.toInt())
+        m.build(listOf(Buildings3D.block(floatArrayOf(-3f, -3f, 3f, -3f, 3f, 3f, -3f, 3f), 9f)!!), 0f, p, u, paint)
         assertEquals(0, m.vertCount)
     }
 
@@ -68,12 +70,12 @@ class Buildings3DTest {
         val m = Buildings3D.Mesh()
         val near = Buildings3D.block(floatArrayOf(12f, 10f, 22f, 10f, 22f, 20f, 12f, 20f), 8f)!!
         val far = Buildings3D.block(floatArrayOf(12f, 60f, 22f, 60f, 22f, 70f, 12f, 70f), 8f)!!
-        m.build(listOf(near, far), 0f, p, u, 0xFF5C6570.toInt(), 0xFF7A838E.toInt())
+        m.build(listOf(near, far), 0f, p, u, paint)
         // A box shows at most two walls (camera below the roofs: no roof): 2 x 2 triangles x 3 corners each, per building.
         assertTrue(m.vertCount in 6..24)
         // Moved on by 60 m the far one passes behind... and the near one with it: what's drawn changes.
         val before = m.verts.copyOf(m.vertCount * 2)
-        m.build(listOf(near, far), 5f, p, u, 0xFF5C6570.toInt(), 0xFF7A838E.toInt())
+        m.build(listOf(near, far), 5f, p, u, paint)
         assertTrue(!before.contentEquals(m.verts.copyOf(m.vertCount * 2)))
     }
 
@@ -91,13 +93,13 @@ class Buildings3DTest {
         val p = cam.of(36)!!
         val m = Buildings3D.Mesh()
         val pts = floatArrayOf(-5f, -40f, 5f, -40f, 5f, -30f, -5f, -30f)
-        m.build(listOf(Buildings3D.block(pts, 8f)!!), 0f, p, u, 0xFF5C6570.toInt(), 0xFF7A838E.toInt())
+        m.build(listOf(Buildings3D.block(pts, 8f)!!), 0f, p, u, paint)
         val straight = m.verts.copyOf(m.vertCount * 2)
-        m.build(listOf(Buildings3D.block(pts, 8f)!!), 0f, p, u, 0xFF5C6570.toInt(), 0xFF7A838E.toInt(), turnRad = 0.3f)
+        m.build(listOf(Buildings3D.block(pts, 8f)!!), 0f, p, u, paint, turnRad = 0.3f)
         val turned = m.verts.copyOf(m.vertCount * 2)
         val c = kotlin.math.cos(0.3f); val sn = kotlin.math.sin(0.3f)
         val rotated = FloatArray(pts.size) { k -> val x = pts[k - k % 2]; val y = pts[k - k % 2 + 1]; if (k % 2 == 0) x * c - y * sn else x * sn + y * c }
-        m.build(listOf(Buildings3D.block(rotated, 8f)!!), 0f, p, u, 0xFF5C6570.toInt(), 0xFF7A838E.toInt())
+        m.build(listOf(Buildings3D.block(rotated, 8f)!!), 0f, p, u, paint)
         val reference = m.verts.copyOf(m.vertCount * 2)
         assertTrue(straight.isNotEmpty() && reference.isNotEmpty())
         assertTrue(!straight.contentEquals(turned))

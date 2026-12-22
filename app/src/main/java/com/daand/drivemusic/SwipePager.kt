@@ -16,6 +16,9 @@ class SwipePager(context: Context) : FrameLayout(context) {
     private val pages = mutableListOf<View>()
     var current = 0; private set
     var onPageChanged: (Int) -> Unit = {}
+    /** Where the pages stand, all the way through a swipe: 0 = the first, 0.5 = halfway to the second. */
+    var onMoved: (Float) -> Unit = {}
+    private fun moved() { if (width > 0) pages.getOrNull(current)?.let { onMoved(current - it.translationX / width) } }
 
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val density = resources.displayMetrics.density
@@ -50,6 +53,7 @@ class SwipePager(context: Context) : FrameLayout(context) {
             v.translationX = (i - current) * width + dragDx
             v.visibility = if (i == current || i == toward) View.VISIBLE else View.INVISIBLE
         }
+        moved()
     }
 
     /** Is this movement a sideways swipe (not a tap, not a vertical scroll)? */
@@ -136,12 +140,13 @@ class SwipePager(context: Context) : FrameLayout(context) {
             if (animate && width > 0 && moving) {
                 val from = v.translationX
                 (v.getTag(R.id.motion_enter) as? Motion.Handle)?.cancel()
-                v.setTag(R.id.motion_enter, Motion.play(ms, update = { f -> v.translationX = from + (target - from) * f },
+                v.setTag(R.id.motion_enter, Motion.play(ms, update = { f -> v.translationX = from + (target - from) * f; if (i == current) moved() },
                     end = { if (i != current) v.visibility = View.INVISIBLE; if (i == current) settling = false }))
             }
             else { (v.getTag(R.id.motion_enter) as? Motion.Handle)?.cancel(); v.translationX = target; v.visibility = if (i == current) View.VISIBLE else View.INVISIBLE }
         }
         if (!animate || width == 0) settling = false
+        moved()
         if (old != current) {
             performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
             onPageChanged(current)

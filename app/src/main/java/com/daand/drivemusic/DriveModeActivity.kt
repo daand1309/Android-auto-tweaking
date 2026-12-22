@@ -46,36 +46,35 @@ class DriveModeActivity : Activity() {
     internal var demo = false
 
     /**
-     * The demo's badge, top middle: "Demo drive · Leiden" with a line that fills as the drive goes; at the end
+     * The demo's badge, top left: "Demo · Leiden" with a line that fills as the drive goes; at the end
      * "Demo finished · tap to drive again". A tap restarts it.
      */
     private fun addDemoBadge(frame: android.widget.FrameLayout) {
         val dutch = Prefs(this).greetingDutch
         val label = TextView(this).apply {
-            setTextColor(Style.TEXT); textSize = 13f; typeface = Ui.MEDIUM; gravity = Gravity.CENTER
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            background = Style.rounded(Style.SURFACE2, dp(20).toFloat())
-            minHeight = dp(40)
+            setTextColor(Style.SOFT); textSize = 13f; typeface = Ui.MEDIUM; maxLines = 1; includeFontPadding = false
             contentDescription = if (dutch) "Demorit, tik om opnieuw te beginnen" else "Demo drive, tap to start again"
         }
         val bar = View(this).apply { background = Style.rounded(Style.PRIMARY, dp(2).toFloat()) }
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            addView(label)
-            addView(bar, LinearLayout.LayoutParams(0, dp(3)).apply { topMargin = dp(4) })
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            orientation = LinearLayout.VERTICAL
+            // Its own width: left to itself the box was as wide as the empty bar, so nothing of the badge ever showed.
+            addView(label, LinearLayout.LayoutParams(-2, -2))
+            addView(bar, LinearLayout.LayoutParams(0, dp(2)).apply { topMargin = dp(3) })
+            setPadding(dp(24), dp(if (wide) 4 else 12), dp(24), dp(16))
             Feel.press(this)
             setOnClickListener {
                 com.daand.drivemusic.drive.DemoDrive.start(this@DriveModeActivity)
                 DriveLog.log("DEMO: started again")
             }
         }
-        frame.addView(box, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(52) })
+        // Above everything: in the corner upright (the camera hole is in the middle), in the middle on its side.
+        frame.addView(box, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP or if (wide) Gravity.CENTER_HORIZONTAL else Gravity.START))
         val tick = object : Runnable {
             override fun run() {
                 val d = com.daand.drivemusic.drive.DemoDrive
                 label.text = if (d.finished()) (if (dutch) "Demo klaar · tik om opnieuw te rijden" else "Demo finished · tap to drive again")
-                    else ((if (dutch) "Demorit · " else "Demo drive · ") + d.town) + carTab.fps?.let {
+                    else ("Demo · " + d.town) + carTab.fps?.let {
                         " · ${it.fps(android.os.SystemClock.uptimeMillis()).toInt()} fps" + (if (carTab.car3d?.held == true) " (held)" else "") }.orEmpty()
                 (bar.layoutParams as LinearLayout.LayoutParams).let { lp ->
                     val w = (label.width * d.progress()).toInt()
@@ -114,7 +113,7 @@ class DriveModeActivity : Activity() {
     private fun buildPrompt(question: String): View = LinearLayout(this).apply {
         orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        setBackgroundColor(Style.BG)  // solid: nothing shows through behind the question
+        background = com.daand.drivemusic.drive.SkyDrawable()  // solid: nothing shows through behind the question
         isClickable = true  // don't let taps fall through to the music buttons
         val pad = if (wide) dp(14) else dp(24)
         setPadding(pad, pad, pad, pad)
@@ -158,8 +157,11 @@ class DriveModeActivity : Activity() {
         override fun run() {
             if (closeIfLeftCar()) return
             val onCar = ::pager.isInitialized && pager.current == TAB_CAR
-            if (onCar) carTab.tick() else { music.tick(); carTab.car3d?.autoSpin = false }   // no turning on a hidden tab
+            if (pager.current <= TAB_MUSIC) carTab.tick()   // the car and its road stand behind both
+            if (!onCar) music.tick()
             carTab.updateStrip()
+            if (roomFor != carTab.stripShown) { roomFor = carTab.stripShown; go.room(topRoom); radio.room(topRoom) }
+            backdrop.invalidate()   // the light outside moves on
             // On the Radio tab: the stations near you follow you (looked up again when 10 minutes are up).
             if (::pager.isInitialized && pager.current == TAB_RADIO) radio.tick()
             // Live car data (car tab, or the numbers above the tabs): every second. Otherwise every 3 s.
@@ -173,26 +175,37 @@ class DriveModeActivity : Activity() {
     private lateinit var pager: SwipePager
     private val tabLabels = mutableListOf<TextView>()
 
+    /** The sky behind the tabs without the road (Go, Radio, the car switched off). */
+    private lateinit var backdrop: View
+    /** Everything over the scene: the pages, the tab names and the small numbers. */
+    private lateinit var content: View
+    private var roomFor: Boolean? = null
+    /** Above the tiles of Go and Radio: the small numbers' line, when there is one. */
+    internal val topRoom get() = dp(if (carTab.stripShown) (if (wide) 64 else 104) else if (wide) 12 else 44)
+
+    /** The scene (or the sky) fills the screen; the pages slide over it, the tab names stay at the bottom: that's where the thumb is. */
     private fun buildTabs(): View {
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Style.BG) }
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(12), dp(10), dp(12), dp(2)) }
-        // Big, solid tab buttons: easy to find and hit at a glance (64 dp tall; 56 in landscape - the least for a tap while driving).
-        val tabHeight = dp(if (wide) 56 else 64)
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), 0, dp(12), dp(if (wide) 4 else 14)) }
+        val dutch = Prefs(this).greetingDutch
         // The car first: it's where Drive Mode opens (the car carries on from the home screen), then the rest.
-        listOf(R.drawable.ic_gauge to "Car", R.drawable.ic_music to "Music", R.drawable.ic_navigate to "Go", R.drawable.ic_radio to "Radio").forEachIndexed { i, (icon, label) ->
+        listOf(LineIcon.Kind.GAUGE to if (dutch) "Auto" else "Car", LineIcon.Kind.MUSIC to if (dutch) "Muziek" else "Music",
+            LineIcon.Kind.NAV to "Go", LineIcon.Kind.RADIO to "Radio").forEachIndexed { i, (icon, label) ->
+            val size = dp(if (wide) 22 else 25)
             val tv = TextView(this).apply {
-                // Four tabs: one line each, shrinking a little on narrow phones rather than wrapping.
-                text = label; textSize = if (wide) 17f else 15f; gravity = Gravity.CENTER
-                setPadding(dp(4), dp(if (wide) 0 else 6), dp(4), dp(if (wide) 0 else 6)); maxLines = 1
-                tag = icon  // the icon goes inline, right next to the word (see highlightTab)
+                text = label; textSize = if (wide) 15f else 13f; gravity = Gravity.CENTER; maxLines = 1; typeface = Ui.MEDIUM; setTextColor(Style.TEXT)
+                val d = LineIcon(icon, Style.TEXT).apply { setBounds(0, 0, size, size) }
+                // Upright: icon above the word (four tabs fit side by side); on its side: before it.
+                if (wide) setCompoundDrawablesRelative(d, null, null, null) else setCompoundDrawablesRelative(null, d, null, null)
+                compoundDrawablePadding = dp(if (wide) 8 else 5)
+                // (A start icon sits at the view's edge: the sides are filled up so icon and word stand together in the middle.)
+                if (wide) { val side = ((resources.displayMetrics.widthPixels - dp(24)) / 4 - size - dp(8) - paint.measureText(label).toInt()) / 2 - dp(1); setPadding(side, 0, side, 0) }
+                else setPadding(0, dp(9), 0, dp(6))
                 setOnClickListener { pager.goTo(i) }
                 Feel.press(this, 0.97f)
             }
             tabLabels += tv
-            bar.addView(tv, LinearLayout.LayoutParams(0, tabHeight, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+            bar.addView(tv, LinearLayout.LayoutParams(0, dp(if (wide) 56 else 66), 1f))
         }
-        column.addView(carTab.buildStrip(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-        // The tabs go at the bottom (added below): that's where the thumb is with the phone in a holder.
         pager = SwipePager(this)
         pager.addPage(carTab.build())
         pager.addPage(music.build())
@@ -207,48 +220,32 @@ class DriveModeActivity : Activity() {
             if (i == TAB_RADIO) radio.refresh()
             handler.removeCallbacks(tick); handler.post(tick)
         }
-        column.addView(pager, LinearLayout.LayoutParams(-1, 0, 1f))
-        bar.setPadding(dp(12), dp(4), dp(12), dp(10))
-        column.addView(bar, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(pager, LinearLayout.LayoutParams(-1, 0, 1f)); addView(bar, LinearLayout.LayoutParams(-1, -2))
+        }
         highlightTab(0)
-        return column
+        return android.widget.FrameLayout(this).apply {
+            addView(column, -1, -1)
+            addView(carTab.buildStrip(), android.widget.FrameLayout.LayoutParams(-1, dp(if (wide) 52 else 56), Gravity.TOP).apply { topMargin = dp(if (wide) 10 else 44) })
+            pager.onMoved = ::sceneBehind; sceneBehind(0f)
+        }
+    }
+
+    /** What is behind the pages while they stand at [at] (0 = Car .. 3 = Radio): the road behind Car and Music, the sky behind the rest. */
+    private fun sceneBehind(at: Float) {
+        val gone = (at - TAB_MUSIC).coerceIn(0f, 1f)
+        carTab.car3d?.behindMusic = at.coerceIn(0f, 1f)
+        carTab.stage?.let { it.alpha = 1f - gone; it.visibility = if (gone < 1f) View.VISIBLE else View.INVISIBLE }
+        backdrop.visibility = if (carTab.stage == null || gone > 0f) View.VISIBLE else View.INVISIBLE
+        carTab.showStrip(at)
     }
 
     private fun highlightTab(i: Int) {
         tabLabels.forEachIndexed { idx, tv ->
-            val on = idx == i
-            // Selected tab: raised card, accent icon (the accent is kept for what matters most).
-            tv.setTextColor(if (on) Style.TEXT else Style.TEXT2)
-            val icon = dp(if (wide) 22 else 26)
-            val d = getDrawable(tv.tag as Int)!!.mutate().apply {
-                setBounds(0, 0, icon, icon); setTint(if (on) Style.PRIMARY else Style.TEXT2)
-            }
-            // Portrait: icon above the word (four tabs fit side by side); landscape: beside it.
-            // (An icon inside the text pushed the word onto a hidden second line on narrow tabs.)
-            if (wide) tv.setCompoundDrawablesRelative(d, null, null, null) else tv.setCompoundDrawablesRelative(null, d, null, null)
-            tv.compoundDrawablePadding = dp(if (wide) 8 else 2)
-            tv.typeface = Ui.MEDIUM
-            // Both are solid buttons; the selected one is raised with a red bar along its bottom.
-            val r = dp(Style.R_CARD).toFloat()
-            val fresh = on && highlighted != i && highlighted >= 0
-            tv.background = if (on) android.graphics.drawable.LayerDrawable(arrayOf(
-                Style.rounded(Style.SURFACE2, r),
-                android.graphics.drawable.GradientDrawable().apply { setColor(Style.PRIMARY); cornerRadius = dp(2).toFloat() },
-            )).apply {
-                setLayerGravity(1, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL); setLayerHeight(1, dp(4))
-                setLayerInsetLeft(1, dp(18)); setLayerInsetRight(1, dp(18)); setLayerInsetBottom(1, dp(2))
-                // A newly chosen tab: its bar grows out from the middle, and the tab gives a small nudge.
-                if (fresh && tv.width > dp(40)) {
-                    val half = tv.width / 2 - dp(2)
-                    val bar = this
-                    Motion.play(240, update = { f ->
-                        val inset = (half + (dp(18) - half) * f).toInt()
-                        bar.setLayerInsetLeft(1, inset); bar.setLayerInsetRight(1, inset); bar.invalidateSelf()
-                    })
-                }
-            }
-            else Style.rounded(Style.SURFACE, r)
-            if (fresh) Motion.nudge(tv)
+            tv.alpha = if (idx == i) 1f else 0.6f
+            tv.isSelected = idx == i
+            if (idx == i && highlighted != i && highlighted >= 0) Motion.nudge(tv)
         }
         highlighted = i
     }
@@ -346,6 +343,9 @@ class DriveModeActivity : Activity() {
 
     internal fun showSheet(title: String, items: List<SheetItem>) = go.showSheet(title, items)
 
+    /** The song's colour, for the dark under it. */
+    internal fun sceneInk(color: Int) { carTab.car3d?.musicInk = color }
+
     /** The radio changed (or a thumb was tapped): the song card redraws at once. */
     internal fun songChanged() = music.refreshNow()
 
@@ -397,7 +397,11 @@ class DriveModeActivity : Activity() {
         val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(Style.BG) }
         // Tabs: music controls and live car data, swipe between them (or tap the tab names).
         // MATCH_PARENT so the weighted button rows get real height (not collapsed to zero).
-        frame.addView(buildTabs(), android.widget.FrameLayout.LayoutParams(-1, -1))
+        backdrop = View(this).apply { background = com.daand.drivemusic.drive.SkyDrawable() }
+        content = buildTabs()
+        frame.addView(backdrop, -1, -1)
+        carTab.stage?.let { frame.addView(it, -1, -1) }
+        frame.addView(content, -1, -1)
         rootFrame = frame
         UpdatePrompt.addListener(promptChanged)
         promptChanged()
@@ -409,7 +413,7 @@ class DriveModeActivity : Activity() {
         val car = carTab.car3d
         if (handoff != null && car != null && Motion.enabled) arrive(car, handoff)
         // Otherwise a calm arrival, no intro screen in between (not again after a rotation).
-        else if (savedInstanceState == null && Motion.enabled) fadeIn(frame)
+        else if (savedInstanceState == null && Motion.enabled) fadeIn()
         savedInstanceState?.getInt(STATE_TAB, -1)?.takeIf { it >= 0 }?.let { tab -> pager.post { pager.goTo(tab, animate = false) } }
     }
 
@@ -423,46 +427,23 @@ class DriveModeActivity : Activity() {
     private var cameInOrientation = 0
     private var flewHome = false
 
-    /** Everything on screen except [car]: the views beside it at every level up to the window. */
-    private fun allBut(car: View): List<View> {
-        val out = ArrayList<View>()
-        var child: View = car
-        var parent = car.parent as? android.view.ViewGroup
-        while (parent != null) {
-            parent.clipChildren = false; parent.clipToPadding = false   // the car travels outside its own box
-            for (i in 0 until parent.childCount) parent.getChildAt(i).takeIf { it !== child }?.let { out += it }
-            if (parent === rootFrame) break
-            child = parent; parent = parent.parent as? android.view.ViewGroup
-        }
-        return out
-    }
-
     /**
-     * From the home screen: the Car tab, with the car first drawn exactly where (and as) it was on the home
-     * screen, then gliding into its place here while the rest of Drive Mode fades in around it.
+     * From the home screen: the car first drawn exactly where (and as) it was there, then gliding into its place on the
+     * road while the world and the rest of Drive Mode come up around it.
      */
     private fun arrive(car: DriveCar3DView, h: DriveCar3DView.Handoff) {
         cameFrom = h; cameInOrientation = resources.configuration.orientation
-        car.takeOver(h); car.labelAlpha = 0f
-        val others = allBut(car)
-        others.forEach { it.alpha = 0f }
+        car.takeOver(h); car.labelAlpha = 0f; car.worldShown = 0f; content.alpha = 0f
         rootFrame.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 rootFrame.viewTreeObserver.removeOnPreDrawListener(this)
-                pager.goTo(TAB_CAR, animate = false)
-                val from = h.rect; val to = car.imageOnScreen()
-                if (from == null || to == null || to.width() <= 0f) {
-                    others.forEach { it.alpha = 1f }; car.labelAlpha = 1f; return true
-                }
-                val sc = from.width() / to.width()
-                val loc = IntArray(2); car.getLocationOnScreen(loc)
-                car.pivotX = 0f; car.pivotY = 0f; car.scaleX = sc; car.scaleY = sc
-                car.translationX = from.left - (loc[0] + (to.left - loc[0]) * sc)
-                car.translationY = from.top - (loc[1] + (to.top - loc[1]) * sc)
-                car.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(560)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.8f))
-                    .withEndAction { Motion.play(320, update = { f -> car.labelAlpha = f }, end = { car.labelAlpha = 1f }) }.start()
-                others.forEach { it.animate().alpha(1f).setStartDelay(180).setDuration(380).start() }
+                h.rect?.let { car.flyTo(it); car.flown = 1f }
+                Motion.play(560, interp = android.view.animation.DecelerateInterpolator(1.8f),
+                    update = { f -> car.flown = 1f - f; car.worldShown = f }, end = { car.flown = 0f; car.worldShown = 1f })
+                Motion.play(380, delayMs = 180, update = { f -> content.alpha = f }, end = {
+                    content.alpha = 1f
+                    Motion.play(320, update = { f -> car.labelAlpha = f }, end = { car.labelAlpha = 1f })
+                })
                 return true
             }
         })
@@ -478,45 +459,29 @@ class DriveModeActivity : Activity() {
         val to = h.rect ?: return false
         if (!Motion.enabled || !hasWindowFocus() || pager.current != TAB_CAR || !car.isShown ||
             resources.configuration.orientation != cameInOrientation) return false
-        val rest = car.imageAtRest() ?: return false
-        if (rest.width() <= 0f) return false
         cameFrom = null
-        car.animate().cancel()
-        val loc = IntArray(2); car.getLocationOnScreen(loc)
-        val lx = loc[0] - car.translationX; val ly = loc[1] - car.translationY   // where the view is laid out
-        val sc = to.width() / rest.width()
-        car.pivotX = 0f; car.pivotY = 0f
         car.labelAlpha = 0f
+        car.flyTo(to)
         DriveCar3DView.toHome = car.handoffState(to)
-        allBut(car).forEach { it.animate().alpha(0f).setStartDelay(0).setDuration(200).start() }
-        car.animate().translationX(to.left - (lx + (rest.left - lx) * sc)).translationY(to.top - (ly + (rest.top - ly) * sc))
-            .scaleX(sc).scaleY(sc).setDuration(440).setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
-            .withEndAction {
+        Motion.play(200, update = { f -> content.alpha = 1f - f })
+        Motion.play(440, interp = android.view.animation.AccelerateDecelerateInterpolator(),
+            update = { f -> car.flown = f; car.worldShown = 1f - f }, end = {
                 // The car where the home screen will draw it: carry on from exactly this.
                 DriveCar3DView.toHome = car.handoffState(to)
                 flewHome = true; finish()
-            }.start()
+            })
         return true
     }
 
-    /**
-     * Opening (not from the home screen's car): the screen rises in out of the dark - the page fades up from a little
-     * lower and smaller, the car settling into its place a moment later, like it pulling up.
-     */
-    private fun fadeIn(frame: android.widget.FrameLayout) {
-        val content = frame.getChildAt(0) ?: return
-        val car = carTab.car3d
+    /** Opening (not from the home screen's car): the world comes up out of the dark, the words rising into place over it. */
+    private fun fadeIn() {
+        val behind = carTab.stage ?: backdrop
         val rise = dp(24).toFloat()
-        content.alpha = 0f; content.translationY = rise; content.scaleX = 0.97f; content.scaleY = 0.97f
-        car?.let { it.alpha = 0f; it.scaleX = 0.9f; it.scaleY = 0.9f }
+        content.alpha = 0f; behind.alpha = 0f
         val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-        Motion.play(560, interp = ease, update = { f ->
-            content.alpha = f; content.translationY = rise * (1 - f)
-            content.scaleX = 0.97f + 0.03f * f; content.scaleY = content.scaleX
-        }, end = { content.alpha = 1f; content.translationY = 0f; content.scaleX = 1f; content.scaleY = 1f })
-        if (car != null) Motion.play(760, delayMs = 120, interp = ease, update = { f ->
-            car.alpha = f; car.scaleX = 0.9f + 0.1f * f; car.scaleY = car.scaleX
-        }, end = { car.alpha = 1f; car.scaleX = 1f; car.scaleY = 1f })
+        Motion.play(560, interp = ease, update = { f -> behind.alpha = f }, end = { behind.alpha = 1f })
+        Motion.play(560, delayMs = 120, interp = ease, update = { f -> content.alpha = f; content.translationY = rise * (1 - f) },
+            end = { content.alpha = 1f; content.translationY = 0f })
     }
 
     /** Closing: shrink a little and fade back into the home screen (res/anim/drive_mode_exit). */

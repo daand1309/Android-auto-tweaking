@@ -82,8 +82,8 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         // Also after Android threw the drawing context away: everything in it is gone, so all of it again.
         if (scene != 0L) RustEngine.sceneFree(scene)
         textures.fill(0); drawn = null; decoded.clear()
-        scene = RustEngine.sceneNew(car.camera!!.of(0)!!, intArrayOf(Style.BG, DriveCar3DViewColors.ROAD, DriveCar3DView.EDGE_COLOR,
-            DriveCar3DView.DASH_COLOR, (DriveCar3DView.DASH_COLOR and 0xFFFFFF) or (120 shl 24)))
+        scene = RustEngine.sceneNew(car.camera!!.of(0)!!, intArrayOf(Style.BG, DriveCar3DViewColors.ROAD, 0xFF7A808A.toInt(),
+            0xFFE6E6E6.toInt(), 0x78E6E6E6))
         val first = car.decode(DriveCar.CHASE_FRAME)!!
         pic = floatArrayOf(first.width.toFloat(), first.height.toFloat())
         asked = false

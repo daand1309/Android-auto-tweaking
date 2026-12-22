@@ -5,5 +5,11 @@
         <item name="android:windowBackground">@color/app_bg</item>
         <item name="android:statusBarColor">@color/app_bg</item>
         <item name="android:navigationBarColor">@color/app_bg</item>
+        <item name="android:fontFamily">@font/hanken</item>
+    </style>
+    <!-- Drive Mode: the same letters, without the app's launch picture (Android 12+ shows Theme.DriveMusic's). -->
+    <style name="Theme.DriveMode" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/app_bg</item>
+        <item name="android:fontFamily">@font/hanken</item>
     </style>
 </resources>

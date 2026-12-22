@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import com.daand.drivemusic.CarDash
 import com.daand.drivemusic.DriveCar
 import com.daand.drivemusic.Motion
 import com.daand.drivemusic.DriveCar3DView
@@ -96,7 +97,8 @@ class LampsLayer(v: DriveCar3DView) : SceneLayer(v) {
     private val lampShaders = HashMap<Triple<Int, Int, Int>, Shader>()
     fun drawGlow(canvas: Canvas, dst: RectF) {
         val glowColor = v.eggs.rainbowNow() ?: v.glowColor
-        if (glowColor == 0) return
+        // On the road only what needs a look: a green sheen on grass by day said nothing.
+        if (glowColor == 0 || (v.showRoad && glowColor == v.glowColor && glowColor != CarDash.HOT && glowColor != DriveCar.AMBER)) return
         // Under the wheels (the frames keep a margin of shadow below the car), not cut off by the view's edge.
         val cx = dst.centerX(); val cy = dst.bottom - dst.height() * 0.2f
         val rx = dst.width() * 0.42f; val ry = dst.height() * 0.12f

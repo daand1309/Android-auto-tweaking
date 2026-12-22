@@ -2,7 +2,6 @@ package com.daand.drivemusic.drive.tabs
 
 import android.annotation.SuppressLint
 import android.graphics.Color
-import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -24,33 +23,33 @@ internal class CarTab(private val a: DriveModeActivity) {
     /** Easter egg: 7 quick taps on the car. */
     private val eggTaps = EasterEggs.Taps()
 
-    private lateinit var strip: LinearLayout
+    /** The speed small at the top left of the other tabs; beside it (Go, Radio) range, engine and battery. */
+    lateinit var strip: LinearLayout; private set
+    private lateinit var stripMore: View
     private val stripValues = mutableListOf<TextView>()
-    var stripShown = false
+    /** There is a reading to show (the strip itself only shows away from the Car tab, see [showStrip]). */
+    var stripShown = false; private set
+    private var stripAt = 0f
 
-    /** Speed · range · engine · battery: visible on every tab while the adapter gives data; tap = Car tab. */
     fun buildStrip(): View {
         strip = LinearLayout(a).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(kit.dp(12), kit.dp(10), kit.dp(12), 0); visibility = View.GONE
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
+            setPadding(kit.dp(24), 0, kit.dp(24), 0)
             setOnClickListener { a.goToTab(DriveModeActivity.TAB_CAR) }
             contentDescription = "Live car numbers. Tap for all car data"
         }
-        for (unit in listOf("km/h", "km range", "engine", "volt")) {
-            val v = TextView(a).apply {
-                setTextColor(Style.TEXT); typeface = Ui.MEDIUM; textSize = if (kit.wide) 18f else 22f
-                gravity = Gravity.CENTER; fontFeatureSettings = Style.TABULAR; maxLines = 1; text = "—"
-            }
-            stripValues += v
-            // Quiet: no boxes, just the numbers (status colours stay) and their grey labels.
-            strip.addView(LinearLayout(a).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setPadding(kit.dp(4), kit.dp(6), kit.dp(4), kit.dp(6))
-                isDuplicateParentStateEnabled = true
-                setOnClickListener { a.goToTab(DriveModeActivity.TAB_CAR) }
-                addView(v)
-                addView(TextView(a).apply { text = unit; textSize = 12f; setTextColor(Style.TEXT2); gravity = Gravity.CENTER })
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(kit.dp(4), 0, kit.dp(4), 0) })
+        val speed = speedNumber(if (kit.wide) 40 else 48, 15f)
+        stripValues += speed.getChildAt(0) as TextView
+        strip.addView(speed, LinearLayout.LayoutParams(0, -2, 1f))
+        val more = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+        for (unit in listOf("km", "°C", "V")) {
+            val box = numberWithUnit(20f, 13f)
+            (box.getChildAt(1) as TextView).text = unit
+            stripValues += box.getChildAt(0) as TextView
+            more.addView(box, LinearLayout.LayoutParams(-2, -2).apply { marginStart = kit.dp(16) })
         }
+        stripMore = more
+        strip.addView(more, LinearLayout.LayoutParams(-2, -2))
         return strip
     }
 
@@ -59,22 +58,20 @@ internal class CarTab(private val a: DriveModeActivity) {
         val p = Prefs(a)
         val obd = com.daand.drivemusic.obd.ObdManager
         val s = if (p.obdOn) obd.live() else null
-        // On the car tab the big tiles say it all; without data the strip would only show dashes.
-        val show = s != null && a.currentTab() != DriveModeActivity.TAB_CAR
-        if (show != stripShown) {
-            stripShown = show
-            strip.visibility = if (show) View.VISIBLE else View.GONE
+        if ((s != null) != stripShown) {
+            stripShown = s != null
             obd.liveView = a.currentTab() == DriveModeActivity.TAB_CAR
+            showStrip(stripAt)
         }
-        if (!show) return
+        if (s == null || strip.visibility != View.VISIBLE) return
         val v = CarDash.values(s, obd.trip, p.greetingDutch, obd.rangeKm(s))
         val texts = listOf(
-            s!!.speedKmh?.toString() ?: "—",
+            s.speedKmh?.toString() ?: "—",
             obd.rangeKm(s)?.toString() ?: "—",
-            s.coolantC?.let { "$it°" } ?: "—",
+            s.coolantC?.toString() ?: "—",
             s.volts?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "—",
         )
-        val colors = listOf(null, null, v["coolant"]?.second, v["battery"]?.second)
+        val colors = listOf(null, null, v["coolant"]?.second?.takeIf { it != CarDash.GOOD }, v["battery"]?.second)
         texts.forEachIndexed { i, t ->
             val tv = stripValues[i]
             if (Motion.target(tv) != t) Motion.rollTo(tv, t)
@@ -83,13 +80,45 @@ internal class CarTab(private val a: DriveModeActivity) {
         }
     }
 
+    /** The pages stand at [at] (0 = Car, 1 = Music, 2 = Go): the small speed comes in as the big one slides away. */
+    fun showStrip(at: Float) {
+        stripAt = at
+        strip.alpha = at.coerceIn(0f, 1f); stripMore.alpha = (at - 1f).coerceIn(0f, 1f)
+        val was = strip.visibility
+        strip.visibility = if (stripShown && at > 0.01f) View.VISIBLE else View.GONE
+        if (was != strip.visibility) updateStrip()
+    }
+
+    /** A number with its unit small beside it, on one line of writing. */
+    private fun numberWithUnit(sp: Float, unitSp: Float) = LinearLayout(a).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(TextView(a).apply {
+            text = "—"; textSize = sp; typeface = Ui.MEDIUM; setTextColor(Style.TEXT); fontFeatureSettings = Style.TABULAR; maxLines = 1; includeFontPadding = false
+        })
+        addView(TextView(a).apply {
+            textSize = unitSp; setTextColor(Style.SOFT); maxLines = 1; includeFontPadding = false; setPadding(kit.dp(4), 0, 0, 0)
+        })
+    }
+
+    /** The speed, thin and large ([size] in dp: it fills its place whatever the phone's text size), km/h at its foot. */
+    private fun speedNumber(size: Int, unitSp: Float) = numberWithUnit(size.toFloat(), unitSp).apply {
+        (getChildAt(0) as TextView).apply {
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size.toFloat()); typeface = Ui.LIGHT; letterSpacing = -0.05f
+        }
+        (getChildAt(1) as TextView).text = if (Prefs(a).greetingDutch) "km/u" else "km/h"
+    }
+
     private val carValues = HashMap<String, TextView>()
     private val carSubs = HashMap<String, TextView>()
     private val carLabels = HashMap<String, TextView>()
+    /** The small unit beside a value, where it stands apart ("6.1" "L/100"). */
+    private val carUnits = HashMap<String, TextView>()
     private lateinit var carWarning: TextView
     private lateinit var carStatus: TextView
     /** The 3D car with live values; null when switched off or the frames are missing. */
     var car3d: DriveCar3DView? = null
+    /** What stands behind the whole screen: [car3d], or Rust's scene with it on top. */
+    var stage: View? = null; private set
     /** The road and car drawn by Rust under [car3d] (the demo, with the trial switched on), or null. */
     private var rust: com.daand.drivemusic.drive.RustSceneView? = null
     /** Whichever draws the scene: how smoothly (the demo's badge and log line). */
@@ -100,17 +129,14 @@ internal class CarTab(private val a: DriveModeActivity) {
     private val tileRows = mutableListOf<View>()
 
     fun build(): View {
-        val root = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Style.BG); setPadding(kit.dp(14), kit.dp(8), kit.dp(14), kit.dp(14)) }
         carWarning = TextView(a).apply {
             setTextColor(Color.WHITE); textSize = 16f; typeface = Ui.MEDIUM
-            background = Style.rounded(0xFFB71C1C.toInt(), kit.dp(12).toFloat()); setPadding(kit.dp(14), kit.dp(10), kit.dp(14), kit.dp(10))
+            background = Style.rounded(Style.DANGER, kit.dp(Style.R_BIG).toFloat()); setPadding(kit.dp(16), kit.dp(10), kit.dp(16), kit.dp(10))
             visibility = View.GONE
         }
-        root.addView(carWarning, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = kit.dp(8) })
-        val all = listOf(
-            "speed" to "Speed", "rpm" to "RPM", "coolant" to "Engine", "fuel" to "Fuel now",
-            "trip" to "This trip", "battery" to "Battery", "load" to "Throttle · load", "temps" to "Outside · intake",
-        )
+        carStatus = TextView(a).apply {
+            setTextColor(Style.SOFT); textSize = 14f; gravity = Gravity.CENTER; setPadding(kit.dp(24), kit.dp(6), kit.dp(24), kit.dp(6))
+        }
         // The 3D car with live values (DriveCar3DView), unless it's switched off ("Hide the turning car").
         val p = Prefs(a)
         car3d = if ((p.showTurntable || a.demo) && Car3DView.frameNames(a).size >= Car3D.MIN_FRAMES) DriveCar3DView(a).apply {
@@ -124,118 +150,124 @@ internal class CarTab(private val a: DriveModeActivity) {
             }
             showRoad = true
             roadAround = { roadNow() }
+            headingDeg = { headingDeg() }
         } else null
-        val stage: View? = car3d?.let { car -> if (a.demo && p.rustScene && RustEngine.version != null && car.camera != null) rustStage(car) else car }
-        // With the car: the calm look of a car's own screen - the speed big over the car on its road, the
-        // other numbers as plain text underneath (no boxes). Portrait: speed, car, 2 rows of 3. Landscape: speed
-        // and car on the left, 3 rows of 2 beside them. Outside temperature is on the car itself.
-        if (car3d != null) {
-            val quiet = listOf("rpm" to "RPM", "coolant" to "Engine", "fuel" to "Fuel now",
-                "trip" to "This trip", "battery" to "Battery", "load" to "Throttle · load")
-            // Landscape is short: the speed sits in the corner over the car (as on a car's own screen) rather
-            // than above it, which left the car a thumbnail.
-            val hero = speedHero()
-            // Landscape: the car has the whole left side; the speed heads the numbers on the right.
-            val carCol: android.view.ViewGroup = LinearLayout(a).apply {
-                orientation = LinearLayout.VERTICAL
-                if (!kit.wide) addView(hero, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-                if (!kit.wide) addView(coachRow(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = kit.dp(4) })
-                addView(stage, kit.vLp(weight = 1f))
-                // Landscape: under the car (the numbers' column is short; there it squeezed them half out of sight).
-                if (kit.wide) addView(coachRow(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = kit.dp(4) })
-            }
-            val grid = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-            if (kit.wide) grid.addView(hero, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-            if (kit.wide) {
-                val side = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
-                side.addView(carCol, LinearLayout.LayoutParams(0, -1, 1.6f).apply { marginEnd = kit.dp(12) })
-                side.addView(grid, LinearLayout.LayoutParams(0, -1, 1f))
-                root.addView(side, kit.vLp(weight = 1f))
-            } else {
-                root.addView(carCol, kit.vLp(weight = 2.2f))
-                root.addView(grid, kit.vLp(weight = 1.1f))
-            }
-            for (row in quiet.chunked(3)) {
-                val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
-                // Tight margins in landscape: there the rows only just fit under the speed.
-                for ((key, label) in row) r.addView(quietTile(key, label),
-                    if (kit.wide) LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(kit.dp(2), 0, kit.dp(2), 0) } else kit.hLp(1f))
-                grid.addView(r, if (kit.wide) LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = kit.dp(2) } else kit.vLp(weight = 1f))
-                tileRows += r
-            }
-            tileRows += hero
-            carStatus = TextView(a).apply { setTextColor(Style.TEXT2); textSize = 14f; gravity = Gravity.CENTER; setPadding(0, kit.dp(6), 0, 0) }
-            root.addView(carStatus, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-            return root
+        val car = car3d ?: return tiles()
+        stage = if (a.demo && p.rustScene && RustEngine.version != null && car.camera != null) rustStage(car) else car
+        return if (kit.wide) wide(car) else tall(car)
+    }
+
+    private val gap get() = kit.dp(24)
+    private fun row(h: Int = -2, weight: Float = 0f, top: Int = 0, side: Int = gap) =
+        LinearLayout.LayoutParams(-1, h, weight).apply { setMargins(side, top, side, 0) }
+
+    /** Upright: the speed over the sky, the advice under it, then the road and the car, and three numbers at the bottom. */
+    private fun tall(car: DriveCar3DView) = LinearLayout(a).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(speedHero(132), row(top = kit.dp(SPEED_TOP)))
+        addView(coachRow(), LinearLayout.LayoutParams(-2, -2).apply { setMargins(kit.dp(20), kit.dp(8), kit.dp(20), 0) })
+        addView(carWarning, row(top = kit.dp(12), side = kit.dp(20)))
+        addView(window(car), row(0, 1f, side = 0))
+        addView(numbers(), row())
+        addView(carStatus, row(side = 0))
+    }
+
+    /** On its side: the words left, the numbers right, the car between them. */
+    private fun wide(car: DriveCar3DView) = LinearLayout(a).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(speedHero(104), row(top = kit.dp(SPEED_TOP_WIDE)))
+            addView(coachRow(), LinearLayout.LayoutParams(-2, -2).apply { setMargins(kit.dp(20), kit.dp(4), 0, 0) })
+            addView(carWarning, row(top = kit.dp(10), side = kit.dp(20)))
+            addView(View(a), row(0, 1f))
+            addView(carStatus, row(side = 0))
+        }, LinearLayout.LayoutParams(0, -1, 1.2f))
+        addView(window(car), LinearLayout.LayoutParams(0, -1, 1f))
+        addView(LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM; addView(numbers(), row()) }, LinearLayout.LayoutParams(0, -1, 0.9f))
+    }
+
+    /** The part of the page the car is seen through: fingers here are for the car (turn, pinch, tap), not for the tabs. */
+    @SuppressLint("ClickableViewAccessibility")   // the car view does the clicking, and is there for the screen reader
+    private fun window(car: DriveCar3DView) = View(a).apply {
+        setOnTouchListener { v, e ->
+            if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) v.parent.requestDisallowInterceptTouchEvent(true)
+            val from = IntArray(2); val to = IntArray(2); v.getLocationInWindow(from); car.getLocationInWindow(to)
+            val there = android.view.MotionEvent.obtain(e).apply { offsetLocation((from[0] - to[0]).toFloat(), (from[1] - to[1]).toFloat()) }
+            car.dispatchTouchEvent(there); there.recycle()
+            true
         }
-        root.addView(coachRow(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = kit.dp(8) })
-        // Without the car: 4 rows of 2 (2 rows of 4 in landscape), so every tile stays tall enough to read.
-        val tileHost: LinearLayout = if (kit.wide && car3d != null) {
-            val side = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
-            side.addView(car3d, LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = kit.dp(8) })
-            val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-            side.addView(col, LinearLayout.LayoutParams(0, -1, 1.25f))
-            root.addView(side, kit.vLp(weight = 1f))
-            col
-        } else {
-            car3d?.let { root.addView(it, kit.vLp(weight = 1.7f)) }
-            root
+    }
+
+    private fun speedHero(size: Int): View = speedNumber(size, 17f).also {
+        carValues["speed"] = it.getChildAt(0) as TextView
+        tileRows += it
+    }
+
+    /** Engine, fuel now and range; a tap shows the other four, another tap these again. */
+    private fun numbers(): View {
+        val dutch = Prefs(a).greetingDutch
+        fun set(vararg of: Pair<String, String>) = LinearLayout(a).apply {
+            orientation = if (kit.wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            of.forEachIndexed { i, (key, label) ->
+                val value = numberWithUnit(if (of.size > 3 && !kit.wide) 20f else 24f, if (of.size > 3 && !kit.wide) 13f else 15f)
+                carValues[key] = value.getChildAt(0) as TextView; carUnits[key] = value.getChildAt(1) as TextView
+                val name = TextView(a).apply { text = label; textSize = 14f; setTextColor(Style.SOFT); maxLines = 1 }.also { carLabels[key] = it }
+                addView(LinearLayout(a).apply {
+                    if (kit.wide) {
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(name, LinearLayout.LayoutParams(0, -2, 1f)); addView(value)
+                    } else { orientation = LinearLayout.VERTICAL; addView(name); addView(value, LinearLayout.LayoutParams(-2, -2).apply { topMargin = kit.dp(2) }) }
+                }, if (kit.wide) LinearLayout.LayoutParams(-1, kit.dp(if (of.size > 3) 34 else 42))
+                    else if (i < of.size - 1) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-2, -2))
+            }
         }
-        val tiles = all.chunked(if (kit.wide && car3d == null) 4 else 2)
-        for (row in tiles) {
+        val sets = listOf(
+            set("coolant" to if (dutch) "Motor" else "Engine", "fuel" to if (dutch) "Verbruik nu" else "Fuel now", "load" to CarDash.loadLabel(null, dutch)),
+            set("rpm" to if (dutch) "Toeren" else "RPM", "trip" to if (dutch) "Deze rit" else "This trip", "battery" to if (dutch) "Accu" else "Battery", "outside" to if (dutch) "Buiten" else "Outside"))
+        val dots = sets.map { View(a).apply { background = Style.rounded(Color.WHITE, kit.dp(3).toFloat()) } }
+        var shown = 0
+        fun show() { sets.forEachIndexed { i, v -> v.visibility = if (i == shown) View.VISIBLE else View.INVISIBLE; dots[i].alpha = if (i == shown) 0.9f else 0.3f } }
+        show()
+        return LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(android.widget.FrameLayout(a).apply { sets.forEach { addView(it, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)) } })
+            addView(LinearLayout(a).apply {
+                gravity = Gravity.CENTER
+                dots.forEach { addView(it, LinearLayout.LayoutParams(kit.dp(5), kit.dp(5)).apply { setMargins(kit.dp(3), 0, kit.dp(3), 0) }) }
+            }, LinearLayout.LayoutParams(-1, kit.dp(16)))
+            setOnClickListener { shown = 1 - shown; show(); Motion.fadeIn(sets[shown]) }
+            Feel.press(this, 0.98f)
+            contentDescription = if (dutch) "Tik voor de andere cijfers" else "Tap for the other numbers"
+            tileRows += this
+        }
+    }
+
+    /** The car switched off: the numbers as tiles, over the sky. 4 rows of 2 (2 rows of 4 on its side), so every one stays tall enough to read. */
+    private fun tiles(): View {
+        val root = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(kit.dp(14), kit.dp(if (kit.wide) 12 else 44), kit.dp(14), kit.dp(4)) }
+        root.addView(carWarning, row(side = 0).apply { bottomMargin = kit.dp(8) })
+        root.addView(coachRow(), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = kit.dp(8) })
+        val all = listOf(
+            "speed" to "Speed", "rpm" to "RPM", "coolant" to "Engine", "fuel" to "Fuel now",
+            "trip" to "This trip", "battery" to "Battery", "load" to "Throttle · load", "temps" to "Outside · intake",
+        )
+        for (row in all.chunked(if (kit.wide) 4 else 2)) {
             val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
             for ((key, label) in row) r.addView(carTile(key, label), kit.hLp(1f))
-            tileHost.addView(r, kit.vLp(weight = 1f))
+            root.addView(r, kit.vLp(weight = 1f))
             tileRows += r
         }
-        carStatus = TextView(a).apply { setTextColor(Style.TEXT2); textSize = 14f; gravity = Gravity.CENTER; setPadding(0, kit.dp(6), 0, 0) }
-        root.addView(carStatus, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(carStatus, row(side = 0))
         return root
-    }
-
-    /** The speed, big and light, "km/h" small under it: the first thing the eye finds. */
-    private fun speedHero() = LinearLayout(a).apply {
-        // Landscape is short: "72 km/h" on one line; portrait: the number big with km/h under it.
-        orientation = if (kit.wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        gravity = if (kit.wide) Gravity.CENTER or Gravity.BOTTOM else Gravity.CENTER_HORIZONTAL
-        setPadding(kit.dp(4), kit.dp(2), kit.dp(4), 0)
-        val value = TextView(a).apply {
-            text = "—"; textSize = if (kit.wide) 40f else 68f; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-            setTextColor(Style.TEXT); gravity = Gravity.CENTER; fontFeatureSettings = Style.TABULAR; includeFontPadding = false
-            maxLines = 1
-        }
-        carValues["speed"] = value
-        addView(value)
-        addView(TextView(a).apply {
-            text = "km/h"; textSize = 13f; setTextColor(Style.TEXT2); gravity = Gravity.CENTER; letterSpacing = 0.08f
-            if (kit.wide) setPadding(kit.dp(6), 0, 0, kit.dp(6))
-        }.also { carLabels["speed"] = it })
-    }
-
-    /**
-     * A number as plain text with no box around it: what it is in small grey letters on top, the value under it
-     * (as in a car maker's stats screen). The value takes whatever height is left, so nothing is cut off.
-     */
-    private fun quietTile(key: String, label: String) = LinearLayout(a).apply {
-        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(kit.dp(2), if (kit.wide) 0 else kit.dp(2), kit.dp(2), if (kit.wide) 0 else kit.dp(2))
-        addView(TextView(a).apply {
-            text = label; textSize = 12f; setTextColor(Style.TEXT2); gravity = Gravity.CENTER; letterSpacing = 0.04f; maxLines = 1
-        }.also { carLabels[key] = it }, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
-        val value = TextView(a).apply {
-            text = "—"; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); setTextColor(Style.TEXT)
-            gravity = Gravity.CENTER; fontFeatureSettings = Style.TABULAR; maxLines = 1; includeFontPadding = false
-            setAutoSizeTextTypeUniformWithConfiguration(10, 28, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-        }
-        carValues[key] = value
-        addView(value, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = kit.dp(2) })
     }
 
     private fun carTile(key: String, label: String) = LinearLayout(a).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        background = Style.rounded(Style.SURFACE, kit.dp(Style.R_CARD).toFloat())
+        background = Style.rounded(Style.GLASS, kit.dp(Style.R_BIG).toFloat())
         setPadding(kit.dp(8), kit.dp(8), kit.dp(8), kit.dp(8))
-        addView(TextView(a).apply { text = label; textSize = 14f; setTextColor(Style.TEXT2); gravity = Gravity.CENTER }
+        addView(TextView(a).apply { text = label; textSize = 14f; setTextColor(Style.SOFT); gravity = Gravity.CENTER }
             .also { carLabels[key] = it })
         val value = TextView(a).apply {
             text = "—"; typeface = Ui.MEDIUM; setTextColor(Style.TEXT); gravity = Gravity.CENTER
@@ -248,7 +280,7 @@ internal class CarTab(private val a: DriveModeActivity) {
         addView(value, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         // Optional second, smaller line (e.g. the trip's average consumption under its distance).
         val sub = TextView(a).apply {
-            setTextColor(Style.TEXT2); textSize = 15f; gravity = Gravity.CENTER; maxLines = 1
+            setTextColor(Style.SOFT); textSize = 15f; gravity = Gravity.CENTER; maxLines = 1
             fontFeatureSettings = Style.TABULAR; visibility = View.GONE
         }
         carSubs[key] = sub
@@ -274,7 +306,16 @@ internal class CarTab(private val a: DriveModeActivity) {
             if (sub.visibility != vis) sub.visibility = vis
         }
         for ((key, tv) in carValues) {
-            val (text, color) = v[key] ?: ("—" to null)
+            var (text, color) = v[key] ?: ("—" to null)
+            carUnits[key]?.let { u ->
+                // Number and unit apart: "≈ 385 km" is a large 385 with a small km ("23% · 45%" stays whole).
+                val at = if ('·' in text) -1 else text.indexOf(' ', if (text.startsWith("≈ ")) 2 else 0)
+                val unit = if (at > 0) text.substring(at + 1) else ""
+                if (at > 0) text = text.substring(0, at)
+                text = text.removePrefix("≈ ")
+                if (u.text != unit) u.text = unit
+                if (color == CarDash.GOOD) color = null   // all well is white here: colour is for what needs a look
+            }
             // First value after "—": count up like a dashboard waking up; after that just update.
             if (Motion.target(tv) != text) {
                 // Then numbers roll to each new reading (several a second while driving) rather than jump.
@@ -304,20 +345,16 @@ internal class CarTab(private val a: DriveModeActivity) {
         // Not set up: the explanation takes the tiles' place (Find fuel works without the adapter).
         val tilesVis = if (p.obdOn) View.VISIBLE else View.GONE
         tileRows.forEach { if (it.visibility != tilesVis) it.visibility = tilesVis }
-        val statusLp = carStatus.layoutParams as LinearLayout.LayoutParams
-        val wantWeight = if (p.obdOn) 0f else 1f
-        if (statusLp.weight != wantWeight) {
-            statusLp.weight = wantWeight; statusLp.height = if (p.obdOn) LinearLayout.LayoutParams.WRAP_CONTENT else 0
-            carStatus.textSize = if (p.obdOn) 14f else 20f
-            carStatus.layoutParams = statusLp
-        }
+        val size = if (p.obdOn) 14f else 18f
+        if (carStatus.tag != size) { carStatus.tag = size; carStatus.textSize = size }
     }
 
     private val bodyNow = Runnable { if (DriveModeActivity.onScreen) tick() }
     /** A fresh reading: the Car tab (or the strip above the tabs) shows it straight away. */
     private val liveNow = Runnable {
         if (!DriveModeActivity.onScreen || !a.pagerReady) return@Runnable
-        if (a.currentTab() == DriveModeActivity.TAB_CAR) tick() else if (stripShown) updateStrip()
+        if (a.currentTab() <= DriveModeActivity.TAB_MUSIC) tick()   // the scene is behind both
+        updateStrip()
     }
     private val steerNow = Runnable { car3d?.steeringDeg = com.daand.drivemusic.obd.ObdManager.steeringDeg() }
 
@@ -427,4 +464,10 @@ internal class CarTab(private val a: DriveModeActivity) {
     }
 
     fun onDestroy() {}
+
+    private companion object {
+        /** Above the big speed (dp): its own line leaves room over the digits already. */
+        const val SPEED_TOP = 0
+        const val SPEED_TOP_WIDE = -12
+    }
 }

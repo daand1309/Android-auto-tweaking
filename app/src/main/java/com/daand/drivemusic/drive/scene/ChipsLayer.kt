@@ -3,7 +3,6 @@ package com.daand.drivemusic.drive.scene
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Typeface
 import com.daand.drivemusic.DriveCar
 import com.daand.drivemusic.DriveCar3DView
 import com.daand.drivemusic.DriveCar3DView.Companion.SIGNAL_SHOW_M
@@ -18,12 +17,12 @@ class ChipsLayer(v: DriveCar3DView) : SceneLayer(v) {
     private var streetShown = 0f
     private var streetLabel = ""
     private val streetText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Style.TEXT2; textAlign = Paint.Align.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setShadowLayer(4f * resources.displayMetrics.density, 0f, 0f, Style.BG)
+        color = Style.TEXT; textAlign = Paint.Align.CENTER; typeface = Ui.MEDIUM
+        setShadowLayer(6f * resources.displayMetrics.density, 0f, 0f, 0xB0000000.toInt())
     }
 
     /**
-     * The map's name for the street under the car, centred at the bottom of the car's picture. A new name fades the
+     * The map's name for the street, centred just under the car's picture. A new name fades the
      * old one out first, then in (no flicker of a junction's side road: it is the matched road's own name).
      */
     private fun drawStreetName(canvas: Canvas, dst: RectF) {
@@ -34,15 +33,15 @@ class ChipsLayer(v: DriveCar3DView) : SceneLayer(v) {
             else { if (name != null) streetLabel = name; if (name != null) 1f else 0f }
         if (streetShown != target || (name != null && name != streetLabel)) invalidate()
         if (streetShown <= 0.01f || streetLabel.isEmpty()) return
-        streetText.textSize = 13f * resources.displayMetrics.scaledDensity
-        streetText.alpha = (streetShown * 230).toInt()
+        streetText.textSize = 14f * resources.displayMetrics.scaledDensity
+        streetText.alpha = (streetShown * 255 * if (wide) 1f - v.behindMusic else 1f).toInt()   // on its side the song stands there
         val maxW = dst.width() * 0.8f
         if (streetFitFor != streetLabel || streetFitW != maxW) {
             streetFit = android.text.TextUtils.ellipsize(streetLabel, android.text.TextPaint(streetText), maxW,
                 android.text.TextUtils.TruncateAt.END).toString()
             streetFitFor = streetLabel; streetFitW = maxW
         }
-        canvas.drawText(streetFit, dst.centerX(), minOf(dst.bottom, height.toFloat()) - 10f * d, streetText)
+        canvas.drawText(streetFit, dst.centerX(), minOf(dst.bottom + 26f * d, height - 78f * d), streetText)
     }
     private var streetFit = ""
     private var streetFitFor = ""
@@ -54,10 +53,10 @@ class ChipsLayer(v: DriveCar3DView) : SceneLayer(v) {
     private val signFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF4F4F2.toInt() }
     private val signRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = SIGN_RED }
     private val signText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF16181B.toInt(); textAlign = Paint.Align.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        color = 0xFF16181B.toInt(); textAlign = Paint.Align.CENTER; typeface = Ui.MEDIUM
     }
 
-    /** The map's limit for the road the car is on, top left; fades in and out with the map. Over it: a red ring that fills. */
+    /** The map's limit for the road the car is on, top right; fades in and out with the map. Over it: a red ring that fills. */
     private fun drawSpeedLimit(canvas: Canvas) {
         val want = v.roadNow?.speedLimitKmh?.takeIf { it in 5..130 && v.roadShown > 0.5f } ?: 0
         if (want > 0) limitKmh = want
@@ -65,32 +64,37 @@ class ChipsLayer(v: DriveCar3DView) : SceneLayer(v) {
         limitShown = if (Motion.enabled) (limitShown + (target - limitShown) * fk(0.12f)).let { if (Math.abs(it - target) < 0.02f) target else it } else target
         if (limitShown != target) invalidate()
         if (limitShown <= 0.01f || limitKmh <= 0) return
-        val r = 22f * d
-        val cx = 16f * d + r; val cy = 16f * d + r
+        val r = SIGN_R * d
+        val cx = width - EDGE * d - r; val cy = signTop + r
         val a = (limitShown * 255).toInt()
         val over = v.speedKmh > limitKmh + 4
         signFill.alpha = a
         canvas.drawCircle(cx, cy, r, signFill)
         signRing.alpha = a
-        signRing.strokeWidth = (if (over) 6.5f else 4.5f) * d
+        signRing.strokeWidth = (if (over) 7.5f else 5.5f) * d
         canvas.drawCircle(cx, cy, r - signRing.strokeWidth / 2, signRing)
         signText.alpha = a
-        signText.textSize = (if (limitKmh >= 100) 15f else 18f) * resources.displayMetrics.scaledDensity
+        signText.textSize = (if (limitKmh >= 100) 18f else 22f) * resources.displayMetrics.scaledDensity
         canvas.drawText(limitKmh.toString(), cx, cy - (signText.ascent() + signText.descent()) / 2, signText)
     }
+    private val wide get() = width > height
+    private val signTop get() = (if (wide) 20f else 50f) * d
+    /** Jam and garage, the wide ones: upright they start under the advice pill, on its side straight under the light's chip. */
+    private fun longTop() = if (wide) signTop + UNDER * d * limitShown + 40f * d * chipShown else 246f * d
+
     // ---- The next traffic light: a small chip under the speed limit, "120 m" ----
     private var chipShown = 0f
     private var chipM = 0
     private var chipLabel = ""
-    private val chipBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE61A1D21.toInt() }
+    private val chipBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xB80F1B30.toInt() }
     private val chipIcon = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFFE6E8EB.toInt() }
     private val chipText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFE6E8EB.toInt(); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        color = 0xFFE6E8EB.toInt(); typeface = Ui.MEDIUM
     }
     private val chipRect = RectF()
 
     /**
-     * How far the next traffic light on the road is, top left under the speed limit sign: a line-drawn traffic
+     * How far the next traffic light on the road is, top right under the speed limit sign: a line-drawn traffic
      * light and the distance (rounded to 10 m, to 50 m further out). Fades in and out with the map.
      */
     private fun drawSignalChip(canvas: Canvas) {
@@ -102,13 +106,13 @@ class ChipsLayer(v: DriveCar3DView) : SceneLayer(v) {
         if (chipShown <= 0.01f) return
         val a = (chipShown * 255).toInt()
         // Under the speed sign, sliding up into its place as the sign fades out (not jumping).
-        val top = 16f * d + 52f * d * limitShown
+        val top = signTop + UNDER * d * limitShown
         val label = chipLabel
         chipText.textSize = 15f * resources.displayMetrics.scaledDensity
         val h = 32f * d
         val w = 12f * d + 10f * d + 8f * d + chipText.measureText(label) + 12f * d
-        chipRect.set(16f * d, top, 16f * d + w, top + h)
-        chipBg.alpha = (chipShown * 0xE6).toInt()
+        chipRect.set(width - EDGE * d - w, top, width - EDGE * d, top + h)
+        chipBg.alpha = (chipShown * 0xB8).toInt()
         canvas.drawRoundRect(chipRect, h / 2, h / 2, chipBg)
         // The icon: a rounded box with three lamps, line-drawn like the app's other icons.
         val ix = chipRect.left + 12f * d; val iy = top + 7f * d
@@ -143,12 +147,12 @@ class ChipsLayer(v: DriveCar3DView) : SceneLayer(v) {
         if (jamShown <= 0.01f) return
         val a = (jamShown * 255).toInt()
         // Under the speed sign and the traffic-light chip, moving up as they go.
-        val top = 16f * d + 52f * d * limitShown + 40f * d * chipShown
+        val top = longTop()
         chipText.textSize = 15f * resources.displayMetrics.scaledDensity
         val h = 32f * d
         val w = 12f * d + 10f * d + 8f * d + chipText.measureText(jamLabel) + 12f * d
-        chipRect.set(16f * d, top, 16f * d + w, top + h)
-        chipBg.alpha = (jamShown * 0xE6).toInt()
+        chipRect.set(width - EDGE * d - w, top, width - EDGE * d, top + h)
+        chipBg.alpha = (jamShown * 0xB8).toInt()
         canvas.drawRoundRect(chipRect, h / 2, h / 2, chipBg)
         // The icon: a short queue, three cars nose to tail (the status colour: red standing, amber slow).
         jamDot.color = jamColor; jamDot.alpha = a
@@ -179,7 +183,7 @@ class ChipsLayer(v: DriveCar3DView) : SceneLayer(v) {
         if (garageShown <= 0.01f) return
         val a = (garageShown * 255).toInt()
         // Under the speed sign, the traffic-light chip and the jam chip, moving up as they go.
-        val top = 16f * d + 52f * d * limitShown + 40f * d * chipShown + 40f * d * jamShown
+        val top = longTop() + 40f * d * jamShown
         chipText.textSize = 15f * resources.displayMetrics.scaledDensity
         val h = 32f * d
         // At most just over half the view wide (it ran into the fuel chip on the right): a long garage name is cut
@@ -187,8 +191,8 @@ class ChipsLayer(v: DriveCar3DView) : SceneLayer(v) {
         val maxText = width * 0.56f - (12f + 16f + 8f + 12f) * d
         val label = fitLabel(garageLabel, maxText)
         val w = 12f * d + 16f * d + 8f * d + chipText.measureText(label) + 12f * d
-        chipRect.set(16f * d, top, 16f * d + w, top + h)
-        chipBg.alpha = (garageShown * 0xE6).toInt()
+        chipRect.set(width - EDGE * d - w, top, width - EDGE * d, top + h)
+        chipBg.alpha = (garageShown * 0xB8).toInt()
         canvas.drawRoundRect(chipRect, h / 2, h / 2, chipBg)
         // The icon: a small parking sign, "P" in a rounded square in the status colour (green room, amber nearly full, red full).
         val ix = chipRect.left + 12f * d; val cy = top + h / 2
@@ -216,5 +220,10 @@ class ChipsLayer(v: DriveCar3DView) : SceneLayer(v) {
     /** The corner chips and the street name; over the bird's-eye map when it is up (see [DriveCar3DView.drawOver]). */
     fun draw(canvas: Canvas, dst: RectF) {
         if (v.showRoad) { drawSpeedLimit(canvas); drawSignalChip(canvas); drawJamChip(canvas); drawGarageChip(canvas); drawStreetName(canvas, dst) }
+    }
+
+    private companion object {
+        /** The sign's radius, the room it takes with the gap under it, and everything's distance from the screen's edge (dp). */
+        const val SIGN_R = 27f; const val UNDER = 62f; const val EDGE = 24f
     }
 }

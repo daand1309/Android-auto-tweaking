@@ -94,7 +94,7 @@ class BodyTest {
         assertEquals("on the door itself", "Driver's door open", DriveCar.labels(car, 300, false, false, driver)[DriveCar.DOOR_DRIVER]!!.text)
         assertEquals(setOf(DriveCar.DOOR_DRIVER), DriveCar.openLabels(driver, false).keys)
         assertEquals("Bestuurdersdeur open", DriveCar.openLabels(driver, true)[DriveCar.DOOR_DRIVER]!!.text)
-        assertEquals("all shut: the usual labels", "⛽ 50% · ≈ 300 km", DriveCar.labels(car, 300, false, false, Body.decode(rest, 1L))[DriveCar.REAR]!!.text)
+        assertEquals("all shut: the usual labels", "50% · ≈ 300 km", DriveCar.labels(car, 300, false, false, Body.decode(rest, 1L))[DriveCar.REAR]!!.text)
     }
 
     /** The body computer and engine computer on one bus; replies only from the one the header points at. */

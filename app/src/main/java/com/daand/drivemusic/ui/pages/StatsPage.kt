@@ -1,7 +1,6 @@
 package com.daand.drivemusic.ui.pages
 
 import android.annotation.SuppressLint
-import android.graphics.Typeface
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.daand.drivemusic.*
@@ -66,7 +65,7 @@ class StatsPage(host: PageHost) : SettingsPage(host) {
             addView(TextView(ctx).apply { text = label; textSize = 14f; setTextColor(Style.TEXT2) })
             addView(TextView(ctx).apply {
                 text = value; textSize = 26f; setTextColor(color); fontFeatureSettings = Style.TABULAR
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                typeface = Ui.MEDIUM
             })
         }
         addCard(LinearLayout(ctx).apply {
@@ -95,7 +94,7 @@ class StatsPage(host: PageHost) : SettingsPage(host) {
                 streak >= 2 -> if (dutch) "$streak dagen op rij gereden" else "$streak-day streak"
                 else -> if (dutch) "Deze week" else "This week"
             }
-            textSize = 17f; setTextColor(Style.TEXT); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            textSize = 17f; setTextColor(Style.TEXT); typeface = Ui.MEDIUM
             setPadding(dp(4), dp(22), dp(4), dp(10))
         })
         addCard(WeekDotsView(ctx).apply {

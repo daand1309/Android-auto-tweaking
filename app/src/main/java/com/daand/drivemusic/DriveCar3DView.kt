@@ -28,14 +28,31 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     internal var parkShown = 0f
     /** Drive Mode: the car stands on a road that moves with your speed while you drive (room kept below it). */
     var showRoad = false
-        set(v) { field = v; bottomRoom = if (v && ground != null) 0.16f else 0f }
+        set(v) { field = v; frame() }
     internal var roadShown = 0f
+    /** Which tab the scene stands behind: 0 = Car, 1 = Music (the car higher, the dark below it taller), between them in a swipe. */
+    var behindMusic = 0f
+        set(v) { if (field != v) { field = v; frame() } }
+    /** The dark under Music's words, in the song's own colour. */
+    var musicInk = 0xFF220D30.toInt()
+        set(v) { field = v; invalidate() }
+    /** The world round the car (sky, road, words' dark): fades in as the car arrives from the home screen. */
+    var worldShown = 1f
+        set(v) { field = v; invalidate() }
+    private val wide get() = width > height
+    /** The car's place in the screen: the horizon at a third of the height, the wheels at two thirds. */
+    private fun frame() { bottomRoom = if (!showRoad || ground == null) 0f else if (wide) 0.20f else 0.33f + 0.12f * behindMusic }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { super.onSizeChanged(w, h, oldw, oldh); frame() }
+    private fun restZoom() = if (!showRoad) 1f else if (wide) DriveCar.WIDE_ZOOM else if (chasing) DriveCar.CHASE_ZOOM else 1f
     /** Road and car are drawn by Rust under this view ([com.daand.drivemusic.drive.RustSceneView]): it draws nothing itself. */
     var rustScene = false
         set(v) { field = v; invalidate() }
     /** The zoom the scene should have now (for [rustScene], once a frame: also lets a pinch ease back). */
-    internal fun sceneZoom(): Float { easePinch(0.12f, false); return (if (chasing && showRoad) DriveCar.CHASE_ZOOM else 1f) * userZoom }
+    internal fun sceneZoom(): Float { easePinch(0.12f, false); return restZoom() * userZoom }
     override fun onDraw(canvas: Canvas) { if (!rustScene) super.onDraw(canvas) }
+    /** The light outside, and which way the car is heading (degrees, for the sun; null = not known). */
+    internal var light = com.daand.drivemusic.drive.Daylight.NIGHT; private set
+    internal var headingDeg: (() -> Double?)? = null
     /** Following the car from behind (driving) rather than the front view in the bay. */
     private var chasing = false
     /** How far the road has moved under the car (model units), and when the last frame was drawn. */
@@ -93,10 +110,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     internal val lamps = LampsLayer(this)
     internal val chips = ChipsLayer(this)
     internal val callouts = LabelsLayer(this)
+    private val sky = SkyLayer(this)
     internal val road = RoadLayer(this)
     internal val signals = SignalsLayer(this)
     internal val signs = SignsLayer(this)
-    internal val trees = TreesLayer(this)
     internal val places = PlacesLayer(this)
     internal val buildings = BuildingsLayer(this)
     internal val bayLayer = BayLayer(this)
@@ -153,7 +170,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (s?.speedKmh != null && s.at != lastKmhAt) { lastKmh = s.speedKmh; lastKmhAt = s.at }
         if (nowPowered != powered) { powered = nowPowered; invalidate() }
         if (now < brakeUntil || brake > 0f) invalidate()
-        val l = if (showLabels) DriveCar.labels(s, rangeKm, resting, dutch, b) else DriveCar.openLabels(b, dutch)
+        // On the move the numbers stand under the car: only what is open is pinned to it.
+        val l = if (showLabels && !chasing) DriveCar.labels(s, rangeKm, resting, dutch, b) else DriveCar.openLabels(b, dutch)
         val g = DriveCar.glow(s, b)
         if (l != labels || g != glowColor) { labels = l; glowColor = g; invalidate() }
     }
@@ -214,15 +232,17 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // Eases are tuned per 60 Hz frame: scaled by the real time between draws, so they run at the same pace
         // on the A57's 120 Hz screen, on 60 Hz, and through a dropped frame.
         frameK = if (dt <= 0L) 1f else (dt / 16.667f).coerceIn(0.25f, 4f)
-        eggs.drawBehind(canvas, dst, now)
         // Zoom out behind the car while driving, back in when parked (eased; drawn from the next frame on).
-        val zoomWant = if (chasing && showRoad) DriveCar.CHASE_ZOOM else 1f
+        val zoomWant = restZoom()
         if (zoom != zoomWant) {
             zoom = if (flowing()) (zoom + (zoomWant - zoom) * fk(0.04f)).let { if (Math.abs(it - zoomWant) < 0.003f) zoomWant else it } else zoomWant
             postInvalidateOnAnimation()
         }
         if (easePinch(fk(0.12f), roadNow?.fromMap == true)) postInvalidateOnAnimation()
         val gr = ground
+        light = com.daand.drivemusic.drive.Outside.light()
+        if (showRoad) sky.draw(canvas, dst, Car3D.frameAt(pos, frameCount), worldShown)
+        eggs.drawBehind(canvas, dst, now)
         if (gr != null && showRoad) {
             // On the road while the engine runs or the car moves, at every angle. Parked, in a bay instead: it
             // slides away behind as the car drives out, and the road takes over.
@@ -236,7 +256,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             // The speed comes every second or so: the road speeds up and slows down smoothly in between.
             speedShown = if (flowing()) speedShown + (speedKmh - speedShown) * fk(0.06f) else speedKmh.toFloat()
             if (speedKmh > 0 && off < DriveCar.BAY_FADE) bayOffset = if (flowing()) off + DriveCar.roadMove(speedShown, dt) else DriveCar.BAY_FADE
-            val bay = DriveCar.bayAlpha(bayOffset.coerceAtLeast(0f)) * parkShown
+            val bay = DriveCar.bayAlpha(bayOffset.coerceAtLeast(0f)) * parkShown * worldShown
+            val road = roadShown * (1f - bay) * worldShown
+            // The town round the car, its roads too: driving, and parked in the bay when the map knows where that is.
+            val town = maxOf(road, parkShown * worldShown)
             if (roadShown > 0f) {
                 if (flowing()) travelled += DriveCar.roadMove(speedShown, dt)
                 if (Math.abs(speedShown - speedKmh) > 0.2f) postInvalidateOnAnimation()
@@ -249,17 +272,14 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
                     if (android.os.Build.VERSION.SDK_INT >= 35 && requestedFrameRate != 60f) requestedFrameRate = 60f
                     if (com.daand.drivemusic.drive.DemoDrive.active && !ticking) { ticking = true; android.view.Choreographer.getInstance().postFrameCallback(tick) }
                 }
-                if (roadShown * (1f - bay) > 0.01f) { val t0 = System.nanoTime(); road.drawRoad(canvas, dst, gr, frame, roadShown * (1f - bay)); perfNs[0] += System.nanoTime() - t0 }
             }
-            if (roadShown * (1f - bay) > 0.01f && benchSkip and SKIP_SIGNS == 0) signals.draw(canvas, dst, frame, roadShown * (1f - bay))
-            if (roadShown * (1f - bay) > 0.01f && benchSkip and SKIP_SIGNS == 0) signs.draw(canvas, dst, frame, roadShown * (1f - bay))
-            if (roadShown * (1f - bay) > 0.01f && benchSkip and SKIP_TREES == 0) trees.draw(canvas, dst, frame, roadShown * (1f - bay))
-            if (roadShown * (1f - bay) > 0.01f && benchSkip and SKIP_PLACES == 0) places.draw(canvas, dst, frame, roadShown * (1f - bay))
-            // The town round the car: on the road, and parked in the bay too.
-            val town = maxOf(roadShown * (1f - bay), parkShown)
-            if (town > 0.01f && benchSkip and SKIP_BUILDINGS == 0) { val t0 = System.nanoTime(); buildings.draw(canvas, dst, frame, town); perfNs[1] += System.nanoTime() - t0 }
+            val ground = if (roadNow?.fromMap == true) town else road
+            if (ground > 0.01f) { val t0 = System.nanoTime(); this.road.drawRoad(canvas, dst, gr, frame, ground); perfNs[0] += System.nanoTime() - t0 }
+            if (town > 0.01f) { val t0 = System.nanoTime(); buildings.draw(canvas, dst, frame, town); perfNs[1] += System.nanoTime() - t0 }
+            if (road > 0.01f && benchSkip and SKIP_PLACES == 0) places.draw(canvas, dst, frame, road)
+            if (road > 0.01f && benchSkip and SKIP_SIGNS == 0) { signals.draw(canvas, dst, frame, road); signs.draw(canvas, dst, frame, road) }
             if (bay > 0.01f) bayLayer.draw(canvas, dst, gr, frame, bay)
-            groundFx.draw(canvas, dst, gr, frame, roadShown * (1f - bay), parkShown)
+            groundFx.draw(canvas, dst, gr, frame, road, parkShown * worldShown)
         }
         lamps.drawGlow(canvas, dst)
     }
@@ -293,13 +313,22 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             road.geometry(android.os.SystemClock.uptimeMillis())
             birdsEye.draw(canvas, width.toFloat(), height.toFloat(), b, Style.BG, Style.TEXT, roadNow ?: r,
                 signalMoved() * DriveCar.METRES_PER_UNIT.toFloat(), d, b)
+            drawInk(canvas)
             chips.draw(canvas, dst)
         }
     }
 
+    /** The dark behind the words, over the scene: taller on Music, and in the song's colour there. */
+    private fun drawInk(canvas: Canvas) {
+        if (!showRoad) return
+        val m = behindMusic
+        sky.drawInk(canvas, height * (if (wide) 0.55f + 0.35f * m else 0.42f + 0.18f * m),
+            com.daand.drivemusic.drive.Daylight.mix(com.daand.drivemusic.drive.Outside.INK, musicInk, m), worldShown)
+    }
+
     private fun drawOverCar(canvas: Canvas, dst: RectF, pos: Float) {
         eggs.drawSnow(canvas)
-        if (birdsAmount <= 0.01f || roadNow == null) chips.draw(canvas, dst)   // else drawn over the bird's-eye map in drawOver
+        if (birdsAmount <= 0.01f || roadNow == null) { drawInk(canvas); if (worldShown > 0.9f) chips.draw(canvas, dst) }   // else over the bird's-eye map in drawOver
         if (anchors.isEmpty()) return
         // Lamps first (under the labels), then the callouts over them.
         callouts.draw(canvas, dst, pos, lamps.draw(canvas, dst, pos))
@@ -341,7 +370,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         const val SKIP_MARKS = 8
         const val SKIP_BUILDINGS = 16
         const val SKIP_SIGNS = 32
-        /** No fade oval: no offscreen layer for the road. */
+        /** The ground without the haze over it. */
         const val SKIP_FADE = 64
         /** The ground's fills without anti-aliasing. */
         const val SKIP_AA = 128
@@ -367,30 +396,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         const val CYCLE_DRAW_M = 110f
         /** Sidewalks are drawn this near. */
         const val SIDEWALK_DRAW_M = 90f
-        /** The road's fade oval: its height (of the view, at zoom 1) and how much of it stays solid before fading. */
-        const val ROAD_FADE_RY = 1.0f
-        const val ROAD_FADE_SOLID = 0.6f
-        /** Car parks: a touch lighter than the road (0xFF24282E), so the roads through them still read. */
-        /** The land map's colours: dark and quiet, under the road's tarmac. Water has a faint lighter edge. */
-        internal const val WATER_COLOR = com.daand.drivemusic.drive.DriveCar3DViewColors.WATER
-        internal const val WATER_EDGE_COLOR = 0xFF1C2E3C.toInt()
-        internal const val GREEN_COLOR = com.daand.drivemusic.drive.DriveCar3DViewColors.GREEN
-        internal const val WOOD_COLOR = com.daand.drivemusic.drive.DriveCar3DViewColors.WOOD
-        internal const val PARKING_COLOR = com.daand.drivemusic.drive.DriveCar3DViewColors.PARKING
-        /** Road paint: a little below the stop line's white, so it sits in the dark scene. */
-        internal const val MARK_COLOR = 0xFFCFD2D6.toInt()
-        internal const val CYCLE_COLOR = 0xFF6E2F2B.toInt()
-        internal const val CYCLE_SHARED_COLOR = 0xFF4A2F2D.toInt()
-        internal const val BUS_COLOR = 0xFF3E2D2C.toInt()
-        /** Dutch fietspaden: red-brown asphalt, a little darker than a cycle lane painted on the road. */
-        internal const val CYCLE_PATH_COLOR = 0xFF55302C.toInt()
-        internal const val SIDEWALK_COLOR = 0xFF2C3036.toInt()
-        internal const val PARKING_EDGE_COLOR = 0x55D8DCE2
         internal const val CHEVRONS = 4
-        /** The painted lines' colours (the rainbow road borrows them for a while). */
-        internal const val BAY_LINE_COLOR = 0xFFD8DCE2.toInt()
-        internal const val EDGE_COLOR = 0xFF7A808A.toInt()
-        internal const val DASH_COLOR = 0xFFE6E6E6.toInt()
         /** How often the road's shape is asked for again (it follows the car's turning about 10 times a second). */
         /** The road asked for about 30 times a second: the map, the buildings and the bend move smoothly. */
         const val ROAD_EVERY_MS = 16L
@@ -401,15 +407,6 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         /** The pole, and the signal head at its top, in metres. */
         const val POLE_M = 3.4f
         /** A road sign's middle stands this high on its pole; a second sign this much above it. */
-        /** A tree: trunk height, crown centre height, crown radius, trunk width (metres). */
-        const val TREE_TRUNK_M = 1.2f
-        const val TREE_CROWN_M = 3.5f
-        const val TREE_CROWN_R_M = 2.2f
-        /** A crown bigger than this share of the picture's height is left out: a tree right by the camera (bench, 10 Dec: the big near crowns were most of the trees' cost and hid the road). */
-        const val TREE_MAX_CROWN = 0.25f   // of the view's height
-        const val TREE_TRUNK_W_M = 0.3f
-        internal const val CROWN_COLOR = 0xFF1E3324.toInt()
-        internal const val TRUNK_COLOR = 0xFF2A2622.toInt()
         const val SIGN_CENTRE_M = 2.4f
         const val SIGN_STACK_STEP_M = 0.8f
         /** A round sign's diameter (an A1 is 0.6-0.9 m; a little big, so it reads on a phone). */
@@ -424,12 +421,6 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val SIGNAL_LAMPS = intArrayOf(0xFFE5483F.toInt(), 0xFFE8A93A.toInt(), 0xFF3FCB6A.toInt())
         /** Share of the way to the new road shape per 100 ms (about half a second to settle), whatever the rate. */
         const val ROAD_EASE = 0.3f
-        /** The buildings' colours: cool dark grey walls, lighter roofs (shaded per wall by the light). */
-        const val BUILDING_WALL = com.daand.drivemusic.drive.DriveCar3DViewColors.BUILDING
-        const val BUILDING_ROOF = 0xFF7A838E.toInt()
-        const val BUILDING_OVAL_Y = 0.55f
-        const val BUILDING_OVAL_RX = 0.95f
-        const val BUILDING_OVAL_RY = 1.6f
         /** Home -> Drive Mode (set by the home screen just before it opens Drive Mode). */
         @Volatile var toDriveMode: Handoff? = null
         /** Drive Mode -> home (set by Drive Mode as it flies the car back). */

@@ -17,7 +17,7 @@ internal class RadioTab(private val a: DriveModeActivity) {
     private val radioChanged: () -> Unit = { refresh(); a.songChanged() }
 
     fun build(): View {
-        radioList = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Style.BG); setPadding(kit.dp(10), kit.dp(8), kit.dp(10), kit.dp(4)) }
+        radioList = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(kit.dp(14), a.topRoom, kit.dp(14), kit.dp(4)) }
         RadioPlayer.addListener(radioChanged)
         return radioList
     }
@@ -41,23 +41,23 @@ internal class RadioTab(private val a: DriveModeActivity) {
             }
             val now = LinearLayout(a).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(kit.dp(16), kit.dp(8), kit.dp(8), kit.dp(8))
-                background = Style.rounded(Style.SURFACE, kit.dp(Style.R_BIG).toFloat())
+                background = Style.rounded(Style.GLASS, kit.dp(Style.R_BIG).toFloat())
             }
             now.addView(LinearLayout(a).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(TextView(a).apply { text = st.name; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; textSize = 19f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
                 addView(TextView(a).apply { text = line; textSize = 14f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-                    setTextColor(when (state) { RadioPlayer.State.PLAYING -> Style.GREEN; RadioPlayer.State.ERROR -> Style.AMBER; else -> Style.TEXT2 }) })
+                    setTextColor(when (state) { RadioPlayer.State.PLAYING -> Style.GREEN; RadioPlayer.State.ERROR -> Style.AMBER; else -> Style.SOFT }) })
             }, LinearLayout.LayoutParams(0, -2, 1f))
             if (RadioPlayer.on && mine.none { it.url == st.url } && mine.size < Radio.MAX_STATIONS)
                 now.addView(Button(a).apply {
                     text = if (dutch) "Bewaar" else "Keep"; isAllCaps = false; setTextColor(Style.TEXT); typeface = Ui.MEDIUM
-                    background = Style.button(Style.SURFACE2, kit.dp(Style.R_CARD).toFloat()); stateListAnimator = null
+                    background = Style.button(Style.GLASS, kit.dp(28).toFloat()); stateListAnimator = null
                     setOnClickListener { Prefs(a).radioStations = Radio.encode(Radio.add(mine, st)); DriveLog.log("RADIO: '${st.name}' added to your stations"); refresh() }
                 }, LinearLayout.LayoutParams(kit.dp(84), kit.dp(56)).apply { marginEnd = kit.dp(8) })
             now.addView(Button(a).apply {
                 // Stop (or try again after an error): a line icon on the neutral button, not the accent fill.
-                Ui.secondary(this)
+                Ui.secondary(this); background = Style.button(Style.GLASS, kit.dp(28).toFloat())
                 setCompoundDrawablesRelative(LineIcon(if (state == RadioPlayer.State.ERROR) LineIcon.Kind.REFRESH else LineIcon.Kind.STOP, Style.TEXT)
                     .apply { setBounds(0, 0, kit.dp(24), kit.dp(24)) }, null, null, null)
                 contentDescription = if (state == RadioPlayer.State.ERROR) "Try again" else "Stop the radio"
@@ -86,7 +86,7 @@ internal class RadioTab(private val a: DriveModeActivity) {
         val chips = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
         fun chip(label: String, onClick: () -> Unit) = Button(a).apply {
             text = label; isAllCaps = false; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; fitText(11, if (kit.wide) 15 else 17, 1)
-            background = Style.button(Style.SURFACE2, kit.dp(Style.R_CARD).toFloat()); stateListAnimator = null
+            background = Style.button(Style.GLASS, kit.dp(28).toFloat()); stateListAnimator = null
             setOnClickListener { onClick() }; Feel.press(this)
         }
         if (RadioPlayer.on) chips.addView(chip(if (dutch) "Muziek" else "Music") { RadioPlayer.backToMusic(a) }, kit.hLp(0.8f))
@@ -104,6 +104,7 @@ internal class RadioTab(private val a: DriveModeActivity) {
 
     /** On the Radio tab: the stations near you follow you (looked up again when 10 minutes are up). */
     fun tick() = RadioNearby.refresh(a) { if (!a.isDestroyed) refresh() }
+    fun room(top: Int) = radioList.setPadding(radioList.paddingLeft, top, radioList.paddingRight, radioList.paddingBottom)
     fun onResume() {}
     fun onPause() {}
     fun onDestroy() { RadioPlayer.removeListener(radioChanged) }

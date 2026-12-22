@@ -183,7 +183,7 @@ object DemoDrive {
     const val LEIDEN = "demo/leiden-north.txt"
     const val FIX_EVERY_MS = 1_000L
 
-    @Volatile var active = false; private set
+    @Volatile var active = false; private set(v) { field = v; Outside.changed() }
     @Volatile private var route: DemoRoute? = null
     @Volatile private var startedAt = 0L
     @Volatile private var car = DemoCar()
@@ -238,6 +238,7 @@ object DemoDrive {
     }
 
     /** 0..1 through the demo, for the badge. */
+    fun elapsedMs() = SystemClock.elapsedRealtime() - startedAt
     fun progress(): Float = route?.let { r -> ((SystemClock.elapsedRealtime() - startedAt).toFloat() / r.totalMs).coerceIn(0f, 1f) } ?: 0f
     fun finished(): Boolean = now()?.finished == true
 

@@ -263,7 +263,7 @@ object DriveCar {
         }
         if (ROOF !in out) s.ambientC?.let { out[ROOF] = Label((if (dutch) "Buiten " else "Outside ") + "$it °C", if (it <= 3) CarDash.COLD else null) }
         val fuel = listOfNotNull(s.fuelPct?.let { "$it%" }, rangeKm?.let { "≈ $it km" })
-        if (fuel.isNotEmpty() && REAR !in out) out[REAR] = Label("⛽ " + fuel.joinToString(" · "), if (rangeKm != null && rangeKm < 60) CarDash.HOT else null)
+        if (fuel.isNotEmpty() && REAR !in out) out[REAR] = Label(fuel.joinToString(" · "), if (rangeKm != null && rangeKm < 60) CarDash.HOT else null)
         return out
     }
 
@@ -338,8 +338,14 @@ object DriveCar {
     /** Parked: straight from the front. Driving: from behind (the turntable frames, 5 degrees apart). */
     const val PARKED_FRAME = 0
     const val CHASE_FRAME = 36
+    /** The horizon in the car's pictures, however it is turned: this many times their height below their top (so, above it). */
+    const val HORIZON = -0.551f
+    /** How far below the horizon the ground is [m] metres ahead, against the picture's height (the pictures' own camera). */
+    fun belowHorizon(m: Float) = 1.141f / (1f + 0.0814f * m)
     /** The car's size behind it while driving, against parked (more road and town round it). */
-    const val CHASE_ZOOM = 0.62f
+    const val CHASE_ZOOM = 0.92f
+    /** The same with the phone on its side: small enough that the horizon stays in view. */
+    const val WIDE_ZOOM = 0.54f
     /** How long the camera takes to swing round (ms). */
     const val SWING_MS = 1_800L
 

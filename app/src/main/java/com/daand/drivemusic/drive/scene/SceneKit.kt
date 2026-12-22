@@ -7,7 +7,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import com.daand.drivemusic.DriveCar
 import com.daand.drivemusic.DriveCar3DView.Companion.NETWORK_DRAW_M
-import com.daand.drivemusic.DriveCar3DView.Companion.ROAD_FADE_SOLID
 import com.daand.drivemusic.DriveCar3DView.Companion.SIGNAL_SHOW_M
 
 /**
@@ -43,41 +42,53 @@ class SceneKit(val d: Float) {
 
     internal var fadeOn = true
     internal var fadeAlpha = 1f
-    internal val fadeM = android.graphics.Matrix()
-    private class Fade { var color = 0; var stop = -1f; var shader: RadialGradient? = null }
+    private val fadeM = android.graphics.Matrix()
+    private class Fade { var color = 0; var shader: Shader? = null }
     private val fades = HashMap<Paint, Fade>()
 
     /**
-     * [path] in [paint], fading out towards the oval set in [fadeM] (solid to [solid] of the way out): the paint gets
-     * an oval gradient of its own colour for this draw, its alpha times [fadeAlpha] (the road coming and going).
+     * [path], on the ground, in [paint]: into the haze towards [reachM] ahead, where that kind of thing stops being drawn,
+     * so nothing pops up there. In the paint itself, a gradient of its own colour, its alpha times [fadeAlpha] (the road
+     * coming and going): no extra pass per frame.
      */
-    internal fun drawFaded(canvas: Canvas, path: android.graphics.Path, paint: Paint, solid: Float = ROAD_FADE_SOLID) {
+    internal fun drawFaded(canvas: Canvas, path: android.graphics.Path, paint: Paint, reachM: Float = NETWORK_DRAW_M) {
         val a0 = paint.alpha
         paint.alpha = (a0 * fadeAlpha).toInt()
-        if (fadeOn) paint.shader = fadeShader(paint, paint.color, solid)
+        if (fadeOn) paint.shader = fadeShader(paint, paint.color, reachM)
         canvas.drawPath(path, paint)
         paint.shader = null
         paint.alpha = a0
     }
 
-    /** [paint]'s oval gradient: [color] solid to [solid] of the way out to the oval in [fadeM], then clear. */
-    internal fun fadeShader(paint: Paint, color: Int, solid: Float): Shader {
+    /** Where the horizon is for the car's picture at [dst]: nothing on the ground shows above it. */
+    internal fun haze(dst: RectF, view: android.view.View) {
+        horizon = dst.top + DriveCar.HORIZON * dst.height(); picture = dst.height()
+        seen.set(0f, maxOf(0f, horizon), view.width.toFloat(), view.height.toFloat())
+    }
+    private var horizon = 0f
+    private var picture = 1f
+
+    /** Nothing at [reachM] ahead (how far below the horizon the ground there is), all of it from less than half as far. */
+    private fun fadeShader(paint: Paint, color: Int, reachM: Float): Shader {
         val f = fades.getOrPut(paint) { Fade() }
         val c = color or 0xFF000000.toInt()
-        if (f.shader == null || f.color != c || f.stop != solid) {
-            f.shader = RadialGradient(0f, 0f, 1f, intArrayOf(c, c, c and 0x00FFFFFF), floatArrayOf(0f, solid, 1f), Shader.TileMode.CLAMP)
-            f.color = c; f.stop = solid
+        if (f.shader == null || f.color != c) {
+            fun a(x: Int) = (c and 0xFFFFFF) or (x shl 24)
+            f.shader = android.graphics.LinearGradient(0f, 0f, 0f, 1f, intArrayOf(a(0), a(0), a(0x60), a(0xC0), c),
+                floatArrayOf(0f, 0.5f, 0.64f, 0.8f, 1f), Shader.TileMode.CLAMP)
+            f.color = c
         }
+        fadeM.setScale(1f, 2f * picture * DriveCar.belowHorizon(reachM)); fadeM.postTranslate(0f, horizon)
         f.shader!!.setLocalMatrix(fadeM)
         return f.shader!!
     }
 
     /** Many small ground polygons in one path, one draw (arrows and teeth come by the hundred). */
-    internal fun fillGround(canvas: Canvas, g: DriveCar.Ground, frame: Int, dst: RectF, list: List<FloatArray>, paint: Paint) {
+    internal fun fillGround(canvas: Canvas, g: DriveCar.Ground, frame: Int, dst: RectF, list: List<FloatArray>, paint: Paint, reachM: Float) {
         if (list.isEmpty()) return
         marksPath.reset()
         for (pts in list) addGround(g, frame, dst, pts, marksPath)
-        if (!marksPath.isEmpty) drawFaded(canvas, marksPath, paint)
+        if (!marksPath.isEmpty) drawFaded(canvas, marksPath, paint, reachM)
     }
     internal val unionPath = android.graphics.Path()
 
@@ -136,8 +147,6 @@ class SceneKit(val d: Float) {
     }
     private var screenBuf = FloatArray(256)
     internal val seen = RectF()
-    /** The fade's oval (centre x, y, radii x, y; radius 0 = no oval): nothing shows outside it. */
-    internal val seenOval = FloatArray(4)
 
     /**
      * False when ground polygon [pts] is certainly outside [seen]: its bounding box's four corners, all in front of
@@ -161,14 +170,7 @@ class SceneKit(val d: Float) {
             val px = dst.left + gp.x * dst.width(); val py = dst.top + gp.y * dst.height()
             if (px < sx0) sx0 = px; if (px > sx1) sx1 = px; if (py < sy0) sy0 = py; if (py > sy1) sy1 = py
         }
-        if (sx1 < seen.left || sx0 > seen.right || sy1 < seen.top || sy0 > seen.bottom) return false
-        // Tighter: the box's point nearest the oval's centre still outside the oval = fully faded away (the box's
-        // corners beyond the oval are what the far roads near the horizon mostly are, seen from behind the car).
-        val rx = seenOval[2]; val ry = seenOval[3]
-        if (rx <= 0f || ry <= 0f) return true
-        val nx = (seenOval[0].coerceIn(sx0, sx1) - seenOval[0]) / rx
-        val ny = (seenOval[1].coerceIn(sy0, sy1) - seenOval[1]) / ry
-        return nx * nx + ny * ny < 1f
+        return !(sx1 < seen.left || sx0 > seen.right || sy1 < seen.top || sy0 > seen.bottom)
     }
 
     /** A polyline on the ground (model units, x y pairs) in [frame]'s perspective, broken where it passes the camera. */

@@ -21,14 +21,13 @@ object Buildings3D {
         val cy: Float = (0 until pts.size / 2).map { pts[2 * it + 1] }.average().toFloat()
     }
 
-    /** Buildings closer to the car than this (metres, any corner) are left out: they'd stand on or over it. */
-    const val CLEAR_M = 7f
     /**
      * A building over the car in the picture must stand behind it: it fades out from [NEAR_FADE] (in w) behind
-     * the car's far corner to level with it. Anything nearer the camera than [MIN_W] is left out (it would fill
-     * the picture).
+     * the car's far corner to level with it, and as it slides over the car's picture ([SIDE_FADE] of the picture's size).
+     * What is nearer the camera than [MIN_W] is cut off there (it would fill the picture).
      */
     const val NEAR_FADE = 0.15f
+    const val SIDE_FADE = 0.06f
     const val MIN_W = 0.45f
     /** The car's box (metres, half length, half width, height) for "is it over the car in the picture". */
     const val CAR_HALF_L = 2.2f
@@ -105,54 +104,55 @@ object Buildings3D {
         return true
     }
 
-    /**
-     * One frame's triangles (x y pairs, 0..1 of the turntable frame) with a colour each corner, and the outlines
-     * (line segments, x0 y0 x1 y1) of the nearer buildings. Arrays are reused from frame to frame.
-     */
+    /** The colours of one frame (opaque ARGB); [haze] is what everything goes over into with the distance. */
+    class Paint(val wall: Int, val roof: Int, val trunk: Int, val crown: Int, val haze: Int)
+
+    /** One frame's triangles, far to near: corners (x y pairs) with a colour each. Arrays are reused from frame to frame. */
     class Mesh {
         var verts = FloatArray(4096); private set
         var colors = IntArray(2048); private set
         var vertCount = 0; private set
-        var lines = FloatArray(2048); private set
-        var lineCount = 0; private set
-        /** Line colour alpha-weighted per building is not possible in one drawLines: the outline's strength (0..1). */
-        // Reused every frame (no allocation while driving): the blocks kept, their depth, the draw order.
-        private val order = ArrayList<Block>()
+        // Reused every frame (no allocation while driving): what is kept (a block's index, or -1 - a tree's), its depth, the draw order.
+        private var item = IntArray(256)
         private var depth = FloatArray(256)
         private var idx = IntArray(256)
-        private val sx = FloatArray(128); private val sy = FloatArray(128); private val sw = FloatArray(128)
-        private val tx = FloatArray(128); private val ty = FloatArray(128)
+        private var count = 0
+        private val gx = FloatArray(64); private val gy = FloatArray(64)
+        private val sx = FloatArray(64); private val sy = FloatArray(64); private val sw = FloatArray(64)
+        private val p = FloatArray(3)
+        private val q = FloatArray(12)
         private val camC = FloatArray(3)
         private var carL = 0f; private var carT = 0f; private var carR = 0f; private var carB = 0f; private var carW = 0f
+        private var cam = FloatArray(12); private var u = 1f
+        private var left = 0f; private var top = 0f; private var wide = 1f; private var high = 1f
+        private lateinit var paint: Paint
+
+        /** Where the car's picture is drawn (px); 0..1 of the picture when never told. */
+        fun place(left: Float, top: Float, width: Float, height: Float) { this.left = left; this.top = top; wide = width; high = height }
 
         /**
          * Builds the frame: [blocks] moved [movedM] towards the back (driven since they were placed) and turned
-         * [turnRad] about the car (it turned right by that much since: the world turns the other way), seen
-         * through [cam] (12 floats) with [mPerUnit] metres per model unit. Colours: [wall] and [roof] (opaque
-         * ARGB) shaded by a light from ahead-left above, faded to transparent towards the camera.
+         * [turnRad] about the car (it turned right by that much since: the world turns the other way), and [trees] (x y
+         * pairs where they are now, less [treesMovedM]), seen through [cam] (12 floats) with [mPerUnit] metres per model
+         * unit. Walls are shaded by a light from ahead-left above.
          */
-        fun build(blocks: List<Block>, movedM: Float, cam: FloatArray, mPerUnit: Float, wall: Int, roof: Int, turnRad: Float = 0f, offX: Float = 0f) {
+        fun build(blocks: List<Block>, movedM: Float, cam: FloatArray, mPerUnit: Float, paint: Paint, turnRad: Float = 0f, offX: Float = 0f,
+                  trees: FloatArray = NONE, treesMovedM: Float = 0f) {
             mv = movedM; ox = offX; cs = kotlin.math.cos(turnRad); sn = kotlin.math.sin(turnRad)
-            vertCount = 0; lineCount = 0
+            this.cam = cam; u = mPerUnit; this.paint = paint
+            vertCount = 0; count = 0
             val c = camC
             if (!cameraCentre(cam, c)) return
-            val cxM = c[0] * mPerUnit; val cyM = c[1] * mPerUnit; val czM = c[2] * mPerUnit
-            order.clear()
-            for (b in blocks) {
+            for (i in blocks.indices) {
+                val b = blocks[i]
                 val x = px(b.cx, b.cy); val y = py(b.cx, b.cy)
-                if (hypot(x, y) > 200f) continue
-                // Nearest corner to the car: too close and it stands on the road the car is on.
-                var near = Float.MAX_VALUE
-                for (k in 0 until b.n) near = minOf(near, hypot(px(b.pts[2 * k], b.pts[2 * k + 1]), py(b.pts[2 * k], b.pts[2 * k + 1])))
-                if (near < CLEAR_M) continue
-                val w = cam[8] * (x / mPerUnit) + cam[9] * (y / mPerUnit) + cam[10] * (b.heightM / 2 / mPerUnit) + cam[11]
-                if (w < MIN_W) continue
-                if (order.size == depth.size) { depth = depth.copyOf(depth.size * 2); idx = idx.copyOf(idx.size * 2) }
-                depth[order.size] = w
-                order += b
+                if (hypot(x, y) <= 200f) keep(i, w(x, y, b.heightM / 2))
+            }
+            for (k in 0 until trees.size / 2) {
+                val w = w(trees[2 * k], trees[2 * k + 1] + treesMovedM, 0f)
+                if (w > TREE_GONE_W && w < TREE_HAZE_TO_W) keep(-1 - k, w)
             }
             // Far first: nearer ones paint over them. Insertion sort: a few hundred, nearly sorted frame to frame.
-            val count = order.size
             for (i in 0 until count) idx[i] = i
             for (i in 1 until count) {
                 val v = idx[i]; val dv = depth[v]
@@ -163,94 +163,139 @@ object Buildings3D {
             // Where the car is in the picture, and its farthest depth.
             carL = Float.MAX_VALUE; carT = Float.MAX_VALUE; carR = -Float.MAX_VALUE; carB = -Float.MAX_VALUE; carW = 0f
             for (i in 0 until 8) {
-                val x = (if (i and 1 == 0) -CAR_HALF_W else CAR_HALF_W) / mPerUnit
-                val y = (if (i and 2 == 0) -CAR_HALF_L else CAR_HALF_L) / mPerUnit
-                val z = (if (i and 4 == 0) 0f else CAR_H) / mPerUnit
-                val w = cam[8] * x + cam[9] * y + cam[10] * z + cam[11]
-                if (w <= 0.05f) continue
-                val px = (cam[0] * x + cam[1] * y + cam[2] * z + cam[3]) / w
-                val py = (cam[4] * x + cam[5] * y + cam[6] * z + cam[7]) / w
-                carL = minOf(carL, px); carR = maxOf(carR, px); carT = minOf(carT, py); carB = maxOf(carB, py); carW = maxOf(carW, w)
+                if (!project(if (i and 1 == 0) -CAR_HALF_W else CAR_HALF_W, if (i and 2 == 0) -CAR_HALF_L else CAR_HALF_L, if (i and 4 == 0) 0f else CAR_H)) continue
+                carL = minOf(carL, p[0]); carR = maxOf(carR, p[0]); carT = minOf(carT, p[1]); carB = maxOf(carB, p[1]); carW = maxOf(carW, p[2])
             }
-            for (i in 0 until count) add(order[idx[i]], cam, mPerUnit, cxM, cyM, czM, wall, roof)
+            for (i in 0 until count) { val k = item[idx[i]]; if (k >= 0) block(blocks[k]) else tree(trees[-2 * k - 2], trees[-2 * k - 1] + treesMovedM, depth[idx[i]]) }
+        }
+
+        private fun keep(i: Int, w: Float) {
+            if (count == depth.size) { depth = depth.copyOf(count * 2); idx = idx.copyOf(count * 2); item = item.copyOf(count * 2) }
+            item[count] = i; depth[count++] = w
         }
 
         /** A block's point where it is now (moved on and turned), car frame, metres. */
         private var mv = 0f; private var ox = 0f; private var cs = 1f; private var sn = 0f
         private fun px(x: Float, y: Float) = (x - ox) * cs - (y + mv) * sn
         private fun py(x: Float, y: Float) = (x - ox) * sn + (y + mv) * cs
-        private val gx = FloatArray(128); private val gy = FloatArray(128)
 
-        private fun add(b: Block, cam: FloatArray, u: Float, cxM: Float, cyM: Float, czM: Float, wall: Int, roof: Int) {
-            val n = minOf(b.n, 64)
-            for (k in 0 until n) { gx[k] = px(b.pts[2 * k], b.pts[2 * k + 1]); gy[k] = py(b.pts[2 * k], b.pts[2 * k + 1]) }
-            var wMin = Float.MAX_VALUE
+        private fun w(x: Float, y: Float, z: Float) = (cam[8] * x + cam[9] * y + cam[10] * z) / u + cam[11]
+        /** A point (metres) into [p]: where in the picture (0..1) and its w; false when nearer than [MIN_W]. */
+        private fun project(x: Float, y: Float, z: Float): Boolean {
+            val w = w(x, y, z)
+            if (w < MIN_W * 0.999f) return false
+            p[0] = ((cam[0] * x + cam[1] * y + cam[2] * z) / u + cam[3]) / w
+            p[1] = ((cam[4] * x + cam[5] * y + cam[6] * z) / u + cam[7]) / w
+            p[2] = w
+            return true
+        }
+        /** The same as one of a wall's four corners. */
+        private fun corner(k: Int, x: Float, y: Float, z: Float) { if (project(x, y, z)) { q[3 * k] = p[0]; q[3 * k + 1] = p[1]; q[3 * k + 2] = p[2] } }
+
+        /** [color] lit by [k], going over into the haze for something at [w]. */
+        private fun lit(color: Int, k: Float, w: Float, alpha: Int, from: Float = HAZE_FROM_W, to: Float = HAZE_TO_W): Int {
+            val far = ((w - from) / (to - from)).coerceIn(0f, 1f)
+            return shade(Daylight.mix(color, paint.haze, far), k + (1f - k) * far, alpha)
+        }
+
+        private fun block(b: Block) {
+            val n = minOf(b.n, 64); val h = b.heightM
+            var wMin = Float.MAX_VALUE; var wMax = 0f
             var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var bt = -Float.MAX_VALUE
-            for (k in 0 until n) for (top in 0..1) {
-                val x = gx[k] / u; val y = gy[k] / u; val z = if (top == 1) b.heightM / u else 0f
-                val w = cam[8] * x + cam[9] * y + cam[10] * z + cam[11]
-                if (w < 0.05f) return                                          // (nearly) behind the camera
-                wMin = minOf(wMin, w)
-                val px = (cam[0] * x + cam[1] * y + cam[2] * z + cam[3]) / w
-                val py = (cam[4] * x + cam[5] * y + cam[6] * z + cam[7]) / w
-                if (top == 0) { sx[k] = px; sy[k] = py; sw[k] = w } else { tx[k] = px; ty[k] = py }
-                l = minOf(l, px); r = maxOf(r, px); t = minOf(t, py); bt = maxOf(bt, py)
+            for (k in 0 until n) {
+                gx[k] = px(b.pts[2 * k], b.pts[2 * k + 1]); gy[k] = py(b.pts[2 * k], b.pts[2 * k + 1])
+                sw[k] = w(gx[k], gy[k], h)   // (the top is nearer than the foot: the camera looks down)
+                wMin = minOf(wMin, sw[k]); wMax = maxOf(wMax, sw[k])
+                for (top in 0..1) if (project(gx[k], gy[k], if (top == 1) h else 0f)) {
+                    l = minOf(l, p[0]); r = maxOf(r, p[0]); t = minOf(t, p[1]); bt = maxOf(bt, p[1])
+                    if (top == 1) { sx[k] = p[0]; sy[k] = p[1] }
+                }
             }
-            if (wMin < MIN_W) return
-            // Over the car in the picture: only if it stands well behind it.
-            val overCar = l < carR && r > carL && t < carB && bt > carT
-            val fade = if (overCar) ((wMin - carW) / NEAR_FADE).coerceIn(0f, 1f) else 1f
-            if (fade <= 0.01f) return
-            // Far ones fade into the dark (the oval mask fades the edges as well).
-            val far = ((wMin - 1f) / 3f).coerceIn(0f, 0.7f)
-            val alpha = (fade * (1f - far) * 255).toInt()
-            // Walls facing the camera, shaded by how they face the light (ahead-left, above).
+            if (wMax < MIN_W || wMin > HAZE_TO_W) return
+            // Over the car in the picture only if it stands well behind it.
+            val beside = maxOf(maxOf(l - carR, carL - r), maxOf(t - carB, carT - bt)) / SIDE_FADE
+            val behind = (maxOf(wMin, MIN_W) - carW) / NEAR_FADE
+            val alpha = (maxOf(beside, behind).coerceIn(0f, 1f) * 255).toInt()
+            if (alpha < 3) return
+            // Walls facing the camera, shaded by how they face the light (ahead-left, above), darker at the foot.
+            val cx = camC[0] * u; val cy = camC[1] * u
             for (k in 0 until n) {
                 val j = (k + 1) % n
-                val ax = gx[k]; val ay = gy[k]
-                val bx = gx[j]; val by = gy[j]
+                var ax = gx[k]; var ay = gy[k]; var bx = gx[j]; var by = gy[j]
                 val nx = by - ay; val ny = -(bx - ax)                           // outward normal (anticlockwise outline)
-                if ((cxM - ax) * nx + (cyM - ay) * ny <= 0f) continue           // facing away
+                if ((cx - ax) * nx + (cy - ay) * ny <= 0f) continue             // facing away
+                val aw = sw[k]; val bw = sw[j]
+                if (aw < MIN_W && bw < MIN_W) continue
+                if (aw < MIN_W) { val f = (MIN_W - aw) / (bw - aw); ax += (bx - ax) * f; ay += (by - ay) * f }
+                else if (bw < MIN_W) { val f = (MIN_W - aw) / (bw - aw); bx = ax + (bx - ax) * f; by = ay + (by - ay) * f }
+                corner(0, ax, ay, 0f); corner(1, bx, by, 0f); corner(2, bx, by, h); corner(3, ax, ay, h)
                 val len = sqrt(nx * nx + ny * ny).coerceAtLeast(1e-4f)
-                val lit = 0.78f + 0.22f * ((nx * LIGHT_X + ny * LIGHT_Y) / len).coerceIn(-1f, 1f)
-                val col = shade(wall, lit, alpha)
-                // Lighter towards the top: tall walls don't loom over the car, like light glass.
-                val topCol = shade(wall, lit, (alpha * TOP_ALPHA).toInt())
-                tri(sx[k], sy[k], sx[j], sy[j], tx[j], ty[j], col, col, topCol)
-                tri(sx[k], sy[k], tx[j], ty[j], tx[k], ty[k], col, topCol, topCol)
-                if (fade > 0.5f && far < 0.4f) line(sx[k], sy[k], sx[j], sy[j])      // the foot of the wall
+                val face = 0.80f + 0.22f * ((nx * LIGHT_X + ny * LIGHT_Y) / len).coerceIn(-1f, 1f)
+                val c0 = lit(paint.wall, face * FOOT, q[2], alpha); val c1 = lit(paint.wall, face * FOOT, q[5], alpha)
+                val c2 = lit(paint.wall, face, q[8], alpha); val c3 = lit(paint.wall, face, q[11], alpha)
+                tri(q[0], q[1], q[3], q[4], q[6], q[7], c0, c1, c2)
+                tri(q[0], q[1], q[6], q[7], q[9], q[10], c0, c2, c3)
             }
-            // The roof, when the camera is above it.
-            if (czM > b.heightM) {
-                val col = shade(roof, 1f, (alpha * TOP_ALPHA).toInt())
-                val r = b.roof
-                var t = 0
-                while (t + 2 < r.size) {
-                    val a = r[t]; val bb = r[t + 1]; val cc = r[t + 2]
-                    if (a < n && bb < n && cc < n) tri(tx[a], ty[a], tx[bb], ty[bb], tx[cc], ty[cc], col, col, col)
-                    t += 3
+            // The roof, when the camera is above it. shortcut: a piece reaching past the camera is left out whole, cut it when it shows.
+            if (camC[2] * u > h) {
+                val f = b.roof
+                for (i in 0 until f.size / 3) {
+                    val a = f[3 * i]; val c = f[3 * i + 1]; val e = f[3 * i + 2]
+                    if (a < n && c < n && e < n && minOf(sw[a], sw[c], sw[e]) >= MIN_W) tri(sx[a], sy[a], sx[c], sy[c], sx[e], sy[e],
+                        lit(paint.roof, 1f, sw[a], alpha), lit(paint.roof, 1f, sw[c], alpha), lit(paint.roof, 1f, sw[e], alpha))
                 }
-                if (fade > 0.5f && far < 0.4f) for (k in 0 until n) { val j = (k + 1) % n; line(tx[k], ty[k], tx[j], ty[j]) }
+            }
+        }
+
+        /** A trunk and a round crown, lighter on top; its edge fades over a pixel (triangles have no smooth edge of their own). */
+        private fun tree(x: Float, y: Float, w: Float) {
+            if (!project(x, y, 0f)) return
+            val bx = p[0]; val by = p[1]
+            if (!project(x, y, CROWN_M)) return
+            val cx = p[0]; val cy = p[1]
+            val r = (by - cy) * CROWN_R_M / CROWN_M; val aspect = high / wide
+            if (r * high < 2f) return                                        // a speck
+            // Up out of the haze as they come near, and gone again on their way past the camera.
+            val alpha = (minOf((TREE_HAZE_TO_W - w) / 1.2f, (w - TREE_GONE_W) / 0.3f).coerceIn(0f, 1f) * 255).toInt()
+            if (alpha < 3) return
+            fun c(color: Int, k: Float, a: Int = alpha) = lit(color, k, w, a, TREE_HAZE_FROM_W, TREE_HAZE_TO_W * 1.6f)
+            val half = r / CROWN_R_M * TRUNK_W_M / 2 * aspect
+            val t0 = c(paint.trunk, 0.8f); val t1 = c(paint.trunk, 1f)
+            tri(bx - half, by, bx + half, by, cx + half, cy, t0, t1, t1); tri(bx - half, by, cx + half, cy, cx - half, cy, t0, t1, t0)
+            val mid = c(paint.crown, 1f)
+            val out = r + 1.4f / high
+            for (i in 0 until SIDES) {
+                val j = (i + 1) % SIDES
+                val x0 = cx + UX[i] * r * aspect; val y0 = cy + UY[i] * r; val x1 = cx + UX[j] * r * aspect; val y1 = cy + UY[j] * r
+                val k0 = c(paint.crown, 1f - 0.28f * UY[i]); val k1 = c(paint.crown, 1f - 0.28f * UY[j])
+                tri(cx, cy, x0, y0, x1, y1, mid, k0, k1)
+                val ox0 = cx + UX[i] * out * aspect; val oy0 = cy + UY[i] * out; val ox1 = cx + UX[j] * out * aspect; val oy1 = cy + UY[j] * out
+                tri(x0, y0, ox0, oy0, x1, y1, k0, k0 and 0xFFFFFF, k1); tri(x1, y1, ox0, oy0, ox1, oy1, k1, k0 and 0xFFFFFF, k1 and 0xFFFFFF)
             }
         }
 
         private fun tri(x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float, c0: Int, c1: Int, c2: Int) {
             if (vertCount + 3 > colors.size) { verts = verts.copyOf(verts.size * 2); colors = colors.copyOf(colors.size * 2) }
             val v = vertCount * 2
-            verts[v] = x0; verts[v + 1] = y0; verts[v + 2] = x1; verts[v + 3] = y1; verts[v + 4] = x2; verts[v + 5] = y2
+            verts[v] = left + x0 * wide; verts[v + 1] = top + y0 * high; verts[v + 2] = left + x1 * wide; verts[v + 3] = top + y1 * high
+            verts[v + 4] = left + x2 * wide; verts[v + 5] = top + y2 * high
             colors[vertCount] = c0; colors[vertCount + 1] = c1; colors[vertCount + 2] = c2
             vertCount += 3
         }
-
-        private fun line(x0: Float, y0: Float, x1: Float, y1: Float) {
-            if (lineCount + 4 > lines.size) lines = lines.copyOf(lines.size * 2)
-            lines[lineCount] = x0; lines[lineCount + 1] = y0; lines[lineCount + 2] = x1; lines[lineCount + 3] = y1
-            lineCount += 4
-        }
     }
 
-    /** How opaque a wall is at the top (and a roof) against its foot. */
-    const val TOP_ALPHA = 0.18f
+    private val NONE = FloatArray(0)
+    /** A wall at its foot against its top. */
+    private const val FOOT = 0.86f
+    /** The haze over a building (in w: distance from the camera against the car's): from about 45 m to 165 m, so none pops up at the map's edge. */
+    const val HAZE_FROM_W = 4.5f; const val HAZE_TO_W = 14.5f
+    /** Trees: known to 80 m, so they have come up out of the haze from about 75 m; gone when level with the car or a little behind. */
+    private const val TREE_HAZE_FROM_W = 3f; private const val TREE_HAZE_TO_W = 7.2f; private const val TREE_GONE_W = 0.6f
+    /** A tree: its crown's middle and radius, the trunk's width (metres). */
+    private const val CROWN_M = 3.5f; private const val CROWN_R_M = 2.2f; private const val TRUNK_W_M = 0.3f
+    private const val SIDES = 14
+    private val UX = FloatArray(SIDES) { kotlin.math.cos(it * 2 * Math.PI / SIDES).toFloat() }
+    private val UY = FloatArray(SIDES) { kotlin.math.sin(it * 2 * Math.PI / SIDES).toFloat() }
 
     /** The light's direction on the ground (unit, car frame): from ahead and to the left. */
     private const val LIGHT_X = 0.6f

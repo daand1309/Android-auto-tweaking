@@ -4,9 +4,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import com.daand.drivemusic.DriveCar
-import com.daand.drivemusic.DriveCar3DView.Companion.BUILDING_OVAL_RX
-import com.daand.drivemusic.DriveCar3DView.Companion.BUILDING_OVAL_RY
-import com.daand.drivemusic.DriveCar3DView.Companion.BUILDING_OVAL_Y
 import com.daand.drivemusic.DriveCar3DView.Companion.MAX_PLACE_LABELS
 import com.daand.drivemusic.DriveCar3DView.Companion.PLACES_DRAW_M
 import com.daand.drivemusic.DriveCar3DView.Companion.PLACE_CHIP_M
@@ -21,8 +18,8 @@ class PlacesLayer(v: DriveCar3DView) : SceneLayer(v) {
     private val placeChip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF16181B.toInt() }
     private val placeRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFF5A616B.toInt(); strokeWidth = 1f * d }
     private val placeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Style.TEXT2; textAlign = Paint.Align.CENTER; typeface = Ui.MEDIUM
-        setShadowLayer(3f * d, 0f, 0f, Style.BG)
+        color = Style.TEXT; textAlign = Paint.Align.CENTER; typeface = Ui.MEDIUM
+        setShadowLayer(4f * d, 0f, 0f, 0xE610182A.toInt())
     }
     private val placeBoxes = Array(MAX_PLACE_LABELS) { RectF() }
 
@@ -38,7 +35,7 @@ class PlacesLayer(v: DriveCar3DView) : SceneLayer(v) {
     /**
      * Shops, fuel, charging points, food and pharmacies near the car as small dark round chips with an icon and the name
      * under them, standing upright at the place (through the camera, like the signs). Nearest first, at most
-     * [MAX_PLACE_LABELS] a frame, none that would overlap an earlier one, only within [PLACES_DRAW_M], faded by the buildings' oval.
+     * [MAX_PLACE_LABELS] a frame, none that would overlap an earlier one, only within [PLACES_DRAW_M].
      */
     fun draw(canvas: Canvas, dst: RectF, frame: Int, alpha: Float) {
         val r = v.roadNow ?: return
@@ -48,8 +45,6 @@ class PlacesLayer(v: DriveCar3DView) : SceneLayer(v) {
         val u = DriveCar.METRES_PER_UNIT.toFloat()
         val on = v.signalMoved()
         val w = dst.width(); val h = dst.height()
-        val ocx = dst.centerX(); val ocy = dst.top + h * BUILDING_OVAL_Y
-        val orx = w * BUILDING_OVAL_RX / zoomNow; val ory = h * BUILDING_OVAL_RY / zoomNow
         var shown = 0
         for (i in list.indices) {
             val x = r.placesNow[2 * i] / u; val y = r.placesNow[2 * i + 1] / u + on
@@ -61,8 +56,8 @@ class PlacesLayer(v: DriveCar3DView) : SceneLayer(v) {
             val ppm = (by - cy) / PLACE_CHIP_M
             val rad = (ppm * 0.9f).coerceIn(6f * d, 13f * d)
             if (ppm < 2.5f * d || cx + rad < 0f || cx - rad > width || cy + rad < 0f || cy - rad > height) continue
-            val tx = (cx - ocx) / orx; val ty = (cy - ocy) / ory
-            val a = (1f - (Math.sqrt((tx * tx + ty * ty).toDouble()).toFloat() - 0.4f) / 0.6f).coerceIn(0f, 1f) * alpha
+            // Fading in over the last 30 m of their reach, and out just before the car is level with them.
+            val a = minOf((PLACES_DRAW_M - distM.toFloat()) / 30f, (distM.toFloat() - 7f) / 5f, 1f).coerceAtLeast(0f) * alpha
             if (a < 0.05f) continue
             val name = list[i].name
             placeText.textSize = (ppm * 1.1f).coerceIn(8f * d, 11f * d)

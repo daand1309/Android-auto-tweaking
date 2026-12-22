@@ -1,6 +1,7 @@
 package com.daand.drivemusic.drive.tabs
 
 import android.annotation.SuppressLint
+import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -24,19 +25,18 @@ internal class CoachRow(
     private var modeButton: TextView? = null
     private var adviceMain: TextView? = null
     private var adviceSub: TextView? = null
+    /** The advice's two lines: gone while there is nothing to say, so the pill is just the drive mode. */
+    private lateinit var advice: View
     private var adviceKind: com.daand.drivemusic.obd.GearAdvisor.Kind? = null
     private var turboUntil = 0L
 
     init {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = kit.dp(60)
-        background = Style.rounded(Style.SURFACE, kit.dp(Style.R_SMALL).toFloat())
-        setPadding(kit.dp(2), kit.dp(2), kit.dp(12), kit.dp(2))
-        val dutch = Prefs(a).greetingDutch
+        background = Style.rounded(PILL, kit.dp(28).toFloat())
         modeButton = TextView(a).apply {
             textSize = 16f; typeface = Ui.MEDIUM; gravity = Gravity.CENTER; setTextColor(Style.TEXT)
-            background = Style.button(Style.SURFACE2, kit.dp(Style.R_SMALL).toFloat())
-            setPadding(kit.dp(14), 0, kit.dp(14), 0); minWidth = kit.dp(96)
+            background = Style.button(Color.TRANSPARENT, kit.dp(28).toFloat())
+            setPadding(kit.dp(20), 0, kit.dp(20), 0); minWidth = kit.dp(64)
             setOnClickListener {
                 val p = Prefs(a)
                 val all = com.daand.drivemusic.obd.DriveStyle.values()
@@ -52,19 +52,17 @@ internal class CoachRow(
         addView(LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
             adviceMain = TextView(a).apply {
-                textSize = 20f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT); maxLines = 1
+                textSize = 18f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT); maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END; fontFeatureSettings = Style.TABULAR
             }
             adviceSub = TextView(a).apply {
-                textSize = 13f; setTextColor(Style.TEXT2); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                textSize = 14f; setTextColor(Style.SOFT); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
                 fontFeatureSettings = Style.TABULAR; visibility = View.GONE
             }
-            addView(adviceMain); addView(adviceSub)
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = kit.dp(12) })
+            addView(adviceMain); addView(adviceSub); visibility = View.GONE; advice = this
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = kit.dp(22) })
         visibility = if (Prefs(a).gearAdvice) View.VISIBLE else View.GONE
         showMode()
-        adviceMain?.text = if (dutch) "Schakeladvies onderweg" else "Gear advice while driving"
-        adviceMain?.setTextColor(Style.TEXT2)
     }
 
     /** "Turbo": a mode the 1.6 MIVEC doesn't have - says so, dryly, while stars streak past behind the car. */
@@ -74,6 +72,7 @@ internal class CoachRow(
         val dutch = Prefs(a).greetingDutch
         DriveLog.log("Drive Mode: turbo")
         modeButton?.text = "Turbo"
+        advice.visibility = View.VISIBLE
         adviceMain?.let { it.setTextColor(Style.PRIMARY); Motion.swapText(it, if (dutch) "Turbo: niet aanwezig" else "Turbo: not fitted") }
         adviceSub?.let { it.text = if (dutch) "De 1.6 MIVEC doet al zijn best" else "The 1.6 MIVEC is already doing its best"; it.visibility = View.VISIBLE }
         car3d()?.warp()
@@ -124,16 +123,18 @@ internal class CoachRow(
         } else null
         val main: String; val sub: String; val color: Int
         when {
-            a == null -> { main = if (dutch) "Schakeladvies onderweg" else "Gear advice while driving"; sub = ""; color = Style.TEXT2 }
+            a == null -> { main = ""; sub = ""; color = Style.SOFT }
             a.kind == com.daand.drivemusic.obd.GearAdvisor.Kind.NONE -> {
                 main = a.gear?.let { if (dutch) "In $it" else "In $it" } ?: ""
-                sub = ""; color = Style.TEXT2
+                sub = ""; color = Style.SOFT
             }
             else -> {
-                main = a.text; sub = a.sub
-                color = when (a.kind) { com.daand.drivemusic.obd.GearAdvisor.Kind.UP -> Style.PRIMARY; com.daand.drivemusic.obd.GearAdvisor.Kind.SHIFT_NOW -> Style.ON_PRIMARY; com.daand.drivemusic.obd.GearAdvisor.Kind.DOWN -> Style.AMBER; com.daand.drivemusic.obd.GearAdvisor.Kind.LIFT_OFF -> Style.GREEN; else -> Style.TEXT }
+                main = a.text; sub = a.sub.replaceFirstChar { it.uppercase() }
+                color = if (a.kind == com.daand.drivemusic.obd.GearAdvisor.Kind.SHIFT_NOW) Style.ON_PRIMARY else Style.TEXT
             }
         }
+        val says = if (main.isEmpty()) View.GONE else View.VISIBLE
+        if (advice.visibility != says) advice.visibility = says
         adviceMain?.let { if (Motion.target(it) != main && it.text != main) Motion.swapText(it, main); if (it.currentTextColor != color) it.setTextColor(color) }
         adviceSub?.let { tv ->
             if (tv.text != sub) tv.text = sub
@@ -144,10 +145,12 @@ internal class CoachRow(
         val kind = a?.kind
         if (kind != adviceKind) {
             val was = adviceKind; adviceKind = kind
-            row.background = Style.rounded(if (kind == com.daand.drivemusic.obd.GearAdvisor.Kind.SHIFT_NOW) Style.PRIMARY else Style.SURFACE, kit.dp(Style.R_SMALL).toFloat())
+            row.background = Style.rounded(if (kind == com.daand.drivemusic.obd.GearAdvisor.Kind.SHIFT_NOW) Style.PRIMARY else PILL, kit.dp(28).toFloat())
             if (kind != null && kind != com.daand.drivemusic.obd.GearAdvisor.Kind.NONE && kind != was) Motion.nudge(row)
         }
     }
+    /** The pill's own dark, see-through: words stay readable over a bright sky and white houses. */
+    private val PILL get() = 0xB80F1B30.toInt()
     private var lastAdvice: com.daand.drivemusic.obd.GearAdvisor.Advice? = null
     /** Why, without the countdown: a new reason is a new line (19 Dec 2026: one "60 zone" line stood for 61 s). */
     private fun reason(a: com.daand.drivemusic.obd.GearAdvisor.Advice) = a.sub.replace(Regex("""[\d.]+ k?m\b"""), "")

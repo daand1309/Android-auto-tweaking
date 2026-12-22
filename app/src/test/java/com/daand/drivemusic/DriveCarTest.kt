@@ -18,7 +18,7 @@ class DriveCarTest {
         assertEquals("88 °C · 13.9 V", l[DriveCar.BONNET]!!.text)
         assertEquals(CarDash.GOOD, l[DriveCar.BONNET]!!.color)
         assertEquals(DriveCar.Label("Outside 2 °C", CarDash.COLD), l[DriveCar.ROOF])
-        assertEquals("⛽ 43% · ≈ 310 km", l[DriveCar.REAR]!!.text)
+        assertEquals("43% · ≈ 310 km", l[DriveCar.REAR]!!.text)
         assertEquals(CarDash.HOT, DriveCar.labels(warm, 40, false, false)[DriveCar.REAR]!!.color)
         assertEquals("weak charging turns the bonnet red", CarDash.HOT, DriveCar.labels(warm.copy(volts = 12.4), null, false, false)[DriveCar.BONNET]!!.color)
         assertEquals("Stop & Go: engine resting", DriveCar.labels(warm.copy(rpm = 0), null, true, false)[DriveCar.BONNET]!!.text)

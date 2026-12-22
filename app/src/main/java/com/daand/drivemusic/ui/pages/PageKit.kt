@@ -73,7 +73,7 @@ open class PageKit(val host: PageHost) {
             val tail = if (folded) "  More ›" else "  Less ‹"
             return android.text.SpannableStringBuilder(if (folded) short else s).append(tail).apply {
                 setSpan(android.text.style.ForegroundColorSpan(Style.TEXT), length - tail.length, length, 0)
-                setSpan(android.text.style.TypefaceSpan("sans-serif-medium"), length - tail.length, length, 0)
+                setSpan(android.text.style.TypefaceSpan(Ui.MEDIUM), length - tail.length, length, 0)
             }
         }
         val tv = TextView(ctx).apply {
