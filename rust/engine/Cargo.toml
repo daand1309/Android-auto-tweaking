@@ -1,0 +1,9 @@
+[package]
+name = "engine"
+description = "The app's logic, with nothing of Android in it"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

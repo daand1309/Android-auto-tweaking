@@ -9,3 +9,6 @@ build/
 
 # Python bytecode from the test-gate scripts
 __pycache__/
+
+# Rust build output
+rust/target/

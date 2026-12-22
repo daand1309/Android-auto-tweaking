@@ -1,0 +1,16 @@
+name: Rust for Android
+description: The pinned NDK, cargo-ndk and a build cache (the Rust version itself comes from rust/rust-toolchain.toml)
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/bin/cargo-ndk
+          ~/.cargo/registry
+          rust/target
+        key: rust-android-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', '.github/actions/rust/action.yml') }}
+    - shell: bash
+      run: |
+        yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
+        command -v cargo-ndk || cargo install cargo-ndk --locked --version 4.1.2

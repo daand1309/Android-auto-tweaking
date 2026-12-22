@@ -23,6 +23,7 @@ jobs:
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@v4
+      - uses: ./.github/actions/rust
 
       - name: Restore signing key (only if secrets are set)
         id: key
@@ -81,6 +82,17 @@ jobs:
           name: DriveMusic-apk
           path: dist/
 
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
   unit-tests:
     runs-on: ubuntu-latest
     steps:
@@ -111,6 +123,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - uses: ./.github/actions/rust
 
       - name: Enable KVM
         run: |
@@ -155,7 +168,7 @@ jobs:
   # Publishes a GitHub Release that the in-app updater picks up. Only when everything passed,
   # the APK is signed with the permanent key, and this is a push to the default branch.
   release:
-    needs: [build, unit-tests, emulator-tests]
+    needs: [build, rust, unit-tests, emulator-tests]
     if: >-
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       github.ref_name == github.event.repository.default_branch &&

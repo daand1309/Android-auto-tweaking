@@ -10,9 +10,24 @@ val syncRobolectricRuntime = tasks.register<Sync>("syncRobolectricRuntime") {
     into(robolectricDir)
 }
 
+// The Rust engine (rust/): built into the APK only, so unit tests and lint need no Rust.
+val rustLibs = layout.buildDirectory.dir("rust/jniLibs")
+val buildRust = tasks.register<Exec>("buildRust") {
+    val rust = rootProject.layout.projectDirectory.dir("rust")
+    inputs.files(fileTree(rust) { exclude("target/**") })
+    outputs.dir(rustLibs)
+    workingDir = rust.asFile
+    environment("ANDROID_NDK_HOME", android.ndkDirectory.absolutePath)
+    commandLine("cargo", "ndk", "-t", "arm64-v8a", "-t", "x86_64", "--platform", "29", "-o", rustLibs.get().asFile.absolutePath,
+        "build", "--release", "--locked", "-p", "bridge")
+}
+tasks.configureEach { if (Regex("merge(Debug|Release)JniLibFolders").matches(name)) dependsOn(buildRust) }
+
 android {
     namespace = "com.daand.drivemusic"
     compileSdk = 35
+    ndkVersion = "28.2.13676358"
+    sourceSets.getByName("main").jniLibs.srcDir(rustLibs)
 
     defaultConfig {
         applicationId = "com.daand.drivemusic"

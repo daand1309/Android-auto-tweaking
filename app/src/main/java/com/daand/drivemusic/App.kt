@@ -16,6 +16,7 @@ class App : Application() {
         runCatching {
             DriveLog.log("Bijrijder ${packageManager.getPackageInfo(packageName, 0).versionName} started")
         }
+        DriveLog.log(RustEngine.state)
         // A daily update check that doesn't depend on the app being open or the car being used.
         // Re-armed on every process start, so a reboot only delays it until the app runs again.
         runCatching { DailyUpdateCheck.schedule(this) }
