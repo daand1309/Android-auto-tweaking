@@ -190,9 +190,14 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
 - Trial: `Prefs.rustScene` (off) -> in the demo `drive/RustSceneView` draws road + car on its own thread under `DriveCar3DView`
   (which then draws nothing but still takes the fingers); `SceneStrokes` turns a map picture into Rust's strokes. "DEMO: fps" then says
   "on its own thread". Gate: 55 fps held and let go on the owner's phone.
-- **Second demo, Leiden** (owner, 22 Dec 2026): `assets/demo/leiden-north.txt` (`plan_route.py ... leiden-north`, 13.7 km, ~19 min: five-lane
+- **Second demo, Leiden** (owner, 22 Dec 2026): `assets/demo/leiden-north.txt` (`plan_route.py ... leiden-north`, 12.3 km, ~17 min: five-lane
   junctions, slip roads, 100 km/h on the A44), its own button and `EXTRA_DEMO_LEIDEN`; `DemoFilmTest.theWorldStaysSteadyThroughLeiden`,
   `RoadBench.leidenDrawnByRust`. The bench's older `androidTest/assets/demo/leiden.txt` (ring + centre) stays.
+- **Roundabouts + road pieces (22 Dec 2026, found by filming Leiden)**: `MapMatcher` no longer holds on to a road the car has
+  run off the end of (`offEnd`) nor to a ring it has left (margin 0): with a noisy phone the wrong piece of road went from 10% to
+  2% of fixes (Leiden 14% to 4%) and the drawn position hangs back 0.2-0.5 m instead of 1.3 m. `planRing(drivenDeg)`: past the exit
+  straight on the next one is planned, not a whole lap back to it. Open for stage 4: the match can sit on a parallel road for a
+  few seconds with 9-11 m of GPS error (Willem de Zwijgerlaan).
 - Logic fixes in 1.517: outside temperature = the weather service unless the car's sensor is lower (it read 13-31 °C this
   December, so the icy warning stayed silent); no "ready to start" with revs unknown; the bounce replay waits for voices;
   no lift-off for a bend while accelerating hard.

@@ -30,10 +30,9 @@ ROUTES = {
     # The other side of Leiden: the Kooi, the four lanes of the Willem de Zwijgerlaan, Oegstgeest, a stretch of A44
     # motorway, the Leiden-West junction and the Plesmanlaan - many lanes, slip roads and speed, which the others lack.
     "leiden-north": ((52.138, 4.425, 52.200, 4.530),
-               [(52.1650,4.5065,"Kooilaan"),(52.1761,4.4860,"Oegstgeesterweg"),
-                (52.1808,4.4809,"Laan van Oud-Poelgeest"),(52.1792,4.4576,"Rijnzichtweg"),(52.1701,4.4529,"A44"),
+               [(52.1655,4.50666,"Kooilaan"),(52.1808,4.4809,"Laan van Oud-Poelgeest"),(52.1792,4.4576,"Rijnzichtweg"),(52.1701,4.4529,"A44"),
                 (52.1647,4.4700,"Plesmanlaan"),(52.1685,4.4866,"Schipholweg"),
-                (52.1650,4.5065,"Kooilaan")]),
+                (52.1662,4.50648,"Kooilaan")]),   # the southbound side: the start is on the other one
 }
 NAME = sys.argv[3] if len(sys.argv) == 4 else "noordwijk"
 BBOX, WPS = ROUTES[NAME]

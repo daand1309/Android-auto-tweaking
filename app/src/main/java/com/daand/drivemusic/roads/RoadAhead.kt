@@ -1027,7 +1027,9 @@ object RoadAhead {
             if (plan != null && ways[way].roundabout && next in 0 until ways[way].size && back in 0 until ways[way].size) {
                 val now = MapMatcher.bearing(xs[way][next] - xs[way][back], ys[way][next] - ys[way][back])
                 // Indicating right, or already turning right (out of a left-turning ring): the next exit.
-                plan.ring = planRing(way, back, step, plan.ringTarget(plan.entryHeadingDeg ?: now), plan.hint > 0 || plan.turning > 0, plan.memory)
+                plan.ring = planRing(way, back, step, plan.ringTarget(plan.entryHeadingDeg ?: now), plan.hint > 0 || plan.turning > 0, plan.memory,
+                    // Driving on, the ring (anticlockwise here) starts a quarter turn right of the way in and turns left from there.
+                    plan.entryHeadingDeg?.let { MapMatcher.norm360(it + 90.0 - now + 30.0) - 30.0 })
             }
             while (remaining > 1e-6) {
                 val w = ways[way]
@@ -1153,13 +1155,15 @@ object RoadAhead {
         /**
          * Round a roundabout from vertex [v] of ring way [wi] (direction [d]): the exits on the way (up to one lap)
          * and the one to take: the first one with [firstExit] (indicating right), else the one leaving closest to
-         * [target] (the direction the car came in: straight on). Null when the ring has no exit.
+         * [target] (the direction the car came in: straight on). [drivenDeg]: the car is on it already and
+         * has gone this far round; an exit it has passed is not gone round for again, then it is the next one.
+         * Null when the ring has no exit.
          */
-        fun planRing(wi: Int, v: Int, d: Int, target: Double, firstExit: Boolean, memory: RouteMemory? = null): RingPlan? {
+        fun planRing(wi: Int, v: Int, d: Int, target: Double, firstExit: Boolean, memory: RouteMemory? = null, drivenDeg: Double? = null): RingPlan? {
             var way = wi; var at = v; var dir = d
             val startKey = key(ways[wi].latE6[v], ways[wi].lonE6[v])
             var dist = 0.0
-            var best: RingPlan? = null; var bestDiff = Double.MAX_VALUE
+            var best: RingPlan? = null; var bestDiff = Double.MAX_VALUE; var bestAt = 0.0; var next: RingPlan? = null
             var guard = 0
             while (dist < RING_MAX_M && guard++ < 400) {
                 val w = ways[way]
@@ -1197,11 +1201,13 @@ object RoadAhead {
                         // The exit the owner usually takes from here: that one (the indicator still comes first).
                         if (!stay && (memory?.share(w.latE6[at], w.lonE6[at], inBrg, brg) ?: 0f) >= 0.5f) return plan
                         val diff = MapMatcher.angleDiff(brg, target)
-                        if (diff < bestDiff) { bestDiff = diff; best = plan }
+                        if (next == null && !stay) next = plan
+                        if (diff < bestDiff) { bestDiff = diff; best = plan; bestAt = dist }
                     }
                 }
             }
-            return best
+            val passed = drivenDeg != null && drivenDeg + 360.0 * bestAt / dist > 360.0     // more than once round to get there
+            return if (passed) next ?: best else best
         }
 
         /** The ring's own direction on from vertex [v] of way [wi] going [d] (12 m on), or null at the way's end. */

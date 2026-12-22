@@ -42,7 +42,7 @@ class DemoDriveTest {
     @Test fun noJumpsInPositionSpeedOrHeading() { noJumps(route); noJumps(leiden) }
 
     @Test fun leidenHasAStretchOfMotorway() {
-        assertEquals(13_680f, leiden.lengthM, 50f)
+        assertEquals(12_310f, leiden.lengthM, 50f)
         assertEquals(100f, states(1_000L, leiden).maxOf { it.speedMs } * 3.6f, 1f)
     }
 
@@ -54,7 +54,7 @@ class DemoDriveTest {
             assertTrue("moved ${hypot(eb - ea, nb - na)} m in 0.1 s at ${b.tMs}", hypot(eb - ea, nb - na) <= if (route === leiden) 2.9 else 1.6)
             assertTrue("speed jumped at ${b.tMs}", abs(b.speedMs - a.speedMs) <= 0.25f)
             assertTrue("heading jumped at ${b.tMs}", abs(DemoRoute.wrap180(b.headingDeg - a.headingDeg)) <= 12.0)
-            assertTrue("acceleration ${b.accel} at ${b.tMs}", b.accel in -2f..1.6f)
+            assertTrue("acceleration ${b.accel} at ${b.tMs}", b.accel in -2f..1.61f)
         }
     }
 

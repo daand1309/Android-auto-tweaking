@@ -21,7 +21,7 @@ How each works is in `HOW_IT_WORKS.md`.
 | Trips and score | Distance, use and a strict score per drive; a restart mid-drive loses nothing. | `DrivingScoreTest`, `TripDraftTest`, `TripStatsTest` | Seen |
 | Gear advice | Shown, never spoken. Calm: no advice a driver would call wrong. | `GearAdvisorTest`, `GearCoachTest` | Fixed: "lift off, bend" while pressing on. Open: one advice stood for 61 s; the log now shows why |
 | Fuel price | Price near you, for the fuel you use, looked up at most every 6 hours. | `FuelPricesTest`, `FuelStopsTest`, `FuelLogTest` | Seen |
-| Road around the car | From the map, where the car really is, moving with it. | `RoadDriveSimTest`, `DemoFilmTest`, `MapMatcherTest`, `RoutePredictTest`, `LaneTrackerTest` | Seen: 100% on the map. The stutter when let go is open (stage 2) |
+| Road around the car | From the map, where the car really is, moving with it. | `RoadDriveSimTest`, `DemoFilmTest`, `MapMatcherTest`, `RoutePredictTest`, `LaneTrackerTest` | Was wrong at roundabouts and where the map cuts a road in two; fixed. The stutter when let go is open (stage 2) |
 | Jams, garages, lights | Where they are; never a light's colour, that is not known. | `TrafficJamsTest`, `GaragePackTest`, `SignalPackTest` | Seen |
 | Drive Mode | Opens by itself on connecting, closes on leaving. | `DriveBrainConnectionTest`, `ScreenshotTour` | Open: opens again for a second after Android Auto drops; the log now tells a turned screen from a second opening |
 | Parking | The spot is saved when the drive ends, removed when it goes on. | `ParkingTest` | Seen |

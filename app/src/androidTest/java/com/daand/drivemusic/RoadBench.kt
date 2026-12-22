@@ -288,7 +288,7 @@ class RoadBench {
     @Test fun theDemoDrawnByRust() = drawnByRust(false, stations.filter { it.name.take(2) in setOf("01", "04", "08") })
 
     /** The extra route (owner, 22 Dec 2026) round Leiden: many lanes, 100 km/h on the A44, a five-lane junction. */
-    @Test fun leidenDrawnByRust() = drawnByRust(true, listOf(Station("leiden_1_many_lanes", 97_000), Station("leiden_2_a44", 600_000), Station("leiden_3_five_lanes", 795_000)))
+    @Test fun leidenDrawnByRust() = drawnByRust(true, listOf(Station("leiden_1_many_lanes", 89_000), Station("leiden_2_a44", 494_000), Station("leiden_3_five_lanes", 689_000)))
 
     private fun drawnByRust(leiden: Boolean, moments: List<Station>) {
         shell("mkdir -p /data/local/tmp/screens"); shell("settings put secure immersive_mode_confirmations confirmed")

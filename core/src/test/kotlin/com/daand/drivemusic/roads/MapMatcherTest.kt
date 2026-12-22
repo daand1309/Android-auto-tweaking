@@ -131,4 +131,35 @@ class MapMatcherTest {
         // but the arm leaving east is then the better answer.
         assertFalse(matcher().update(fix(-980.0, 0.0, 180.0, acc = 3.0))!!.way.roundabout)
     }
+
+    /** A small map of its own: ways as x (east) / y (north) metres in the test scene's frame. */
+    private fun way(id: Int, vararg xy: Pair<Double, Double>, ring: Boolean = false) = RoadWay(id, RoadWay.CLASS_SECONDARY, false, ring,
+        false, false, if (ring) RoadWay.ONEWAY_FORWARD else RoadWay.ONEWAY_NO, 0, 0, 0, 50,
+        IntArray(xy.size) { Math.round(TestScene.lat(xy[it].second) * 1e6).toInt() }, IntArray(xy.size) { Math.round(TestScene.lon(xy[it].first) * 1e6).toInt() })
+    private fun matcher(vararg ways: RoadWay) = MapMatcher(object : RoadSource {
+        override fun waysNear(latDeg: Double, lonDeg: Double, radiusM: Double) = ways.toList()
+    })
+
+    @Test fun aRoadThatEndsIsLeftForTheOneItRunsInto() {
+        // One street in two pieces (the map cuts a road where its lanes change). Past the cut the car stayed on the old
+        // piece for up to 13 m, held at its end while it drove on: the whole drawn world hung back, then caught up.
+        val m = matcher(way(1, -200.0 to 0.0, 0.0 to 0.0), way(2, 0.0 to 0.0, 200.0 to 0.0))
+        assertEquals(1, m.update(fix(-9.0, 0.0, 90.0))!!.way.id)
+        val on = m.update(fix(5.0, 1.0, 90.0))!!
+        assertEquals(2, on.way.id)
+        assertEquals(TestScene.lon(5.0), on.lon, 2e-6)
+        // The same the other way along (the way is drawn against the car's direction).
+        val back = matcher(way(1, -200.0 to 0.0, 0.0 to 0.0), way(2, 0.0 to 0.0, 200.0 to 0.0))
+        assertEquals(2, back.update(fix(9.0, 0.0, 270.0))!!.way.id)
+        assertEquals(1, back.update(fix(-5.0, 1.0, 270.0))!!.way.id)
+    }
+
+    @Test fun aRoundaboutIsLeftAtItsExit() {
+        // Leiden's Kooiplein (22 Dec 2026): a ring runs every way somewhere, so a second out on the exit road a piece of
+        // it still pointed the car's way and held the match - and the road ahead was drawn round the ring once more.
+        val ring = Array(17) { val a = Math.toRadians(it * -22.5); 10 * Math.sin(a) to 10 * Math.cos(a) }
+        val m = matcher(way(1, *ring, ring = true), way(2, ring[2], -14.0 to 3.0, -22.0 to 1.0, -200.0 to 0.0))
+        assertTrue(m.update(fix(-3.8, 9.2, 250.0))!!.way.roundabout)
+        assertEquals(2, m.update(fix(-14.5, 2.9, 250.0))!!.way.id)
+    }
 }

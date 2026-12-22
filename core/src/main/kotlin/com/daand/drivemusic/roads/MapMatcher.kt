@@ -17,7 +17,8 @@ import kotlin.math.max
  * + class penalty     small, so a parallel service road loses against the road beside it
  * - continuity bonus  8 m for the road matched last time, 3 m for a road connected to it
  * and the previous road is only left when another beats it by [SWITCH_MARGIN] (more when standing still).
- * That hysteresis is what stops the match flickering between two parallel roads or at a junction.
+ * That hysteresis is what stops the match flickering between two parallel roads or at a junction. Off the end of the
+ * previous road, or leaving a roundabout, there is none (a road is cut into pieces, a ring points every way somewhere).
  *
  * Not thread-safe; use one per drive and call [update] from one thread.
  */
@@ -79,7 +80,13 @@ class MapMatcher(private val source: RoadSource) {
         if (prev != null && winner.way.id != prev.way.id) {
             val old = best[prev.way.id]
             if (old != null) {
-                val margin = if (fix.speedMps < STANDING_SPEED) SWITCH_MARGIN_STANDING else SWITCH_MARGIN
+                val margin = when {
+                    fix.speedMps < STANDING_SPEED -> SWITCH_MARGIN_STANDING
+                    // Some piece of a ring always points the car's way, also once it has left; and off a road's end
+                    // there is nothing left to stay on. Holding on there kept the car back up to 13 m.
+                    prev.way.roundabout || offEnd(old.way, old.segment, old.t, old.forward) -> 0.0
+                    else -> SWITCH_MARGIN
+                }
                 if (winner.cost + margin >= old.cost) winner = old
             }
         }
@@ -122,7 +129,7 @@ class MapMatcher(private val source: RoadSource) {
                     penalty += classPenalty(way)
                     var cost = d + penalty
                     if (prev != null) {
-                        if (prev.way.id == way.id) cost -= SAME_WAY_BONUS
+                        if (prev.way.id == way.id) cost -= if (offEnd(way, i - 1, t, forward)) CONNECTED_BONUS else SAME_WAY_BONUS
                         else if (connected(prev.way, way)) cost -= CONNECTED_BONUS
                     }
                     if (best == null || cost < best.cost) {
@@ -137,6 +144,10 @@ class MapMatcher(private val source: RoadSource) {
         }
         return best
     }
+
+    /** The car is at or past the end of the way it was driving along: no longer on it, only beside its neighbours. */
+    private fun offEnd(way: RoadWay, segment: Int, t: Double, forward: Boolean): Boolean =
+        if (forward) segment == way.size - 2 && t >= 1.0 else segment == 0 && t <= 0.0
 
     private fun headingPenalty(diff: Double): Double =
         if (diff <= 90.0) HEADING_WEIGHT * diff / 90.0

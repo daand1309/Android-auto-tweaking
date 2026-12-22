@@ -31,7 +31,14 @@ class DemoFilmTest {
         return best
     }
 
-    @Test fun filmTheDemo() {
+    private val leiden by lazy { DemoRoute.parse(File("src/main/assets/${DemoDrive.LEIDEN}").readText())!! }
+
+    @Test fun filmTheDemo() = film(route, swings = 9, shifts = 20)
+
+    /** Longer, with a new lane count every few hundred metres (each shifts the road's middle a little). */
+    @Test fun filmLeiden() = film(leiden, swings = 9, shifts = 65)
+
+    private fun film(route: DemoRoute, swings: Int, shifts: Int) {
         val f = File(System.getProperty("demo.roads") ?: "/tmp/claude-0/s/644402674415/scratchpad/roads-nl.bin")
         assumeTrue("no road map at ${f.path}", f.exists())
         val pack = RoadPack.open(f)!!
@@ -116,11 +123,11 @@ class DemoFilmTest {
         // pulling away, sweeps through the side at every new route): the road is always there, moves only with the
         // car, and changes only where the route ahead changes (a turn signalled, a junction passed).
         org.junit.Assert.assertEquals("frames with almost no road ahead", 0, shortFrames)
-        org.junit.Assert.assertTrue("route changes ${jumps.count { it.first > 15f }}", jumps.count { it.first > 15f } <= 9)
+        org.junit.Assert.assertTrue("route changes ${jumps.count { it.first > 15f }}", jumps.count { it.first > 15f } <= swings)
         // Each left is news the app couldn't have had: the indicator going on (4x), or the car going on round a
         // roundabout past the exit straight on (4x). A bend of the road read as turning off (117 s) or the exit
         // indicator still on after a roundabout taking the next road right (151 s) used to add to them.
-        org.junit.Assert.assertTrue("jumps of 1-15 m: ${jumps.count { it.first in 1f..15f }}", jumps.count { it.first in 1f..15f } <= 20)
+        org.junit.Assert.assertTrue("jumps of 1-15 m: ${jumps.count { it.first in 1f..15f }}", jumps.count { it.first in 1f..15f } <= shifts)
         org.junit.Assert.assertTrue("slide $worstSlide", worstSlide < 2.5f)
         // Ghost roads (owner, 9 Dec 2026): the route eased on its own drifted up to 12.7 m beside its own street, which
         // the roads around draw exactly - two roads where there is one. On the map the route is the map's road.
@@ -229,7 +236,7 @@ class DemoFilmTest {
     @Test fun theWorldStaysSteadyThroughLeiden() {
         val f = File(System.getProperty("demo.roads") ?: "/tmp/claude-0/s/644402674415/scratchpad/roads-nl.bin")
         assumeTrue("no road map at ${f.path}", f.exists())
-        val r = realPhone(RoadPack.open(f)!!, 0.8f, true, DemoRoute.parse(File("src/main/assets/${DemoDrive.LEIDEN}").readText())!!)
+        val r = realPhone(RoadPack.open(f)!!, 0.8f, true, leiden)
         println("DEMOSTEADY %-28s along p99 %.2f m, across p99 %.2f m | lurch per frame: fix p99 %.2f, other p99 %.2f, over 0.5 m: %d of %d".format(
             "Leiden, as the app is", r.alongP99, r.acrossP99, r.lurchFixP99, r.lurchRestP99, r.lurchOver05, r.frames))
         org.junit.Assert.assertTrue("lurch at a fix ${r.lurchFixP99}", r.lurchFixP99 < 0.6)

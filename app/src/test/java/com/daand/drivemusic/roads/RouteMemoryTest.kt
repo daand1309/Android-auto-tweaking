@@ -132,14 +132,14 @@ class RouteMemoryTest {
 
     @Test fun turningRightOnTheRingTakesTheNextExit() {
         val m = MapMatcher(TestScene.pack).update(fix(-1000.0, -20.0, 90.0, acc = 3.0))!!
-        // Came in heading west (from the east arm): straight on would be the west exit, three quarters round.
-        val straight = RoadAhead.compute(TestScene.pack, m, 90.0, entryHeadingDeg = 270.0)
-        assertTrue(endEastNorth(straight, -1000.0, -20.0).first < -1020.0)
+        // Came in heading north: straight on is the north exit, half way round.
+        val straight = RoadAhead.compute(TestScene.pack, m, 90.0, entryHeadingDeg = 0.0)
+        assertTrue(endEastNorth(straight, -1000.0, -20.0).second > 60.0)
         // Already turning right, out of the ring (heading off the ring's own way, right): the next exit, east.
-        val out = RoadAhead.compute(TestScene.pack, m, 105.0, entryHeadingDeg = 270.0, turning = 1)
+        val out = RoadAhead.compute(TestScene.pack, m, 105.0, entryHeadingDeg = 0.0, turning = 1)
         assertTrue(endEastNorth(out, -1000.0, -20.0).first > -960.0)
         // Turning as tightly but along the ring itself (a car going round): no exit taken for it.
-        val round = RoadAhead.compute(TestScene.pack, m, 90.0, entryHeadingDeg = 270.0, turning = 1)
-        assertTrue(endEastNorth(round, -1000.0, -20.0).first < -1020.0)
+        val round = RoadAhead.compute(TestScene.pack, m, 90.0, entryHeadingDeg = 0.0, turning = 1)
+        assertTrue(endEastNorth(round, -1000.0, -20.0).second > 60.0)
     }
 }
