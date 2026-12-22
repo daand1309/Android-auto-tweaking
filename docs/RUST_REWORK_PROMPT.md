@@ -1,11 +1,12 @@
-# Bijrijder in Rust: the prompt
+# Bijrijder rework: Rust engine, checked logic, new look. The prompt
 
 Status: **draft, waiting for the owner's go.** Nothing here is built yet. To start, the owner says "go stage 0"; every
 later stage needs its own "go stage N". Paste everything below the line into a session, or point one at this file.
 
 ---
 
-You are reworking **Bijrijder**, a personal Android app for one owner, in Rust, in stages. Read `CLAUDE.md` first: its
+You are reworking **Bijrijder**, a personal Android app for one owner, in three strands: a Rust
+engine, a check that all logic does what it should, and a complete facelift. It goes in stages. Read `CLAUDE.md` first: its
 hard rules (read-only toward the car, no service 27, no `10 92`, privacy, GPS traces) apply to every line of Rust too.
 Then read `docs/HOW_IT_WORKS.md` and this file. This rework replaces the "no Rust" decision in
 `docs/FOUNDATIONS_PLAN.md`; the owner chose it on 22 Dec 2026.
@@ -13,12 +14,15 @@ Then read `docs/HOW_IT_WORKS.md` and this file. This rework replaces the "no Rus
 ## Goal
 
 A Rust engine holds the app's logic and draws the 3D scene. Kotlin is a thin shell for what Android only offers to
-Java/Kotlin. When it is done:
+Java/Kotlin. The app looks new from launch to parking. When it is done:
 
 1. Drive Mode's 3D scene holds 55 fps or more on the owner's Samsung A57 (60 Hz), with a finger on the car and let go.
 2. The road sits as steadily and as accurately as it does today, or better, by the same measurements.
 3. Every feature, setting, saved file and log line the owner uses still works. The owner updates in place.
-4. The Kotlin that Rust replaced is deleted. There is one implementation of each thing.
+4. Every feature has a written "this is what it should do", a test for it, and the owner's yes where it was a choice.
+5. Every screen is redesigned in one style the owner picked from pictures, with eye candy that never costs smoothness
+   or attention on the road.
+6. The Kotlin that Rust replaced is deleted. There is one implementation of each thing.
 
 ## Why, and what Rust will not fix
 
@@ -26,8 +30,8 @@ Java/Kotlin. When it is done:
   frame. So Kotlin's speed is not the limit. Frames are not being asked for or not being shown.
 - What can fix that is a different **drawing path**: a surface with its own render thread, in place of a `View` that
   must be invalidated for every frame. Rust is a good way to build it, but moving the logic to Rust will not raise the fps.
-- Version 1.514 asks Android for 60 fps (`requestedFrameRate`). Get its demo log before stage 1. If it already gives
-  about 59 fps let go, tell the owner: stage 1 then has to win on something else, and they may want to reconsider.
+- Version 1.514 asks Android for 60 fps (`requestedFrameRate`). Get its demo log before stage 2. If it already gives
+  about 59 fps let go, stage 2 must show it can carry the eye candy; that, not the stutter, is then its reason.
 
 ## What goes where
 
@@ -43,8 +47,57 @@ are in the packages that move.
 | `DriveBrain`: events in, commands out | Speech, audio focus, media control, notifications, permissions, the updater |
 | Parsing for traffic jams and garages (`traffic/`) | Downloading (keeps Android's certificates and proxy handling) |
 
-Do not rewrite the settings pages or the Android Auto screens in Rust. It would replace working native screens with
-hand-drawn ones, and Android Auto does not allow it at all.
+The settings pages and Android Auto screens get the new look but stay Kotlin. In Rust they would have to be hand-drawn,
+without Android's text scaling, screen reader and keyboard, and Android Auto does not allow it at all.
+
+## Logic check: what is known to be wrong
+
+Found on 22 Dec 2026 in the owner's drive logs of 18 and 19 Dec and the CI screenshots. The last column says how sure each
+one is. This is the start of the list, not the whole of it.
+
+| What happened | Cause | State |
+|---|---|---|
+| 19:56, engine running at a standstill: "The battery check is ready, sir. Do start the engine whenever you like." | One reading without revs counts as "engine not running" (`CarSnapshot.engineRunning`, null rpm = 0), in the first 5 minutes with under 13.2 V (`ObdPoller`, `waitingToStart`) | confirmed in code |
+| 09:17, just after Google Assistant: play pressed three times in 14 seconds, once over the navigation voice | The quick replay after a short stop (`Tm.BounceReplay`) skips the "is someone talking" check that the normal resume does (`resumeBlocker`) | confirmed in code |
+| "Last reading this drive 13.62 V (engine off)": that is a charging voltage | Missing revs again, or a voltage kept from just before the engine stopped. Also check the reverse: "12.30 V (charging)" | seen; cause open |
+| "Outside 29 °C" while the forecast said 7 to 10 °C | The app shows the car's own sensor (PID 46) as it is; it probably sits in warm air. It also decides the **icy road warning**, the thermostat check and the stop-start reasons, so a warm reading can hide ice | seen; sensor to be confirmed |
+| "Lift off, bend in 200 m" while accelerating from 89 to 106 km/h | The advice does not seem to know a slip road onto a motorway | seen; cause open |
+| "Lift off (60 zone in 200 m)" for 61 s at 82 km/h | Perhaps several advices in a row: a new reason is not logged | log cannot tell |
+| Drive Mode opens again for a second after Android Auto disconnects | Unknown | seen |
+| "Greeting cancelled" logged twice at the end of every drive, with no greeting going | Logged without checking that one was going | seen |
+| Letters cut off at the bottom of lines ("tap it", "Bijrijder") on the Car screen page; "Throttle ·" cut short; a fuel emoji on the 3D car against the app's own rule | Seen on the emulator's small screen; check on the A57 | seen |
+
+Also ask the owner, because only they know what they want: when they pause the music themselves with the steering wheel or
+the phone, should the app really start it again after 8 seconds? Today it does.
+
+## New look: what it has to be
+
+**Where it stands.** Tidy but flat: near-black pages of grey cards. The 3D scene, the best thing in the app, sits in a
+small box with hard cut edges, a tiny car, and labels lying over the road.
+
+**Direction.** Still a car maker's own app, calm and precise; no neon dashboard, no glow on everything. The car and its
+world are the hero and get the space. One strong idea per screen. Existing rules stay: thin-line icons, no emoji, medium
+weight, colour only for meaning, touch targets of 56 dp or more, English and Dutch, large text, the owner's themes.
+
+**Eye candy, where the eye may linger:**
+- *Scene, always:* edge to edge behind the numbers, no box. Sky, light and haze for the real time of day. Lit windows
+  and street lamps at night. Headlight beams that light the road, signs and houses. Real shadows.
+- *Scene, weather:* wet, reflecting road with spray when it rains or the wipers run; mist; frost and snow.
+- *The car:* a real 3D model in place of 72 pictures, so it turns without steps, with reflecting paint, working lamps
+  and doors, and wheels that turn and steer.
+- *Moments:* start-up, setting off, arriving, parking, the drive's summary drawn as a glowing line of its speed.
+- *Music:* the cover art tints the Music tab; the background moves softly with it.
+- *The app:* the home screen opens on the car in its live state. Cards, charts and the score ring draw themselves in.
+  Pages grow out of what was tapped. Small touch feedback everywhere.
+
+**Limits, which win over any effect:**
+- Calm while driving. Above walking pace nothing flashes, pulses or slides for show. Speed, limit and warnings read in one
+  glance, by day and night, and nothing lies over them. Shows are for standing still.
+- 55 fps on the A57 is the floor. Effects have three levels and step down by themselves when frames run late or the phone
+  gets hot, in a fixed order, least noticed first. Report battery and temperature over a 30-minute demo.
+- "Remove animations" and the app's own animation switch are obeyed. Contrast stays readable in sunlight.
+- The 3D model comes from 3D Warehouse and is not stored in this repository. Check its licence for use inside the app
+  before it ships in any form. If it does not allow that, keep the pictures and light them better.
 
 ## Shape
 
@@ -68,10 +121,11 @@ hand-drawn ones, and Android Auto does not allow it at all.
    bytes; within 1 cm and 0.1 degree for geometry. A difference is a bug or a listed, explained improvement.
 3. **Port the tests with the code.** A stage's Kotlin tests get a Rust version before the Kotlin is deleted. Never
    loosen a test to pass.
-4. **Port, don't redesign.** Same rules, same constants, same comments on why. The odd-looking cases in `CLAUDE.md`
-   were found on real drives. New ideas go in a list for the owner.
+4. **Fix first, then port.** Logic is corrected and pinned in stage 1. After that it is ported as it is: same rules, same
+   constants, same comments on why. Never fix and port in one step: then a difference proves nothing. The odd-looking
+   cases in `CLAUDE.md` were found on real drives. New ideas go in a list for the owner.
 5. **Keep the data.** Package name, settings id `drive-music`, setting keys, trip files, route memory, map pack formats
-   and log wording do not change.
+   and log wording do not change (except a log line that was wrong).
 6. **Finish means:** CI green, released, the owner's log from a demo or drive read, numbers compared with stage 0, and
    the owner's "go". Then switch the default to Rust, and delete the Kotlin one version later.
 7. After each stage, update `CLAUDE.md` and the table at the end of this file. Work on
@@ -79,38 +133,56 @@ hand-drawn ones, and Android Auto does not allow it at all.
 
 ## Stages
 
-**0. Toolchain and yardstick.** The workspace, NDK build, CI (Rust tests, `clippy` with warnings as errors, `cargo
-fmt`), an engine that only reports its version to the drive log, the test switch and the fallback. Golden-file recorder
-for the road pipeline. Write down today's numbers: demo fps held and let go, PERF line, `DemoFilmTest` steadiness, APK
-size, start-up time, bench table.
+**0. Yardstick and toolchain.** Write down today's numbers: demo fps held and let go, PERF line, `DemoFilmTest`
+steadiness, bench table, APK size, start-up time, battery over a 30-minute demo. Set up the workspace, NDK build, CI
+(Rust tests, `clippy` with warnings as errors, `cargo fmt`), the test switch and the fallback.
 *Done when:* the owner's phone logs the engine's version, and nothing else changed.
 
-**1. Drawing trial (decides the rest).** Only the road surface, lane lines and the car's picture, in `render`, fed by
-the existing Kotlin road code, demo drive only. Log fps held and let go, and GPU time.
-*Done when:* the owner's demo log shows 55 fps or more in both states. **If not, stop** and report; do not go on to
-stage 3 on hope. Stages 2, 4 and 5 can still be done, but say plainly that they will not make it smoother.
+**1. Logic check, in today's Kotlin.** Go through the app feature by feature: connecting, greeting, music and resume,
+radio, calls, alerts, car reading, trips and score, fuel, gear advice, the map, parking, updates, backup, Android Auto.
+For each, write in `docs/INTENDED.md` what it should do in one to three plain sentences, check it against the code, the
+tests and the drive logs, and mark it right, wrong or a question. Look hardest at missing and late readings, two things
+happening at once, a reconnect mid-drive, and restarts. Every fault gets a failing test first, then the fix. Collect the
+questions and ask the owner once.
+*Done when:* every row in the table above is settled, every feature has its sentence and a test, the owner has answered
+the questions, and two real drives show nothing unexpected. Only now record the golden files.
 
-**2. Road engine.** Packs, matcher, `RoadAhead`, tracker, lanes, markings, route memory, events, glide and road shape.
+**2. Drawing trial (decides the scene).** Only the road surface, lane lines and the car, in `render`, edge to edge, fed
+by the existing Kotlin road code, demo drive only. Log fps held and let go, and GPU time.
+*Done when:* the owner's demo log shows 55 fps or more in both states, with at least 4 ms per frame to spare for the eye
+candy. **If not, stop** and report. The other stages can still be done, but say plainly that they will not make it smoother.
+
+**3. Pick the look.** No app code. Two or three clearly different directions as pictures at the A57's size, 1080 x 2340:
+Home, Drive Mode's Car tab by day and by night, Music, Trips. Use real content, in English and Dutch. The owner picks, mixes or
+rejects. Then write it down in `docs/DESIGN.md`: colours, type sizes, spacing, corners, motion times, and the effects by
+level.
+*Done when:* the owner has picked.
+
+**4. Road engine to Rust.** Packs, matcher, `RoadAhead`, tracker, lanes, markings, route memory, events, glide, road shape.
 *Done when:* golden files match, the `RoadDriveSimTest` and `DemoFilmTest` limits hold in Rust, and a real drive's MAP
 line looks like before.
 
-**3. The whole scene.** Every layer in today's order: water and green, car parks, cycle paths, sidewalks, roads,
-markings, signs, lights, trees, places, buildings, bay, ground effects, lamps, doors, bird's-eye, easter eggs. Then the
-pinch, drag and chase camera.
-*Done when:* rendered pictures of the bench moments are compared side by side with today's and approved by the owner,
-and a full demo holds 55 fps.
+**5. The new scene.** First every layer that exists today, in the new look: water and green, car parks, cycle paths,
+sidewalks, roads, markings, signs, lights, trees, places, buildings, bay, ground effects, lamps, doors, bird's-eye,
+easter eggs, and the pinch, drag and chase camera. Then the eye candy, one effect per commit, each with its cost in ms.
+*Done when:* nothing from today is missing, the owner approves the bench moments as pictures, and a full demo holds 55 fps.
 
-**4. Car reading.** Protocol, decoding, polling plan, trip, score, health, gear advice. Kotlin owns the socket. The
+**6. The new app.** Drive Mode's four tabs and prompts first, then Home, then the other pages, a few per version, then
+the launch animation and what Android Auto allows. Change the shared kit (`Ui`, `Style`, `Motion`) and let the pages
+follow; do not style pages one by one. Every page is checked in both languages, all themes, large text and landscape.
+*Done when:* no page is left in the old look, no text is cut off, and the owner has driven with it.
+
+**7. Car reading to Rust.** Protocol, decoding, polling plan, trip, score, health, gear advice. Kotlin owns the socket. The
 read-only gate comes first: in Rust the sender accepts only a `ReadOnlyCommand`, which only the gate can create, and
 **the Kotlin gate in `ObdLink.kt` stays as the last check before the socket, for good.** Port every gate test, and add
-one that tries every service from `00` to `FF`.
+one that tries every service from `00` to `FF`. A missing value stays "missing" all the way; it never becomes 0.
 *Done when:* recorded adapter conversations decode the same, both gates pass, and a real drive shows 0 unanswered
 questions and the same trip figures in both engines.
 
-**5. The brain.** `DriveBrain` with its events, commands and timers, and the traffic and garage parsing.
+**8. The brain to Rust.** `DriveBrain` with its events, commands and timers, and the traffic and garage parsing.
 *Done when:* `DriveFlowTest` and the brain tests pass on Rust, and two real drives log the same decisions.
 
-**6. Clean up.** Delete the replaced Kotlin, the switch and the golden recorder. Check battery use, size and start-up
+**9. Clean up.** Delete the replaced Kotlin, the switch and the golden recorder. Check battery use, size and start-up
 against stage 0. Update the docs.
 
 ## How to work
@@ -118,8 +190,8 @@ against stage 0. Update the docs.
 - One stage at a time, in small commits that each build. Start by listing the files and tests the stage touches.
 - Measure before and after. A claim about speed needs a number from the owner's phone; the CI emulator draws in
   software and does not reproduce the stutter.
-- Say what was not checked. Stop and ask only for a stage's "go", a decision that is the owner's, or anything that
-  touches the hard rules.
+- Say what was not checked. Stop and ask only for a stage's "go", a decision that is the owner's (above all: taste),
+  or anything that touches the hard rules.
 
 ## Progress
 
