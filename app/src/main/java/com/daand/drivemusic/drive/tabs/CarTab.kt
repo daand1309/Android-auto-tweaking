@@ -374,6 +374,9 @@ internal class CarTab(private val a: DriveModeActivity) {
         return (y - at[1]).toFloat()
     }
 
+    /** The Music tab's song starts here (its height depends on the words and the cover): the car stands above it. */
+    fun songStartsAt(song: View) { car3d?.let { if (!kit.wide) it.songTop = topOver(song, it) } }
+
     private val bodyNow = Runnable { if (DriveModeActivity.onScreen) tick() }
     /** A fresh reading: the Car tab (or the strip above the tabs) shows it straight away. */
     private val liveNow = Runnable {

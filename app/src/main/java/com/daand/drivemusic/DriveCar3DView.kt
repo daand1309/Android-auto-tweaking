@@ -45,13 +45,17 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         set(v) { field = v; showRoad = v; showLabels = !v; topInset = 0; frame() }
     /** The car's place in the screen: the horizon at a third of the height, the wheels at two thirds. */
     private fun frame() {
-        val room = if (!showRoad || ground == null) 0f else if (atHome) 0.16f else if (wide) 0.20f else roomFor(CAR_ROOM, bannerShown).let { it + (MUSIC_ROOM - it) * behindMusic }
+        val room = if (!showRoad || ground == null) 0f else if (atHome) 0.16f else if (wide) 0.20f else roomFor(CAR_ROOM, bannerShown).let { it + (roomFor(MUSIC_ROOM, songShown) - it) * behindMusic }
         if (room != bottomRoom) bottomRoom = room
     }
+    /** Where the Music tab's song starts (px from the top; 0 = not known): the car stands above it. */
+    var songTop = 0f
+        set(v) { if (v != field) { field = v; invalidate() } }
     /** The top of the warning under the car (px from the top), while there is one. */
     var bannerTop = Float.MAX_VALUE
         set(v) { if (v != field) { field = v; invalidate() } }
-    /** The same, eased: a warning slides in. */
+    /** The two, eased: a warning slides in, a title grows to two lines. */
+    private var songShown = 0f
     private var bannerShown = 0f
     private var framedZoom = 0f
     private val pictureNow = RectF()
@@ -281,9 +285,9 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         }
         if (easePinch(fk(0.12f), roadNow?.fromMap == true)) again()
         val banner = if (bannerTop == Float.MAX_VALUE) height.toFloat() else bannerTop
-        if (bannerShown != banner || framedZoom != zoomNow) {
-            if (bannerShown != banner) again()
-            bannerShown = eased(bannerShown, banner); framedZoom = zoomNow
+        if (songShown != songTop || bannerShown != banner || framedZoom != zoomNow) {
+            if (songShown != songTop || bannerShown != banner) again()
+            songShown = eased(songShown, songTop); bannerShown = eased(bannerShown, banner); framedZoom = zoomNow
             frame()
         }
         if (ground == null || !showRoad) return

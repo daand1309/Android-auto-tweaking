@@ -111,6 +111,7 @@ internal class MusicTab(private val a: DriveModeActivity) {
         fun column() = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM }
         val names = column().apply { addView(song, row(-2, 0)); addView(line, row(28, 16)) }
         val buttons = column().apply { addView(controls, row(-2, if (kit.wide) 0 else 10)); addView(thumbs, row(56, 14)) }
+        names.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> a.songStartsAt(v) }
         return LinearLayout(a).apply {
             gravity = Gravity.BOTTOM
             setPadding(kit.dp(24), 0, kit.dp(24), kit.dp(12))

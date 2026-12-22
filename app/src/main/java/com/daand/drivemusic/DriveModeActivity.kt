@@ -354,6 +354,7 @@ class DriveModeActivity : Activity() {
 
     /** The song's colour, for the dark under it. */
     internal fun sceneInk(color: Int) { carTab.car3d?.musicInk = color }
+    internal fun songStartsAt(song: View) = carTab.songStartsAt(song)
 
     /** The radio changed (or a thumb was tapped): the song card redraws at once. */
     internal fun songChanged() = music.refreshNow()
