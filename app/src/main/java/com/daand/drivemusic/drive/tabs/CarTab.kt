@@ -42,10 +42,11 @@ internal class CarTab(private val a: DriveModeActivity) {
         stripValues += speed.getChildAt(0) as TextView
         strip.addView(speed, LinearLayout.LayoutParams(0, -2, 1f))
         val more = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
-        for (unit in listOf("km", "°C", "V")) {
+        for ((i, unit) in listOf("km", "°C", "V").withIndex()) {
             val box = numberWithUnit(20f, 13f)
             (box.getChildAt(1) as TextView).text = unit
             stripValues += box.getChildAt(0) as TextView
+            if (i == 0 && kit.tight) box.visibility = View.GONE   // the range has to make room for the speed
             more.addView(box, LinearLayout.LayoutParams(-2, -2).apply { marginStart = kit.dp(16) })
         }
         stripMore = more
@@ -213,7 +214,8 @@ internal class CarTab(private val a: DriveModeActivity) {
         fun set(vararg of: Pair<String, String>) = LinearLayout(a).apply {
             orientation = if (kit.wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             of.forEachIndexed { i, (key, label) ->
-                val value = numberWithUnit(if (of.size > 3 && !kit.wide) 20f else 24f, if (of.size > 3 && !kit.wide) 13f else 15f)
+                val small = !kit.wide && (of.size > 3 || kit.tight)
+                val value = numberWithUnit(if (small) 20f else 24f, if (small) 13f else 15f)
                 carValues[key] = value.getChildAt(0) as TextView; carUnits[key] = value.getChildAt(1) as TextView
                 val name = TextView(a).apply { text = label; textSize = 14f; setTextColor(Style.SOFT); maxLines = 1 }.also { carLabels[key] = it }
                 addView(LinearLayout(a).apply {
@@ -222,7 +224,8 @@ internal class CarTab(private val a: DriveModeActivity) {
                         addView(name, LinearLayout.LayoutParams(0, -2, 1f)); addView(value)
                     } else { orientation = LinearLayout.VERTICAL; addView(name, LinearLayout.LayoutParams(-2, -2)); addView(value, LinearLayout.LayoutParams(-2, -2).apply { topMargin = kit.dp(2) }) }
                 }, if (kit.wide) LinearLayout.LayoutParams(-1, kit.dp(if (of.size > 3) 34 else 42))
-                    else if (i < of.size - 1) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-2, -2))
+                    // Equal parts, so nothing shifts when a number grows; on a tight screen each gets what it needs first.
+                    else if (i < of.size - 1) LinearLayout.LayoutParams(if (kit.tight) -2 else 0, -2, 1f) else LinearLayout.LayoutParams(-2, -2))
             }
         }
         val sets = listOf(

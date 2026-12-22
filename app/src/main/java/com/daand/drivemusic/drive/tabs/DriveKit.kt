@@ -26,6 +26,8 @@ internal class DriveKit(private val ctx: Activity) {
 
     /** Wide screen (landscape phone / car mount): side-by-side layouts instead of stacked ones. */
     val wide get() = ctx.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    /** Upright with little room across for the words: a narrow phone, or large text. */
+    val tight get() = !wide && ctx.resources.configuration.run { screenWidthDp / fontScale } < 360f
 
     /** Vertical child: full width, weighted height (0 so the weight controls it). */
     fun vLp(weight: Float = 0f, height: Int = LinearLayout.LayoutParams.WRAP_CONTENT) =

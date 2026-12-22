@@ -25,6 +25,13 @@ import java.util.concurrent.TimeUnit
 class LookPreview {
     private val out = System.getProperty("preview")
 
+    /** The owner's phone, or ("small...") the CI emulator's little screen. */
+    private fun size(name: String, way: String) = when {
+        name.startsWith("small") -> if (way == "land") "w640dp-h320dp-land-xhdpi" else "w320dp-h640dp-port-xhdpi"
+        way == "land" -> "w891dp-h411dp-land-420dpi"
+        else -> "w411dp-h891dp-port-420dpi"
+    }
+
     /** What a picture's name starts with: "big" text, "nl" = Dutch, "black" theme. */
     private fun dress(name: String, p: Prefs) {
         RuntimeEnvironment.setFontScale(if (name.startsWith("big")) 1.5f else 1f)
@@ -47,7 +54,7 @@ class LookPreview {
         for (shot in System.getProperty("shots")!!.split(",")) {
             val (name, s, way, tab) = shot.trim().split(" ")
             p.realRoad = !name.startsWith("nomap")
-            RuntimeEnvironment.setQualifiers(if (way == "land") "w891dp-h411dp-land-420dpi" else "w411dp-h891dp-port-420dpi")
+            RuntimeEnvironment.setQualifiers(size(name, way))
             dress(name, p)
             // "off": really parked, no demo, the car switched off.
             p.obdEnabled = true
@@ -79,7 +86,7 @@ class LookPreview {
         p.animations = true; p.showTurntable = true; p.carName = "ASX"; p.obdEnabled = true; p.lastFuelPct = 41
         for (shot in System.getProperty("shots")!!.split(",")) {
             val (name, hour, way, page) = shot.trim().split(" ")
-            RuntimeEnvironment.setQualifiers(if (way == "land") "w891dp-h411dp-land-420dpi" else "w411dp-h891dp-port-420dpi")
+            RuntimeEnvironment.setQualifiers(size(name, way))
             dress(name, p)
             p.showTurntable = !name.startsWith("flat")   // no 3D car
             // "photo": your own car picture (-Pphoto=<any picture>) instead of the 3D car.

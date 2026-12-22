@@ -34,7 +34,7 @@ class ChipsLayer(v: DriveCar3DView) : SceneLayer(v) {
         if (streetShown != target || (name != null && name != streetLabel)) invalidate()
         if (streetShown <= 0.01f || streetLabel.isEmpty()) return
         streetText.textSize = 14f * resources.displayMetrics.scaledDensity
-        streetText.alpha = (streetShown * 255 * if (wide) 1f - v.behindMusic else 1f).toInt()   // on its side the song stands there
+        streetText.alpha = (streetShown * 255 * if (wide || height < 720f * d) 1f - v.behindMusic else 1f).toInt()   // on its side, or on a short screen, the song stands there
         val maxW = dst.width() * 0.8f
         if (streetFitFor != streetLabel || streetFitW != maxW) {
             streetFit = android.text.TextUtils.ellipsize(streetLabel, android.text.TextPaint(streetText), maxW,
