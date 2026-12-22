@@ -1237,7 +1237,7 @@ object WelcomeAnnouncer {
      */
     fun cancel(reason: String) {
         generation++
-        DriveLog.log("GREETING: cancelled ($reason)")
+        if (busy.get() || Voice.speaking) DriveLog.log("GREETING: cancelled ($reason)")
         if (Voice.speaking) Voice.stop(reason)
     }
 

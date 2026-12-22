@@ -404,4 +404,18 @@ class DriveBrainMusicTest {
         h.advance(3_000)
         assertEquals(false, h.w.cluesAskedSuppressed)
     }
+
+    /** 19 Dec 2026, 09:17: play was pressed again and again while Google Assistant and the navigation voice talked. */
+    @Test fun theBounceReplayWaitsWhileSomeoneIsTalking() {
+        val h = driving { playBounceMs = 2_500L }
+        h.ytm(PAUSED); h.advance(3_000); h.advance(8_000); h.ytm(PLAYING)
+        h.advance(1_000); h.ytm(PAUSED); h.advance(3_000)
+        h.w.blocker = "Google Assistant is talking"
+        h.advance(1_500); h.advance(3_000)
+        assertTrue("not over someone's voice", h.all<Command.PlayFreshAfterBounce>().isEmpty())
+        assertTrue(h.brain.bounceReplayPending)
+        h.w.blocker = null
+        h.advance(3_000)
+        assertEquals("once they are done", 1, h.all<Command.PlayFreshAfterBounce>().size)
+    }
 }

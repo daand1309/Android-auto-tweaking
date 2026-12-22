@@ -73,6 +73,8 @@ object ObdPoller {
     /** The last few fuel levels - the median is saved at the end (one odd reading on a slope doesn't count). */
     internal val recentFuel = java.util.ArrayDeque<Int>()
     @Volatile internal var batteryLogged = false
+    private var outside = OutsideTemp()
+    private var outsideTold = false
     @Volatile internal var restingMax: Double? = null
 
     /** Once per connection: the fuel type (01-51) and the catalyst's self-test (mode 06). */
@@ -225,7 +227,7 @@ object ObdPoller {
                 minuteAt = roundStart; minuteQ = session.questions; minuteMissed = session.unansweredWhileOn
             }
             val codesDue = full && (codesWanted || System.currentTimeMillis() - lastCodes > CODES_EVERY_MS)
-            val snap = session.read(latest, full, readCodes = codesDue)
+            val snap = session.read(latest, full, readCodes = codesDue).let { it.copy(ambientC = outsideNow(it)) }
             // Stopped (and maybe started again) during the read: don't write this round into the next drive.
             if (!alive(myGen)) break
             if (codesDue) { lastCodes = System.currentTimeMillis(); codesWanted = false }
@@ -362,8 +364,7 @@ object ObdPoller {
             val interval = PollPace.interval(liveView || diagnosing, alerts.countingDown(), silent, slowed = System.currentTimeMillis() < slowUntil)
             // Ignition on, engine not running yet (first 5 minutes): instead of waiting, watch the battery
             // voltage several times a second - the start shows as a dip then charging (the battery test).
-            val waitingToStart = !crank.done && silent == 0 && !snap.engineRunning && (snap.volts ?: 0.0) in 9.0..CrankCheck.RUNNING_V &&
-                System.currentTimeMillis() - pollStartedAt < 5 * 60_000L
+            val waitingToStart = !crank.done && PollPace.waitingToStart(snap, silent, ranAlready = batteryLogged, sinceConnectMs = System.currentTimeMillis() - pollStartedAt)
             if (waitingToStart) {
                 if (!crankPrompted) { crankPrompted = true; appCtx?.let { c -> quietly("the crank check prompt") { promptCrankCheck(c, onAlert) } } }
                 val end = roundStart + maxOf(interval, 8_000L)
@@ -538,6 +539,18 @@ object ObdPoller {
     }
 
 
+    /** The outside temperature to use for this reading (see [OutsideTemp]); a big difference is logged once a drive. */
+    private fun outsideNow(s: CarSnapshot): Int? {
+        val raw = s.extra[0x46]?.toInt()
+        val weather = com.daand.drivemusic.DriveUpdates.lastWeather?.tempNow
+        val v = outside.value(raw, weather)
+        if (!outsideTold && raw != null && weather != null && Math.abs(raw - weather) > 4) {
+            outsideTold = true
+            DriveLog.log("OUTSIDE: the car says $raw °C, the weather service ${Math.round(weather)} °C - using the weather service")
+        }
+        return v
+    }
+
     /** km left on this tank (fuel level × tank ÷ typical consumption, else this trip's). */
     fun rangeKm(s: CarSnapshot? = latest): Int? = Range.km(s?.fuelPct, tankLitres, typicalPer100 ?: trip.avgPer100())
 
@@ -600,7 +613,7 @@ object ObdPoller {
     /** A new drive: what is loaded from the settings and the trip history (the alert memory carries across reconnects). */
     internal fun beginDrive(ctx: Context, p: Prefs) {
         tankLitres = p.tankLitres
-        batteryLogged = false; restingMax = null
+        batteryLogged = false; restingMax = null; outside = OutsideTemp(); outsideTold = false
         fuelChecked = false; recentFuel.clear()
         gearCoach = GearCoach(p.gearLearned)
         modeFuel = ModeFuel(p.modeFuel); modeFuelAt = 0L
@@ -632,7 +645,7 @@ object ObdPoller {
         unknownLogged.clear()
         latest?.volts?.let { v ->
             DriveLog.log("BATTERY: last reading this drive %.2f V (%s)".format(java.util.Locale.ROOT, v,
-                if (latest?.engineRunning == true) "engine running - charging" else "engine off"))
+                LastReading.engineText(latest?.rpm, v, dutch = false)))
         }
         stopGo.summary()?.let { DriveLog.log(it) }
         saveLastReading(force = true)

@@ -385,7 +385,7 @@ class DriveModeActivity : Activity() {
         // Opened: the "tap to open" banner isn't needed any more.
         getSystemService(android.app.NotificationManager::class.java).cancel(DriveMonitorService.DRIVE_MODE_NOTIFICATION)
         val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
-        DriveLog.log("Drive Mode: opened" + if (locked) " over the lock screen" else "")
+        DriveLog.log("Drive Mode: opened" + (if (locked) " over the lock screen" else "") + if (savedInstanceState != null) " again (the screen turned or changed)" else "")
         val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(Style.BG) }
         // Tabs: music controls and live car data, swipe between them (or tap the tab names).
         // MATCH_PARENT so the weighted button rows get real height (not collapsed to zero).

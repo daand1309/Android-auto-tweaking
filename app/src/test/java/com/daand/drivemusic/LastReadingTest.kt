@@ -47,7 +47,7 @@ class LastReadingTest {
         assertEquals("84 °C", g["Engine temperature"])
         assertEquals("off ✓", g["Check-engine light"])
         assertEquals("P0420", g["Fault codes"])
-        assertEquals("13.60 V (engine running: charging)",
+        assertEquals("13.60 V (charging)",
             LastReading.glance(LastReading.Saved(snap.copy(rpm = 850, volts = 13.6))).toMap()["Battery"])
         assertEquals("none ✓", LastReading.glance(LastReading.Saved(snap.copy(pendingCodes = emptyList()))).toMap()["Fault codes"])
     }
@@ -68,6 +68,9 @@ class LastReadingTest {
         assertEquals("tiny wobbles aren't changes", emptyList<String>(), LastReading.changes(snap, snap.copy(volts = 12.48, ambientC = 5)))
         assertEquals(listOf("battery 12.46 V (engine off) → 13.60 V (charging)"),
             LastReading.changes(snap, snap.copy(rpm = 900, volts = 13.6)))
+        assertEquals("12.3 V at a standstill with everything on is not charging (19 Dec log)",
+            listOf("battery 13.70 V (charging) → 12.30 V (engine running)"),
+            LastReading.changes(snap.copy(rpm = 900, volts = 13.7), snap.copy(rpm = 800, volts = 12.3)))
     }
 
     @Test fun codesThatWerentReadArentChanges() {
@@ -100,5 +103,14 @@ class LastReadingTest {
     @Test fun changesSurviveTheRoundTrip() {
         val saved = LastReading.Saved(snap, 300, listOf("fuel 43 → 40%"), snap.at - 1000)
         assertEquals(saved, LastReading.fromJson(LastReading.toJson(saved)))
+    }
+
+    /** "Last reading this drive 13.62 V (engine off)" (19 Dec 2026): that voltage is the alternator's. */
+    @Test fun theBatteryLineOnlySaysWhatIsKnown() {
+        assertEquals("charging", LastReading.engineText(850, 13.7, false))
+        assertEquals("engine running", LastReading.engineText(850, 12.3, false))
+        assertEquals("engine off", LastReading.engineText(0, 12.4, false))
+        assertEquals("engine just switched off", LastReading.engineText(0, 13.62, false))
+        assertEquals("engine not known", LastReading.engineText(null, 13.62, false))
     }
 }

@@ -141,4 +141,14 @@ class GearAdvisorTest {
         val after = feed(4, 70)
         assertEquals(Kind.NONE, after.kind); assertEquals(4, after.gear)
     }
+
+    /** 19 Dec 2026, 09:20: "Lift off, bend in 200 m" while pulling from 89 to 106 km/h up a slip road. */
+    @Test fun noLiftOffForABendWhilePressingOn() {
+        val bend = RoadEvents.Coming(listOf(RoadEvents.Slow(220f, 60, RoadEvents.BEND)), null)
+        assertEquals("cruising: yes", Kind.LIFT_OFF, held(4, 85, DriveStyle.ECO, load = 45.0, coming = bend).kind)
+        val pressing = held(4, 85, DriveStyle.ECO, load = 100.0, accelKmhS = 5.0, coming = bend).kind
+        assertEquals("foot down and gathering speed: no", false, pressing == Kind.LIFT_OFF)
+        val limit = RoadEvents.Coming(listOf(RoadEvents.Slow(250f, 50, RoadEvents.LIMIT)), null)
+        assertEquals("a lower limit still counts", Kind.LIFT_OFF, held(4, 85, DriveStyle.ECO, load = 100.0, accelKmhS = 2.0, coming = limit).kind)
+    }
 }

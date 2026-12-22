@@ -1,5 +1,6 @@
 package com.daand.drivemusic
 
+import com.daand.drivemusic.obd.CarSnapshot
 import com.daand.drivemusic.obd.ObdManager
 import com.daand.drivemusic.obd.PollPace
 import org.junit.Assert.assertEquals
@@ -30,5 +31,17 @@ class PollPaceTest {
         assertFalse("not again within 2 min", PollPace.stuckWhileDriving(9, true, 60_000))
         assertFalse("stopped before it went quiet: the ignition", PollPace.stuckWhileDriving(5, false, Long.MAX_VALUE))
         assertFalse("one silent round could be a hiccup", PollPace.stuckWhileDriving(1, true, Long.MAX_VALUE))
+    }
+
+    /** 19 Dec 2026, 19:56: "do start the engine whenever you like", at a standstill with the engine running. */
+    @Test fun waitingForTheStartNeedsAnEngineThatIsKnownToBeOff() {
+        fun waiting(rpm: Int?, volts: Double? = 12.4, ranAlready: Boolean = false, sinceMs: Long = 60_000) =
+            PollPace.waitingToStart(CarSnapshot(at = 0, rpm = rpm, volts = volts), silent = 0, ranAlready = ranAlready, sinceConnectMs = sinceMs)
+        assertTrue("ignition on, engine off", waiting(rpm = 0))
+        assertFalse("no revs in this answer: not known", waiting(rpm = null))
+        assertFalse("the engine ran already this drive (a stall, Stop & Go)", waiting(rpm = 0, ranAlready = true))
+        assertFalse("charging", waiting(rpm = 0, volts = 13.9))
+        assertFalse("only the first 5 minutes", waiting(rpm = 0, sinceMs = 301_000))
+        assertFalse(waiting(rpm = 850))
     }
 }

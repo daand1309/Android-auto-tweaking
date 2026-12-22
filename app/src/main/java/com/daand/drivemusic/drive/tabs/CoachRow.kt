@@ -149,6 +149,8 @@ internal class CoachRow(
         }
     }
     private var lastAdvice: com.daand.drivemusic.obd.GearAdvisor.Advice? = null
+    /** Why, without the countdown: a new reason is a new line (19 Dec 2026: one "60 zone" line stood for 61 s). */
+    private fun reason(a: com.daand.drivemusic.obd.GearAdvisor.Advice) = a.sub.replace(Regex("""[\d.]+ k?m\b"""), "")
     private var loggedAdvice: com.daand.drivemusic.obd.GearAdvisor.Advice? = null
 
     /**
@@ -158,7 +160,7 @@ internal class CoachRow(
     private fun logAdvice(a: com.daand.drivemusic.obd.GearAdvisor.Advice?, s: com.daand.drivemusic.obd.CarSnapshot,
                           style: com.daand.drivemusic.obd.DriveStyle, map: Boolean) {
         val was = loggedAdvice
-        if (a == null || (was != null && was.kind == a.kind && was.gear == a.gear && was.to == a.to)) return
+        if (a == null || (was != null && was.kind == a.kind && was.gear == a.gear && was.to == a.to && reason(was) == reason(a))) return
         loggedAdvice = a
         if (a.kind == com.daand.drivemusic.obd.GearAdvisor.Kind.NONE && (was == null || was.kind == com.daand.drivemusic.obd.GearAdvisor.Kind.NONE)) return
         DriveLog.log("GEAR: ${style.key} " + (if (a.kind == com.daand.drivemusic.obd.GearAdvisor.Kind.NONE) "advice gone" else "${a.text}" +

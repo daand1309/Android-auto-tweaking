@@ -46,7 +46,7 @@ class DriveBrain(private val w: World) {
         /** Auto-resume: waiting for its delay, then for calls/Assistant/other apps to be over. */
         object Resume : Tm()
         /** Play again 1.5 s after YouTube Music undid a play. */
-        data class BounceReplay(val gen: Int) : Tm()
+        data class BounceReplay(val gen: Int, val waits: Int = 0) : Tm()
         /** One look, after our own voice finished, at whether the music is still on. */
         object OwnSpeechCheck : Tm()
         /** A car alert that has waited ([attempt] times) for its moment. */
@@ -370,7 +370,15 @@ class DriveBrain(private val w: World) {
                 bounceReplayPending = false
                 if (!carConnected || t.gen != connectGen || userPausedViaUi || w.radioOn()) return
                 if (!w.ytmFound()) return
-                if (w.freshYtmState() != STATE_PLAYING) emit(Command.PlayFreshAfterBounce)
+                if (w.freshYtmState() == STATE_PLAYING) return
+                // Never over a call, Assistant or the navigation voice, like the normal resume. After ~15 min: leave it.
+                val blocker = w.resumeBlocker()
+                if (blocker != null) {
+                    if (t.waits == 0) log("Pressing play again waits - $blocker")
+                    if (t.waits < 300) { bounceReplayPending = true; after(t.copy(waits = t.waits + 1), 3_000L, replace = false) }
+                    return
+                }
+                emit(Command.PlayFreshAfterBounce)
             }
             Tm.OwnSpeechCheck -> checkAfterOwnSpeech(ownSpeechWhat, ownSpeechGen)
             is Tm.SongAnnounce -> songAnnounce(t.gen, t.waits)

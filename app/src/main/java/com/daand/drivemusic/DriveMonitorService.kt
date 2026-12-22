@@ -1046,6 +1046,7 @@ class DriveMonitorService : NotificationListenerService() {
         val usages = activeUsages()
         if (AudioAttributes.USAGE_ASSISTANT in usages) return "Google Assistant is talking"
         if (AudioAttributes.USAGE_VOICE_COMMUNICATION in usages) return "voice call audio active"
+        if (AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE in usages) return "the navigation voice is talking"
         otherAppPlaying()?.let { return "another app is playing ($it)" }
         return null
     }

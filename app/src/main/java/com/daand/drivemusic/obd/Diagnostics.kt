@@ -144,7 +144,7 @@ object Diagnostics {
     private fun temps(s: CarSnapshot): Check? {
         if (s.engineRunning) return null
         val c = s.coolantC ?: return null
-        val iat = s.extra[0x0F]?.toInt(); val amb = s.ambientC
+        val iat = s.extra[0x0F]?.toInt(); val amb = s.extra[0x46]?.toInt() ?: s.ambientC   // the sensor itself, not the weather
         val all = listOfNotNull(c, iat, amb)
         if (all.size < 2 || c > 40) return null   // a warm engine: they can't agree yet
         val spread = all.max() - all.min()

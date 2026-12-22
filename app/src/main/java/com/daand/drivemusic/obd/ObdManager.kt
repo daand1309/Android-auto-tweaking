@@ -215,8 +215,36 @@ object RestingBattery {
     fun value(max: Double?): Double? = max?.takeIf { it in 9.0..16.0 }
 }
 
+/**
+ * The outside temperature that can be believed. The ASX's own answer (PID 46) sits in the engine's warmth: 26-31 °C in
+ * December with 7-10 °C outside (18 and 19 Dec 2026), which also kept the ice warning quiet. So the weather service
+ * first; without it the lowest the car said this drive (heat only makes it read too high), twice in a row to count.
+ * The car's raw answer stays in [CarSnapshot.extra]. Pure, unit tested.
+ */
+class OutsideTemp {
+    private var lowest: Int? = null
+    private var before: Int? = null
+
+    fun value(carC: Int?, weatherC: Double?): Int? {
+        if (carC != null) {
+            val b = before
+            if (b != null && Math.abs(b - carC) <= 3) lowest = minOf(lowest ?: carC, carC)
+            before = carC
+        }
+        return weatherC?.let { Math.round(it).toInt() } ?: lowest ?: carC
+    }
+}
+
 /** How often to ask the car. Pure, unit tested. */
 object PollPace {
+    /**
+     * Ignition on, engine not started yet (the battery test watches the start then). Only when the car says 0 revs: an
+     * answer without revs is not "engine off", and an engine that ran already this drive was started already.
+     */
+    fun waitingToStart(s: CarSnapshot, silent: Int, ranAlready: Boolean, sinceConnectMs: Long): Boolean =
+        silent == 0 && !ranAlready && s.rpm != null && !s.engineRunning &&
+            (s.volts ?: 0.0) in 9.0..CrankCheck.RUNNING_V && sinceConnectMs < 5 * 60_000L
+
     const val SLOW_MS = 5_000L
     const val SLOW_FOR_MS = 5 * 60_000L
 

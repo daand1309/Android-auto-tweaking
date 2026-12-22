@@ -126,7 +126,7 @@ object LastReading {
      */
     fun changes(old: CarSnapshot, new: CarSnapshot): List<String> {
         val out = mutableListOf<String>()
-        fun state(s: CarSnapshot) = if ((s.rpm ?: 0) > 400) "charging" else "engine off"
+        fun state(s: CarSnapshot) = engineText(s.rpm, s.volts ?: 0.0, false)
         val ov = old.volts; val nv = new.volts
         if (ov != null && nv != null && (Math.abs(nv - ov) >= 0.05 || state(old) != state(new))) out +=
             if (state(old) == state(new)) "battery %.2f → %.2f V (%s)".format(Locale.ROOT, ov, nv, state(new))
@@ -159,13 +159,21 @@ object LastReading {
             if (saved.changes.isEmpty()) "no changes" else saved.changes.joinToString(", ")
     }
 
+    /** What the engine was doing at a battery reading - no more than is known: at 12.3 V a running engine isn't charging. */
+    fun engineText(rpm: Int?, volts: Double, dutch: Boolean): String {
+        val alternator = volts >= 13.0
+        return when {
+            rpm == null -> if (dutch) "motor onbekend" else "engine not known"
+            rpm > 400 -> if (alternator) (if (dutch) "laden" else "charging") else (if (dutch) "motor liep" else "engine running")
+            else -> if (alternator) (if (dutch) "motor net uit" else "engine just switched off") else (if (dutch) "motor uit" else "engine off")
+        }
+    }
+
     /** The few numbers people look for first, as (label, value). */
     fun glance(saved: Saved, dutch: Boolean = false): List<Pair<String, String>> {
         val s = saved.snapshot
-        val running = (s.rpm ?: 0) > 400
         return listOfNotNull(
-            s.volts?.let { (if (dutch) "Accu" else "Battery") to "%.2f V".format(Locale.ROOT, it) +
-                if (running) (if (dutch) " (motor liep: laden)" else " (engine running: charging)") else (if (dutch) " (motor uit)" else " (engine off)") },
+            s.volts?.let { (if (dutch) "Accu" else "Battery") to "%.2f V (%s)".format(Locale.ROOT, it, engineText(s.rpm, it, dutch)) },
             s.fuelPct?.let { (if (dutch) "Brandstof" else "Fuel") to "$it%" + (saved.rangeKm?.let { r -> " · ≈ $r km" } ?: "") },
             s.coolantC?.let { (if (dutch) "Motortemperatuur" else "Engine temperature") to "$it °C" },
             s.ambientC?.let { (if (dutch) "Buiten" else "Outside") to "$it °C" },

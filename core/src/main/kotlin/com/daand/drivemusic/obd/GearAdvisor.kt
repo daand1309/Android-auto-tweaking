@@ -153,7 +153,9 @@ class GearAdvisor {
 
         // 2. Something slower coming: lift off now (in gear: no fuel at all), not brake later.
         val coast = style.coast
-        val coming = r.coming.slow.filter { it.aheadM > 0f && it.kmh < r.kmh - 8 && (style.lights || it.kind != RoadEvents.LIGHTS) }
+        // Foot down and gathering speed (a slip road onto the motorway): a bend is no reason to lift, the driver is choosing.
+        val pressingOn = heavy && a > 0.3
+        val coming = r.coming.slow.filter { !(pressingOn && it.kind == RoadEvents.BEND) }.filter { it.aheadM > 0f && it.kmh < r.kmh - 8 && (style.lights || it.kind != RoadEvents.LIGHTS) }
         var soon = false
         if (coast != null) {
             var best: RoadEvents.Slow? = null; var bestSlack = Double.MAX_VALUE
