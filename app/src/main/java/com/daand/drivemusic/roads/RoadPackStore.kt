@@ -153,10 +153,12 @@ abstract class MapPackStore<T : Any>(
             set(Status.Downloading(0))
             val expected = Updater.parseSha256File(getText(shaUrl) ?: throw Fail(Why.NOT_PUBLISHED))
                 ?: throw Fail(Why.SERVER)
-            setCheckedAt(prefs, System.currentTimeMillis())
+            // (Cut off halfway from here on: again in a day, not in a month.)
+            setCheckedAt(prefs, System.currentTimeMillis() - CHECK_EVERY_MS + 24L * 3600 * 1000)
             val have = shaFile(ctx).takeIf { it.exists() }?.readText()?.let { Updater.parseSha256File(it) }
             if (have == expected && installed(ctx) != null) {
                 DriveLog.log("ROADS: the $what is up to date")
+                setCheckedAt(prefs, System.currentTimeMillis())
                 set(null)
                 return
             }
@@ -188,6 +190,7 @@ abstract class MapPackStore<T : Any>(
             }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
             if (actual != expected) throw Fail(Why.BAD_CHECKSUM)
+            setCheckedAt(prefs, System.currentTimeMillis())       // all of it came in: nothing to gain by fetching the same again
             if (openPack(part) == null) throw Fail(Why.DAMAGED)   // a pack this app version can read
             // The old pack stays until here; moving over it is one atomic step.
             Files.move(part.toPath(), file(ctx).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)

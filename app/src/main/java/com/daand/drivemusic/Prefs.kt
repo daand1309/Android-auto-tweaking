@@ -144,8 +144,7 @@ class Prefs(context: Context) {
         get() = sp.getString("greeting_name", "") ?: ""
         set(v) {
             sp.edit().putString("greeting_name", v).apply()
-            // The greeting is logged in full, so keep every spelling of it out.
-            DriveLog.setPrivateNames(*LogPrivacy.names(v, namePronunciation).toTypedArray())
+            hideInLog()
         }
 
     /** During a drive: speak up when weather / road conditions change. */
@@ -662,7 +661,10 @@ class Prefs(context: Context) {
 
     var weatherPlace: String
         get() = sp.getString("weather_place", "") ?: ""
-        set(v) = sp.edit().putString("weather_place", v).apply()
+        set(v) { sp.edit().putString("weather_place", v).apply(); hideInLog() }
+
+    /** The greeting is logged in full and the log is shared: your name stays out in every spelling, and so does the town. */
+    fun hideInLog() = DriveLog.setPrivateNames(*(LogPrivacy.names(greetingName, namePronunciation) + weatherPlace).toTypedArray())
 
     var roadConditionsEnabled: Boolean
         get() = sp.getBoolean("road_conditions", true)
@@ -707,7 +709,7 @@ class Prefs(context: Context) {
         get() = sp.getString("name_pronunciation", "") ?: ""
         set(v) {
             sp.edit().putString("name_pronunciation", v).apply()
-            DriveLog.setPrivateNames(*LogPrivacy.names(greetingName, v).toTypedArray())
+            hideInLog()
         }
 
     /** Optional birthday as "MM-DD" for a birthday greeting. */

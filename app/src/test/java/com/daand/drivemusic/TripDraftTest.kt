@@ -27,6 +27,13 @@ class TripDraftTest {
     private fun trip(at: Long = t0, km: Double = 12.4) =
         TripRecord(at, 18, km, 0.8, 74, 91, listOf("P0420"), null, price = 2.09)
 
+    /** An update installed on the road: the app is back within seconds, long before the draft goes stale. */
+    @Test fun aRestartDuringADriveKeepsThePartDrivenSoFar() {
+        TripHistory.saveDraft(ctx, trip())
+        (ctx as App).onCreate()
+        assertEquals(listOf(12.4), TripHistory.load(ctx).map { it.km })
+    }
+
     @Test fun aKilledDriveComesBackFromTheDraft() {
         TripHistory.saveDraft(ctx, trip(), now = t0 + 60_000)
         val back = TripHistory.recoverDraft(ctx, now = t0 + 60_000 + 5 * 60_000)
