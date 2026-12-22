@@ -51,8 +51,8 @@ class DemoDriveTour {
         assertTrue("driving by now", (com.daand.drivemusic.obd.ObdManager.live()?.speedKmh ?: 0) > 5)
         DemoDrive.jumpTo(40_000); SystemClock.sleep(3_000)
         snap("demo_3driving")
-        instr.runOnMainSync { dm!!.finish() }
-        SystemClock.sleep(1_500)
+        shell("input keyevent KEYCODE_HOME")
+        SystemClock.sleep(2_500)
         assertFalse("the demo stops with the screen", DemoDrive.active)
     }
 }

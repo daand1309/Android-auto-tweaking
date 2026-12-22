@@ -352,6 +352,7 @@ class DriveMonitorService : NotificationListenerService() {
     private fun onCarState(type: Int, firstOverride: Boolean? = null) {
         val nowConnected = type == CarConnection.CONNECTION_TYPE_PROJECTION ||
             type == CarConnection.CONNECTION_TYPE_NATIVE
+        if (nowConnected) DriveModeActivity.endDemo()
         dispatch(Event.CarState(nowConnected, carStateName(type), firstOverride))
     }
 
@@ -924,7 +925,7 @@ class DriveMonitorService : NotificationListenerService() {
         // The adapter powers on with the ignition, usually before Android Auto announces itself. Either
         // one is enough to bring Drive Mode up - offerDriveMode() makes sure it only happens once.
         com.daand.drivemusic.obd.ObdManager.onLinked = {
-            handler.post { dispatch(Event.AdapterLinked) }
+            handler.post { DriveModeActivity.endDemo(); dispatch(Event.AdapterLinked) }
         }
         com.daand.drivemusic.obd.ObdManager.start(this) { alert -> handler.post { dispatch(Event.Alert(alert, connectGen)) } }
     }
@@ -1182,7 +1183,7 @@ class DriveMonitorService : NotificationListenerService() {
         override fun onReceive(context: Context, intent: Intent) {
             @Suppress("DEPRECATION")
             val dev: BluetoothDevice? = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
-            val name = try { dev?.name ?: dev?.address } catch (e: SecurityException) { "device" }
+            val name = try { dev?.name ?: "a device" } catch (e: SecurityException) { "device" }
             if (intent.action == BluetoothDevice.ACTION_ACL_DISCONNECTED) {
                 lastBtDisconnectAt = SystemClock.elapsedRealtime()
                 DriveLog.log("Bluetooth: disconnected from $name")

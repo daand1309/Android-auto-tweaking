@@ -100,14 +100,23 @@ class DriveModeActivity : Activity() {
     override fun onDestroy() {
         if (open?.get() === this) open = null
         stopFrameWatch()
-        if (demo && !isChangingConfigurations) {
-            carTab.fps?.let { DriveLog.log("DEMO: fps - ${it.summary()}") }
-            com.daand.drivemusic.drive.DemoDrive.stop(); DriveLog.log("DEMO: ended")
-        }
+        if (demo && !isChangingConfigurations) stopDemo()
         UpdatePrompt.removeListener(promptChanged)
         radio.onDestroy()
         handler.removeCallbacksAndMessages(null)   // nothing scheduled may run on a closed screen
         super.onDestroy()
+    }
+
+    private fun stopDemo() {
+        if (!com.daand.drivemusic.drive.DemoDrive.active) return
+        carTab.fps?.let { DriveLog.log("DEMO: fps - ${it.summary()}") }
+        com.daand.drivemusic.drive.DemoDrive.stop(); DriveLog.log("DEMO: ended")
+    }
+
+    /** Left with Home: Android can keep this screen for hours, and a demo still playing would be the car on the next real drive. */
+    override fun onStop() {
+        super.onStop()
+        if (demo && !isChangingConfigurations) { stopDemo(); finish() }
     }
 
     private fun buildPrompt(question: String): View = LinearLayout(this).apply {
@@ -606,6 +615,9 @@ class DriveModeActivity : Activity() {
         const val EXTRA_CAR_HANDOFF = "car_handoff"
         /** Open as the demo drive ([com.daand.drivemusic.drive.DemoDrive]): a mock ASX on a loop through Noordwijk. */
         const val EXTRA_DEMO = "demo"
+
+        /** A real drive begins: the demo's made-up car makes way at once (the screen itself closes a moment later). */
+        fun endDemo() { open?.get()?.takeIf { it.demo }?.run { stopDemo(); finish() } }
         /** With [EXTRA_DEMO]: the loop round Leiden instead. */
         const val EXTRA_DEMO_LEIDEN = "demo_leiden"
     }
