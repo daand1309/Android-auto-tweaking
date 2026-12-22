@@ -200,6 +200,10 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   compares them (Gradle's `buildRustForTests` builds the library for this computer, so unit tests need `cargo`; plain JUnit only, a native library
   loads into one class loader). With the published maps in the scratch folder `maps3` it also drives both demos and round Leiden.
   Ties are settled the same way in both (`nearness`, `ROUNDING`): equally near roads by id, never by the last bit.
+- **Car reading in Rust** (stage 7, 22 Dec 2026): `rust/engine/src/car` = the port of `obd/`'s session, decoding, trip, health, alerts and gears. `CarCompared`
+  records what the adapter said to Kotlin and plays it back to Rust, which has to ask the same questions; one per drive, its line ("ENGINE: car compared") is logged
+  at the drive's end. Kotlin's answers are the ones used, Rust never holds the socket, and `ReadOnly` stays the last gate. A rule changed in `obd/` goes into both:
+  `RustCarTest` compares them. The gear advice and the body blocks are compared in the tests only.
 - **Second demo, Leiden** (owner, 22 Dec 2026): `assets/demo/leiden-north.txt` (`plan_route.py ... leiden-north`, 12.3 km, ~17 min: five-lane
   junctions, slip roads, 100 km/h on the A44), its own button and `EXTRA_DEMO_LEIDEN`; `DemoFilmTest.theWorldStaysSteadyThroughLeiden`,
   `RoadBench.leidenDrawnByRust`. The bench's older `androidTest/assets/demo/leiden.txt` (ring + centre) stays.
