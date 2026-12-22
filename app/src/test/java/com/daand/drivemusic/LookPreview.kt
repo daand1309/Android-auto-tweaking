@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Not a test: draws the app's real screens to pictures on this computer, without an emulator. Skipped unless asked for:
  * `./gradlew testDebugUnitTest --tests '*LookPreview*' -Ppreview=<folder for the pictures> -Pmaps=<folder with the *-nl.bin packs>
- * -Pshots="day 12 port 0,night 70 land 1"` (name, seconds into the demo, way up, tab).
+ * -Pshots="day 12 port 0,night 70 land 1"` (name, seconds into the demo, way up, tab). With -Pmoment also saved for Rust to draw.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -73,8 +73,25 @@ class LookPreview {
             run(150)
             File(out!!, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
             println("PREVIEW $name ${b.width}x${b.height} road from the map: ${a.lastRoad?.fromMap}")
+            if (System.getProperty("moment") != null) moment(org.robolectric.util.ReflectionHelpers.getField(a, "carTab"), name)
             c.pause().stop().destroy()
         }
+    }
+
+    /** The same moment for Rust to draw (rust/render/examples/shot.rs reads it in this order), with the car's picture in it. */
+    private fun moment(tab: com.daand.drivemusic.drive.tabs.CarTab, name: String) {
+        val car = tab.car3d!!; val p = tab.placedNow()!!; val l = com.daand.drivemusic.drive.Outside.light()
+        val data = com.daand.drivemusic.drive.ScenePicture.of(p.picture, p.jam)
+        val b = java.nio.ByteBuffer.allocate(4 * (data.size + 200)).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        fun f(vararg x: Float) = x.forEach { b.putFloat(it) }
+        val ink = com.daand.drivemusic.drive.Ink.colours(l)
+        b.putInt(ink.size); ink.forEach { b.putInt(it) }; f(*com.daand.drivemusic.drive.Ink.REACH); b.putInt(Style.BG)
+        f(Math.toRadians(l.azimuth.toDouble()).toFloat(), Math.toRadians(l.elevation.toDouble()).toFloat()); f(*car.camera!!.of(0)!!)
+        val r = android.graphics.RectF().also(car::scenePlace)
+        f(car.width.toFloat(), car.height.toFloat(), car.position, r.left, r.top, r.width(), r.height(), car.worldShown)
+        f(p.pose.ox, p.pose.oy, p.pose.turn, Math.toRadians(p.picture.headingDeg).toFloat()); f(*data)
+        File(out!!, "$name.moment").writeBytes(b.array().copyOf(b.position()))
+        File(out, "$name.car.png").outputStream().use { car.decode(Car3D.frameAt(car.position, Car3D.FRAMES))!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     /** The phone app's own pages: shots "name hour port|land PAGE", with a made-up month of drives. Run with `--tests '*LookPreview.pages'`. */

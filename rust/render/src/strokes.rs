@@ -3,7 +3,7 @@
 
 /// One corner of the mesh, as the shader reads it.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Vertex {
     /// On the stroke's own middle line (m).
     pub at: [f32; 2],
@@ -26,30 +26,6 @@ pub struct Vertex {
 pub const MOVES: f32 = 64.0;
 /// In a bend an outer corner is at most this much longer than the width.
 const MITRE: f32 = 1.6;
-const HEADER: usize = 8;
-
-/// The app's strokes, one after the other: colour, left edge, right edge (m, positive = left), dash, gap, round ends
-/// (0/1), metres along at the first point, number of points, then the points as x, y. Drawn in this order. A damaged stroke ends the list; nothing panics.
-pub fn mesh(data: &[f32]) -> (Vec<Vertex>, Vec<u32>) {
-    let mut v = Vec::with_capacity(data.len());
-    let mut idx = Vec::with_capacity(data.len() * 3);
-    let mut rest = data;
-    while rest.len() >= HEADER {
-        let (h, tail) = rest.split_at(HEADER);
-        let n = h[7];
-        if !(h.iter().all(|x| x.is_finite()) && (0.0..100_000.0).contains(&n)) {
-            break;
-        }
-        let n = n as usize;
-        if tail.len() < 2 * n {
-            break;
-        }
-        let (pts, next) = tail.split_at(2 * n);
-        rest = next;
-        stroke(h, pts, &mut v, &mut idx);
-    }
-    (v, idx)
-}
 
 /// The map draws a bend with a few points: its corners rounded, over at most this much road either side (m).
 const ROUND_M: f32 = 8.0;
@@ -59,37 +35,39 @@ fn rounded(p: &[[f32; 3]]) -> Vec<[f32; 3]> {
     for (i, &b) in p.iter().enumerate() {
         if i == 0 || i == p.len() - 1 {
             out.push(b);
-            continue;
-        }
-        let (a, c) = (p[i - 1], p[i + 1]);
-        let turn = {
-            let (x0, y0, x1, y1) = (b[0] - a[0], b[1] - a[1], c[0] - b[0], c[1] - b[1]);
-            (x0 * y1 - y0 * x1).atan2(x0 * x1 + y0 * y1).abs()
-        };
-        let steps = (turn / 0.12).ceil().min(12.0);
-        if steps < 2.0 {
-            out.push(b);
-            continue;
-        }
-        let towards = |q: [f32; 3]| {
-            let l = (q[2] - b[2]).abs();
-            let k = (ROUND_M / l).min(0.48);
-            [0, 1, 2].map(|j| b[j] + (q[j] - b[j]) * k)
-        };
-        let (from, to) = (towards(a), towards(c));
-        for s in 0..=steps as usize {
-            let t = s as f32 / steps;
-            let (u, v, w) = ((1.0 - t) * (1.0 - t), 2.0 * t * (1.0 - t), t * t);
-            out.push([0, 1, 2].map(|j| from[j] * u + b[j] * v + to[j] * w));
+        } else {
+            corner(p[i - 1], b, p[i + 1], f32::MAX, &mut out);
         }
     }
     out
 }
 
-fn stroke(h: &[f32], pts: &[f32], v: &mut Vec<Vertex>, idx: &mut Vec<u32>) {
+/// The corner at `b`, coming from `a` and going on to `c`, rounded unless it is sharper than `most` (radians).
+pub(crate) fn corner(a: [f32; 3], b: [f32; 3], c: [f32; 3], most: f32, out: &mut Vec<[f32; 3]>) {
+    let (x0, y0, x1, y1) = (b[0] - a[0], b[1] - a[1], c[0] - b[0], c[1] - b[1]);
+    let turn = (x0 * y1 - y0 * x1).atan2(x0 * x1 + y0 * y1).abs();
+    let steps = (turn / 0.12).ceil().min(12.0);
+    if steps < 2.0 || turn > most {
+        out.push(b);
+        return;
+    }
+    let towards = |q: [f32; 3]| {
+        let k = (ROUND_M / (q[0] - b[0]).hypot(q[1] - b[1])).min(0.48);
+        [0, 1, 2].map(|j| b[j] + (q[j] - b[j]) * k)
+    };
+    let (from, to) = (towards(a), towards(c));
+    for s in 0..=steps as usize {
+        let t = s as f32 / steps;
+        let (u, v, w) = ((1.0 - t) * (1.0 - t), 2.0 * t * (1.0 - t), t * t);
+        out.push([0, 1, 2].map(|j| from[j] * u + b[j] * v + to[j] * w));
+    }
+}
+
+/// Adds one: its eight numbers (see [`crate::picture::Picture::read`]) and its points.
+pub(crate) fn stroke(h: &[f32], pts: &[f32], v: &mut Vec<Vertex>, idx: &mut Vec<u32>) {
     let half = (h[1] - h[2]) / 2.0;
     let mid = (h[1] + h[2]) / 2.0;
-    if half <= 0.0 || pts.iter().any(|x| !x.is_finite()) {
+    if half <= 0.0 {
         return;
     }
     // x, y, metres along.
@@ -168,7 +146,12 @@ fn stroke(h: &[f32], pts: &[f32], v: &mut Vec<Vertex>, idx: &mut Vec<u32>) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::picture::Picture;
+
+    fn mesh(data: &[f32]) -> (Vec<super::Vertex>, Vec<u32>) {
+        let p = Picture::read(data, 0.0);
+        (p.ground, p.order)
+    }
 
     fn one(left: f32, right: f32, round: f32, pts: &[f32]) -> Vec<f32> {
         let mut s = vec![

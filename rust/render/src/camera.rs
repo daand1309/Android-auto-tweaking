@@ -7,7 +7,7 @@ pub const FRAMES: f32 = 72.0;
 /// Metres in one unit of the car's model (the car is 4.30 m long, 1.09 units).
 pub const METRES_PER_UNIT: f32 = 4.30 / 1.09;
 
-/// Where the car's picture goes in the view (px): fitted, centred, standing on the bottom.
+/// Where the car's picture goes in the view (px).
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Place {
     pub x: f32,
@@ -16,30 +16,19 @@ pub struct Place {
     pub h: f32,
 }
 
+/// The view's size (px).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct View {
     pub w: f32,
     pub h: f32,
-    /// Kept free above the car (px) and below it (a share of the height).
-    pub top: f32,
-    pub bottom: f32,
-    /// The car's pictures' size (px).
-    pub pic: [f32; 2],
 }
 
-impl View {
-    pub fn place(&self, zoom: f32) -> Place {
-        let floor = self.h * (1.0 - self.bottom);
-        let scale = (self.w / self.pic[0]).min((floor - self.top) / self.pic[1]) * zoom;
-        let (w, h) = (self.pic[0] * scale, self.pic[1] * scale);
-        Place {
-            x: (self.w - w) / 2.0,
-            y: floor - h,
-            w,
-            h,
-        }
-    }
-}
+/// Depth: 1 at the car, less towards the camera. What stands up is cut off nearer than this (it would fill the view) ...
+pub const MIN_W: f32 = 0.45;
+/// ... and further than this (about 700 m).
+const MAX_W: f32 = 60.0;
+/// The horizon in the car's pictures, however they are turned: this many times their height below their top (so, above it).
+pub const HORIZON: f32 = -0.551;
 
 /// `first`: the first picture's camera (3 x 4, row by row; [x, y, z, 1] in units -> u w, v w, w; u and v 0..1 of the
 /// picture). Out: the matrix for the shader (column by column): metres round the car -> clip space, for the camera
@@ -62,8 +51,10 @@ pub fn matrix(first: &[f32; 12], turn: f32, place: Place, view: &View) -> [f32; 
         // Pixels -> -1..1, times w.
         out[4 * i] = 2.0 * (place.x * w[i] + place.w * u[i]) / view.w - w[i];
         out[4 * i + 1] = w[i] - 2.0 * (place.y * w[i] + place.h * v[i]) / view.h;
+        out[4 * i + 2] = w[i] * (MAX_W + MIN_W) / (MAX_W - MIN_W);
         out[4 * i + 3] = w[i];
     }
+    out[14] -= 2.0 * MAX_W * MIN_W / (MAX_W - MIN_W);
     out
 }
 
@@ -80,41 +71,49 @@ pub fn moved(m: &[f32; 16], at: Rigid) -> [f32; 16] {
     out
 }
 
-/// Turned to and zoomed to what the app asks for, smoothly at every frame: the app's own steps come when its main
+/// Turned to and moved to where the app asks for, smoothly at every frame: the app's own steps come when its main
 /// thread gets to them.
 #[derive(Default)]
 pub struct Eye {
-    turn: f32,
-    zoom: f32,
-    to: (f32, f32),
+    /// The turn (pictures) and the car's place (x, y, w, h).
+    is: [f32; 5],
+    to: [f32; 5],
     held: bool,
     at: f64,
 }
 
 impl Eye {
-    pub fn to(&mut self, turn: f32, zoom: f32, held: bool) {
-        if turn.is_finite() && zoom.is_finite() {
-            if self.zoom == 0.0 {
-                (self.turn, self.zoom) = (turn, zoom);
+    pub fn to(&mut self, turn: f32, place: Place, held: bool) {
+        let to = [turn, place.x, place.y, place.w, place.h];
+        if to.iter().all(|x| x.is_finite()) && place.w >= 1.0 && place.h >= 1.0 {
+            if self.is[3] == 0.0 {
+                self.is = to;
             }
-            (self.to, self.held) = ((turn, zoom.clamp(0.05, 4.0)), held);
+            (self.to, self.held) = (to, held);
         }
     }
 
-    /// (turn, zoom) at `now`.
-    pub fn at(&mut self, now: f64) -> (f32, f32) {
+    /// At once where it was asked to be: another size of view.
+    pub fn jump(&mut self) {
+        self.is[3] = 0.0;
+    }
+
+    /// (turn, the car's place) at `now`.
+    pub fn at(&mut self, now: f64) -> (f32, Place) {
         let dt = (now - self.at).clamp(0.0, 0.1) as f32;
         self.at = now;
         // Under a finger it follows closely.
         let share = 1.0 - (-dt / if self.held { 0.03 } else { 0.1 }).exp();
-        self.turn += (self.to.0 - self.turn) * share;
-        self.zoom += (self.to.1 - self.zoom) * share;
-        (self.turn, self.zoom)
+        for (is, to) in self.is.iter_mut().zip(self.to) {
+            *is += (to - *is) * share;
+        }
+        let [turn, x, y, w, h] = self.is;
+        (turn, Place { x, y, w, h })
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     // anchors.json, pictures 0 and 36 (chase view).
@@ -123,15 +122,19 @@ mod tests {
         0.3499977, -0.0944994, 1.0,
     ];
 
-    fn view() -> View {
-        View {
-            w: 1000.0,
-            h: 800.0,
-            top: 30.0,
-            bottom: 0.16,
-            pic: [600.0, 282.0],
+    const VIEW: View = View {
+        w: 1000.0,
+        h: 800.0,
+    };
+    const fn place(zoom: f32) -> Place {
+        Place {
+            x: 500.0 - 500.0 * zoom,
+            y: 672.0 - 470.0 * zoom,
+            w: 1000.0 * zoom,
+            h: 470.0 * zoom,
         }
     }
+    pub(crate) const CHASE_VIEW: ([f32; 12], View, Place) = (FIRST, VIEW, place(0.62));
 
     fn px(m: &[f32; 16], p: [f32; 3]) -> (f32, f32) {
         let c = |r: usize| m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r];
@@ -140,10 +143,8 @@ mod tests {
 
     #[test]
     fn the_car_stands_where_its_picture_does() {
-        let v = view();
-        let p = v.place(1.0);
-        assert_eq!((p.x, p.w, p.y + p.h), (0.0, 1000.0, 672.0));
-        let (x, y) = px(&matrix(&FIRST, 0.0, p, &v), [0.0, 0.0, 0.0]);
+        let p = place(1.0);
+        let (x, y) = px(&matrix(&FIRST, 0.0, p, &VIEW), [0.0, 0.0, 0.0]);
         assert!(
             (x - 500.0).abs() < 0.1 && (y - (p.y + 0.5903649 * p.h)).abs() < 0.1,
             "{x} {y}"
@@ -152,8 +153,7 @@ mod tests {
 
     #[test]
     fn from_behind_the_road_ahead_is_up_and_left_is_left() {
-        let v = view();
-        let m = matrix(&FIRST, 36.0, v.place(0.62), &v);
+        let m = matrix(&FIRST, 36.0, place(0.62), &VIEW);
         let (near, far, left) = (
             px(&m, [0.0, -10.0, 0.0]),
             px(&m, [0.0, -60.0, 0.0]),
@@ -161,12 +161,19 @@ mod tests {
         );
         assert!(far.1 < near.1, "{far:?} above {near:?}");
         assert!(left.0 < near.0 - 20.0, "{left:?}");
+        // The ground runs out at the horizon, wherever the camera stands.
+        let p = place(0.62);
+        for turn in [0.0, 18.0, 36.0] {
+            let m = matrix(&FIRST, turn, p, &VIEW);
+            let a = (turn + 36.0) / FRAMES * std::f32::consts::TAU;
+            let gone = px(&m, [1e6 * a.sin(), 1e6 * a.cos(), 0.0]);
+            assert!((gone.1 - (p.y + HORIZON * p.h)).abs() < 1.0, "{gone:?}");
+        }
     }
 
     #[test]
     fn moved_is_the_same_as_moving_the_points() {
-        let v = view();
-        let m = matrix(&FIRST, 30.0, v.place(0.7), &v);
+        let m = matrix(&FIRST, 30.0, place(0.7), &VIEW);
         let at = Rigid {
             a: 0.3,
             x: 1.0,
@@ -181,13 +188,21 @@ mod tests {
     }
 
     #[test]
+    fn what_is_further_off_lies_behind() {
+        let m = matrix(&FIRST, 36.0, place(0.62), &VIEW);
+        let depth = |y: f32| (m[6] * y + m[14]) / (m[7] * y + m[15]);
+        assert!(depth(0.0) > -1.0 && depth(0.0) < depth(-30.0) && depth(-30.0) < depth(-150.0));
+        assert!(depth(-400.0) < 1.0);
+    }
+
+    #[test]
     fn the_swing_is_smooth_when_asked_in_steps() {
         let mut e = Eye::default();
-        e.to(0.0, 1.0, false);
+        e.to(0.0, place(1.0), false);
         let (mut before, mut most) = (0.0, 0.0f32);
         for f in 0..180 {
             if f % 6 == 0 {
-                e.to((f as f32 / 108.0).min(1.0) * 36.0, 0.62, false);
+                e.to((f as f32 / 108.0).min(1.0) * 36.0, place(0.62), false);
             }
             let (t, _) = e.at(1.0 + f as f64 / 60.0);
             most = most.max(t - before);

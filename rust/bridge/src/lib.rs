@@ -7,7 +7,8 @@ use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JClass, JFloatArray, JIntArray, JString};
 use jni::sys::{jboolean, jdouble, jfloat, jint, jlong};
 use jni::{Env, EnvUnowned};
-use render::{Scene, camera::View, motion::Rigid};
+use render::camera::{Place, View};
+use render::{Light, Scene, motion::Rigid, picture::Picture};
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_daand_drivemusic_RustEngine_nativeVersion<'local>(
@@ -56,20 +57,16 @@ pub extern "system" fn Java_com_daand_drivemusic_RustEngine_sceneNew<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
     camera: JFloatArray<'local>,
-    palette: JIntArray<'local>,
 ) -> jlong {
     env.with_env(|env| -> Result<jlong, Failed> {
         let camera = floats(env, &camera)?
             .try_into()
             .map_err(|_| Failed("a camera is 12 numbers".into()))?;
-        let mut colours = vec![0; palette.len(env)?];
-        palette.get_region(env, 0, &mut colours)?;
-        let colours: Vec<u32> = colours.into_iter().map(|c| c as u32).collect();
         // SAFETY: GLSurfaceView made its context current on this thread before it called us.
         let gl = unsafe {
             glow::Context::from_loader_function_cstr(|name| eglGetProcAddress(name.as_ptr()))
         };
-        Ok(Box::into_raw(Box::new(Scene::new(gl, camera, &colours).map_err(Failed)?)) as jlong)
+        Ok(Box::into_raw(Box::new(Scene::new(gl, camera).map_err(Failed)?)) as jlong)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -94,21 +91,37 @@ pub extern "system" fn Java_com_daand_drivemusic_RustEngine_sceneView(
     scene: jlong,
     width: jint,
     height: jint,
-    top: jint,
-    bottom: jfloat,
-    pic_w: jfloat,
-    pic_h: jfloat,
 ) {
     env.with_env(|_| -> Result<(), Failed> {
-        let view = View {
+        // SAFETY: see `at`.
+        unsafe { at(scene) }?.view(View {
             w: width as f32,
             h: height as f32,
-            top: top as f32,
-            bottom,
-            pic: [pic_w, pic_h],
-        };
+        });
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_daand_drivemusic_RustEngine_sceneLight<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    scene: jlong,
+    colours: JIntArray<'local>,
+    reach: JFloatArray<'local>,
+    background: jint,
+    azimuth: jfloat,
+    elevation: jfloat,
+) {
+    env.with_env(|env| -> Result<(), Failed> {
+        let mut argb = vec![0; colours.len(env)?];
+        colours.get_region(env, 0, &mut argb)?;
+        let argb: Vec<u32> = argb.into_iter().map(|c| c as u32).collect();
+        let sun = [azimuth.to_radians(), elevation.to_radians()];
+        let light = Light::new(&argb, &floats(env, &reach)?, background as u32, sun);
         // SAFETY: see `at`.
-        unsafe { at(scene) }?.view(view);
+        unsafe { at(scene) }?.light(light);
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
@@ -120,37 +133,71 @@ pub extern "system" fn Java_com_daand_drivemusic_RustEngine_sceneEye(
     _class: JClass,
     scene: jlong,
     turn: jfloat,
-    zoom: jfloat,
+    x: jfloat,
+    y: jfloat,
+    w: jfloat,
+    h: jfloat,
     held: jboolean,
+    shown: jfloat,
 ) {
     env.with_env(|_| -> Result<(), Failed> {
         // SAFETY: see `at`.
-        unsafe { at(scene) }?.eye.to(turn, zoom, held);
+        let scene = unsafe { at(scene) }?;
+        scene.eye.to(turn, Place { x, y, w, h }, held);
+        scene.shown = shown;
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// A picture on its way to the scene, which Kotlin holds as a number: made on any thread, then handed on once.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_daand_drivemusic_RustEngine_scenePose<'local>(
+pub extern "system" fn Java_com_daand_drivemusic_RustEngine_pictureNew<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
+    data: JFloatArray<'local>,
+    heading: jdouble,
+) -> jlong {
+    env.with_env(|env| -> Result<jlong, Failed> {
+        let picture = Picture::read(&floats(env, &data)?, heading.to_radians() as f32);
+        Ok(Box::into_raw(Box::new(picture)) as jlong)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_daand_drivemusic_RustEngine_pictureFree(
+    _env: EnvUnowned,
+    _class: JClass,
+    picture: jlong,
+) {
+    if picture != 0 {
+        // SAFETY: it came from `pictureNew` and the scene never got it; Kotlin forgets the number.
+        drop(unsafe { Box::from_raw(picture as *mut Picture) });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_daand_drivemusic_RustEngine_scenePose(
+    mut env: EnvUnowned,
+    _class: JClass,
     scene: jlong,
-    strokes: JFloatArray<'local>,
+    picture: jlong,
     ox: jfloat,
     oy: jfloat,
     turn: jfloat,
     now: jdouble,
     speed: jfloat,
 ) {
-    env.with_env(|env| -> Result<(), Failed> {
+    env.with_env(|_| -> Result<(), Failed> {
+        // SAFETY: it came from `pictureNew`, and Kotlin forgets the number now.
+        let picture = (picture != 0).then(|| unsafe { Box::from_raw(picture as *mut Picture) });
         // SAFETY: see `at`.
         let scene = unsafe { at(scene) }?;
         let pose = Rigid::from_pose(ox, oy, turn);
-        if strokes.is_null() {
-            scene.motion.pose(pose, now, speed);
-        } else {
-            scene.picture(&floats(env, &strokes)?, pose, now, speed);
+        match picture {
+            None => scene.motion.pose(pose, now, speed),
+            Some(p) => scene.picture(*p, pose, now, speed),
         }
         Ok(())
     })

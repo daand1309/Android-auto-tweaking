@@ -313,6 +313,14 @@ open class Car3DView(context: Context) : CarStage(context) {
         out.set(mix(out.left, to.left), mix(out.top, to.top), mix(out.right, to.right), mix(out.bottom, to.bottom))
     }
 
+    /** [imageRect] for whoever draws the car instead of this view. */
+    protected fun pictureRect(out: RectF) { if (picW > 0) imageRect(picW, picH, out) }
+    private val picSize by lazy {
+        BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { o -> context.assets.open("car3d/" + names[0]).use { BitmapFactory.decodeStream(it, null, o) } }
+    }
+    private val picW get() = picSize.outWidth
+    private val picH get() = picSize.outHeight
+
     private var there: RectF? = null
     /** 1 = the car stands where it does on the home screen, 0 = in its own place here. */
     var flown = 0f

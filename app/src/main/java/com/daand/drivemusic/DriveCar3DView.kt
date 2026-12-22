@@ -47,12 +47,21 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private fun frame() { bottomRoom = if (!showRoad || ground == null) 0f else if (atHome) 0.16f else if (wide) 0.20f else 0.33f + 0.12f * behindMusic }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { super.onSizeChanged(w, h, oldw, oldh); frame() }
     private fun restZoom() = if (!showRoad || atHome && !wide) 1f else if (wide) DriveCar.WIDE_ZOOM else if (chasing) DriveCar.CHASE_ZOOM else 1f
-    /** Road and car are drawn by Rust under this view ([com.daand.drivemusic.drive.RustSceneView]): it draws nothing itself. */
+    /** The world and the car are drawn by Rust under this view ([com.daand.drivemusic.drive.RustSceneView]): it only draws what lies over them. */
     var rustScene = false
         set(v) { field = v; invalidate() }
-    /** The zoom the scene should have now (for [rustScene], once a frame: also lets a pinch ease back). */
-    internal fun sceneZoom(): Float { easePinch(0.12f, false); return restZoom() * userZoom }
-    override fun onDraw(canvas: Canvas) { if (!rustScene) super.onDraw(canvas) }
+    /** Where the car's picture belongs now (for [rustScene], once a frame: also lets a pinch ease back). */
+    internal fun scenePlace(out: RectF) { easePinch(0.12f, false); zoom = restZoom(); pictureRect(out) }
+    private val place = RectF()
+    override fun onDraw(canvas: Canvas) {
+        if (!rustScene) return super.onDraw(canvas)
+        frameK = 1f
+        roadNow = runCatching { roadAround?.invoke() }.getOrNull()
+        roadShown = if (roadNow != null) 1f else 0f
+        pictureRect(place)
+        drawInk(canvas)
+        if (worldShown > 0.9f) chips.draw(canvas, place)
+    }
     /** The light outside, and which way the car is heading (degrees, for the sun; null = not known). */
     internal var light = com.daand.drivemusic.drive.Daylight.NIGHT; private set
     internal var headingDeg: (() -> Double?)? = null

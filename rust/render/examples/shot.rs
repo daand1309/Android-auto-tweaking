@@ -1,24 +1,40 @@
 //! One frame of the scene as a PNG, without a phone (needs a desktop EGL, Mesa's software one will do):
-//! `cargo run --example shot -- <strokes: little-endian f32> <car.png> <out.png> [turn] [zoom] [w h] [bottom]`
+//! `cargo run --release --example shot -- <moment> <car.png> <out.png>`. A moment is what LookPreview saves with
+//! `-Pmoment`: all numbers of 4 bytes, little-endian, in the order they are read here.
 #![allow(unsafe_code)]
 
 use glow::HasContext;
-use render::{Scene, camera::View, motion::Rigid};
+use render::camera::{Place, View};
+use render::{Light, Scene, motion::Rigid, picture::Picture};
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    let num = |i: usize, or: f32| a.get(i).map_or(or, |s| s.parse().expect("a number"));
-    let data: Vec<f32> = std::fs::read(&a[1])
-        .expect("strokes")
+    let bytes = std::fs::read(&a[1]).expect("moment");
+    let mut all = bytes
         .chunks_exact(4)
-        .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
-        .collect();
-    let (turn, zoom, w, h) = (
-        num(4, 36.0),
-        num(5, 0.62),
-        num(6, 1080.0) as i32,
-        num(7, 1100.0) as i32,
-    );
+        .map(|b| u32::from_le_bytes(b.try_into().unwrap()));
+    let mut int = || all.next().expect("cut short");
+    let n = int() as usize;
+    let colours: Vec<u32> = (0..n).map(|_| int()).collect();
+    let mut num = || f32::from_bits(int());
+    let reach: Vec<f32> = (0..n).map(|_| num()).collect();
+    let background = num().to_bits();
+    let sun = [num(), num()];
+    let light = Light::new(&colours, &reach, background, sun);
+    let first: [f32; 12] = std::array::from_fn(|_| num());
+    let view = View { w: num(), h: num() };
+    let turn = num();
+    let place = Place {
+        x: num(),
+        y: num(),
+        w: num(),
+        h: num(),
+    };
+    let shown = num();
+    let pose = Rigid::from_pose(num(), num(), num());
+    let heading = num();
+    let data: Vec<f32> = all.map(f32::from_bits).collect();
+    let (w, h) = (view.w as i32, view.h as i32);
 
     // SAFETY: one thread, one context, made here.
     unsafe {
@@ -63,19 +79,22 @@ fn main() {
             })
         };
         let gl = load();
-        let (frame, target) = (
-            gl.create_framebuffer().unwrap(),
-            gl.create_renderbuffer().unwrap(),
-        );
-        gl.bind_renderbuffer(glow::RENDERBUFFER, Some(target));
-        gl.renderbuffer_storage(glow::RENDERBUFFER, glow::RGBA8, w, h);
-        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(frame));
-        gl.framebuffer_renderbuffer(
-            glow::FRAMEBUFFER,
-            glow::COLOR_ATTACHMENT0,
-            glow::RENDERBUFFER,
-            Some(target),
-        );
+        // Four samples a pixel, as on the phone; then put together into the second one, to read.
+        let target = |samples: i32| {
+            let f = gl.create_framebuffer().unwrap();
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(f));
+            for (what, format) in [
+                (glow::COLOR_ATTACHMENT0, glow::RGBA8),
+                (glow::DEPTH_ATTACHMENT, glow::DEPTH_COMPONENT24),
+            ] {
+                let b = gl.create_renderbuffer().unwrap();
+                gl.bind_renderbuffer(glow::RENDERBUFFER, Some(b));
+                gl.renderbuffer_storage_multisample(glow::RENDERBUFFER, samples, format, w, h);
+                gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, what, glow::RENDERBUFFER, Some(b));
+            }
+            f
+        };
+        let (flat, frame) = (target(0), target(4));
 
         let mut reader = png::Decoder::new(std::fs::File::open(&a[2]).expect("car"))
             .read_info()
@@ -107,27 +126,39 @@ fn main() {
             glow::LINEAR as i32,
         );
 
-        // anchors.json, "camera"[0].
-        let first = [
-            0.5813176, 0.1749989, -0.0472497, 0.5, 0.0, -0.1929336, -1.2307149, 0.5903649, 0.0,
-            0.3499977, -0.0944994, 1.0,
-        ];
-        let palette = [
-            0xFF0B0D10, 0xFF24282E, 0xFF7A808A, 0xFFE6E6E6, 0xFF2A2F36, 0x78E6E6E6,
-        ];
-        let mut s = Scene::new(load(), first, &palette).expect("scene");
-        s.view(View {
-            w: w as f32,
-            h: h as f32,
-            top: 30.0,
-            bottom: num(8, 0.16),
-            pic: [info.width as f32, info.height as f32],
-        });
-        s.eye.to(turn, zoom, false);
-        s.picture(&data, Rigid::default(), 1.0, 0.0);
+        let mut s = Scene::new(load(), first).expect("scene");
+        s.view(view);
+        s.light(light);
+        s.shown = shown;
+        s.eye.to(turn, place, false);
+        let t = std::time::Instant::now();
+        let picture = Picture::read(&data, heading);
+        println!(
+            "{} corners on the ground, {} houses, {} trees, made ready in {:?}",
+            picture.ground.len(),
+            picture.houses.all.len(),
+            picture.trees.len(),
+            t.elapsed()
+        );
+        s.picture(picture, pose, 1.0, 0.0);
         s.begin(1.0);
         let t = std::time::Instant::now();
         s.draw(Some(car));
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(frame));
+        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(flat));
+        gl.blit_framebuffer(
+            0,
+            0,
+            w,
+            h,
+            0,
+            0,
+            w,
+            h,
+            glow::COLOR_BUFFER_BIT,
+            glow::NEAREST,
+        );
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(flat));
         let mut out = vec![0u8; (w * h * 4) as usize];
         gl.read_pixels(
             0,

@@ -395,11 +395,11 @@ internal class CarTab(private val a: DriveModeActivity) {
     }
 
     /** The map's picture and how it lies under the car now. */
-    private fun placedNow(): com.daand.drivemusic.drive.RustSceneView.Placed? {
+    internal fun placedNow(): com.daand.drivemusic.drive.RustSceneView.Placed? {
         val fixed = mapRoad.fresh() ?: return null
         val speedMs = speedMs(fixed.speedMs)
         val pose = mapGlide.shown(fixed.result, fixed.atMs, speedMs, android.os.SystemClock.elapsedRealtime(), headingDeg())
-        return com.daand.drivemusic.drive.RustSceneView.Placed(fixed.result, pose, speedMs)
+        return com.daand.drivemusic.drive.RustSceneView.Placed(fixed.result, pose, speedMs, fixed.jam)
     }
 
     /** The car's own speed, else the GPS speed at the fix (no adapter). */

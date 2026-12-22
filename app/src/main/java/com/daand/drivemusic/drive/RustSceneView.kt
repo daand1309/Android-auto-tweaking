@@ -3,6 +3,7 @@ package com.daand.drivemusic.drive
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.RectF
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
@@ -14,21 +15,26 @@ import com.daand.drivemusic.DriveCar3DView
 import com.daand.drivemusic.RustEngine
 import com.daand.drivemusic.Style
 import com.daand.drivemusic.roads.RoadAhead
+import com.daand.drivemusic.traffic.JamAhead
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicReference
+import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.egl.EGLDisplay
 import javax.microedition.khronos.opengles.GL10
 
 /**
- * Drive Mode's road and car drawn by Rust (rust/render) on a thread of its own - the trial of stage 2, for now in the demo
- * only. The main thread only says where the car is ([Now], when it gets to it); the drawing carries on at the screen's
+ * Drive Mode's world and car drawn by Rust (rust/render) on a thread of its own, for now in the demo only. The main thread only says where the car is ([Now], when it gets to it); the drawing carries on at the screen's
  * pace in between. [car] lies over it, invisible: fingers and the camera's turns still go through it.
  */
 @SuppressLint("ViewConstructor")
 internal class RustSceneView(context: Context, private val car: DriveCar3DView, private val road: () -> Placed?,
                              private val failed: (String) -> Unit) : GLSurfaceView(context), GLSurfaceView.Renderer {
     /** A map picture and how it lies under the car now. */
-    class Placed(val picture: RoadAhead.Result, val pose: MapRoad.Pose, val speedMs: Float)
-    private class Now(val placed: Placed?, val at: Double, val turn: Float, val zoom: Float, val held: Boolean)
+    class Placed(val picture: RoadAhead.Result, val pose: MapRoad.Pose, val speedMs: Float, val jam: JamAhead? = null)
+    private class Now(val placed: Placed?, val at: Double, val turn: Float, val place: RectF, val held: Boolean, val shown: Float, val light: Daylight)
+    /** [of] made ready by Rust ([RustEngine.pictureNew]): whoever takes it out of [ready] hands it on or frees it. */
+    private class Ready(val of: RoadAhead.Result, val id: Long)
 
     /** Counted on the drawing thread; read by the demo's badge and its line in the log. */
     val fps = FpsMeter("its own thread")
@@ -37,18 +43,40 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
     private val feed = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             if (!feeding) return
-            now = Now(road(), seconds(), car.position, car.sceneZoom(), car.held)
+            val p = road()
+            if (p != null && p.picture !== wanted) prepare(p)
+            now = Now(p, seconds(), car.position, RectF().also(car::scenePlace), car.held, car.worldShown, Outside.light())
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
+
+    // A new map picture is made ready on a thread of its own: neither the main thread nor the drawing waits for it.
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "rust-scene-picture").apply { isDaemon = true } }
+    private val ready = AtomicReference<Ready?>()
+    @Volatile private var wanted: RoadAhead.Result? = null
+    @Volatile private var closed = false
+
+    private fun prepare(p: Placed) {
+        wanted = p.picture
+        worker.execute {
+            guarded("a map picture") {
+                swap(Ready(p.picture, RustEngine.pictureNew(ScenePicture.of(p.picture, p.jam), p.picture.headingDeg)))
+                if (closed) swap(null)
+            }
+        }
+    }
+    private fun swap(new: Ready?) { ready.getAndSet(new)?.let { RustEngine.pictureFree(it.id) } }
+
     private fun seconds() = SystemClock.elapsedRealtimeNanos() / 1e9
 
     // The drawing thread's own.
     private var scene = 0L
     private var drawn: Now? = null
     private val textures = IntArray(Car3D.FRAMES)
-    private var pic = floatArrayOf(0f, 0f)
-    private var broken = false
+    /** The map picture the scene has, and the light. */
+    private var has: RoadAhead.Result? = null
+    private var lit: Daylight? = null
+    @Volatile private var broken = false
     private var query = 0
     private var asked = false
     private val decoded = ConcurrentLinkedQueue<Pair<Int, Bitmap>>()
@@ -56,7 +84,7 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
 
     init {
         setEGLContextClientVersion(3)
-        setEGLConfigChooser(8, 8, 8, 0, 0, 0)
+        setEGLConfigChooser(::chooseConfig)
         preserveEGLContextOnPause = true
         setRenderer(this)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO   // the car view over it speaks for both
@@ -69,6 +97,7 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         feeding = false
         super.onDetachedFromWindow()   // waits for the drawing thread to end
         loading++
+        closed = true; worker.shutdown(); swap(null)
         if (scene != 0L) { RustEngine.sceneFree(scene); scene = 0L }
     }
 
@@ -81,11 +110,9 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) = guarded("starting") {
         // Also after Android threw the drawing context away: everything in it is gone, so all of it again.
         if (scene != 0L) RustEngine.sceneFree(scene)
-        textures.fill(0); drawn = null; decoded.clear()
-        scene = RustEngine.sceneNew(car.camera!!.of(0)!!, intArrayOf(Style.BG, DriveCar3DViewColors.ROAD, 0xFF7A808A.toInt(),
-            0xFFE6E6E6.toInt(), 0x78E6E6E6))
+        textures.fill(0); drawn = null; decoded.clear(); has = null; lit = null; wanted = null
+        scene = RustEngine.sceneNew(car.camera!!.of(0)!!)
         val first = car.decode(DriveCar.CHASE_FRAME)!!
-        pic = floatArrayOf(first.width.toFloat(), first.height.toFloat())
         asked = false
         query = if ("GL_EXT_disjoint_timer_query" in GLES30.glGetString(GLES30.GL_EXTENSIONS).orEmpty())
             IntArray(1).also { GLES30.glGenQueries(1, it, 0) }[0] else 0
@@ -102,7 +129,7 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) = guarded("sizing") {
         if (android.os.Build.VERSION.SDK_INT >= 30) holder.surface.setFrameRate(60f, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
-        RustEngine.sceneView(scene, width, height, car.topInset, car.bottomRoom, pic[0], pic[1])
+        RustEngine.sceneView(scene, width, height)
     }
 
     override fun onDrawFrame(gl: GL10?) = guarded("drawing") {
@@ -111,10 +138,13 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         val p = n?.placed
         fps.frame(SystemClock.uptimeMillis(), n?.held == true, (p?.speedMs ?: 0f) > 0.5f)
         if (n != null && n !== drawn) {
-            RustEngine.sceneEye(scene, n.turn, n.zoom, n.held)
+            RustEngine.sceneEye(scene, n.turn, n.place.left, n.place.top, n.place.width(), n.place.height(), n.held, n.shown)
+            if (n.light !== lit) { lit = n.light; RustEngine.sceneLight(scene, Ink.colours(n.light), Ink.REACH, Style.BG, n.light.azimuth, n.light.elevation) }
             if (p != null) {
-                val data = if (p.picture !== drawn?.placed?.picture) SceneStrokes.of(p.picture) else null
-                RustEngine.scenePose(scene, data, p.pose.ox, p.pose.oy, p.pose.turn, n.at, p.speedMs)
+                val new = ready.get()?.takeIf { it.of === p.picture && ready.compareAndSet(it, null) }
+                if (new != null) has = new.of
+                // (Until the new one is ready the scene carries on with the last.)
+                if (has === p.picture) RustEngine.scenePose(scene, new?.id ?: 0L, p.pose.ox, p.pose.oy, p.pose.turn, n.at, p.speedMs)
             }
             drawn = n
         }
@@ -154,6 +184,21 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
         textures[f] = id[0]
         b.recycle()
+    }
+
+    /** Every edge smoothed by four samples a pixel (cheap on a phone's chip), and depth; without the samples if it can't. */
+    private fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
+        for ((samples, depth) in listOf(4 to 24, 4 to 16, 0 to 24, 0 to 16)) {
+            val want = intArrayOf(EGL10.EGL_RENDERABLE_TYPE, 0x40 /* EGL_OPENGL_ES3_BIT */, EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8,
+                EGL10.EGL_DEPTH_SIZE, depth, EGL10.EGL_SAMPLE_BUFFERS, if (samples > 0) 1 else 0, EGL10.EGL_SAMPLES, samples, EGL10.EGL_NONE)
+            val found = arrayOfNulls<EGLConfig>(64); val n = IntArray(1)
+            if (!egl.eglChooseConfig(display, want, found, found.size, n)) continue
+            fun of(c: EGLConfig, what: Int) = IntArray(1).also { egl.eglGetConfigAttrib(display, c, what, it) }[0]
+            // Deeper colours come first in the list; the surface has 8 bits, without see-through.
+            val fits = found.take(n[0]).filterNotNull().filter { of(it, EGL10.EGL_RED_SIZE) == 8 }
+            return fits.firstOrNull { of(it, EGL10.EGL_ALPHA_SIZE) == 0 } ?: fits.firstOrNull() ?: continue
+        }
+        throw IllegalArgumentException("no config")
     }
 
     private companion object { const val TIME_ELAPSED = 0x88BF   /* GL_TIME_ELAPSED_EXT */ }

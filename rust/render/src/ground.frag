@@ -1,11 +1,11 @@
 #version 300 es
 precision highp float;
 in vec2 v_from;
-in vec2 v_at;
 in float v_along;
 flat in vec3 v_size;
 flat in vec4 v_colour;
-uniform vec2 u_car;
+flat in float v_reach;
+uniform vec2 u_horizon;   // px from below, the car's picture's height
 out vec4 colour;
 
 void main() {
@@ -20,7 +20,8 @@ void main() {
         // Dashes closer together than a few pixels: their average, a faint even line.
         cover *= mix(dash, v_size.y / v_size.z, smoothstep(0.25, 0.6, ap / v_size.z));
     }
-    // Into the dark, 60 to 190 m away.
-    float far = 1.0 - smoothstep(60.0, 190.0, distance(v_at, u_car));
-    colour = vec4(v_colour.rgb, 1.0) * (v_colour.a * cover * far);
+    // Into the haze towards the distance where its kind is no longer sent (DriveCar.belowHorizon: 1.141 / (1 + 0.0814 m)).
+    float near = (u_horizon.x - gl_FragCoord.y) / u_horizon.y * (1.0 + 0.0814 * v_reach) / 1.141;
+    float far = pow(1.0 - clamp(near - 1.0, 0.0, 1.0), 1.6);
+    colour = vec4(v_colour.rgb, 1.0) * (v_colour.a * cover * (1.0 - far));
 }
