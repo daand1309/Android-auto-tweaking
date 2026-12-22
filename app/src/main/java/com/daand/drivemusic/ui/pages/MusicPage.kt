@@ -40,7 +40,7 @@ class MusicPage(host: PageHost) : SettingsPage(host) {
             stepper("Wait before resuming", "${prefs.resumeDelaySec}s",
                 { prefs.resumeDelaySec = (prefs.resumeDelaySec - 2).coerceAtLeast(2) },
                 { prefs.resumeDelaySec = (prefs.resumeDelaySec + 2).coerceAtMost(60) })
-            text("Never during calls, the Assistant, or while another app is playing.")
+            text("If you pause it yourself, it stays paused. Never during calls, the Assistant, or while another app is playing.")
         }
         switch("Pause when you leave the car", prefs.pauseOnDisconnect) { prefs.pauseOnDisconnect = it }
 

@@ -98,7 +98,7 @@ weight, colour only for meaning, touch targets of 56 dp or more, English and Dut
 - 55 fps on the A57 is the floor. Effects have three levels and step down by themselves when frames run late or the phone
   gets hot, in a fixed order, least noticed first. Report battery and temperature over a 30-minute demo.
 - The app's own animation switch is obeyed by everything, the phone's "remove animations" by decoration only: the road and the
-  camera tell where the car is and keep moving (the owner has that phone setting on, see stage 2). Contrast stays readable in sunlight.
+  camera tell where the car is and keep moving (Android reported animations off on the owner's phone, see stage 2). Contrast stays readable in sunlight.
 - The 3D model comes from 3D Warehouse and is not stored in this repository. Check its licence for use inside the app
   before it ships in any form. If it does not allow that, keep the pictures and light them better.
 
@@ -205,5 +205,6 @@ against stage 0. Update the docs.
 | Stage | State | Version | Numbers |
 |---|---|---|---|
 | 0 | done: "ENGINE: Rust 0.1.0 loaded" in the phone's log of 22 Dec 2026 | 1.519 | Engine 415 KB; demo 59 fps held, 11 fps let go (1.513) |
-| 1 | faults fixed; two real drives and the owner's answer to one question to go (`INTENDED.md`) | 1.517 | |
-| 2 | built; switch "Draw the demo with the new Rust engine (trial)" on the Drive Mode page | 1.520 | emulator: 40 fps with the camera following, the old scene 8-12 there (it also draws trees, buildings, signs and labels; Rust only road and car so far); waiting for the phone. **Both old numbers were measured with animations off** (the emulator switches them off; the phone's log of 1.521 shows the draw-every-frame branch never ran), so the old scene stood still between readings: fixed in 1.523. Emulator, let go, 1.521 -> 1.523: the old scene 6-15 -> 47-53 fps (everything drawn), Rust 53-60 -> 57-60 (road and car only). The phone's own numbers decide whether speed is still a reason for Rust |
+| 1 | faults fixed; two real drives to go; the owner's question is answered: a pause of your own stays (`INTENDED.md`) | 1.517 | |
+| 2 | **gate passed on the phone (22 Dec 2026, 1.524)**: Rust 60 fps held and let go, worst gap 23 ms, render thread 1.2 ms and GPU 1.5 ms a frame; the old scene now also 60 fps, worst gap 37 ms, 3.9 and 3.6 ms. Built; switch "Draw the demo with the new Rust engine (trial)" on the Drive Mode page | 1.520 | emulator: 40 fps with the camera following, the old scene 8-12 there (it also draws trees, buildings, signs and labels; Rust only road and car so far); the phone: see left. **Both old numbers were measured with animations off** (the emulator switches them off; the phone's log of 1.521 shows the draw-every-frame branch never ran), so the old scene stood still between readings: fixed in 1.523. Emulator, let go, 1.521 -> 1.523: the old scene 6-15 -> 47-53 fps (everything drawn), Rust 53-60 -> 57-60 (road and car only). The phone's own numbers decide whether speed is still a reason for Rust |
+| 3 | the owner picked look 1, "Outside" (22 Dec 2026); to be written down in `DESIGN.md` | - | |

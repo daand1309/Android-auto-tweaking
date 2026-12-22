@@ -171,9 +171,9 @@ class NewUserJourney {
             sc.onActivity { root = it.window.decorView }
             look("home_while_driving", root)
         }
-        // ---- Something pauses the music mid-drive (the thing the app exists for).
-        note("\nEVENT: something pauses the music while driving")
-        instr.runOnMainSync { setState(PlaybackState.STATE_PAUSED) }
+        // ---- The music stops by itself mid-drive (the thing the app exists for).
+        note("\nEVENT: the music app stops by itself while driving")
+        instr.runOnMainSync { setState(PlaybackState.STATE_STOPPED) }   // by itself: a PAUSED one is taken for yours
         t = 0
         while (state != PlaybackState.STATE_PLAYING && t < 30_000) { SystemClock.sleep(500); t += 500 }
         note("Music back on by itself after ${t / 1000}s: ${state == PlaybackState.STATE_PLAYING}")

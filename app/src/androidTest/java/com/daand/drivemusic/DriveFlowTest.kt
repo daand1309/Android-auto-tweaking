@@ -65,7 +65,6 @@ class DriveFlowTest {
         DriveHold.holdWithoutObdMs = 0L
         DriveMonitorService.startBounceMs = 0L   // most tests pause right after starting on purpose
         DriveMonitorService.playBounceMs = 0L
-        DriveMonitorService.deliberateAfterMs = 0L   // ...and pause again right away on purpose (no settle minute)
 
         val component = ComponentName(ctx, DriveMonitorService::class.java)
         shell("cmd notification allow_listener ${component.flattenToString()}")
@@ -134,7 +133,7 @@ class DriveFlowTest {
     fun pauseWhileDrivingIsLoggedAndAutoResumed() {
         connectCar()
         val playsBefore = playCalls
-        onMain { setState(PlaybackState.STATE_PAUSED) }  // something interrupts the music
+        onMain { setState(PlaybackState.STATE_STOPPED) }  // the music app stops by itself
         waitFor("pause to be logged", 5_000) { log().contains("!!! PAUSE #1 while driving") }
         waitFor("auto-resume", 15_000) { currentState == PlaybackState.STATE_PLAYING && playCalls > playsBefore }
         assertTrue(log().contains("RESUME: auto-resuming"))
@@ -199,20 +198,14 @@ class DriveFlowTest {
         assertTrue(log().contains("Auto-resume is off"))
     }
 
+    /** The steering wheel or the music app's own pause button: the app hears no button, only that the music paused. */
     @Test
-    fun pausingRightAfterAutoResumeIsTreatedAsDeliberate() {
+    fun aPauseOfYourOwnStaysPaused() {
         connectCar()
         onMain { setState(PlaybackState.STATE_PAUSED) }
-        waitFor("auto-resume", 15_000) { log().contains("RESUME: auto-resuming") && currentState == PlaybackState.STATE_PLAYING }
-        SystemClock.sleep(500)
-        onMain { setState(PlaybackState.STATE_PAUSED) }  // user pauses again
-        waitFor("second pause logged", 5_000) { log().contains("!!! PAUSE #2") }
-        val pauseLine = log().lines().last { it.contains("PAUSE #2") }
-        assertTrue("pause should have no clues: $pauseLine\n${log()}", pauseLine.contains("no clues"))
-        // Logged just after the pause line: reading the log the moment that appears can miss it.
-        waitFor("judged deliberate", 5_000) { log().contains("looks deliberate") }
-        SystemClock.sleep(6_000)
-        assertEquals(PlaybackState.STATE_PAUSED, currentState)
+        waitFor("taken for yours", 8_000) { log().contains("You paused the music - leaving it paused") }
+        SystemClock.sleep(35_000)   // past the resume delay and the watchdog (~20 s of silence)
+        assertEquals("nothing may press play over it:\n${log()}", PlaybackState.STATE_PAUSED, currentState)
     }
 
     /**
@@ -224,7 +217,7 @@ class DriveFlowTest {
     fun aWholeDriveReplaysInOrder() {
         connectCar()
         waitFor("start logged", 5_000) { log().contains("START: success") }
-        onMain { setState(PlaybackState.STATE_PAUSED) }   // YouTube Music stops by itself mid-drive
+        onMain { setState(PlaybackState.STATE_STOPPED) }   // YouTube Music stops by itself mid-drive
         waitFor("pause logged", 5_000) { log().contains("!!! PAUSE #1 while driving") }
         waitFor("auto-resume", 15_000) { log().contains("RESUME: auto-resuming") && currentState == PlaybackState.STATE_PLAYING }
         onMain { service().simulateCarStateForTest(CarConnection.CONNECTION_TYPE_NOT_CONNECTED) }
@@ -601,7 +594,7 @@ class DriveFlowTest {
             connectCar()
             SystemClock.sleep(3_500)  // let the mirror pick up "playing"
             val playsBefore = playCalls
-            onMain { setState(PlaybackState.STATE_PAUSED) }
+            onMain { setState(PlaybackState.STATE_STOPPED) }
             waitFor("auto-resume with the car media app open", 15_000) { currentState == PlaybackState.STATE_PLAYING && playCalls > playsBefore }
             assertTrue(!log().contains("another app is playing (${ctx.packageName})"))
 
@@ -642,7 +635,7 @@ class DriveFlowTest {
     }
 
     @Test
-    fun aStopRightAfterAnyPlayIsPlayedAgainAndNeverDeliberate() {
+    fun aStopRightAfterAnyPlayIsPlayedAgainAndNeverTakenForYours() {
         // 26 Nov: YouTube Music paused ~1.1 s after almost every play, and the app took the second one as
         // "you paused again - deliberate" and switched auto-resume off for the drive.
         DriveMonitorService.playBounceMs = StartRules.BOUNCE_MS
@@ -660,7 +653,7 @@ class DriveFlowTest {
             }
         }
         assertTrue("not counted as pauses", !log().contains("PAUSE #"))
-        assertTrue("never deliberate", !log().contains("looks deliberate"))
+        assertTrue("not taken for yours", !log().contains("You paused the music"))
     }
 
     @Test

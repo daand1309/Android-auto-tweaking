@@ -10,7 +10,7 @@ class ResumeToggleTest {
     @Test fun thisDrivesChoiceWinsOverTheSetting() {
         assertTrue(ResumeToggle.isOn(setting = true, thisDrive = null))
         assertFalse(ResumeToggle.isOn(setting = false, thisDrive = null))
-        assertFalse("the app turned it off for this drive (pauses looked deliberate)", ResumeToggle.isOn(setting = true, thisDrive = false))
+        assertFalse("switched off for this drive", ResumeToggle.isOn(setting = true, thisDrive = false))
         assertTrue("on for this drive although the setting is off", ResumeToggle.isOn(setting = false, thisDrive = true))
     }
 

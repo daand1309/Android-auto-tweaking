@@ -391,7 +391,9 @@ class DriveModeActivity : Activity() {
         DriveLog.log("Drive Mode: opened" + (if (locked) " over the lock screen" else "") + (if (savedInstanceState != null) " again (the screen turned or changed)" else "") +
             // Which of the two switches is off matters when the scene looks jumpy (22 Dec 2026).
             (if (!Prefs(this).animations) " - the app's animations are off" else "") +
-            (if (!android.animation.ValueAnimator.areAnimatorsEnabled()) " - the phone's animations are off" else ""))
+            (if (!android.animation.ValueAnimator.areAnimatorsEnabled()) " - the phone's animations are off (animator scale " +
+                android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) +
+                ", power saving ${if (getSystemService(android.os.PowerManager::class.java).isPowerSaveMode) "on" else "off"})" else ""))
         val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(Style.BG) }
         // Tabs: music controls and live car data, swipe between them (or tap the tab names).
         // MATCH_PARENT so the weighted button rows get real height (not collapsed to zero).

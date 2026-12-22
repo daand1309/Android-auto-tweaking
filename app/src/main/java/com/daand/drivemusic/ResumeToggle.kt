@@ -6,8 +6,7 @@ import android.content.Context
  * Every auto-resume button (Drive Mode, the car screen's menu and screen, the Quick Settings tile):
  * during a drive a tap counts for this drive only - a button pressed in the car must not change what
  * the next drives do (they used to switch the setting off for good). Outside a drive there is no
- * "this drive", so a tap is the setting itself. All of them show what will really happen, including
- * the app turning resuming off for the rest of a drive when your pauses look deliberate.
+ * "this drive", so a tap is the setting itself. All of them show what will really happen.
  * The decision is pure and unit tested; [isOnNow] / [tapNow] wire it to the app.
  */
 object ResumeToggle {

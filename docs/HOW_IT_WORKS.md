@@ -72,8 +72,8 @@ What happens, in order:
    connecting (2 s if the greeting is off). Then the first song is announced ("Now playing: …").
 4. **Drive Mode** opens on the phone if you switched that on.
 5. **During the drive:**
-   - a pause is undone after the resume delay (default 8 s) – shown in the log as an auto-resume;
-   - a pause you make yourself (pause button in the car or in Drive Mode) is respected;
+   - if the music stops by itself, it is put back on after the resume delay (default 8 s) – shown in the log as an auto-resume;
+   - a pause you make yourself (in the car, on the steering wheel, in Drive Mode or in the music app) stays until you press play;
    - phone calls: music pauses for the call and comes back after it;
    - from about 12 minutes in, every 15 minutes: weather/road changes and important news (see 5).
 6. **Stalling.** Restarting the engine can make the radio reboot and Android Auto drop out. The app
@@ -448,7 +448,7 @@ simulated and a stand-in for YouTube Music. Every step was photographed and logg
 | Granting access | App starts working once notification access is on | ✓ monitor running within seconds; checklist ticks update |
 | Defaults | Auto-start, auto-resume (8 s), greeting on, sassy, Drive Mode not automatic, OBD off | ✓ exactly these |
 | Car connects | Greeting, shown on the car screen, then music | ✓ greeting spoken, car-screen pop-up shown and removed, music playing |
-| Pause mid-drive | Back on by itself after ~8 s | ✓ playing again 11 s after the pause (8 s wait + detection) |
+| The music stops by itself mid-drive | Back on by itself after ~8 s | ✓ playing again 11 s after the stop (8 s wait + detection) |
 | Home while driving | Status "Driving", Now playing tile | ✓ "Driving · Android Auto connected", "Mr. Brightside – The Killers" |
 | Drive Mode | Song, like / dislike, big buttons, Welcome / Resume / Close; Go tab (fuel, Home, Work, Call); Car tab | ✓ all there; Car tab without adapter shows dashes and "Set up Car data (OBD)…" |
 | Leaving the car | Music pauses, drive written down | ✓ paused immediately; Last drive tile "Under a minute" |

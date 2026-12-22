@@ -41,7 +41,6 @@ class FakeWorld : DriveBrain.World {
     override var resumeDelaySec = 8
     override var startBounceMs = 6_000L
     override var playBounceMs = 2_500L
-    override var deliberateAfterMs = 60_000L
     var blocker: String? = null
     override fun resumeBlocker() = blocker
     var clues: List<String> = emptyList()

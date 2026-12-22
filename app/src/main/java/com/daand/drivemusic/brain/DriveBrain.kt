@@ -206,7 +206,6 @@ class DriveBrain(private val w: World) {
         /** The tests set these to 0 (see DriveMonitorService). */
         val startBounceMs: Long
         val playBounceMs: Long
-        val deliberateAfterMs: Long
         fun radioOn(): Boolean
         val askBeforeUpdates: Boolean
         /** What a car alert needs before it may be said: nothing, a quiet skip, or a skip with a log line. */
@@ -270,6 +269,7 @@ class DriveBrain(private val w: World) {
     var premiumResetTried = false
     var lastPlayingAt = 0L
     var lastStopAt = 0L
+    var lastStopState = STATE_NONE
     val bounceTimes = ArrayDeque<Long>()
     var watchSilentLooks = 0
     val watchPlays = ArrayDeque<Long>()
@@ -875,6 +875,7 @@ class DriveBrain(private val w: World) {
         when (s) {
             STATE_PLAYING -> {
                 lastPlayingAt = now
+                val leftPaused = userPausedViaUi   // taken for your pause, or really yours
                 userPausedViaUi = false
                 if (pendingPause) {
                     // It stopped and came right back (the Morphe "Premium" blip, a buffer hiccup):
@@ -883,17 +884,15 @@ class DriveBrain(private val w: World) {
                     briefInterruptions++
                     log("Brief interruption - playback recovered on its own (not counted)")
                 }
-                if (resumePending) {
-                    val since = now - unexplainedPauseAt
-                    if (unexplainedPauseAt > 0 && StartRules.selfRecovered(since)) {
-                        // Nobody pressed anything and it played on within seconds: the music app's own
-                        // hiccup (buffering, the Morphe "Premium" check), not you - uncount it.
-                        pausesThisDrive = maxOf(0, pausesThisDrive - 1)
-                        briefInterruptions++
-                        log("Music came back by itself after ${since / 1000}s - a music app hiccup, not counted as a pause after all")
-                        selfRecoveredAt = now
-                    } else log("Music came back by itself - auto-resume not needed")
-                }
+                val since = now - unexplainedPauseAt
+                if ((resumePending || leftPaused) && unexplainedPauseAt > 0 && StartRules.selfRecovered(since)) {
+                    // Nobody pressed anything and it played on within seconds: the music app's own
+                    // hiccup (buffering, the Morphe "Premium" check), not you - uncount it.
+                    pausesThisDrive = maxOf(0, pausesThisDrive - 1)
+                    briefInterruptions++
+                    log("Music came back by itself after ${since / 1000}s - a music app hiccup, not counted as a pause after all")
+                    selfRecoveredAt = now
+                } else if (resumePending) log("Music came back by itself - auto-resume not needed")
                 unexplainedPauseAt = 0L
                 cancelResume()
             }
@@ -920,6 +919,7 @@ class DriveBrain(private val w: World) {
     private fun schedulePendingPause(stopState: Int) {
         cancelPendingPause()
         lastStopAt = now
+        lastStopState = stopState
         // What else is sounding at the moment of the stop (a Waze prompt? an assistant?): the clue for stops
         // that come back by themselves or stay unexplained.
         if (carConnected && now >= suppressPauseUntil) emit(Command.LogOtherSound)
@@ -936,8 +936,7 @@ class DriveBrain(private val w: World) {
 
     /** A stop that lasted past the grace period: a genuine pause. */
     private fun onConfirmedPause() {
-        if (userPausedViaUi) {
-            userPausedViaUi = false
+        if (userPausedViaUi) {   // stays set until it plays again: it also keeps the watchdog quiet
             log("Paused from the car screen - leaving it paused")
             return
         }
@@ -992,13 +991,13 @@ class DriveBrain(private val w: World) {
         log("!!! PAUSE #$pausesThisDrive while driving. Clues: $lastPauseClue")
         // A voice heard at the stop (Waze) still lets a self-recovery uncount it - it's not you pausing.
         unexplainedPauseAt = if (clues.isEmpty() || clues.all { it.endsWith(VOICE_CLUE) }) now else 0L
-        val sinceResume = now - lastAutoResumeAt
-        val sinceFirstStart = if (firstStartAt > 0) now - firstStartAt else Long.MAX_VALUE
-        // Never "deliberate" when it stopped right after starting (that's YouTube Music, see the bounce above).
-        if (lastAutoResumeAt > 0 && !StartRules.isBounce(lastStopAt - lastPlayingAt, lastPlayingAt > 0, w.playBounceMs) &&
-            StartRules.looksDeliberate(sinceResume, clues.isEmpty(), sinceFirstStart, w.deliberateAfterMs) && resumeThisDrive != false) {
-            resumeThisDrive = false
-            log("You paused again ${sinceResume / 1000}s after an auto-resume - looks deliberate. Auto-resume OFF until the next drive.")
+        // The steering wheel or the music app's own button: nothing tells us, but by itself YouTube Music only ever STOPS or
+        // is back within about a second (76 stops in the drives of 8-22 Dec 2026), except right after a play (a bounce).
+        if (lastStopState == STATE_PAUSED && clues.isEmpty() && autoResumeNow() && !w.radioOn() &&
+            !StartRules.isBounce(lastStopAt - lastPlayingAt, lastPlayingAt > 0, w.playBounceMs)) {
+            userPausedViaUi = true
+            log("You paused the music - leaving it paused until you press play")
+            return
         }
         scheduleResume()
     }

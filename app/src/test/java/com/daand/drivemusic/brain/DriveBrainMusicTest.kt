@@ -6,7 +6,6 @@ import com.daand.drivemusic.brain.DriveBrain.Event
 import com.daand.drivemusic.brain.DriveBrain.Tm
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -77,6 +76,43 @@ class DriveBrainMusicTest {
         assertTrue(h.logged("!!! PAUSE #1 while driving. Clues: no clues (pause button / steering wheel / Hey Google?)"))
     }
 
+    /** Owner, 22 Dec 2026: "if I pause it, it should stay paused". 19 Dec 19:58:46: a pause mid-song was undone after 11 s. */
+    @Test fun aPauseWithNothingToExplainItIsYoursAndStays() {
+        val h = driving()
+        h.ytm(PAUSED); h.advance(3_000)
+        assertTrue(h.logged("You paused the music - leaving it paused until you press play"))
+        assertTrue("the watchdog has to know", h.brain.userPausedViaUi)
+        h.advance(20 * 60_000)
+        assertTrue(h.starts().isEmpty())
+        assertEquals(0, h.brain.resumesThisDrive)
+    }
+
+    @Test fun afterYourPauseAndPlayTheAppStillUndoesTheMusicAppsOwnStops() {
+        val h = driving()
+        h.ytm(PAUSED); h.advance(60_000); h.ytm(PLAYING); h.advance(60_000)
+        h.ytm(STOPPED); h.advance(3_000 + 8_000)
+        assertEquals("auto-resume after pause", h.starts().single().reason)
+    }
+
+    /** YouTube Music only says STOPPED or ERROR when it stops by itself: a pause button gives PAUSED. */
+    @Test fun aStopThatIsNoPauseIsNeverYours() {
+        for (stop in listOf(STOPPED, ERROR)) {
+            val h = driving()
+            h.ytm(stop, "x"); h.advance(1_000); h.ytm(PAUSED); h.advance(12_000 + 8_000)
+            assertFalse(h.brain.userPausedViaUi)
+            assertEquals("auto-resume after pause", h.starts().single().reason)
+        }
+    }
+
+    /** More stops right after a play than the quick replays allow: still the music app, so not left silent. */
+    @Test fun aFourthBounceIsNotTakenForYourPause() {
+        val h = driving { playBounceMs = 2_500L }
+        repeat(4) { h.ytm(PLAYING); h.advance(1_000); h.ytm(PAUSED); h.advance(4_500) }
+        assertFalse(h.brain.userPausedViaUi)
+        h.advance(8_000)
+        assertEquals("auto-resume after pause", h.starts().single().reason)
+    }
+
     @Test fun aStopThatComesBackWithinTheGraceIsABriefInterruption() {
         val h = driving()
         h.ytm(PAUSED); h.advance(1_000); h.ytm(PLAYING)
@@ -123,7 +159,7 @@ class DriveBrainMusicTest {
         h.send(Event.UserPause)   // pressed during the grace
         h.advance(3_000)
         assertTrue(h.logged("Paused from the car screen - leaving it paused"))
-        assertFalse(h.brain.userPausedViaUi)
+        assertTrue("or the watchdog presses play over it", h.brain.userPausedViaUi)
         assertEquals(0, h.brain.pausesThisDrive)
     }
 
@@ -146,10 +182,10 @@ class DriveBrainMusicTest {
 
     @Test fun theResumeDelayFollowsTheSettingWithinTwoAndOneTwentySeconds() {
         val slow = driving { resumeDelaySec = 500 }
-        slow.ytm(PAUSED); slow.advance(3_000)
+        slow.ytm(STOPPED); slow.advance(3_000)
         assertTrue(slow.logged("RESUME: will try to resume in 120s if still paused"))
         val quick = driving { resumeDelaySec = 0 }
-        quick.ytm(PAUSED); quick.advance(3_000)
+        quick.ytm(STOPPED); quick.advance(3_000)
         assertTrue(quick.logged("RESUME: will try to resume in 2s if still paused"))
     }
 
@@ -185,7 +221,7 @@ class DriveBrainMusicTest {
 
     @Test fun aWaitingResumeGivesWayToACallAndSaysSoOnceThenEveryTwentyWaits() {
         val h = driving { blocker = "phone/VoIP call in progress" }
-        h.ytm(PAUSED); h.advance(3_000); h.advance(8_000)
+        h.ytm(STOPPED); h.advance(3_000); h.advance(8_000)
         assertEquals(1, h.log.count { it == "RESUME: waiting - phone/VoIP call in progress" })
         h.advance(3_000 * 18)
         assertEquals(1, h.log.count { it == "RESUME: waiting - phone/VoIP call in progress" })
@@ -198,7 +234,7 @@ class DriveBrainMusicTest {
 
     @Test fun aResumeThatWaitsFifteenMinutesGivesUp() {
         val h = driving { blocker = "another app is playing (x)" }
-        h.ytm(PAUSED); h.advance(3_000)
+        h.ytm(STOPPED); h.advance(3_000)
         h.advance(8_000 + 3_000L * 305)
         assertTrue(h.logged("RESUME: gave up - another app is playing (x) for too long"))
         assertFalse(h.brain.resumePending)
@@ -216,30 +252,6 @@ class DriveBrainMusicTest {
         h.ytm(PAUSED); h.advance(3_000 + 8_000)
         assertTrue(h.logged("RESUME: skipped - already auto-resumed 4 times in 10 min (maybe you paused on purpose?)"))
         assertEquals(4, h.brain.resumesThisDrive)
-    }
-
-    @Test fun pausingAgainSoonAfterAnAutoResumeLooksDeliberateAndTurnsItOff() {
-        val h = driving { deliberateAfterMs = 0L }
-        h.ytm(PAUSED); h.advance(3_000 + 8_000)
-        assertEquals(1, h.brain.resumesThisDrive)
-        h.ytm(PLAYING)
-        h.advance(20_000)
-        h.ytm(PAUSED); h.advance(3_000)
-        assertTrue(h.log.any { it.startsWith("You paused again ") && it.endsWith("s after an auto-resume - looks deliberate. Auto-resume OFF until the next drive.") })
-        assertEquals(false, h.brain.resumeThisDrive)
-        assertTrue(h.logged("Auto-resume paused for this drive - leaving it paused"))
-    }
-
-    @Test fun anAutoResumeIsNotDeliberateWithinTheSettleMinuteOrWhenCluesExist() {
-        val settle = driving { deliberateAfterMs = 60_000L }   // the default: not within a minute of the first start
-        settle.brain.firstStartAt = settle.now - 10_000
-        settle.brain.lastAutoResumeAt = settle.now - 5_000
-        settle.ytm(PAUSED); settle.advance(3_000)
-        assertNull(settle.brain.resumeThisDrive)
-        val clue = driving { deliberateAfterMs = 0L; clues = listOf("CALL in progress") }
-        clue.brain.lastAutoResumeAt = clue.now - 5_000
-        clue.ytm(PAUSED); clue.advance(3_000)
-        assertNull(clue.brain.resumeThisDrive)
     }
 
     // ---------------------------------------------------------------- the bounces
@@ -284,7 +296,7 @@ class DriveBrainMusicTest {
 
     @Test fun aStopRightAfterAPlayIsYouTubeMusicUndoingItAndReplayedOnce() {
         val h = driving { playBounceMs = 2_500L }
-        h.ytm(PAUSED); h.advance(3_000); h.advance(8_000); h.ytm(PLAYING)   // resumed
+        h.ytm(STOPPED); h.advance(3_000); h.advance(8_000); h.ytm(PLAYING)   // resumed
         h.clear()
         h.advance(1_000); h.ytm(PAUSED); h.advance(3_000)
         assertTrue(h.log.any { it.startsWith("Music stopped 1.0s after it started - pressing play again in 1.5s (not counted, 1 of 3)") })
@@ -296,7 +308,7 @@ class DriveBrainMusicTest {
 
     @Test fun theBounceReplayDoesNothingWhenYouPausedOrTheRadioIsOn() {
         val h = driving { playBounceMs = 2_500L }
-        h.ytm(PAUSED); h.advance(3_000); h.advance(8_000); h.ytm(PLAYING)
+        h.ytm(STOPPED); h.advance(3_000); h.advance(8_000); h.ytm(PLAYING)
         h.advance(1_000); h.ytm(PAUSED); h.advance(3_000)
         h.send(Event.UserPause)
         h.advance(1_500)
@@ -421,7 +433,7 @@ class DriveBrainMusicTest {
     /** 19 Dec 2026, 09:17: play was pressed again and again while Google Assistant and the navigation voice talked. */
     @Test fun theBounceReplayWaitsWhileSomeoneIsTalking() {
         val h = driving { playBounceMs = 2_500L }
-        h.ytm(PAUSED); h.advance(3_000); h.advance(8_000); h.ytm(PLAYING)
+        h.ytm(STOPPED); h.advance(3_000); h.advance(8_000); h.ytm(PLAYING)
         h.advance(1_000); h.ytm(PAUSED); h.advance(3_000)
         h.w.blocker = "Google Assistant is talking"
         h.advance(1_500); h.advance(3_000)

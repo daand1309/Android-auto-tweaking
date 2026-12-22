@@ -10,8 +10,6 @@ object StartRules {
     const val SETTLE_WINDOW_MS = 45_000L
     /** DriveFlowTest.musicStoppingRightAfterItStartedIsStartedAgainQuickly asserts "n of 3": change both. */
     const val MAX_QUICK_RESTARTS = 3
-    /** Paused again right after an auto-resume only "looks deliberate" once this far into the music. */
-    const val DELIBERATE_AFTER_MS = 60_000L
 
     /** Press play again in 1.5 s, not counted as a pause. */
     fun quickRestart(sinceFirstStartMs: Long, sinceLastStartMs: Long, restartsUsed: Int, bounceWindowMs: Long): Boolean =
@@ -53,8 +51,4 @@ object StartRules {
     /** A pause with no clues that plays on by itself this soon (no resume from us) was the music app's hiccup. */
     const val SELF_RECOVER_MS = 10_000L
     fun selfRecovered(sincePauseCountedMs: Long): Boolean = sincePauseCountedMs in 0 until SELF_RECOVER_MS
-
-    /** Turn auto-resume off for the rest of the drive because you clearly paused on purpose. */
-    fun looksDeliberate(sinceResumeMs: Long, noClues: Boolean, sinceFirstStartMs: Long, afterMs: Long = DELIBERATE_AFTER_MS): Boolean =
-        sinceResumeMs < 60_000 && noClues && sinceFirstStartMs >= afterMs
 }

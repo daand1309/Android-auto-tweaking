@@ -56,8 +56,6 @@ class DriveMonitorService : NotificationListenerService() {
         @Volatile var startBounceMs = 6_000L
         /** A stop this soon after any play is YouTube Music undoing it (see StartRules.BOUNCE_MS); tests set 0. */
         @Volatile var playBounceMs = StartRules.BOUNCE_MS
-        /** See StartRules.DELIBERATE_AFTER_MS; the emulator tests pause on purpose within seconds. */
-        @androidx.annotation.VisibleForTesting @Volatile var deliberateAfterMs = StartRules.DELIBERATE_AFTER_MS
         const val ANDROID_AUTO = "com.google.android.projection.gearhead"
 
         /** Set while the listener is connected, so the UI can trigger a manual test. */
@@ -77,6 +75,8 @@ class DriveMonitorService : NotificationListenerService() {
             AudioAttributes.USAGE_ASSISTANCE_SONIFICATION,
             AudioAttributes.USAGE_GAME,
             AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
+            AudioAttributes.USAGE_NOTIFICATION,   // a ping dips the music, it never pauses it
+            AudioAttributes.USAGE_NOTIFICATION_EVENT,
         )
 
         /** Audio worth noting in the log (it can actually interrupt music). Navigation is excluded. */
@@ -125,7 +125,6 @@ class DriveMonitorService : NotificationListenerService() {
         override val resumeDelaySec get() = prefs.resumeDelaySec
         override val startBounceMs: Long get() = DriveMonitorService.startBounceMs
         override val playBounceMs: Long get() = DriveMonitorService.playBounceMs
-        override val deliberateAfterMs: Long get() = DriveMonitorService.deliberateAfterMs
         override fun resumeBlocker() = this@DriveMonitorService.resumeBlocker()
         override val askBeforeUpdates get() = prefs.askBeforeUpdates
         override fun alertGate(alert: Any) = this@DriveMonitorService.alertGate(alert as com.daand.drivemusic.obd.CarAlerts.Alert)
@@ -185,8 +184,8 @@ class DriveMonitorService : NotificationListenerService() {
     /** When the last pause with no clues was counted (0: none pending) - see [StartRules.selfRecovered]. */
     private var unexplainedPauseAt by brain::unexplainedPauseAt
     private var lastAutoResumeAt by brain::lastAutoResumeAt
-    /** This drive's own auto-resume choice (a button in the car, or the app when your pauses look
-     *  deliberate): on, off, or null = follow the setting. Cleared when a drive starts. */
+    /** This drive's own auto-resume choice (a button in the car): on, off, or null = follow the setting.
+     *  Cleared when a drive starts. */
     var resumeThisDrive: Boolean? by brain::resumeThisDrive
     var resumeOffThisDrive: Boolean
         get() = resumeThisDrive == false
@@ -1053,7 +1052,9 @@ class DriveMonitorService : NotificationListenerService() {
         // in between undid the request, three times in a row.
         if (lastAssistantAt > 0 && SystemClock.elapsedRealtime() - lastAssistantAt < ASSISTANT_QUIET_MS) return "you were just talking to the Google Assistant"
         if (AudioAttributes.USAGE_VOICE_COMMUNICATION in usages) return "voice call audio active"
-        if (AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE in usages) return "the navigation voice is talking"
+        // Not in [activeUsages]: it dips the music all the time, which is no interruption. Our own voice sounds the same.
+        if (!Voice.speaking && audio.activePlaybackConfigurations.any { it.audioAttributes.usage == AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE })
+            return "the navigation voice is talking"
         otherAppPlaying()?.let { return "another app is playing ($it)" }
         return null
     }
@@ -1099,11 +1100,7 @@ class DriveMonitorService : NotificationListenerService() {
         if (!isOnline()) clues += "NO INTERNET right now"
         if (lastNetworkLostAt > 0 && now - lastNetworkLostAt < 60_000) clues += "internet dropped ${(now - lastNetworkLostAt) / 1000}s ago"
         if (lastBtDisconnectAt > 0 && now - lastBtDisconnectAt < 30_000) clues += "Bluetooth device disconnected ${(now - lastBtDisconnectAt) / 1000}s ago"
-        try {
-            sessions.getActiveSessions(listenerComponent)
-                .filter { it.packageName != musicPkg && it.playbackState?.state == PlaybackState.STATE_PLAYING }
-                .forEach { clues += "${it.packageName} started playing" }
-        } catch (_: SecurityException) {}
+        otherAppPlaying()?.let { clues += "$it started playing" }
         return clues
     }
 

@@ -167,8 +167,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
 
     /**
      * What tells where the car is - the road under it, the camera, their fades - moves on every frame unless the app's own
-     * switch is off. Not stopped by the phone's "remove animations": the owner has that on, and the scene then stood still
-     * between readings (11-13 fps; 59 with a finger on the car, which makes the phone redraw).
+     * switch is off. Not stopped when Android reports animations off, as it did on the owner's phone: the scene then stood
+     * still between readings (11-13 fps; 59 with a finger on the car, which makes the phone redraw).
      */
     internal fun flowing() = Motion.enabled
 

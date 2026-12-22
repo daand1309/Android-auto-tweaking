@@ -203,6 +203,12 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   `requestedFrameRate`, a frame on every refresh) could not work. Now `flowing()` (only the app's own switch) drives the road, camera
   and fades, `moving()` only decoration; the camera swing runs on `Motion` (`RoadFlowsTest`). The CI emulator has animations off
   too, so every bench number up to 1.522 has the same fault. "Drive Mode: opened - the phone's animations are off" says so in the log.
+- **A pause of your own stays (owner, 22 Dec 2026)**: "if i pause it should stay paused". A stop that says PAUSED, lasts past the grace, has no
+  clues and isn't right after a play is the owner's (steering wheel, the music app): `DriveBrain.onConfirmedPause` sets `userPausedViaUi`, cleared
+  by the next PLAYING or a new drive. YouTube Music's own stops say STOPPED / ERROR or are back within ~1 s (76 stops, 8-22 Dec) and are still
+  undone. In tests a stop "by itself" is STATE_STOPPED. Not told apart: "Hey Google, pause" and a pause while a voice talks. "Looks deliberate" is gone.
+- **Look chosen: 1, "Outside"** (22 Dec 2026): the real sky behind everything, no cards. Rust trial gate passed on the phone (60 fps held and let go).
+- Android reported animations off on the owner's phone (20:13, 22 Dec), the owner says they are on: the log now adds the animator scale and power saving.
 - After the Assistant's last sound the app waits 10 s before pressing play (`ASSISTANT_QUIET_MS`); a tapped answer cuts the question short.
 - **Drive of 22 Dec 2026 (18:15, still on 1.521)**: 34 fps on average (18-46), the "before" number for 1.523's fix. False "Lift off, bend":
   the map draws a wide curve with a point every 40-50 m and each small corner was read as a whole bend (250 m radius = 60-65 km/h);
