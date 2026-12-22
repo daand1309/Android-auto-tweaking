@@ -36,10 +36,12 @@ pub struct Car {
     pub map: f32,
     /// A glow under the car: red, green, blue, how strong.
     pub glow: [f32; 4],
+    /// Rain on the road.
+    pub wet: f32,
 }
 
 impl Car {
-    pub const NUMBERS: usize = 17;
+    pub const NUMBERS: usize = 18;
 
     pub fn read(n: &[f32; Car::NUMBERS]) -> Car {
         let n = n.map(|x| if x.is_finite() { x } else { 0.0 });
@@ -55,6 +57,7 @@ impl Car {
             shake: n[11],
             map: n[12],
             glow: [n[13], n[14], n[15], n[16]],
+            wet: n[17],
         }
     }
 

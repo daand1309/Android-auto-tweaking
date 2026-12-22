@@ -52,6 +52,7 @@ class ScenePictureTest {
     }
 
     @Test fun everyColourFitsInRustsList() {
+        assertEquals("rust/render/src/lib.rs, PAVED", 12, Ink.PARKING.ordinal)
         assertTrue(Ink.entries.size <= 32)
         assertEquals(listOf(Ink.SKY_TOP, Ink.SKY_MID, Ink.SKY_LOW, Ink.GROUND, Ink.WALL, Ink.ROOF, Ink.TRUNK, Ink.CROWN), Ink.entries.take(8))
         assertTrue("nothing sees through but lines and tints", Ink.entries.filter { Ink.colours(Daylight.NIGHT)[it.ordinal] ushr 24 < 255 }

@@ -26,6 +26,10 @@ use picture::Picture;
 /// How many colours there are at most. The first eight have a fixed meaning, the app chooses the rest: the sky (top, middle,
 /// horizon, where it is also the haze), the open ground, walls, roofs, trunks, crowns.
 pub const COLOURS: usize = 32;
+/// The first colour of what is paved, so shines when it's wet (Ink.PARKING in the app).
+const PAVED: f32 = 12.0;
+/// The depth of shadows: behind all that stands.
+const BEHIND: f32 = 0.9999;
 
 pub struct Scene {
     gl: glow::Context,
@@ -34,6 +38,7 @@ pub struct Scene {
     ground: Program,
     house: Program,
     tree: Program,
+    shadow: Program,
     car: Program,
     lamplight: Program,
     glow: Program,
@@ -42,6 +47,8 @@ pub struct Scene {
     marks: Mesh,
     walls: Mesh,
     crowns: Mesh,
+    /// All of them, four corners each: their shadows.
+    spots_below: Mesh,
     empty: glow::VertexArray,
     camera: [f32; 12],
     light: Light,
@@ -122,7 +129,7 @@ struct Mesh {
 
 /// Corner by corner: how many numbers each attribute has.
 const STROKE: &[i32] = &[4, 2, 2, 4];
-const CORNER: &[i32] = &[3, 3];
+const CORNER: &[i32] = &[3, 2, 3];
 const TREE: &[i32] = &[2];
 
 impl Mesh {
@@ -195,6 +202,11 @@ impl Scene {
                 )?,
                 house: program(&gl, include_str!("house.vert"), include_str!("house.frag"))?,
                 tree: program(&gl, include_str!("tree.vert"), include_str!("tree.frag"))?,
+                shadow: program(
+                    &gl,
+                    include_str!("shadow.vert"),
+                    include_str!("shadow.frag"),
+                )?,
                 car: program(&gl, include_str!("car.vert"), include_str!("car.frag"))?,
                 lamplight: program(&gl, include_str!("light.vert"), include_str!("light.frag"))?,
                 glow: program(&gl, include_str!("glow.vert"), include_str!("glow.frag"))?,
@@ -203,6 +215,7 @@ impl Scene {
                 marks: Mesh::new(&gl, STROKE)?,
                 walls: Mesh::new(&gl, CORNER)?,
                 crowns: Mesh::new(&gl, TREE)?,
+                spots_below: Mesh::new(&gl, TREE)?,
                 empty: gl.create_vertex_array()?,
                 camera,
                 light: Light::new(&[], &[], 0xFF000000, [0.0, -1.0]),
@@ -245,6 +258,10 @@ impl Scene {
         self.driven = self.motion.travelled(now);
         // Eight corners a tree.
         let crowns: Vec<[f32; 2]> = p.trees.iter().flat_map(|&t| [t; 8]).collect();
+        let below: Vec<[f32; 2]> = p.trees.iter().flat_map(|&t| [t; 4]).collect();
+        let order: Vec<u32> = (0..p.trees.len() as u32)
+            .flat_map(|i| [0, 1, 2, 2, 1, 3].map(|k| 4 * i + k))
+            .collect();
         // SAFETY: as in `new`; `Vertex` and `Corner` are plain f32s.
         unsafe {
             self.strokes.points(&self.gl, &p.ground);
@@ -252,6 +269,8 @@ impl Scene {
             self.walls.points(&self.gl, &p.houses.corners);
             self.walls.order(&self.gl, &p.houses.order);
             self.crowns.points(&self.gl, &crowns);
+            self.spots_below.points(&self.gl, &below);
+            self.spots_below.order(&self.gl, &order);
             self.gl.bind_vertex_array(None);
         }
         self.houses = p.houses.all;
@@ -304,9 +323,12 @@ impl Scene {
             gl.enable(glow::BLEND);
             let map = self.motion.known() && self.doing.map > 0.5;
             if map {
-                self.ground(&self.strokes, &self.light, &ground, place, horizon);
+                self.ground(&self.strokes, &self.light, &ground, place, horizon, PAVED);
             }
-            self.ground(&self.marks, &self.marked, &camera, place, horizon);
+            self.ground(&self.marks, &self.marked, &camera, place, horizon, 0.0);
+            if map {
+                self.shadows(&ground);
+            }
             self.lamplight(&camera);
             if map {
                 self.standing(&camera, &ground, place);
@@ -335,8 +357,25 @@ impl Scene {
                     [0.0, 0.0, 0.0, 1.0],
                 );
             }
+            let lamps = self.spots.glows(&self.doing, turn, place);
+            if self.doing.wet > 0.01 {
+                // On a wet road each lamp has its streak: down the ground from under the car's end.
+                gl.use_program(Some(self.glow.id));
+                let foot = place.y + 0.84 * place.h;
+                for l in &lamps {
+                    let ([r, g, b], [hr, hg, hb]) = (l.core, l.halo);
+                    self.glow(
+                        l.x,
+                        foot,
+                        [0.8 * l.radius, 6.0 * l.radius],
+                        [r, g, b, 0.6 * self.doing.wet * l.level],
+                        [hr, hg, hb, 0.0],
+                    );
+                }
+            }
+            let shake = self.doing.trembles(self.now);
             let place = Place {
-                y: place.y + self.doing.trembles(self.now),
+                y: place.y + shake,
                 ..place
             };
             gl.use_program(Some(self.car.id));
@@ -355,11 +394,11 @@ impl Scene {
                 gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
             }
             gl.use_program(Some(self.glow.id));
-            for l in self.spots.glows(&self.doing, turn, place) {
+            for l in lamps {
                 let ([r, g, b], [hr, hg, hb]) = (l.core, l.halo);
                 self.glow(
                     l.x,
-                    l.y,
+                    l.y + shake,
                     [l.radius; 2],
                     [r, g, b, l.level],
                     [hr, hg, hb, 0.0],
@@ -377,6 +416,35 @@ impl Scene {
             gl.uniform_4_f32_slice(p.at("u_core"), &core);
             gl.uniform_4_f32_slice(p.at("u_halo"), &halo);
             gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+        }
+    }
+
+    /// The shadows of houses and trees, while the sun is up. SAFETY: a context is current.
+    unsafe fn shadows(&self, ground: &[f32; 16]) {
+        let dark = 0.26 * ((self.light.elevation.to_degrees() - 1.0) / 7.0).clamp(0.0, 1.0);
+        if dark <= 0.0 {
+            return;
+        }
+        let [x, y, up] = self.sun();
+        // (A low sun's would lie across half the town.)
+        let long = (1.0 / up).min(2.6);
+        let (gl, p) = (&self.gl, &self.shadow);
+        unsafe {
+            gl.use_program(Some(p.id));
+            gl.uniform_matrix_4_f32_slice(p.at("u_view"), false, ground);
+            gl.uniform_2_f32(p.at("u_cast"), -x * long, -y * long);
+            gl.uniform_1_f32(p.at("u_dark"), dark);
+            gl.enable(glow::DEPTH_TEST);
+            gl.depth_func(glow::LESS);
+            gl.depth_range_f32(BEHIND, BEHIND);
+            for (mesh, tree) in [(&self.walls, 0.0), (&self.spots_below, 1.0)] {
+                if mesh.count > 0 {
+                    gl.uniform_1_f32(p.at("u_tree"), tree);
+                    mesh.draw(gl, 0..mesh.count as u32);
+                }
+            }
+            gl.depth_range_f32(0.0, 1.0);
+            gl.disable(glow::DEPTH_TEST);
         }
     }
 
@@ -500,6 +568,14 @@ impl Scene {
             self.painted(&self.sky);
             gl.uniform_2_f32_slice(self.sky.at("u_horizon"), &horizon);
             gl.uniform_1_f32(self.sky.at("u_top"), self.view.h);
+            gl.uniform_2_f32(self.sky.at("u_size"), self.view.w, self.view.h);
+            gl.uniform_matrix_3_f32_slice(self.sky.at("u_ray"), false, &camera::looks(ground));
+            let stars = if self.motion.known() {
+                0.8 * ((-up - 5.0) / 7.0).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            gl.uniform_2_f32(self.sky.at("u_stars"), stars, self.heading);
             gl.uniform_4_f32(
                 self.sky.at("u_sun"),
                 (to(0) / far.max(0.02) + 1.0) / 2.0 * self.view.w,
@@ -520,6 +596,7 @@ impl Scene {
         ground: &[f32; 16],
         place: Place,
         horizon: [f32; 2],
+        paved: f32,
     ) {
         if strokes.count == 0 {
             return;
@@ -531,6 +608,8 @@ impl Scene {
         unsafe {
             self.painted_in(p, &light.colours);
             gl.uniform_1_f32_slice(p.at("u_reach"), &light.reach);
+            gl.uniform_2_f32(p.at("u_wet"), self.doing.wet, paved);
+            gl.uniform_4_f32_slice(p.at("u_sky"), &self.light.colours[2]);
             gl.uniform_matrix_4_f32_slice(p.at("u_view"), false, ground);
             gl.uniform_2_f32_slice(p.at("u_horizon"), &horizon);
             gl.uniform_1_f32(p.at("u_pixel"), pixel);
@@ -578,6 +657,8 @@ impl Scene {
             gl.uniform_matrix_4_f32_slice(self.house.at("u_view"), false, ground);
             gl.uniform_2_f32(self.house.at("u_light"), x, y);
             gl.uniform_1_f32(self.house.at("u_shows"), 1.0);
+            let up = self.light.elevation.to_degrees();
+            gl.uniform_1_f32(self.house.at("u_dark"), ((3.0 - up) / 7.0).clamp(0.0, 1.0));
             for part in whole {
                 self.walls.draw(gl, part);
             }

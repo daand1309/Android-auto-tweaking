@@ -80,7 +80,6 @@ class BirdsEye {
         fill(canvas, roads, alpha) { it.set(r.network) }
         fill(canvas, buildings, alpha) { it.setBlocks(r.buildings) }
         canvas.restore()
-        drawPlaces(canvas, r, alpha, unit)
         // The route's own centre line is already in the car's frame (no pose), a stroke as wide as the road.
         val c = r.centre
         if (c.size >= 4) {
@@ -91,6 +90,8 @@ class BirdsEye {
             routePaint.alpha = (255 * alpha).toInt()
             canvas.save(); canvas.concat(m); canvas.drawPath(route, routePaint); canvas.restore()
         }
+        affine(r.pose, cx, cy, ppm, movedM, a)
+        drawPlaces(canvas, r, alpha, unit)
         // The car: an arrow, nose up (the map is heading-up), standing where the frame's origin is.
         val s = 9f * unit
         carArrow.rewind(); carArrow.moveTo(cx, cy - s * 1.5f); carArrow.lineTo(cx + s, cy + s); carArrow.lineTo(cx, cy + s * 0.45f); carArrow.lineTo(cx - s, cy + s); carArrow.close()
@@ -135,11 +136,11 @@ class BirdsEye {
     }
 
     companion object {
-        /** Where the car stands, as a share of the view's height from the top (the lower third). */
-        const val CAR_AT = 0.68f
+        /** Where the car stands, as a share of the view's height from the top: above the street's name. */
+        const val CAR_AT = 0.62f
         /** The view's height in metres at the 3D limit (birds = 0) and at the full map (birds = 1, the 300 m the data covers ahead of the car). */
         const val SPAN_NEAR_M = 150f
-        const val SPAN_FAR_M = 450f
+        const val SPAN_FAR_M = 480f
 
         fun metresShown(birds: Float): Float = SPAN_NEAR_M * Math.pow((SPAN_FAR_M / SPAN_NEAR_M).toDouble(), birds.coerceIn(0f, 1f).toDouble()).toFloat()
 

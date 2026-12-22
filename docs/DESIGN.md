@@ -7,6 +7,8 @@ road, no frames, no decoration that says nothing.
 `core/.../drive/Daylight.kt` works out the sun's height for the Netherlands and gives every colour outside (`Tint`): sky,
 haze, grass, water, road, houses, trees. `Outside.light()` is the light now; the demo runs a day in a few minutes
 (`Daylight.demo`); the two black themes always have the night. Never write a colour of the world anywhere else.
+Only drawn by Rust: shadows while the sun is up, about one window in three lit after dark, stars, lamplight that brings out the
+colours of what it falls on, and rain (wipers on): darker roads that mirror the sky and the rear lamps.
 Where there is no road (Go, Radio, questions, sheets) `SkyDrawable` paints the same sky, darkened for white words.
 
 ## Words

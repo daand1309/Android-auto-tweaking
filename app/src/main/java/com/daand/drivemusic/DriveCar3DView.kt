@@ -53,7 +53,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** Where the car's picture belongs now (for [rustScene]). */
     internal fun scenePlace(out: RectF) = pictureRect(out)
     /** One frame on, for [rustScene]. */
-    internal fun sceneStep() { light = com.daand.drivemusic.drive.Outside.light(); step(android.os.SystemClock.uptimeMillis()); lamps.ease(); doorsLayer.step(Car3D.frameAt(pos, frameCount)) }
+    internal fun sceneStep() { light = com.daand.drivemusic.drive.Outside.light(); step(android.os.SystemClock.uptimeMillis()); lamps.ease(); doorsLayer.step(Car3D.frameAt(pos, frameCount)); if (birdsAmount > 0.01f) invalidate() }
     /** Where the lamps are in every picture, as Rust takes it. */
     internal fun sceneSpots() = DriveCar.LAMPS.flatMap { anchors[it].orEmpty() }.flatMap { listOf(it.x, it.y, if (it.seen) 1f else 0f, it.facing) }.toFloatArray()
     private val place = RectF()
@@ -61,9 +61,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (!rustScene) return super.onDraw(canvas)
         roadNow = runCatching { roadAround?.invoke() }.getOrNull()
         pictureRect(place)
-        drawInk(canvas)
-        if (worldShown > 0.9f) chips.draw(canvas, place)
-        if (anchors.isNotEmpty()) callouts.draw(canvas, place, pos, false)
+        if (!atHome) eggs.drawBehind(canvas, place, android.os.SystemClock.uptimeMillis())
+        drawOver(canvas, place, pos)
     }
     /** The light outside, and which way the car is heading (degrees, for the sun; null = not known). */
     internal var light = com.daand.drivemusic.drive.Daylight.NIGHT; private set
@@ -358,7 +357,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         if (birdsAmount <= 0.01f || roadNow == null) { drawInk(canvas); if (worldShown > 0.9f) chips.draw(canvas, dst) }   // else over the bird's-eye map in drawOver
         if (anchors.isEmpty()) return
         // Lamps first (under the labels), then the callouts over them.
-        callouts.draw(canvas, dst, pos, lamps.draw(canvas, dst, pos))
+        callouts.draw(canvas, dst, pos, !rustScene && lamps.draw(canvas, dst, pos))
     }
 
     /** What the car looks like now, to carry on exactly so on the next screen (see [Handoff]). */

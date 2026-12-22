@@ -71,6 +71,23 @@ pub fn moved(m: &[f32; 16], at: Rigid) -> [f32; 16] {
     out
 }
 
+/// A point of the view (x, y -1..1, 1) -> which way it looks, in the metres of `m` (column by column).
+pub fn looks(m: &[f32; 16]) -> [f32; 9] {
+    // The inverse of the three rows a direction goes through.
+    let row = |r: usize| [m[r], m[4 + r], m[8 + r]];
+    let cross = |a: [f32; 3], b: [f32; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let (x, y, w) = (row(0), row(1), row(3));
+    let c = [cross(y, w), cross(w, x), cross(x, y)];
+    let size: f32 = (0..3).map(|i| x[i] * c[0][i]).sum();
+    std::array::from_fn(|i| c[i / 3][i % 3] / size)
+}
+
 /// Turned to and moved to where the app asks for, smoothly at every frame: the app's own steps come when its main
 /// thread gets to them.
 #[derive(Default)]
@@ -139,6 +156,20 @@ pub(crate) mod tests {
     fn px(m: &[f32; 16], p: [f32; 3]) -> (f32, f32) {
         let c = |r: usize| m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r];
         ((c(0) / c(3) + 1.0) * 500.0, (1.0 - c(1) / c(3)) * 400.0)
+    }
+
+    #[test]
+    fn the_way_a_point_looks_is_where_far_things_show() {
+        let m = matrix(&FIRST, 36.0, place(0.62), &VIEW);
+        let l = looks(&m);
+        for d in [[0.1f32, -1.0, 0.05], [-0.3, -1.0, 0.2]] {
+            let c = |r: usize| m[r] * d[0] + m[4 + r] * d[1] + m[8 + r] * d[2];
+            let p = [c(0) / c(3), c(1) / c(3), 1.0];
+            let back: [f32; 3] = std::array::from_fn(|i| (0..3).map(|k| l[3 * k + i] * p[k]).sum());
+            for i in 0..3 {
+                assert!((back[i] * c(3) - d[i]).abs() < 1e-3, "{back:?} {d:?}");
+            }
+        }
     }
 
     #[test]

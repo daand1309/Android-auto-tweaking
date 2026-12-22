@@ -35,8 +35,8 @@ class AdapterReminderTest {
         val n = nm.activeNotifications.single()
         assertTrue("pops up, not silently in the shade", nm.getNotificationChannel("adapter_reminder_v2").importance == NotificationManager.IMPORTANCE_HIGH)
         // A clean drive stays out of the log; only a reminder that really can't be shown gets a line.
-        AdapterReminder.verifyNow(ctx)
-        assertFalse("a reminder that is on screen is not a problem", DriveLog.readAll().contains("NOT shown"))
+        // (Not read from the log: an earlier test's late check, on its own thread, may write there meanwhile.)
+        assertEquals("a reminder that is on screen is not a problem", "shown (pops up)", AdapterReminder.visibility(ctx, nm))
         assertTrue("can't be swiped away by accident", n.notification.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
         assertEquals(2, n.notification.actions.size)
         assertTrue(n.notification.actions[0].title.contains("Taken out"))

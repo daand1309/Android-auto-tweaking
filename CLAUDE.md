@@ -185,11 +185,15 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   `bridge` (JNI, `libbijrijder.so`, loaded by `RustEngine.kt`; a failure is logged as ENGINE: and Kotlin carries on). Gradle's
   `buildRust` runs `cargo ndk`; the versions are pinned in `rust-toolchain.toml`, `.github/actions/rust`, `app/build.gradle.kts`.
   Check: `cd rust && cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`.
-- See the scene without a phone: `cargo run --release --example shot -- strokes.f32 car.png out.png [turn zoom w h]` (needs Mesa's EGL:
-  `apt-get install libegl1 libgles2 libegl-mesa0`).
-- Trial: `Prefs.rustScene` (off) -> in the demo `drive/RustSceneView` draws road + car on its own thread under `DriveCar3DView`
-  (which then draws nothing but still takes the fingers); `SceneStrokes` turns a map picture into Rust's strokes. "DEMO: fps" then says
-  "on its own thread". Gate: 55 fps held and let go on the owner's phone.
+- See the scene without a phone: `LookPreview` with `-Pmoment` writes `<name>.moment` + `<name>.car.png`, then
+  `cargo run --release --example shot -- <moment> <car.png> out.png` draws it with Rust (needs Mesa's EGL:
+  `apt-get install libegl1 libgles2 libegl-mesa0`). A name starting with "rain" has the wipers on.
+- Trial: `Prefs.rustScene` (off) -> in the demo `drive/RustSceneView` draws the whole world and the car on its own thread under
+  `DriveCar3DView`, which still takes the fingers and draws what belongs to the screen (chips, callouts, ink, bird's-eye, easter eggs).
+  Kotlin's side: `ScenePicture` (a map picture as records; `Ink` = the colours in Rust's order), `SceneBoards` (signs, lights, names as
+  drawings from `SceneArt`, which both scenes use), `CarMarks` (bay, road without a map, guides, chevrons), `LampsLayer.numbers` (what the
+  car does, `lamps.rs` reads it in the same order). Only in Rust: shadows, lit windows, stars, lamplight that colours the road, a wet road
+  that mirrors the sky. "DEMO: fps" then says "on its own thread". Gate: 55 fps held and let go on the owner's phone.
 - **Second demo, Leiden** (owner, 22 Dec 2026): `assets/demo/leiden-north.txt` (`plan_route.py ... leiden-north`, 12.3 km, ~17 min: five-lane
   junctions, slip roads, 100 km/h on the A44), its own button and `EXTRA_DEMO_LEIDEN`; `DemoFilmTest.theWorldStaysSteadyThroughLeiden`,
   `RoadBench.leidenDrawnByRust`. The bench's older `androidTest/assets/demo/leiden.txt` (ring + centre) stays.

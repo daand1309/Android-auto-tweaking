@@ -76,7 +76,7 @@ class LampsLayer(v: DriveCar3DView) : SceneLayer(v) {
             on(lit && v.blinkers.left), on(lit && v.blinkers.right),
             v.lowGround * (1f - 0.5f * v.high) * night, v.high * night, v.fogGround * night, v.rev * night,
             if (moving() && v.powered) DriveCar.trembles(v.rpm, d) else 0f, on(map),
-            (glow shr 16 and 255) / 255f, (glow shr 8 and 255) / 255f, (glow and 255) / 255f, on(glow != 0))
+            (glow shr 16 and 255) / 255f, (glow shr 8 and 255) / 255f, (glow and 255) / 255f, on(glow != 0), v.wet)
     }
 
     /** Draws them on the car's picture; true while something is still easing. */

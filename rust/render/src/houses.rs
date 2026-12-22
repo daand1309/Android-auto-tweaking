@@ -11,8 +11,8 @@ pub struct Corner {
     pub at: [f32; 3],
     /// Which way the wall faces, outwards; 0, 0 on the roof.
     pub face: [f32; 2],
-    /// 0 at the wall's foot, 1 at the top.
-    pub up: f32,
+    /// How many windows along its wall, the house's height, and a number of the wall's own.
+    pub wall: [f32; 3],
 }
 
 pub struct House {
@@ -22,6 +22,9 @@ pub struct House {
     /// Its share of [`Houses::order`].
     pub part: Range<u32>,
 }
+
+/// A wall has a window about every so many metres.
+const WINDOW_M: f32 = 2.4;
 
 #[derive(Default)]
 pub struct Houses {
@@ -38,16 +41,28 @@ impl Houses {
             return;
         }
         let start = self.order.len() as u32;
+        let round: f32 = (0..n)
+            .map(|i| (base[i], base[(i + 1) % n]))
+            .map(|(a, b)| (b[0] - a[0]).hypot(b[1] - a[1]))
+            .sum();
+        // The same in the next picture, which has the house turned and moved: its windows stay lit or dark.
+        let number = (round.round() * 31.0 + (height * 10.0).round() * 7.0 + n as f32) % 4096.0;
         for i in 0..n {
             let (a, b) = (base[i], base[(i + 1) % n]);
             let l = (b[0] - a[0]).hypot(b[1] - a[1]);
             let face = [(b[1] - a[1]) / l, (a[0] - b[0]) / l];
+            let windows = (l / WINDOW_M).round();
             let k = self.corners.len() as u32;
-            for (p, up) in [(a, 0.0), (b, 0.0), (b, 1.0), (a, 1.0)] {
+            for (p, up, along) in [
+                (a, 0.0, 0.0),
+                (b, 0.0, windows),
+                (b, 1.0, windows),
+                (a, 1.0, 0.0),
+            ] {
                 self.corners.push(Corner {
                     at: [p[0], p[1], up * height],
                     face,
-                    up,
+                    wall: [along, height, number + 4096.0 * i as f32],
                 });
             }
             self.order.extend([k, k + 1, k + 2, k, k + 2, k + 3]);
@@ -58,7 +73,7 @@ impl Houses {
         self.corners.extend(base.iter().map(|p| Corner {
             at: [p[0], p[1], height],
             face: [0.0, 0.0],
-            up: 1.0,
+            wall: [0.0, height, number],
         }));
         let sum = base
             .iter()
@@ -192,6 +207,19 @@ mod tests {
             assert!(out[0] * wall[0].face[0] + out[1] * wall[0].face[1] > 0.0);
         }
         assert!(h.corners[16..].iter().all(|c| c.at[2] == 7.0));
+        // Turned and moved, as the next picture has it: the same numbers, so the same windows.
+        let turned = |p: [f32; 2]| {
+            [
+                p[0] * 0.6 - p[1] * 0.8 + 31.0,
+                p[0] * 0.8 + p[1] * 0.6 - 7.0,
+            ]
+        };
+        let mut next = Houses::default();
+        next.add(h.all[0].base.iter().map(|&p| turned(p)).collect(), 7.0);
+        for (a, b) in h.corners.iter().zip(&next.corners) {
+            assert_eq!(a.wall, b.wall);
+        }
+        assert_eq!(h.corners[1].wall[0], 3.0);
         let mut none = Houses::default();
         none.add(vec![[0.0, 0.0], [1.0, 0.0]], 5.0);
         none.add(vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]], 0.0);

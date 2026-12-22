@@ -71,6 +71,8 @@ class LookPreview {
             if (!name.startsWith("off")) DemoDrive.jumpTo((s.toFloat() * 1000).toLong() - 5_000)
             a.pagerForTest().goTo(tab.toInt(), animate = false)
             run(150)
+            // "rain": the wipers have been going for a while.
+            if (name.startsWith("rain")) { org.robolectric.util.ReflectionHelpers.getField<com.daand.drivemusic.drive.tabs.CarTab>(a, "carTab").car3d!!.wet = 1f; root.draw(Canvas(b)) }
             File(out!!, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
             println("PREVIEW $name ${b.width}x${b.height} road from the map: ${a.lastRoad?.fromMap}")
             if (System.getProperty("moment") != null) moment(org.robolectric.util.ReflectionHelpers.getField(a, "carTab"), name)

@@ -44,8 +44,8 @@ class BirdsEyeTest {
     @Test fun theMapShowsUpTo300MetresAheadAtFullBirdsEye() {
         val h = 1000f
         val ahead = BirdsEye.CAR_AT * BirdsEye.metresShown(1f)
-        assertEquals(306f, ahead, 1f)
+        assertEquals(298f, ahead, 1f)
         assertTrue(BirdsEye.metresShown(0f) < BirdsEye.metresShown(0.5f))
-        assertEquals(h / 450f, h / BirdsEye.metresShown(1f), 0.001f)
+        assertEquals(h / 480f, h / BirdsEye.metresShown(1f), 0.001f)
     }
 }

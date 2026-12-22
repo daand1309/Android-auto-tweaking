@@ -10,11 +10,13 @@ uniform float u_pixel;
 uniform float u_driven;
 uniform vec4 u_palette[32];
 uniform float u_reach[32];
+uniform vec2 u_wet;     // how wet, and from which colour on it is paved
 out vec2 v_from;      // metres from the middle line: across, past the end
 out float v_along;
 flat out vec3 v_size; // half the width, dash, period
 flat out vec4 v_colour;
 flat out float v_reach;
+flat out float v_wet;
 
 void main() {
     vec4 mid = u_view * vec4(a_line.xy, 0.0, 1.0);
@@ -32,4 +34,5 @@ void main() {
     v_size = vec3(a_size.y, a_paint.yz);
     v_colour = u_palette[k];
     v_reach = u_reach[k];
+    v_wet = float(k) >= u_wet.y ? u_wet.x : 0.0;
 }
