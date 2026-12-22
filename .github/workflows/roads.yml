@@ -217,7 +217,21 @@ jobs:
           path: dist/
           retention-days: 30
 
+      # A source that answered only half must not replace a good map: nothing goes out when a file is much smaller than the
+      # published one. (Meant to be smaller? Delete that file from the roads release first.)
+      - name: Compare the sizes with the published maps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/roads" --jq '.assets[] | select(.name | endswith(".sha256") | not) | "\(.name) \(.size)"' > published.txt || : > published.txt
+          while read -r name size; do
+            [ -s "dist/$name" ] || continue
+            now=$(stat -c%s "dist/$name")
+            if [ $((now * 10)) -lt $((size * 6)) ]; then echo "::error::$name is $now bytes, the published one $size"; exit 1; fi
+          done < published.txt
+
       - name: Publish to the roads release
+        if: github.ref_name == github.event.repository.default_branch
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
