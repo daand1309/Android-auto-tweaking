@@ -31,6 +31,8 @@ object UpdatePrompt {
         private set
     /** null = not answered yet. */
     private var answer: Boolean? = null
+    /** You tapped green or red on the last question. */
+    val answered get() = answer != null
     private var waiting: ((Boolean) -> Unit)? = null
     private var askId = 0
     private val main = Handler(Looper.getMainLooper())
@@ -57,6 +59,8 @@ object UpdatePrompt {
         // Shared by the news updates and the weather question: say which one was answered.
         DriveLog.log("QUESTION: you tapped ${if (yes) "YES (green)" else "NO (red)"} - \"${question?.take(60)}\"")
         close(ctx)
+        // Nobody waiting yet: the question is still being read out. You have answered it, so no need to finish it.
+        if (waiting == null) Voice.stop("you answered")
         waiting?.let { cb -> waiting = null; cb(yes) }
     }
 

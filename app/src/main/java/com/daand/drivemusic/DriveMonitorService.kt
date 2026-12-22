@@ -46,6 +46,8 @@ class DriveMonitorService : NotificationListenerService() {
     companion object {
         /** An update installed mid-drive: the monitor coming back within this puts the music back on. */
         const val UPDATE_RESTART_MS = DriveBrain.UPDATE_RESTART_MS
+        /** This long after the Assistant's last sound it may still be listening, or doing what you asked. */
+        private const val ASSISTANT_QUIET_MS = 10_000L
         // AudioManager's newer call modes, by value (named constants need a newer compile SDK for some).
         private const val MODE_CALL_SCREENING = 4
         private const val MODE_CALL_REDIRECT = 5
@@ -174,6 +176,8 @@ class DriveMonitorService : NotificationListenerService() {
     private var lastNotableAudio = ""
     private var lastInterruption = ""
     private var lastInterruptionAt = 0L
+    /** When the Assistant last made a sound (its start or its end). */
+    private var lastAssistantAt = 0L
     private var briefInterruptions by brain::briefInterruptions
     /** Set when you pause from the car screen, so auto-resume doesn't fight you. */
     private var userPausedViaUi by brain::userPausedViaUi
@@ -1045,6 +1049,9 @@ class DriveMonitorService : NotificationListenerService() {
         }
         val usages = activeUsages()
         if (AudioAttributes.USAGE_ASSISTANT in usages) return "Google Assistant is talking"
+        // It listens in silence, and does what you asked about 3.4 s after its last sound (drive of 20 Dec 2026): pressing play
+        // in between undid the request, three times in a row.
+        if (lastAssistantAt > 0 && SystemClock.elapsedRealtime() - lastAssistantAt < ASSISTANT_QUIET_MS) return "you were just talking to the Google Assistant"
         if (AudioAttributes.USAGE_VOICE_COMMUNICATION in usages) return "voice call audio active"
         if (AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE in usages) return "the navigation voice is talking"
         otherAppPlaying()?.let { return "another app is playing ($it)" }
@@ -1136,6 +1143,9 @@ class DriveMonitorService : NotificationListenerService() {
             if (!carConnected) return  // this data is only used while driving - skip the work otherwise
             val usages = configs.map { it.audioAttributes.usage }.distinct()
             val interrupts = usages.filter { it !in NOT_INTERRUPTIONS }
+            // [lastNotableAudio] is still what sounded until now, so this sees the end of its sound too.
+            if (AudioAttributes.USAGE_ASSISTANT in usages || usageName(AudioAttributes.USAGE_ASSISTANT) in lastNotableAudio)
+                lastAssistantAt = SystemClock.elapsedRealtime()
             if (interrupts.isNotEmpty()) {
                 lastInterruption = interrupts.joinToString { usageName(it) }
                 lastInterruptionAt = SystemClock.elapsedRealtime()

@@ -188,7 +188,8 @@ engine runs or the car moves, and the car faces the way it holds while driving, 
 dashes (3 m line, 9 m gap) slide past at your real speed (1 model unit = 3.95 m), and it all fades out away
 from the car. The engine running makes the body tremble very slightly, a little more as it revs. Open doors get
 an amber glow on the door itself with "Driver's door open" next to it; a door on the side you can't see is
-named on the roof. No continuous motion with the app's or the phone's animations off.
+named on the roof. The road, the camera and their fades move on every frame unless the app's own Animations switch is off; the
+engine's trembling and other decoration also stop with the phone's "remove animations".
 
 **Diagnostics** (home grid, and a button on Car data): health checks on demand through the OBD adapter,
 read-only like everything else (the ReadOnly allow-list is unchanged; mode 06 questions were already on it).

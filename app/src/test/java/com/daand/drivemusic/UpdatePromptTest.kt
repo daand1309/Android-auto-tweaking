@@ -29,6 +29,19 @@ class UpdatePromptTest {
         assertNull(UpdatePrompt.question)
     }
 
+    /** Drive of 20 Dec 2026: No tapped after 1.3 s, and the question was read out for another 5 s with the music paused. */
+    @Test fun tappingCutsTheQuestionShortAndStillCounts() {
+        UpdatePrompt.open(ctx, "News", "I do apologise, sir, but there is an update. Shall I go ahead?")
+        assertEquals(false, UpdatePrompt.answered)
+        var got: Boolean? = null
+        Greeter(ctx).speak("I do apologise, sir, but there is an update. Shall I go ahead?", dutch = false) { UpdatePrompt.awaitAnswer(ctx) { got = it } }
+        UpdatePrompt.answer(ctx, true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(false, Voice.speaking)
+        assertEquals(true, UpdatePrompt.answered)
+        assertEquals(true, got)
+    }
+
     @Test fun greenAfterTheQuestion() {
         UpdatePrompt.open(ctx, "News", "q")
         var got: Boolean? = null

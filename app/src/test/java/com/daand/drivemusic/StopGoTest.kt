@@ -39,15 +39,6 @@ class StopGoTest {
         assertFalse("not a problem in the log viewer", LogFilter.isProblem(line))
     }
 
-    @Test fun lightsOnExplainAStopButNeverMakeItAStall() {
-        val w = StopGo.Watch()
-        w.feed(s(0, 900, 0)); w.feed(s(300, 2000, 50)); w.feed(s(400, 850, 0), lightsOn = true)
-        val line = w.feed(s(410, 850, 0), lightsOn = true)!!
-        assertTrue(line, line.contains("blocked by the lights being on"))
-        assertEquals("STOPGO: engine auto-stopped (stop 1 this drive, with the lights on)", w.feed(s(412, 0, 0), lightsOn = true))
-        assertEquals("STOPGO: this drive 1 auto stop, engine kept running at 1 stop (lights on 1x)", w.summary())
-    }
-
     @Test fun anAutoStopIsCountedAndTheRestartTimed() {
         val w = StopGo.Watch()
         w.feed(s(0, 900, 0)); w.feed(s(300, 2000, 50)); w.feed(s(400, 850, 0))

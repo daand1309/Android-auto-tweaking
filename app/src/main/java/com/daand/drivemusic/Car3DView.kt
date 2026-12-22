@@ -1,6 +1,5 @@
 package com.daand.drivemusic
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -33,7 +32,7 @@ open class Car3DView(context: Context) : CarStage(context) {
     /** Where the car is turned to, in frames (for handing the car from one screen to the next). */
     var position: Float
         get() = pos
-        set(v) { fling?.cancel(); pos = v; invalidate() }
+        set(v) { stopFling(); pos = v; invalidate() }
     /** Room kept free below the car, as a share of the view's height (Drive Mode: the road in front of it). */
     var bottomRoom = 0f
         set(v) { field = v; invalidate() }
@@ -80,7 +79,9 @@ open class Car3DView(context: Context) : CarStage(context) {
     private var downPos = 0f
     private var dragging = false
     private var velocity: VelocityTracker? = null
-    private var fling: ValueAnimator? = null
+    /** The turn going on by itself, on the app's own clock ([Motion]): Android's animators jump to the end with the phone's animations off. */
+    private var fling: Motion.Handle? = null
+    private fun stopFling() { fling?.cancel(); fling = null }
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val dst = RectF()
@@ -166,7 +167,7 @@ open class Car3DView(context: Context) : CarStage(context) {
             MotionEvent.ACTION_POINTER_DOWN -> { multi = true; dragging = false }
             MotionEvent.ACTION_DOWN -> {
                 touching = true; multi = false
-                fling?.cancel(); downX = e.x; downPos = pos; dragging = false
+                stopFling(); downX = e.x; downPos = pos; dragging = false
                 velocity?.recycle(); velocity = VelocityTracker.obtain().also { it.addMovement(e) }
             }
             MotionEvent.ACTION_MOVE -> {
@@ -203,20 +204,17 @@ open class Car3DView(context: Context) : CarStage(context) {
         val d = Car3D.shortestTurn(pos, frame, n)
         if (Math.abs(d) < 0.5f) return
         // Never against your finger: not while dragging or turning, nor in the seconds after a touch.
-        if (fling?.isRunning == true || dragging || System.currentTimeMillis() - touchedAt < GLIDE_AFTER_TOUCH_MS) return
+        if (fling != null || dragging || System.currentTimeMillis() - touchedAt < GLIDE_AFTER_TOUCH_MS) return
         spinBy(d, durationMs)
     }
 
     protected fun spinBy(frames: Float, durationMs: Long = 900L) {
-        fling?.cancel()
-        if (!Motion.enabled) { pos += frames; invalidate(); return }
+        stopFling()
+        if (!Motion.enabled || durationMs <= 0L) { pos += frames; invalidate(); return }
         val from = pos
-        fling = ValueAnimator.ofFloat(0f, frames).apply {
-            duration = durationMs
-            interpolator = if (durationMs > 900L) android.view.animation.AccelerateDecelerateInterpolator() else DecelerateInterpolator(1.6f)
-            addUpdateListener { pos = from + it.animatedValue as Float; invalidate() }
-            start()
-        }
+        fling = Motion.play(durationMs,
+            interp = if (durationMs > 900L) android.view.animation.AccelerateDecelerateInterpolator() else DecelerateInterpolator(1.6f),
+            update = { pos = from + frames * it; invalidate() }, end = { fling = null })
     }
 
     /**
@@ -229,7 +227,7 @@ open class Car3DView(context: Context) : CarStage(context) {
     private var attachedAt = 0L
     // Not with the phone's "remove animations" on either: endless motion is what that setting asks to stop
     // (and a view redrawing 60 times a second never lets the emulator tests see the screen settle).
-    private fun spinWanted(now: Long) = autoSpin && Motion.enabled && android.animation.ValueAnimator.areAnimatorsEnabled() && fling?.isRunning != true && !dragging && isShown &&
+    private fun spinWanted(now: Long) = autoSpin && Motion.enabled && android.animation.ValueAnimator.areAnimatorsEnabled() && fling == null && !dragging && isShown &&
         System.currentTimeMillis() - touchedAt > Car3D.AUTO_PAUSE_MS && now - attachedAt >= Car3D.AUTO_START_MS
 
     private val spinTick = object : Runnable {
@@ -249,7 +247,7 @@ open class Car3DView(context: Context) : CarStage(context) {
         lastSpinAt = 0L; postDelayed(spinTick, 250L)
     }
     override fun onDetachedFromWindow() {
-        removeCallbacks(spinTick); fling?.cancel()
+        removeCallbacks(spinTick); stopFling()
         // Not straight away: the home screen re-adds the same car on every redraw, and dropping the frames
         // then would make the next draw decode one on the main thread. Off screen for a while: free them.
         evictLater.removeCallbacksAndMessages(null)

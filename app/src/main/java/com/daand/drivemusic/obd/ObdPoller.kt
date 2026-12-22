@@ -316,7 +316,7 @@ object ObdPoller {
                 }
             }
             trip.add(snap)
-            stopGo.feed(snap, lightsOn = CarState.body()?.let { it.sideLights == true || it.dipped } == true)?.let { DriveLog.log(it) }
+            stopGo.feed(snap)?.let { DriveLog.log(it) }
             // Fuel per drive mode (what does Eco really save?).
             if (answered) {
                 val lph = snap.litresPerHour; val kmh = snap.speedKmh

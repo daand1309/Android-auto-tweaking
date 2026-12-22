@@ -85,7 +85,8 @@ class LampsLayer(v: DriveCar3DView) : SceneLayer(v) {
             postInvalidateDelayed(350 - now % 350)
         }
         // The road moving, the engine trembling, the road fading in or out: draw again next frame.
-        if (moving() && ((v.roadShown > 0f && v.speedKmh > 0) || (v.powered && v.rpm != null) || (v.roadShown > 0f && v.roadShown < 1f) ||
+        if (moving() && v.powered && v.rpm != null) settling = true
+        if (flowing() && ((v.roadShown > 0f && v.speedKmh > 0) || (v.roadShown > 0f && v.roadShown < 1f) ||
                 (v.parkShown > 0f && v.parkShown < 1f) || (v.speedKmh > 0 && v.bayOffset in 0f..DriveCar.BAY_FADE - 0.001f))) settling = true
         return settling
     }

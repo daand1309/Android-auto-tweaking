@@ -45,8 +45,9 @@ and Intense: https://www.autozine.nl/mitsubishi/asx-2010-2021/nieuws/mitsubishi-
   xenon, 17" wheels. Computer 600 is therefore the immobiliser alone.
 - **Factory numbers:** 86 kW / 117 hp, 154 Nm at 4000 rpm, 5 gears, front-wheel drive, 5.9 L/100 km, 135 g/km CO2, 0-100 in
   11.4 s, 183 km/h. Tank **63 L** (Autozine, Parkers and auto-data agree; the app assumed 60).
-- **Stop & Go and the lights:** the manual's auto stop test wants the lamps off. Whether they really block it on this car isn't known:
-  since 22 Dec 2026 the drive log says at each stop whether the lights were on ("STOPGO: ... with the lights on" settles it).
+- **Stop & Go and the lights:** the manual's auto stop test wants the lamps off, but they don't seem to block it on the road: the car
+  auto-stopped at 19:14 on 20 Dec 2026, well after dark, 16 min after the greeting (the log doesn't record the lamps themselves). The same drive's stop at 19:31
+  and the one of 22 Dec 12:24 (engine 64 °C, battery 12.23 V) stay unexplained: battery, heater/demister or clutch.
 
 Reference photos are of an identical car (not stored in the project;
 the number plate is never stored or shown).

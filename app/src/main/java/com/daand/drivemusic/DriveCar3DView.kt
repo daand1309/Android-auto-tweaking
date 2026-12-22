@@ -165,7 +165,14 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         else super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    /** Continuous motion is allowed: the app's own setting and the phone's "remove animations". */
+    /**
+     * What tells where the car is - the road under it, the camera, their fades - moves on every frame unless the app's own
+     * switch is off. Not stopped by the phone's "remove animations": the owner has that on, and the scene then stood still
+     * between readings (11-13 fps; 59 with a finger on the car, which makes the phone redraw).
+     */
+    internal fun flowing() = Motion.enabled
+
+    /** Endless decoration (the engine trembling, chevrons, easter eggs): the phone's "remove animations" stops that too. */
     internal fun moving() = Motion.enabled && android.animation.ValueAnimator.areAnimatorsEnabled()
 
     override fun carShake(): Float =
@@ -211,7 +218,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         // Zoom out behind the car while driving, back in when parked (eased; drawn from the next frame on).
         val zoomWant = if (chasing && showRoad) DriveCar.CHASE_ZOOM else 1f
         if (zoom != zoomWant) {
-            zoom = if (moving()) (zoom + (zoomWant - zoom) * fk(0.04f)).let { if (Math.abs(it - zoomWant) < 0.003f) zoomWant else it } else zoomWant
+            zoom = if (flowing()) (zoom + (zoomWant - zoom) * fk(0.04f)).let { if (Math.abs(it - zoomWant) < 0.003f) zoomWant else it } else zoomWant
             postInvalidateOnAnimation()
         }
         if (easePinch(fk(0.12f), roadNow?.fromMap == true)) postInvalidateOnAnimation()
@@ -222,24 +229,23 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             val n = frameCount
             val frame = Car3D.frameAt(pos, n)
             val want = if (powered && (rpm != null || speedKmh > 0)) 1f else 0f
-            roadShown = if (moving()) (roadShown + (want - roadShown) * fk(0.08f)).let { if (Math.abs(it - want) < 0.01f) want else it } else want
+            roadShown = if (flowing()) (roadShown + (want - roadShown) * fk(0.08f)).let { if (Math.abs(it - want) < 0.01f) want else it } else want
             val parkWant = if (powered) 1f else 0f
-            parkShown = if (moving()) (parkShown + (parkWant - parkShown) * fk(0.08f)).let { if (Math.abs(it - parkWant) < 0.01f) parkWant else it } else parkWant
+            parkShown = if (flowing()) (parkShown + (parkWant - parkShown) * fk(0.08f)).let { if (Math.abs(it - parkWant) < 0.01f) parkWant else it } else parkWant
             val off = bayOffset.coerceAtLeast(0f)
             // The speed comes every second or so: the road speeds up and slows down smoothly in between.
-            speedShown = if (moving()) speedShown + (speedKmh - speedShown) * fk(0.06f) else speedKmh.toFloat()
-            if (speedKmh > 0 && off < DriveCar.BAY_FADE) bayOffset = if (moving()) off + DriveCar.roadMove(speedShown, dt) else DriveCar.BAY_FADE
+            speedShown = if (flowing()) speedShown + (speedKmh - speedShown) * fk(0.06f) else speedKmh.toFloat()
+            if (speedKmh > 0 && off < DriveCar.BAY_FADE) bayOffset = if (flowing()) off + DriveCar.roadMove(speedShown, dt) else DriveCar.BAY_FADE
             val bay = DriveCar.bayAlpha(bayOffset.coerceAtLeast(0f)) * parkShown
             if (roadShown > 0f) {
-                if (moving()) travelled += DriveCar.roadMove(speedShown, dt)
+                if (flowing()) travelled += DriveCar.roadMove(speedShown, dt)
                 if (Math.abs(speedShown - speedKmh) > 0.2f) postInvalidateOnAnimation()
                 // Driving: a frame on every screen refresh. Without this the scene drew only when an OBD reading or an ease
                 // asked for it - 28-45 frames a second on the phone's own log (19 Dec 2026), the road stepping forward at
-                // the reading rate. Stops by itself when the car does (and with "remove animations").
-                if (moving() && isShown && (speedKmh > 0 || speedShown > 0.5f)) {
+                // the reading rate. Stops by itself when the car does.
+                if (flowing() && isShown && (speedKmh > 0 || speedShown > 0.5f)) {
                     postInvalidateOnAnimation()
-                    // Android 17 lowered the frame rate of an app that redraws without a touch (19 Dec 2026 demo log: 59 fps with a
-                    // finger on the car, 11 fps let go, 2 ms of drawing per frame): ask for 60 outright.
+                    // The same wish as the window's (DriveModeActivity.sixtyHz), for this view.
                     if (android.os.Build.VERSION.SDK_INT >= 35 && requestedFrameRate != 60f) requestedFrameRate = 60f
                     if (com.daand.drivemusic.drive.DemoDrive.active && !ticking) { ticking = true; android.view.Choreographer.getInstance().postFrameCallback(tick) }
                 }

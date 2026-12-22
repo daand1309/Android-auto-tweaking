@@ -1319,7 +1319,7 @@ object WelcomeAnnouncer {
                         UpdatePrompt.open(ctx, if (p.greetingDutch) "Weer" else "Weather", q)
                         val asker = Greeter(ctx)
                         asker.speak(q, p.greetingDutch, pauseOthers = true) {
-                            if (asker.cutShort) { UpdatePrompt.cancel(ctx); Briefing.end(ctx, shownToken); then(); return@speak }
+                            if (asker.cutShort && !UpdatePrompt.answered) { UpdatePrompt.cancel(ctx); Briefing.end(ctx, shownToken); then(); return@speak }
                             main.post {
                                 // The music starts now - it doesn't wait for your answer (an unanswered
                                 // question used to mean 10 s of silence). Yes: the forecast is said over

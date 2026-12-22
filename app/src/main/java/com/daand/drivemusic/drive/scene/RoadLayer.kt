@@ -103,7 +103,7 @@ class RoadLayer(v: DriveCar3DView) : SceneLayer(v) {
         // roads, markings, car parks, buildings) comes straight from the map, so easing the route alone put it beside
         // its own street - a ghost road, over 2 m off in 11% of the demo's frames, up to 12.7 m (9 Dec 2026). The
         // map's picture is already smooth (the glide between fixes); only the gyro's guess, off the map, is eased.
-        val centre = if (eased == null || !moving() || r?.fromMap == true) target.copyOf()
+        val centre = if (eased == null || !flowing() || r?.fromMap == true) target.copyOf()
             else com.daand.drivemusic.drive.RoadShape.ease(eased, target, share)
         easedCentre = centre
         val lay = r?.layout ?: com.daand.drivemusic.drive.RoadLayout.TWO_WAY

@@ -198,6 +198,12 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   2% of fixes (Leiden 14% to 4%) and the drawn position hangs back 0.2-0.5 m instead of 1.3 m. `planRing(drivenDeg)`: past the exit
   straight on the next one is planned, not a whole lap back to it. Open for stage 4: the match can sit on a parallel road for a
   few seconds with 9-11 m of GPS error (Willem de Zwijgerlaan).
+- **Why the scene was 11-13 fps let go, 59 held (found 22 Dec 2026)**: `DriveCar3DView.moving()` is false with the phone's "remove
+  animations" on, and the draw-every-frame loop hung on it; a finger on the car made the phone redraw. Three earlier fixes (60 Hz,
+  `requestedFrameRate`, a frame on every refresh) could not work. Now `flowing()` (only the app's own switch) drives the road, camera
+  and fades, `moving()` only decoration; the camera swing runs on `Motion` (`RoadFlowsTest`). The CI emulator has animations off
+  too, so every bench number up to 1.522 has the same fault. "Drive Mode: opened - the phone's animations are off" says so in the log.
+- After the Assistant's last sound the app waits 10 s before pressing play (`ASSISTANT_QUIET_MS`); a tapped answer cuts the question short.
 - Logic fixes in 1.517: outside temperature = the weather service unless the car's sensor is lower (it read 13-31 °C this
   December, so the icy warning stayed silent); no "ready to start" with revs unknown; the bounce replay waits for voices;
   no lift-off for a bend while accelerating hard.

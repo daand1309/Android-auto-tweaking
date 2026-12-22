@@ -17,6 +17,7 @@ abstract class SceneLayer(protected val v: DriveCar3DView) {
     protected val context: android.content.Context get() = v.context
     protected val kit: SceneKit get() = v.kit
     protected fun moving(): Boolean = v.moving()
+    protected fun flowing(): Boolean = v.flowing()
     protected fun fk(share: Float): Float = v.fk(share)
     protected fun invalidate() = v.invalidate()
     protected fun postInvalidateOnAnimation() = v.postInvalidateOnAnimation()
