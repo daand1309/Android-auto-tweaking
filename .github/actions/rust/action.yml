@@ -12,5 +12,6 @@ runs:
         key: rust-android-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', '.github/actions/rust/action.yml') }}
     - shell: bash
       run: |
+        set +o pipefail   # `yes` always ends with a broken pipe; sdkmanager's own result still counts
         yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
         command -v cargo-ndk || cargo install cargo-ndk --locked --version 4.1.2
