@@ -3,6 +3,7 @@
 //! `ahead` and `marks` make the picture of it, `tracker` keeps it all going from fix to fix and `wire` hands it to Kotlin.
 
 mod ahead;
+pub mod brain;
 pub mod car;
 mod events;
 mod geo;

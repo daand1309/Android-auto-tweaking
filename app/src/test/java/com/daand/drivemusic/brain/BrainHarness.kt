@@ -3,6 +3,7 @@ package com.daand.drivemusic.brain
 import com.daand.drivemusic.brain.DriveBrain.Command
 import com.daand.drivemusic.brain.DriveBrain.Event
 import com.daand.drivemusic.brain.DriveBrain.Tm
+import org.junit.Assert.assertEquals
 
 /** What the fake car, phone and music app look like. Tests change these between events. */
 class FakeWorld : DriveBrain.World {
@@ -72,7 +73,13 @@ class FakeWorld : DriveBrain.World {
  * [log] is every DriveLog line in order; [cmds] every other command, in order.
  */
 class Harness(val w: FakeWorld = FakeWorld()) {
-    val brain = DriveBrain(w)
+    companion object {
+        init { System.load(System.getProperty("bijrijder.library")!!) }
+    }
+
+    /** Every test here also holds the brain in Rust against Kotlin's. */
+    private val compared = BrainCompared(w)
+    val brain = compared.brain
     var now = 100_000L
     val log = ArrayList<String>()
     val cmds = ArrayList<Command>()
@@ -81,7 +88,9 @@ class Harness(val w: FakeWorld = FakeWorld()) {
     private var seq = 0
 
     fun send(e: Event) {
-        for (c in brain.on(e, now)) run(c)
+        val commands = compared.on(e, now)
+        assertEquals("ENGINE: brain compared, 1 events, 0 differ", compared.line())
+        for (c in commands) run(c)
     }
 
     private fun run(c: Command) {

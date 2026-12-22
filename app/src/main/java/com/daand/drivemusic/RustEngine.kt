@@ -59,4 +59,7 @@ object RustEngine {
     @JvmStatic external fun gearsFree(gears: Long)
     @JvmStatic external fun gearsAdvise(gears: Long, question: ByteArray): ByteArray
     @JvmStatic external fun bodyDecode(blocks: ByteArray): ByteArray
+
+    // The drive's brain (brain/RustBrain, rust/engine/src/brain): [state] and [event] in, the commands and the new state out.
+    @JvmStatic external fun brainOn(world: com.daand.drivemusic.brain.RustBrain, state: ByteArray, event: ByteArray): ByteArray
 }

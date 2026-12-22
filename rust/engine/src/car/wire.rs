@@ -10,41 +10,41 @@ use super::trip::Trip;
 use crate::events::Slow;
 use crate::wire::Out;
 
-struct In<'a>(&'a [u8]);
+pub(crate) struct In<'a>(pub(crate) &'a [u8]);
 
 impl In<'_> {
     /// (Kotlin wrote it: too short is a mistake in this app, which the panic takes there.)
-    fn bytes<const N: usize>(&mut self) -> [u8; N] {
+    pub(crate) fn bytes<const N: usize>(&mut self) -> [u8; N] {
         let (now, rest) = self.0.split_first_chunk().expect("a question cut short");
         self.0 = rest;
         *now
     }
-    fn yes(&mut self) -> bool {
+    pub(crate) fn yes(&mut self) -> bool {
         self.bytes::<1>()[0] != 0
     }
-    fn int(&mut self) -> i32 {
+    pub(crate) fn int(&mut self) -> i32 {
         i32::from_le_bytes(self.bytes())
     }
-    fn long(&mut self) -> i64 {
+    pub(crate) fn long(&mut self) -> i64 {
         i64::from_le_bytes(self.bytes())
     }
-    fn double(&mut self) -> f64 {
+    pub(crate) fn double(&mut self) -> f64 {
         f64::from_le_bytes(self.bytes())
     }
-    fn known(&mut self) -> Option<f64> {
+    pub(crate) fn known(&mut self) -> Option<f64> {
         Some(self.double()).filter(|v| !v.is_nan())
     }
-    fn text(&mut self) -> String {
+    pub(crate) fn text(&mut self) -> String {
         let bytes = self.all(|q| q.bytes::<1>()[0]);
         String::from_utf8_lossy(&bytes).into_owned()
     }
-    fn all<T>(&mut self, mut each: impl FnMut(&mut Self) -> T) -> Vec<T> {
+    pub(crate) fn all<T>(&mut self, mut each: impl FnMut(&mut Self) -> T) -> Vec<T> {
         (0..self.int()).map(|_| each(self)).collect()
     }
-    fn list(&mut self) -> Vec<String> {
+    pub(crate) fn list(&mut self) -> Vec<String> {
         self.all(Self::text)
     }
-    fn reading(&mut self) -> Reading {
+    pub(crate) fn reading(&mut self) -> Reading {
         let mut n = [None; 14];
         let at = self.long();
         n.fill_with(|| self.known());

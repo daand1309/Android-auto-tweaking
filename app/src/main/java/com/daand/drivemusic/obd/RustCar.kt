@@ -89,7 +89,7 @@ class RustCar(engineLitres: Double) : AutoCloseable {
         override fun close() { RustEngine.gearsFree(advisor); advisor = 0 }
     }
 
-    private class Out {
+    internal class Out {
         private val to = java.io.ByteArrayOutputStream()
         private val b = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
         private fun put(n: Int) { to.write(b.array(), 0, n); b.clear() }
@@ -116,6 +116,8 @@ class RustCar(engineLitres: Double) : AutoCloseable {
         private val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         fun yes() = b.get() != 0.toByte()
         fun int() = b.getInt()
+        fun long() = b.getLong()
+        fun rest() = ByteArray(b.remaining()).also { b.get(it) }
         fun double() = b.getDouble()
         fun known(): Double? = double().takeIf { !it.isNaN() }
         fun whole(): Int? = known()?.toInt()

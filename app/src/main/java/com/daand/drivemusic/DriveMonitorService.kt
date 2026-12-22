@@ -27,6 +27,7 @@ import android.view.KeyEvent
 import androidx.car.app.connection.CarConnection
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
+import com.daand.drivemusic.brain.BrainCompared
 import com.daand.drivemusic.brain.DriveBrain
 import com.daand.drivemusic.brain.DriveBrain.Command
 import com.daand.drivemusic.brain.DriveBrain.Event
@@ -98,7 +99,7 @@ class DriveMonitorService : NotificationListenerService() {
     private lateinit var listenerComponent: ComponentName
 
     private var carConnection: CarConnection? = null
-    private val brain = DriveBrain(object : DriveBrain.World {
+    private val world = object : DriveBrain.World {
         override val autoOpenDriveMode get() = prefs.autoOpenDriveMode
         override val autoStart get() = prefs.autoStart
         override val greetingEnabled get() = prefs.greetingEnabled
@@ -137,7 +138,10 @@ class DriveMonitorService : NotificationListenerService() {
         override fun diagnose(suppressed: Boolean) = this@DriveMonitorService.diagnose(suppressed)
         override fun voiceSpeaking() = Voice.speaking
         override fun silenceUnexplained() = MusicStatus.unexplainedSilence(musicFacts())
-    })
+    }
+    /** The brain in Rust beside the one that is used; null without the library. */
+    private val compared = if (RustEngine.version == null) null else BrainCompared(world)
+    private val brain = compared?.brain ?: DriveBrain(world)
 
     // The drive's state lives in the brain (brain/DriveBrain.kt); these are the same fields, still read here by the
     // parts of the service that have not moved yet.
@@ -362,7 +366,8 @@ class DriveMonitorService : NotificationListenerService() {
 
     /** Hands an event to the brain and does what it says, in order. */
     private fun dispatch(event: Event) {
-        for (c in brain.on(event, SystemClock.elapsedRealtime())) execute(c)
+        val now = SystemClock.elapsedRealtime()
+        for (c in compared?.on(event, now) ?: brain.on(event, now)) execute(c)
     }
 
     private fun execute(c: Command) {
@@ -467,6 +472,7 @@ class DriveMonitorService : NotificationListenerService() {
         prefs.lastDriveEndAt = System.currentTimeMillis()
         prefs.adapterWhileParked = com.daand.drivemusic.obd.BatteryLog.ADAPTER_UNKNOWN
         com.daand.drivemusic.obd.ObdManager.stop()
+        compared?.line()?.let { DriveLog.log(it) }
         if (com.daand.drivemusic.obd.AdapterReminder.shouldRemind(prefs.obdUnplugReminder, adapterUsed))
             com.daand.drivemusic.obd.AdapterReminder.post(this)
     }
