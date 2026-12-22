@@ -436,6 +436,7 @@ pub trait World {
 pub struct Brain {
     pub car_connected: bool,
     pub connect_gen: i32,
+    pub drive_gen: i32,
     pub first_car_event: bool,
     pub car_connected_at: i64,
     pub holding_since: i64,
@@ -453,16 +454,13 @@ pub struct Brain {
     pub announce_song_after_start: bool,
     pub suppress_pause_until: i64,
     pub last_started_at: i64,
-    pub bounce_retried: bool,
     pub first_start_at: i64,
     pub quick_restarts: i32,
-    pub bounce_retry_pending: bool,
     pub pauses_this_drive: i32,
     pub resumes_this_drive: i32,
     pub brief_interruptions: i32,
     pub last_pause_clue: String,
     pub unexplained_pause_at: i64,
-    pub last_auto_resume_at: i64,
     pub user_paused_via_ui: bool,
     pub resume_this_drive: Option<bool>,
     pub resume_times: VecDeque<i64>,
@@ -494,6 +492,7 @@ impl Default for Brain {
         Brain {
             car_connected: false,
             connect_gen: 0,
+            drive_gen: 0,
             first_car_event: true,
             car_connected_at: 0,
             holding_since: 0,
@@ -511,16 +510,13 @@ impl Default for Brain {
             announce_song_after_start: false,
             suppress_pause_until: 0,
             last_started_at: 0,
-            bounce_retried: false,
             first_start_at: 0,
             quick_restarts: 0,
-            bounce_retry_pending: false,
             pauses_this_drive: 0,
             resumes_this_drive: 0,
             brief_interruptions: 0,
             last_pause_clue: String::new(),
             unexplained_pause_at: 0,
-            last_auto_resume_at: 0,
             user_paused_via_ui: false,
             resume_this_drive: None,
             resume_times: VecDeque::new(),
@@ -693,7 +689,7 @@ impl Brain {
             Tm::HoldCheck => self.hold_check(w)?,
             Tm::CarCheck => self.car_check(),
             Tm::HeldPlay => {
-                if self.car_connected {
+                if self.car_connected && !self.user_paused_via_ui {
                     self.emit(Command::PlayMusicController);
                     self.log("Music resumed after Android Auto came back");
                 }
@@ -706,7 +702,7 @@ impl Brain {
                 }
             }
             Tm::HeldStart => {
-                if self.car_connected {
+                if self.car_connected && !self.user_paused_via_ui {
                     self.start_music(w, "Android Auto came back", 0, true)?;
                 }
             }
@@ -836,6 +832,7 @@ impl Brain {
         self.watch_gave_up_told = false;
         self.after(Tm::MusicWatch, WATCH_EVERY_MS);
         self.car_connected_at = self.now;
+        self.drive_gen = generation;
         self.drive_ended = false;
         self.drive_mode_shown = false;
         self.drive_mode_retries = 0;
@@ -855,7 +852,6 @@ impl Brain {
         self.resume_this_drive = None;
         self.first_start_at = 0;
         self.quick_restarts = 0;
-        self.last_auto_resume_at = 0;
         self.last_pause_clue = String::new();
         self.unexplained_pause_at = 0;
         self.user_paused_via_ui = false;
@@ -1473,16 +1469,9 @@ impl Brain {
             // Finish the start routine the moment music plays, so it can never
             // "fight" a pause that happens right after (pause handling deals with that).
             self.log("START: success - YouTube Music is playing");
-            // A fresh start gets one quick retry; the retry itself must not hand out another one,
-            // or something that keeps stopping the music (or you) would be fought forever.
             self.last_started_at = self.now;
             if self.first_start_at == 0 {
                 self.first_start_at = self.last_started_at;
-            }
-            if self.bounce_retry_pending {
-                self.bounce_retry_pending = false;
-            } else {
-                self.bounce_retried = false;
             }
             self.cancel_start();
             self.on_music_started();
@@ -1617,10 +1606,10 @@ impl Brain {
                 self.quick_restarts,
                 w.start_bounce_ms()?,
             )
+            // (without auto-resume it is the stop just below)
+            && self.auto_resume_now(w)?
         {
             self.quick_restarts += 1;
-            self.bounce_retried = true;
-            self.bounce_retry_pending = true;
             self.log(format!(
                 "Music stopped right after starting - pressing play again in 1.5s (not counted, {} of {MAX_QUICK_RESTARTS})",
                 self.quick_restarts
@@ -1795,7 +1784,6 @@ impl Brain {
             return Ok(());
         }
         self.resume_times.push_back(self.now);
-        self.last_auto_resume_at = self.now;
         self.resumes_this_drive += 1;
         self.resume_pending = false;
         self.log("RESUME: auto-resuming YouTube Music");
@@ -1813,7 +1801,7 @@ impl Brain {
         generation: i32,
         attempt: i32,
     ) -> Ask<()> {
-        if generation != self.connect_gen {
+        if generation < self.drive_gen {
             return Ok(());
         }
         let retry = Tm::AlertRetry {

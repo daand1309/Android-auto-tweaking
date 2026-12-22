@@ -142,14 +142,14 @@ class BrainCompared(world: DriveBrain.World) {
     companion object {
         /** Everything [DriveBrain] remembers, in the order it crosses to Rust (`read_state`). */
         internal val STATE: List<KProperty1<DriveBrain, Any?>> = listOf(
-            DriveBrain::carConnected, DriveBrain::connectGen, DriveBrain::firstCarEvent, DriveBrain::carConnectedAt,
+            DriveBrain::carConnected, DriveBrain::connectGen, DriveBrain::driveGen, DriveBrain::firstCarEvent, DriveBrain::carConnectedAt,
             DriveBrain::holdingSince, DriveBrain::driveEnded, DriveBrain::reconnectedAt, DriveBrain::pausedAtDrop,
             DriveBrain::musicStartedThisDrive, DriveBrain::carOffLogged, DriveBrain::carCheckSince, DriveBrain::driveModeOffered,
             DriveBrain::lastDriveModePostAt, DriveBrain::driveModeRetries, DriveBrain::driveModeOfferedAt, DriveBrain::driveModeShown,
-            DriveBrain::announceSongAfterStart, DriveBrain::suppressPauseUntil, DriveBrain::lastStartedAt, DriveBrain::bounceRetried,
-            DriveBrain::firstStartAt, DriveBrain::quickRestarts, DriveBrain::bounceRetryPending, DriveBrain::pausesThisDrive,
+            DriveBrain::announceSongAfterStart, DriveBrain::suppressPauseUntil, DriveBrain::lastStartedAt,
+            DriveBrain::firstStartAt, DriveBrain::quickRestarts, DriveBrain::pausesThisDrive,
             DriveBrain::resumesThisDrive, DriveBrain::briefInterruptions, DriveBrain::lastPauseClue, DriveBrain::unexplainedPauseAt,
-            DriveBrain::lastAutoResumeAt, DriveBrain::userPausedViaUi, DriveBrain::resumeThisDrive, DriveBrain::resumeTimes,
+            DriveBrain::userPausedViaUi, DriveBrain::resumeThisDrive, DriveBrain::resumeTimes,
             DriveBrain::selfRecoveredAt, DriveBrain::premiumHintGiven, DriveBrain::premiumResetTried, DriveBrain::lastPlayingAt,
             DriveBrain::lastStopAt, DriveBrain::lastStopState, DriveBrain::bounceTimes, DriveBrain::watchSilentLooks,
             DriveBrain::watchPlays, DriveBrain::watchGaveUpTold, DriveBrain::startActive, DriveBrain::pendingPause,

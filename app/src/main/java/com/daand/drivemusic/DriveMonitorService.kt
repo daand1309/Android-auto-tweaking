@@ -148,10 +148,8 @@ class DriveMonitorService : NotificationListenerService() {
     private var carConnected by brain::carConnected
     private var carConnectedAt by brain::carConnectedAt
     private var lastStartedAt by brain::lastStartedAt
-    private var bounceRetried by brain::bounceRetried
     private var firstStartAt by brain::firstStartAt
     private var quickRestarts by brain::quickRestarts
-    private var bounceRetryPending by brain::bounceRetryPending
     private var reconnectedAt by brain::reconnectedAt
 
     /** Re-read each time so changing the app in settings takes effect immediately. */
@@ -187,7 +185,6 @@ class DriveMonitorService : NotificationListenerService() {
     private var lastPauseClue by brain::lastPauseClue
     /** When the last pause with no clues was counted (0: none pending) - see [StartRules.selfRecovered]. */
     private var unexplainedPauseAt by brain::unexplainedPauseAt
-    private var lastAutoResumeAt by brain::lastAutoResumeAt
     /** This drive's own auto-resume choice (a button in the car): on, off, or null = follow the setting.
      *  Cleared when a drive starts. */
     var resumeThisDrive: Boolean? by brain::resumeThisDrive

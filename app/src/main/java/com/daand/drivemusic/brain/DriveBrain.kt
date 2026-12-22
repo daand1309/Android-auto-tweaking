@@ -231,6 +231,8 @@ class DriveBrain(private val w: World) {
 
     var carConnected = false
     var connectGen = 0
+    /** [connectGen] when this drive began: a drop and the way back within one drive count it up too. */
+    var driveGen = 0
     var firstCarEvent = true
     var carConnectedAt = 0L
     var holdingSince = 0L
@@ -251,16 +253,13 @@ class DriveBrain(private val w: World) {
     var suppressPauseUntil = 0L
 
     var lastStartedAt = 0L
-    var bounceRetried = false
     var firstStartAt = 0L
     var quickRestarts = 0
-    var bounceRetryPending = false
     var pausesThisDrive = 0
     var resumesThisDrive = 0
     var briefInterruptions = 0
     var lastPauseClue = ""
     var unexplainedPauseAt = 0L
-    var lastAutoResumeAt = 0L
     var userPausedViaUi = false
     var resumeThisDrive: Boolean? = null
     val resumeTimes = ArrayDeque<Long>()
@@ -352,13 +351,13 @@ class DriveBrain(private val w: World) {
             Tm.IgnitionCheck -> ignitionCheck()
             Tm.HoldCheck -> holdCheck()
             Tm.CarCheck -> carCheck()
-            Tm.HeldPlay -> if (carConnected) { emit(Command.PlayMusicController); log("Music resumed after Android Auto came back") }
+            Tm.HeldPlay -> if (carConnected && !userPausedViaUi) { emit(Command.PlayMusicController); log("Music resumed after Android Auto came back") }
             Tm.HeldRadio -> if (carConnected && !w.radioOn()) {
                 emit(Command.RadioWasOnOff)
                 log("START: the radio was on before Android Auto dropped - back on")
                 emit(Command.RadioPlayLast)
             }
-            Tm.HeldStart -> if (carConnected) startMusic("Android Auto came back")
+            Tm.HeldStart -> if (carConnected && !userPausedViaUi) startMusic("Android Auto came back")
             is Tm.Greet -> greet(t.gen, t.other)
             is Tm.StartAction -> startAction(t.gen, t.other)
             Tm.PendingPause -> {
@@ -422,6 +421,7 @@ class DriveBrain(private val w: World) {
         watchSilentLooks = 0; watchPlays.clear(); watchGaveUpTold = false
         after(Tm.MusicWatch, MusicStatus.WATCH_EVERY_MS)
         carConnectedAt = now
+        driveGen = gen
         driveEnded = false
         driveModeShown = false
         driveModeRetries = 0
@@ -436,7 +436,6 @@ class DriveBrain(private val w: World) {
         resumeTimes.clear()
         resumeThisDrive = null
         firstStartAt = 0L; quickRestarts = 0
-        lastAutoResumeAt = 0L
         lastPauseClue = ""
         unexplainedPauseAt = 0L
         userPausedViaUi = false
@@ -852,11 +851,8 @@ class DriveBrain(private val w: World) {
             // Finish the start routine the moment music plays, so it can never
             // "fight" a pause that happens right after (pause handling deals with that).
             log("START: success - YouTube Music is playing")
-            // A fresh start gets one quick retry; the retry itself must not hand out another one,
-            // or something that keeps stopping the music (or you) would be fought forever.
             lastStartedAt = now
             if (firstStartAt == 0L) firstStartAt = lastStartedAt
-            if (bounceRetryPending) bounceRetryPending = false else bounceRetried = false
             cancelStart()
             onMusicStarted()
         }
@@ -943,8 +939,9 @@ class DriveBrain(private val w: World) {
         // Seen twice on the ASX: the music stops ~1 s after the app started it (YouTube Music / Android
         // Auto settling). Press play again quickly, once per start - not a real pause.
         val nowMs = now
-        if (lastStartedAt > 0 && StartRules.quickRestart(nowMs - firstStartAt, nowMs - lastStartedAt, quickRestarts, w.startBounceMs)) {
-            quickRestarts++; bounceRetried = true; bounceRetryPending = true
+        if (lastStartedAt > 0 && StartRules.quickRestart(nowMs - firstStartAt, nowMs - lastStartedAt, quickRestarts, w.startBounceMs) &&
+            autoResumeNow()) {   // (without auto-resume it is the stop just below)
+            quickRestarts++
             log("Music stopped right after starting - pressing play again in 1.5s (not counted, $quickRestarts of ${StartRules.MAX_QUICK_RESTARTS})")
             scheduleResume(1_500L)
             return
@@ -1050,7 +1047,6 @@ class DriveBrain(private val w: World) {
             return
         }
         resumeTimes.addLast(now)
-        lastAutoResumeAt = now
         resumesThisDrive++
         resumePending = false
         log("RESUME: auto-resuming YouTube Music")
@@ -1064,7 +1060,7 @@ class DriveBrain(private val w: World) {
      * (overheating, check-engine light) retry every 15 s, others every 2 min, for a while.
      */
     private fun onAlert(alert: Any, gen: Int, attempt: Int) {
-        if (gen != connectGen) return
+        if (gen < driveGen) return
         if (!carConnected) {
             // Android Auto dropped out for a moment (restart / radio reboot): keep it until it's back.
             if (holdingSince > 0 && attempt < 40) after(Tm.AlertRetry(alert, gen, attempt + 1), 3_000L, replace = false)

@@ -284,6 +284,16 @@ class DriveBrainMusicTest {
         }
     }
 
+    /** The music was meant to be on: a stop YouTube Music makes by itself right after the start is undone, setting or not. */
+    @Test fun aStartBounceIsUndoneWithAutoResumeOffToo() {
+        val h = driving { startBounceMs = 6_000L; playBounceMs = 2_500L; autoResume = false }
+        h.send(Event.StartMusic("x"))
+        h.w.ytm = STOPPED
+        h.ytm(PLAYING)
+        h.advance(500); h.ytm(STOPPED); h.advance(4_000)
+        assertEquals(1, h.all<Command.PlayFreshAfterBounce>().size)
+    }
+
     @Test fun theStartSuccessEventClosesTheStartAndCountsTheFirstStart() {
         val h = driving()
         h.send(Event.StartMusic("x"))

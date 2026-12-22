@@ -70,10 +70,26 @@ class DriveBrainAlertsTest {
         h.car(false)
         h.alert()
         h.advance(6_000)
-        // the retry belongs to the old connection: connectGen moved on when Android Auto came back
         h.car(true)
         h.advance(3_000)
-        assertTrue(h.all<Command.SpeakAlert>().isEmpty())
+        assertEquals(1, h.all<Command.SpeakAlert>().size)
+    }
+
+    @Test fun anAlertWaitingForItsMomentSurvivesAShortDropButNotTheNextDrive() {
+        val h = driving { blocker = "a call"; urgent = true }
+        h.alert()
+        h.car(false); h.advance(3_000); h.car(true)
+        h.w.blocker = null
+        h.advance(15_000)
+        assertEquals("still the same drive", 1, h.all<Command.SpeakAlert>().size)
+
+        val next = driving { blocker = "a call"; urgent = true }
+        next.alert()
+        next.send(Event.IgnitionOff(600_000L))
+        next.w.blocker = null
+        next.car(false); next.car(true)
+        next.advance(60_000)
+        assertTrue("last drive's news", next.all<Command.SpeakAlert>().isEmpty())
     }
 
     @Test fun aTimelyAlertWaitsBehindTheGreetingEveryThreeSecondsThenSaysItOrGivesUp() {

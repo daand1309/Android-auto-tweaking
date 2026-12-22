@@ -118,6 +118,7 @@ fn read_state(q: &mut In) -> Brain {
     Brain {
         car_connected: q.yes(),
         connect_gen: q.int(),
+        drive_gen: q.int(),
         first_car_event: q.yes(),
         car_connected_at: q.long(),
         holding_since: q.long(),
@@ -135,16 +136,13 @@ fn read_state(q: &mut In) -> Brain {
         announce_song_after_start: q.yes(),
         suppress_pause_until: q.long(),
         last_started_at: q.long(),
-        bounce_retried: q.yes(),
         first_start_at: q.long(),
         quick_restarts: q.int(),
-        bounce_retry_pending: q.yes(),
         pauses_this_drive: q.int(),
         resumes_this_drive: q.int(),
         brief_interruptions: q.int(),
         last_pause_clue: q.text(),
         unexplained_pause_at: q.long(),
-        last_auto_resume_at: q.long(),
         user_paused_via_ui: q.yes(),
         resume_this_drive: q.maybe(In::yes),
         resume_times: q.times(),
@@ -174,6 +172,7 @@ fn read_state(q: &mut In) -> Brain {
 fn write_state(o: &mut Out, b: &Brain) {
     o.yes(b.car_connected);
     o.int(b.connect_gen);
+    o.int(b.drive_gen);
     o.yes(b.first_car_event);
     o.long(b.car_connected_at);
     o.long(b.holding_since);
@@ -191,16 +190,13 @@ fn write_state(o: &mut Out, b: &Brain) {
     o.yes(b.announce_song_after_start);
     o.long(b.suppress_pause_until);
     o.long(b.last_started_at);
-    o.yes(b.bounce_retried);
     o.long(b.first_start_at);
     o.int(b.quick_restarts);
-    o.yes(b.bounce_retry_pending);
     o.int(b.pauses_this_drive);
     o.int(b.resumes_this_drive);
     o.int(b.brief_interruptions);
     o.text(&b.last_pause_clue);
     o.long(b.unexplained_pause_at);
-    o.long(b.last_auto_resume_at);
     o.yes(b.user_paused_via_ui);
     o.maybe(b.resume_this_drive, Out::yes);
     o.times(&b.resume_times);

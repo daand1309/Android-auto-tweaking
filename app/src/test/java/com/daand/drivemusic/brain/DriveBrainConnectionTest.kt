@@ -242,6 +242,17 @@ class DriveBrainConnectionTest {
         assertTrue(h.logged("Music resumed after Android Auto came back"))
     }
 
+    @Test fun aPauseRightAfterTheReturnStaysAPause() {
+        for (started in listOf(true, false)) {   // the music that was on, and music that had yet to start
+            val h = harness { ytm = if (started) PLAYING else null; greetingEnabled = false; autoStart = true; startDelaySec = 60 }
+            h.car(true); h.car(false); h.car(true)
+            h.advance(1_000)
+            h.send(Event.UserPause)
+            h.advance(10_000)
+            assertTrue(h.all<Command.PlayMusicController>().isEmpty()); assertTrue(h.all<Command.BeginStart>().isEmpty())
+        }
+    }
+
     @Test fun musicThatStoppedItselfJustBeforeTheDropComesBackWithAndroidAuto() {
         val h = harness { ytm = PLAYING; greetingEnabled = false; autoStart = false }
         h.car(true); h.ytm(PLAYING)
