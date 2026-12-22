@@ -12,7 +12,7 @@ arc sweeps, headlights flash blue once. `MainActivity.holdForLaunchAnimation` ho
 `LogoArt`. **Drive Mode has no intro screen any more** (owner, 8 Dec 2026): it rises in (`DriveModeActivity.fadeIn`);
 `Prefs.showSplash` and the intro image/text settings are gone from the UI (pref kept for old settings files).
 
-A personal Android app for one owner, who drives a **2011 Mitsubishi ASX 1.6 MIVEC** (first-gen,
+A personal Android app for one owner, who drives a **2011 Mitsubishi ASX 1.6 MIVEC Intro Edition** (first-gen,
 titanium grey, manual, halogen headlights) with a **Vgate iCar Pro 2S** OBD adapter (ELM327; shows in Bluetooth as "Android-Vlink"), a
 **Samsung A57 on Android 17**. The owner is Dutch; the app speaks English and Dutch.
 
@@ -167,7 +167,7 @@ Computers that answer the app:
 - **Climate (688→511):** 18 blocks — outside/cabin temp, A/C, fan likely.
 - **Steering sensor (622→484):** 3 blocks — the live steering angle.
 - **Unnamed (6B0, 6E0, 758, 784, 794):** answer but not identified; 784 may be ABS, 794 power steering.
-- **Keyless/immobiliser (600→500):** 10 blocks; 17 refused "security access needed" — **off limits**.
+- **Immobiliser (600→500; the Intro Edition has no keyless entry):** 10 blocks; 17 refused "security access needed" — **off limits**.
 
 **Decoding outlook** (all read-only): on/off items (handbrake, A/C buttons, dash
 lamps) are near-certain via Teach — but Teach currently only reads the body computer; extend it to

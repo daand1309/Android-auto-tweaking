@@ -25,7 +25,7 @@ class AdapterLinkTest {
         private val pending = ArrayDeque<Pair<Long, Int>>()   // (ready at, byte)
         private val cmd = StringBuilder()
         val input = object : InputStream() {
-            override fun available(): Int = synchronized(pending) { pending.count { it.first <= System.currentTimeMillis() } }
+            override fun available(): Int = synchronized(pending) { if (pending.any { it.first <= System.currentTimeMillis() }) 1 else 0 }
             override fun read(): Int = synchronized(pending) {
                 val b = pending.firstOrNull { it.first <= System.currentTimeMillis() } ?: return -1
                 pending.remove(b); b.second

@@ -67,7 +67,7 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
 
         header("Your car")
         stepperLike("Fuel tank: ${Math.round(prefs.tankLitres)} L", "Change") {
-            host.askNumber("Fuel tank size (litres)", "The 2011 ASX has about 60 L", prefs.tankLitres) {
+            host.askNumber("Fuel tank size (litres)", "The 2011 ASX 1.6 has 63 L", prefs.tankLitres) {
                 // Empty or a typo: keep the old size rather than silently jumping to the minimum.
                 if (it >= 20 && it <= 150) prefs.tankLitres = it else host.toast("Enter a size between 20 and 150 litres")
             }

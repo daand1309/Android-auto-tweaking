@@ -22,7 +22,9 @@ object StopGo {
 
     enum class Block(val text: String) {
         COLD_OUTSIDE("below 0 °C outside"), COLD_ENGINE("engine below 60 °C"),
-        JUST_STARTED("started under 3 min ago"), NOT_DRIVEN("hasn't driven 5 km/h yet")
+        JUST_STARTED("started under 3 min ago"), NOT_DRIVEN("hasn't driven 5 km/h yet"),
+        /** The workshop manual asks for the lights off. Not in [blockers]: a stop with them on isn't a stall. */
+        LIGHTS("lights on")
     }
 
     /** What blocks Stop & Go right now, of what the app can read, with the reading. */
@@ -57,8 +59,8 @@ object StopGo {
         /** The longest standstill with the engine running, after the car first drove 5 km/h. */
         private var longestStopMs = 0L
 
-        /** A reading from the car; a log line when something happened. */
-        fun feed(s: CarSnapshot, outsideC: Int? = s.ambientC): String? {
+        /** A reading from the car; a log line when something happened. [lightsOn]: the body computer said so just now. */
+        fun feed(s: CarSnapshot, outsideC: Int? = s.ambientC, lightsOn: Boolean = false): String? {
             val rpm = s.rpm ?: return null           // no answer: ignition off or the adapter quiet
             val speed = s.speedKmh
             val running = rpm > 400
@@ -77,7 +79,8 @@ object StopGo {
                     if (!toldThisStop && reachedSpeed && s.at - stoppedSince >= STANDSTILL_MS) {
                         toldThisStop = true
                         keptRunning++
-                        val b = blockers(outsideC, s.coolantC, runS, reachedSpeed)
+                        val b = blockers(outsideC, s.coolantC, runS, reachedSpeed) +
+                            listOfNotNull((Block.LIGHTS to "the lights being on (the manual wants them off)").takeIf { lightsOn })
                         if (b.isEmpty()) unexplained++ else b.forEach { (k, _) -> why[k] = (why[k] ?: 0) + 1 }
                         line = "STOPGO: stopped ${(s.at - stoppedSince) / 1000} s, engine kept running - " +
                             if (b.isEmpty()) THE_REST else "blocked by " + b.joinToString(", ") { it.second }
@@ -88,7 +91,7 @@ object StopGo {
                 autoStopped = true; autoStopAt = s.at
                 toldThisStop = true   // this stop's outcome: it stopped
                 val clear = blockers(outsideC, s.coolantC, runS, reachedSpeed).isEmpty()
-                line = if (clear) { autoStops++; "STOPGO: engine auto-stopped (stop $autoStops this drive)" }
+                line = if (clear) { autoStops++; "STOPGO: engine auto-stopped (stop $autoStops this drive${if (lightsOn) ", with the lights on" else ""})" }
                     else { stalls++; "STOPGO: the engine stopped with the ignition on - a stall? (Stop & Go was blocked)" }
             }
             wasRunning = running

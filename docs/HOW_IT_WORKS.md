@@ -352,7 +352,7 @@ the car if there is one, and a few playful lines. The very first one says "Welco
 **Setting it up.** Plug the Vgate iCar Pro 2S into the OBD port (under the dashboard), ignition on,
 pair "Android-Vlink" in the phone's Bluetooth settings (PIN 1234). In the app: *Car data (OBD)* →
 switch it on → *Choose* the adapter → *Test connection*. Set the engine size (1.6 L), and under
-*Your car* the tank size (60 L) and fuel price for costs.
+*Your car* the tank size (63 L) and fuel price for costs.
 
 **Read-only.** The app only ever *asks* the car questions. It never clears fault codes or changes
 anything – that's enforced at the lowest level, before anything is sent.

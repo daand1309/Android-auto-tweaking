@@ -175,7 +175,7 @@ object Explorer {
         0x7E0 -> "engine"
         0x7E1 -> "gearbox"
         0x620, 0x504 -> "body computer ETACS, per Outlander PHEV"
-        0x600, 0x500 -> "keyless, per Outlander PHEV"
+        0x600, 0x500 -> "immobiliser (keyless on the Outlander PHEV)"
         0x622, 0x484 -> "steering angle, per Outlander PHEV"
         0x688, 0x511 -> "climate, per Outlander PHEV"
         else -> ""

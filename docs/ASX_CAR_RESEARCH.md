@@ -5,8 +5,8 @@ Working notes for Drive Music's car explorer and anything built on it. The car: 
 adapter: Vgate ELM327 v2.3 ("Android-Vlink"), CAN 11-bit 500 kbit/s (ISO 15765-4). Keep this file up to
 date: add what the explorer reports and what each value turned out to mean.
 
-**Status: nothing below is confirmed on the ASX yet.** Everything comes from sister models or forums. The
-first explorer report will tell which of it holds.
+**Status:** what is confirmed on this car is in the table "Confirmed on the ASX" and in "The car itself";
+everything else comes from sister models, manuals or forums.
 
 ## The family (which sister models' findings are likely to carry over)
 
@@ -35,7 +35,20 @@ first explorer report will tell which of it holds.
 ## The car itself (owner, Dec 2026)
 
 First-generation ASX (2010-2012 look), titanium grey, 16" 10-spoke alloys, front fog lights, roof spoiler, no
-roof rails, tow bar, halogen headlights. Reference photos are of an identical car (not stored in the project;
+roof rails, tow bar, halogen headlights. **Trim: Intro Edition** (owner, 22 Dec 2026), the launch version between Inform
+and Intense: https://www.autozine.nl/mitsubishi/asx-2010-2021/nieuws/mitsubishi-asx-nu-bij-de-dealer
+
+- **On it:** climate control (automatic), **rain and light sensor** (so AUTO lights and wipers exist: Teach steps
+  `lights_auto`, `auto_lamps`), multi colour display, leather steering wheel, 16" alloys; and as on every ASX then: 7
+  airbags, stability control (ASTC), ClearTec with Auto Stop & Go, electric power steering, LED tail lights.
+- **Not on it** (Intense only), so don't look for them: keyless entry and start button, parking sensors, glass roof,
+  xenon, 17" wheels. Computer 600 is therefore the immobiliser alone.
+- **Factory numbers:** 86 kW / 117 hp, 154 Nm at 4000 rpm, 5 gears, front-wheel drive, 5.9 L/100 km, 135 g/km CO2, 0-100 in
+  11.4 s, 183 km/h. Tank **63 L** (Autozine, Parkers and auto-data agree; the app assumed 60).
+- **Stop & Go and the lights:** the manual's auto stop test wants the lamps off. Whether they really block it on this car isn't known:
+  since 22 Dec 2026 the drive log says at each stop whether the lights were on ("STOPGO: ... with the lights on" settles it).
+
+Reference photos are of an identical car (not stored in the project;
 the number plate is never stored or shown).
 
 ## Rules we keep
@@ -367,7 +380,7 @@ Source: the 2013 Europe ASX service manual mirror at mitsubishi.automotive-manua
 | 7E0 -> 7E8 | standard OBD 01 xx | - | 35 supported values (already in the app) | live since Nov 2026 |
 | 620 -> 504 | 21 xx | 53 blocks (01-03, 22-26, 50-7F, B0-B6, C0, E0-EB) | body computer (ETACS): the place to look for doors, lights, pedals | explorer, 3 Dec 2026: most blocks, no session needed |
 | 6A0 -> 514 | 21 xx | 23 blocks (70, A1-EF) | probably the instrument cluster; 21AD / 21BF start with the same 3 bytes, which read low byte first look like the odometer in km (to check against the dash) | explorer, 3 Dec 2026 |
-| 600 -> 500 | 21 xx | 10 blocks; 17 refused with "security access needed" | keyless / immobiliser side: the refused ones are left alone, for good | explorer, 3 Dec 2026 |
+| 600 -> 500 | 21 xx | 10 blocks; 17 refused with "security access needed" | immobiliser (this car has no keyless entry): the refused ones are left alone, for good | explorer, 3 Dec 2026 |
 | 688 -> 511 | 21 xx | 18 blocks (10-23, 31-32, 60-61, 70-71, 80-82) | climate control | explorer, 3 Dec 2026 |
 | 622 -> 484 | 21 xx | 3 blocks | steering angle sensor | explorer, 3 Dec 2026 |
 | 6B0, 6E0, 758, 784, 794 | 21 xx | answered (see the report) | not named yet; 784 (KWP) may be ABS, 794 may be power steering | explorer, 3 Dec 2026 |

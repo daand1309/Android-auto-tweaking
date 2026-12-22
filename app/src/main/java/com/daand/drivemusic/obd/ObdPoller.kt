@@ -52,7 +52,7 @@ object ObdPoller {
     internal var lastDraftAt = 0L
     /** Typical L/100 from trip history (for the range), loaded at the start of the drive. */
     @Volatile var typicalPer100: Double? = null; internal set
-    @Volatile internal var tankLitres = 60.0
+    @Volatile internal var tankLitres = 63.0
     /** This connection's first fuel level was compared with where the last drive ended (fill-up check). */
     @Volatile internal var fuelChecked = false
     @Volatile internal var gearCoach = GearCoach()
@@ -316,7 +316,7 @@ object ObdPoller {
                 }
             }
             trip.add(snap)
-            stopGo.feed(snap)?.let { DriveLog.log(it) }
+            stopGo.feed(snap, lightsOn = CarState.body()?.let { it.sideLights == true || it.dipped } == true)?.let { DriveLog.log(it) }
             // Fuel per drive mode (what does Eco really save?).
             if (answered) {
                 val lph = snap.litresPerHour; val kmh = snap.speedKmh

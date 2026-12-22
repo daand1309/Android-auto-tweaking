@@ -217,9 +217,9 @@ class Prefs(context: Context) {
         get() = sp.getFloat("obd_engine_l", 1.6f).toDouble().let { if (it.isNaN()) 1.6 else it.coerceIn(0.8, 6.0) }
         set(v) = sp.edit().putFloat("obd_engine_l", v.toFloat()).apply()
 
-    /** Fuel tank size in litres (for the range estimate). The 2011 ASX: about 60 L. */
+    /** Fuel tank size in litres (for the range estimate). The 2011 ASX 1.6: 63 L. */
     var tankLitres: Double
-        get() = sp.getFloat("tank_l", 60f).toDouble().let { if (it.isNaN()) 60.0 else it.coerceIn(20.0, 150.0) }
+        get() = sp.getFloat("tank_l", 63f).toDouble().let { if (it.isNaN()) 63.0 else it.coerceIn(20.0, 150.0) }
         set(v) = sp.edit().putFloat("tank_l", v.toFloat()).apply()
 
     /** Fuel price per litre (0 = not set: costs are hidden). Used when automatic lookup is off or stale. */

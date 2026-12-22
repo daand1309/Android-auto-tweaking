@@ -205,4 +205,4 @@ against stage 0. Update the docs.
 |---|---|---|---|
 | 0 | built, waiting for the phone's log line "ENGINE: Rust ... loaded" | 1.519 | Engine 415 KB; demo 59 fps held, 11 fps let go (1.513) |
 | 1 | faults fixed; two real drives and the owner's answer to one question to go (`INTENDED.md`) | 1.517 | |
-| 2 | built; switch "Draw the demo with the new Rust engine (trial)" on the Drive Mode page | 1.520 | waiting for the phone |
+| 2 | built; switch "Draw the demo with the new Rust engine (trial)" on the Drive Mode page | 1.520 | emulator: 40 fps with the camera following, the old scene 8-12 there (it also draws trees, buildings, signs and labels; Rust only road and car so far); waiting for the phone |
