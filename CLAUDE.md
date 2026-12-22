@@ -204,6 +204,9 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   records what the adapter said to Kotlin and plays it back to Rust, which has to ask the same questions; one per drive, its line ("ENGINE: car compared") is logged
   at the drive's end. Kotlin's answers are the ones used, Rust never holds the socket, and `ReadOnly` stays the last gate. A rule changed in `obd/` goes into both:
   `RustCarTest` compares them. The gear advice and the body blocks are compared in the tests only.
+- **The brain in Rust** (stage 8, 22 Dec 2026): `rust/engine/src/brain` = the port of `DriveBrain.kt`; `BrainCompared` plays the world's answers back to it after every event and
+  starts it each time from Kotlin's state (`STATE`, in the order of `read_state` in `wire.rs`), so a difference is counted once. Kotlin's commands are the ones done.
+  A rule goes into both, a new field into `STATE` + `read_state` + `write_state`. Every test through `Harness` compares; `RustBrainTest` adds random drives.
 - **Audit, part 1 (22 Dec 2026)**, the parts the rework leaves alone: the demo now ends when its screen is left (`onStop`) or a real drive begins
   (`DriveModeActivity.endDemo`; it could play on into a real drive); a restart during a drive keeps the part driven so far (`App.onCreate`); the log leaves out
   the weather's town (`Prefs.hideInLog`), hardware addresses and local stations' addresses; a cut-off map download is tried again after a day; `roads.yml`

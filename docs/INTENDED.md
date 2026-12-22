@@ -14,7 +14,7 @@ How each works is in `HOW_IT_WORKS.md`.
 | Radio | Takes over from the music when chosen, comes back next drive if that is on, never both at once. | `RadioTest`, `RadioPlaybackTest` | Tests |
 | Calls from Drive Mode | A tap calls the favourite (or opens the dialler when the app may not call by itself); numbers never in the log or a backup. | `LogPrivacyTest`, `BackupTest` | Tests |
 | Updates during a drive | From 12 minutes on: weather, road and news, only when important; asks first. | `NewsTest`, `DriveBrainAlertsTest` | Seen |
-| Car alerts | A fault, heat, a weak battery: said once, at a calm moment. A missing reading is not a zero. | `CarCheckTest`, `DriveBrainAlertsTest`, `ObdFeaturesTest` | Fixed: "start the engine whenever you like" with the engine running |
+| Car alerts | A fault, heat, a weak battery: said once, at a calm moment, also when Android Auto drops out just then. A missing reading is not a zero. | `CarCheckTest`, `DriveBrainAlertsTest`, `ObdFeaturesTest` | Fixed: "start the engine whenever you like" with the engine running |
 | Icy road | Warns at 3 °C or below, by the weather service, or by the car when it is colder there. | `OutsideTempTest`, `CarCheckTest` | Fixed: the car's sensor reads far too warm (13 to 31 °C this month), so it stayed silent when it froze. Expect the warning this winter |
 | Reading the car | Asks only what `ReadOnly` lets through. Reconnects by itself. | `ObdTest`, `HostileAdapterTest`, `ExplorerTest`, `ObdTimingsTest` | Seen: 0 unanswered questions |
 | Battery | Says whether the engine was running, off, or not known with each voltage. | `BatteryLogTest`, `LastReadingTest`, `CrankCheckTest` | Fixed: "13.62 V (engine off)" |
