@@ -480,6 +480,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     private var scope: CoroutineScope? = null
     private var exec: java.util.concurrent.ExecutorService? = null
     @Volatile private var tracker: RoadTracker? = null
+    /** The road engine in Rust, on the same fixes. */
+    @Volatile private var compared: com.daand.drivemusic.roads.RoadsCompared? = null
     /** The owner's usual ways at junctions ("Learn my usual routes"), or null when that is off. */
     @Volatile private var memory: com.daand.drivemusic.roads.RouteMemory? = null
     private var savedAt = 0L
@@ -523,6 +525,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         val gen = generation
         scope?.launch {
             val t = tracker ?: return@launch
+            val beside = compared ?: return@launch
             if (gen != generation) return@launch
             // The picture is turned to the car's heading: the gyro-smoothed one (CarMotion, nudged by every fix)
             // rather than the raw GPS bearing, which wobbles a few degrees from fix to fix (6 m at 120 m ahead).
@@ -551,7 +554,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             val movedMs = now0 - lastPosAt
             lastPos = pos; lastPosAt = now0
             if (!DemoDrive.active) TraceRecorder.fix(lat, lon, (accuracy ?: 25f), speed ?: 0f, bearing, heading, hint, turning)
-            val r = com.daand.drivemusic.quietly("map matching") { t.onFix(fix, heading, hint, turning, slowing, moved, movedMs, now0) }
+            val r = beside.both({ t.onFix(fix, heading, hint, turning, slowing, moved, movedMs, now0) }) {
+                it.onFix(fix, heading, hint, turning, slowing, moved, movedMs, now0) }
             // The learned junctions are written now and then (and when Drive Mode closes), not on every pass.
             val now = SystemClock.elapsedRealtime()
             if (now - savedAt > SAVE_EVERY_MS) { savedAt = now; memory?.save() }
@@ -593,46 +597,40 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         if (!prefs.realRoad && !DemoDrive.active) { why("off - 'Real road around the car' is switched off (the app's Drive Mode page)"); return false }
         val pack = com.daand.drivemusic.roads.RoadPackStore.open(ctx)
         if (pack == null) { why("off - no road map on the phone yet (download it on the app's Drive Mode page)"); return false }
-        val signals = com.daand.drivemusic.roads.SignalPackStore
-        if (prefs.trafficLights) com.daand.drivemusic.quietly("updating the traffic-lights map") { signals.maybeUpdate(ctx) }   // the first time: fetched by itself on Wi-Fi
         jams = prefs.trafficJams
         if (jams) com.daand.drivemusic.traffic.TrafficFeed.start()
         // The demo drive teaches nothing: the owner's usual routes stay theirs.
         memory = if (prefs.learnRoutes && !DemoDrive.active) com.daand.drivemusic.roads.RouteMemory.get(ctx) else null
         // The owner's own drives only, and only with the setting on: the demo's positions are not worth keeping.
         if (!DemoDrive.active) TraceRecorder.begin(ctx)
-        val parking = if (prefs.parking || DemoDrive.active) com.daand.drivemusic.roads.ParkingPackStore.also {
-            com.daand.drivemusic.quietly("updating the car parks map") { it.maybeUpdate(ctx) }
-        }.open(ctx) else null
-        garages = if (prefs.parking || DemoDrive.active) com.daand.drivemusic.roads.GaragePackStore.also {
-            com.daand.drivemusic.quietly("updating the garages list") { it.maybeUpdate(ctx) }
-        }.open(ctx) else null
-        if (garages != null) com.daand.drivemusic.traffic.GarageFeed.start()
+        // The first time a map is wanted it is fetched by itself on Wi-Fi; the demo shows whatever is here.
+        val files = arrayListOf<String?>(com.daand.drivemusic.roads.RoadPackStore.file(ctx).path)   // in RustRoads.open's order
+        fun <T : Any> map(wanted: Boolean, store: com.daand.drivemusic.roads.MapPackStore<T>): T? {
+            val pack = if (!wanted && !DemoDrive.active) null else {
+                com.daand.drivemusic.quietly("updating ${store.packName}") { store.maybeUpdate(ctx) }
+                store.open(ctx)
+            }
+            files += pack?.let { store.file(ctx).path }
+            return pack
+        }
+        val marks = prefs.roadMarkings || DemoDrive.active
         lastPos = null
-        tracker = RoadTracker(pack, if (prefs.buildings3d || DemoDrive.active) com.daand.drivemusic.roads.BuildingPackStore.open(ctx) else null,
-            if (prefs.trafficLights || DemoDrive.active) signals.open(ctx) else null, memory, parking,
-            prefs.roadMarkings || DemoDrive.active,
-            if (prefs.roadMarkings || DemoDrive.active) com.daand.drivemusic.roads.MarkingPackStore.also {
-                com.daand.drivemusic.quietly("updating the road-markings map") { it.maybeUpdate(ctx) }
-            }.open(ctx) else null,
-            if (prefs.cyclePaths || DemoDrive.active) com.daand.drivemusic.roads.CyclePackStore.also {
-                com.daand.drivemusic.quietly("updating the cycle-path map") { it.maybeUpdate(ctx) }
-            }.open(ctx) else null,
-            if (prefs.roadSigns || DemoDrive.active) com.daand.drivemusic.roads.SignPackStore.also {
-                com.daand.drivemusic.quietly("updating the traffic-signs map") { it.maybeUpdate(ctx) }
-            }.open(ctx) else null,
-            if (prefs.landAreas || DemoDrive.active) com.daand.drivemusic.roads.LandPackStore.also {
-                com.daand.drivemusic.quietly("updating the water and green map") { it.maybeUpdate(ctx) }
-            }.open(ctx) else null,
-            if (prefs.trees || DemoDrive.active) com.daand.drivemusic.roads.TreePackStore.also {
-                com.daand.drivemusic.quietly("updating the tree map") { it.maybeUpdate(ctx) }
-            }.open(ctx) else null,
-            if (prefs.sidewalks || DemoDrive.active) com.daand.drivemusic.roads.SidewalkPackStore.also {
-                com.daand.drivemusic.quietly("updating the sidewalk map") { it.maybeUpdate(ctx) }
-            }.open(ctx) else null,
-            if (prefs.places || DemoDrive.active) com.daand.drivemusic.roads.PlacePackStore.also {
-                com.daand.drivemusic.quietly("updating the places map") { it.maybeUpdate(ctx) }
-            }.open(ctx) else null)
+        tracker = RoadTracker(pack,
+            buildings = map(prefs.buildings3d, com.daand.drivemusic.roads.BuildingPackStore),
+            signals = map(prefs.trafficLights, com.daand.drivemusic.roads.SignalPackStore),
+            memory = memory,
+            parking = map(prefs.parking, com.daand.drivemusic.roads.ParkingPackStore),
+            marks = marks,
+            markings = map(prefs.roadMarkings, com.daand.drivemusic.roads.MarkingPackStore),
+            cycleways = map(prefs.cyclePaths, com.daand.drivemusic.roads.CyclePackStore),
+            signs = map(prefs.roadSigns, com.daand.drivemusic.roads.SignPackStore),
+            land = map(prefs.landAreas, com.daand.drivemusic.roads.LandPackStore),
+            trees = map(prefs.trees, com.daand.drivemusic.roads.TreePackStore),
+            sidewalks = map(prefs.sidewalks, com.daand.drivemusic.roads.SidewalkPackStore),
+            places = map(prefs.places, com.daand.drivemusic.roads.PlacePackStore))
+        compared = com.daand.drivemusic.roads.RoadsCompared(files.toList(), marks, memory)
+        garages = map(prefs.parking, com.daand.drivemusic.roads.GaragePackStore)
+        if (garages != null) com.daand.drivemusic.traffic.GarageFeed.start()
         val ex = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "road-map") }.also { exec = it }
         scope = CoroutineScope(SupervisorJob() + ex.asCoroutineDispatcher())
         startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; offMapMoving = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0
@@ -659,13 +657,15 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             ", lane changes followed ${tracker?.lanes?.changes ?: 0}x")
         // Under 10 s is Drive Mode reopening over the lock screen, not a GPS problem.
         else if (scope != null && SystemClock.elapsedRealtime() - startedAt > 10_000) com.daand.drivemusic.DriveLog.log("MAP: no GPS fix at all while Drive Mode showed")
+        compared?.line()?.let { com.daand.drivemusic.DriveLog.log(it) }
         generation++
         tracker = null
         // What was learned this drive: written on the worker thread, after the fix it may be in the middle of. ATOMIC: it
         // still runs when the cancel below comes first; fixes still queued are dropped (cancelled before they start).
-        val m = memory
+        val m = memory; val c = compared
+        compared = null
         @OptIn(DelicateCoroutinesApi::class)
-        scope?.launch(start = CoroutineStart.ATOMIC) { m?.save(); speeds.clear() }
+        scope?.launch(start = CoroutineStart.ATOMIC) { m?.save(); speeds.clear(); c?.close() }
         feed.stop()
         feed.removeListener(listener)
         com.daand.drivemusic.traffic.TrafficFeed.stop()

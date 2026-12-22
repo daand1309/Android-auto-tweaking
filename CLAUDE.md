@@ -194,6 +194,12 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   drawings from `SceneArt`, which both scenes use), `CarMarks` (bay, road without a map, guides, chevrons), `LampsLayer.numbers` (what the
   car does, `lamps.rs` reads it in the same order). Only in Rust: shadows, lit windows, stars, lamplight that colours the road, a wet road
   that mirrors the sky. "DEMO: fps" then says "on its own thread". Gate: 55 fps held and let go on the owner's phone.
+- **Road engine in Rust** (stage 4, 22 Dec 2026): `rust/engine` = the port of `roads/` (`pack`, `matcher`, `net`, `ahead`, `marks`, `lanes`, `memory`,
+  `events`, `tracker`; `wire.rs` writes the picture as bytes, `roads/RustRoads.kt` reads them back in the same order). `RoadsCompared` runs it beside
+  Kotlin's on every fix; Kotlin's picture is still the one drawn. A change to a rule in `roads/` goes into both until Kotlin's is gone: `RustRoadsTest`
+  compares them (Gradle's `buildRustForTests` builds the library for this computer, so unit tests need `cargo`; plain JUnit only, a native library
+  loads into one class loader). With the published maps in the scratch folder `maps3` it also drives both demos and round Leiden.
+  Ties are settled the same way in both (`nearness`, `ROUNDING`): equally near roads by id, never by the last bit.
 - **Second demo, Leiden** (owner, 22 Dec 2026): `assets/demo/leiden-north.txt` (`plan_route.py ... leiden-north`, 12.3 km, ~17 min: five-lane
   junctions, slip roads, 100 km/h on the A44), its own button and `EXTRA_DEMO_LEIDEN`; `DemoFilmTest.theWorldStaysSteadyThroughLeiden`,
   `RoadBench.leidenDrawnByRust`. The bench's older `androidTest/assets/demo/leiden.txt` (ring + centre) stays.

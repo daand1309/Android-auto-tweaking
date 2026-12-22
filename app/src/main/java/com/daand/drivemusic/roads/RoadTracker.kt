@@ -123,7 +123,7 @@ class RoadTracker(
             var best: RoadAhead.Branch? = null; var bestOff = Double.MAX_VALUE
             for (b in branches) {
                 val off = offset(b.pts, cx, cy)
-                if (off < bestOff) { bestOff = off; best = b }
+                if (off < bestOff - 1e-6) { bestOff = off; best = b }   // (both ways round a small loop: the first)
             }
             if (best == null) { it.remove(); continue }                                     // no roads there
             val b: RoadAhead.Branch = best

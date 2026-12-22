@@ -63,6 +63,15 @@ class RoadBench {
         return "timed out"
     }
 
+    /** Every map: a picture or a timing without one of them says nothing (Rust's of 1.530 had no houses: their map was still coming in). */
+    private fun fetchAll(out: StringBuilder) {
+        for ((what, store) in listOf("road map" to RoadPackStore, "traffic lights" to SignalPackStore, "buildings" to BuildingPackStore, "car parks" to ParkingPackStore,
+                "road markings" to MarkingPackStore, "cycle paths" to CyclePackStore, "traffic signs" to SignPackStore, "water and green" to LandPackStore,
+                "trees" to TreePackStore, "places" to PlacePackStore, "sidewalks" to SidewalkPackStore))
+            out.appendLine("$what: ${fetch(store)}")
+        assertTrue("the road map downloaded ($out)", RoadPackStore.installed(ctx) != null)
+    }
+
     /** A moment of the demo (ms after it starts) worth a picture. */
     private class Station(val name: String, val atMs: Long)
 
@@ -92,12 +101,7 @@ class RoadBench {
             p.autoOpenDriveMode = false
             p.realRoad = true; p.buildings3d = true; p.trafficLights = true; p.parking = true; p.roadMarkings = true
             p.cyclePaths = true; p.roadSigns = true; p.landAreas = true; p.trees = true; p.sidewalks = true; p.places = true
-            val roads = fetch(RoadPackStore)
-            out.appendLine("road map: $roads")
-            for ((what, store) in listOf("traffic lights" to SignalPackStore, "buildings" to BuildingPackStore, "car parks" to ParkingPackStore, "road markings" to MarkingPackStore,
-                    "cycle paths" to CyclePackStore, "traffic signs" to SignPackStore, "water and green" to LandPackStore, "trees" to TreePackStore, "places" to PlacePackStore, "sidewalks" to SidewalkPackStore))
-                out.appendLine("$what: ${fetch(store)}")
-            assertTrue("the road map downloaded ($roads)", RoadPackStore.installed(ctx) != null)
+            fetchAll(out)
 
             ctx.startActivity(Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             var tries = 0
@@ -233,10 +237,7 @@ class RoadBench {
             p.autoOpenDriveMode = false
             p.realRoad = true; p.buildings3d = true; p.trafficLights = true; p.parking = true; p.roadMarkings = true
             p.cyclePaths = true; p.roadSigns = true; p.landAreas = true; p.trees = true; p.sidewalks = true; p.places = true
-            for ((what, store) in listOf("road map" to RoadPackStore, "traffic lights" to SignalPackStore, "buildings" to BuildingPackStore,
-                    "car parks" to ParkingPackStore, "road markings" to MarkingPackStore, "cycle paths" to CyclePackStore, "traffic signs" to SignPackStore, "water and green" to LandPackStore, "trees" to TreePackStore, "places" to PlacePackStore, "sidewalks" to SidewalkPackStore))
-                out.appendLine("$what: ${fetch(store)}")
-            assertTrue("the road map downloaded", RoadPackStore.installed(ctx) != null)
+            fetchAll(out)
             DemoDrive.useRoute(route)
             ctx.startActivity(Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             var tries = 0
@@ -296,7 +297,7 @@ class RoadBench {
         val before = p.realRoad
         try {
             p.autoOpenDriveMode = false; p.realRoad = true; p.rustScene = true
-            if (RoadPackStore.installed(ctx) == null) assertTrue("the road map downloaded", fetch(RoadPackStore).startsWith("ready"))
+            fetchAll(StringBuilder())
             ctx.startActivity(Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, true)
                 .putExtra(DriveModeActivity.EXTRA_DEMO_LEIDEN, leiden).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             var tries = 0

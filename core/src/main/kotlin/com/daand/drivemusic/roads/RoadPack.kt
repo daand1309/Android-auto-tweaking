@@ -140,6 +140,9 @@ class LocalFrame(val lat0: Double, val lon0: Double) {
     }
 }
 
+/** To sort roads nearest first: to the millimetre, and of two equally near (they meet there) always the same one first. */
+fun nearness(m: Double, way: RoadWay): Long = (Math.round(m * 1000) shl 32) or way.id.toLong()
+
 /**
  * Reader for the offline road pack ("DMRP" v1 or v2), built by tools/roads/build_roads.py.
  *
@@ -250,7 +253,7 @@ class RoadPack private constructor(private val buf: ByteBuffer, private val cach
                 if (d <= radiusM) out += d to w
             }
         }
-        out.sortBy { it.first }
+        out.sortBy { nearness(it.first, it.second) }
         return out.map { it.second }
     }
 

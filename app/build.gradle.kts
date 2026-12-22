@@ -10,7 +10,7 @@ val syncRobolectricRuntime = tasks.register<Sync>("syncRobolectricRuntime") {
     into(robolectricDir)
 }
 
-// The Rust engine (rust/): built into the APK only, so unit tests and lint need no Rust.
+// The Rust engine (rust/): for the phone into the APK, and for this computer to compare with Kotlin in the unit tests.
 val rustLibs = layout.buildDirectory.dir("rust/jniLibs")
 val buildRust = tasks.register<Exec>("buildRust") {
     val rust = rootProject.layout.projectDirectory.dir("rust")
@@ -20,6 +20,13 @@ val buildRust = tasks.register<Exec>("buildRust") {
     environment("ANDROID_NDK_HOME", android.ndkDirectory.absolutePath)
     commandLine("cargo", "ndk", "-t", "arm64-v8a", "-t", "x86_64", "--platform", "29", "-o", rustLibs.get().asFile.absolutePath,
         "build", "--release", "--locked", "-p", "bridge")
+}
+val buildRustForTests = tasks.register<Exec>("buildRustForTests") {
+    val rust = rootProject.layout.projectDirectory.dir("rust")
+    inputs.files(fileTree(rust) { exclude("target/**") })
+    outputs.file(rust.file("target/debug/libbijrijder.so"))
+    workingDir = rust.asFile
+    commandLine("cargo", "build", "--locked", "-p", "bridge")
 }
 tasks.configureEach { if (Regex("merge(Debug|Release)JniLibFolders").matches(name)) dependsOn(buildRust) }
 
@@ -73,7 +80,8 @@ android {
         unitTests.all { test ->
             // Use the Android runtime jar Gradle downloaded (cached + retried) instead of letting
             // Robolectric fetch it itself at test time, which is flaky on rate-limited networks.
-            test.dependsOn(syncRobolectricRuntime)
+            test.dependsOn(syncRobolectricRuntime, buildRustForTests)
+            test.systemProperty("bijrijder.library", buildRustForTests.get().outputs.files.singleFile.absolutePath)
             test.systemProperty("robolectric.offline", "true")
             test.systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
             for (k in listOf("preview", "maps", "shots", "photo", "moment")) project.findProperty(k)?.let { test.systemProperty(k, it) }

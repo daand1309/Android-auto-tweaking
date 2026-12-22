@@ -41,4 +41,10 @@ object RustEngine {
     @JvmStatic external fun pictureNew(data: FloatArray, headingDeg: Double): Long
     /** For a picture the scene never got. */
     @JvmStatic external fun pictureFree(picture: Long)
+
+    // The road engine (roads/RustRoads, rust/engine): one thread at a time.
+    /** On the maps at [paths]; [memory]: the usual ways' file, null = not to use them. 0 without a road map. */
+    @JvmStatic external fun roadsNew(paths: Array<String?>, marks: Boolean, memory: String?): Long
+    @JvmStatic external fun roadsFree(roads: Long)
+    @JvmStatic external fun roadsFix(roads: Long, numbers: DoubleArray): ByteArray
 }

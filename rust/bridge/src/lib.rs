@@ -3,8 +3,14 @@
 
 use std::num::NonZeroU32;
 
+use engine::matcher::Fix;
+use engine::memory::Memory;
+use engine::tracker::{Car as CarNow, Tracker};
+use engine::{Maps, Moved, wire};
 use jni::errors::ThrowRuntimeExAndDefault;
-use jni::objects::{JClass, JFloatArray, JIntArray, JString};
+use jni::objects::{
+    JByteArray, JClass, JDoubleArray, JFloatArray, JIntArray, JObjectArray, JString,
+};
 use jni::sys::{jboolean, jdouble, jfloat, jint, jlong};
 use jni::{Env, EnvUnowned};
 use render::camera::{Place, View};
@@ -35,9 +41,16 @@ impl From<jni::errors::Error> for Failed {
     }
 }
 
-#[cfg_attr(target_os = "android", link(name = "EGL"))]
+#[cfg(target_os = "android")]
+#[link(name = "EGL")]
 unsafe extern "C" {
     fn eglGetProcAddress(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
+}
+/// The app's tests load this on a computer, for everything but the drawing.
+#[allow(non_snake_case)]
+#[cfg(not(target_os = "android"))]
+unsafe fn eglGetProcAddress(_: *const std::ffi::c_char) -> *const std::ffi::c_void {
+    std::ptr::null()
 }
 
 /// The scene Kotlin holds as a number.
@@ -302,6 +315,89 @@ pub extern "system" fn Java_com_daand_drivemusic_RustEngine_sceneDraw<'local>(
         // SAFETY: see `at`.
         unsafe { at(scene) }?.draw(&car);
         Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// A road engine on the maps at `paths` (`Maps::open` has the order), which Kotlin holds as a number; 0: no road map.
+/// `memory`: what is known of the owner's usual ways, as their file has it; null: not to use them.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_daand_drivemusic_RustEngine_roadsNew<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    paths: JObjectArray<'local, JString<'local>>,
+    marks: jboolean,
+    memory: JString<'local>,
+) -> jlong {
+    env.with_env(|env| -> Result<jlong, Failed> {
+        let text = |env: &Env, s: JString| -> Result<Option<String>, Failed> {
+            Ok(if s.is_null() {
+                None
+            } else {
+                Some(s.try_to_string(env)?)
+            })
+        };
+        let mut names: [Option<String>; 11] = Default::default();
+        for (i, name) in names.iter_mut().enumerate() {
+            let path = paths.get_element(env, i)?;
+            *name = text(env, path)?;
+        }
+        let maps = Maps::open(&names.each_ref().map(Option::as_deref), marks);
+        let memory = text(env, memory)?.map(|t| Memory::read(&t));
+        Ok(maps.map_or(0, |m| {
+            Box::into_raw(Box::new(Tracker::new(m, memory))) as jlong
+        }))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_daand_drivemusic_RustEngine_roadsFree(
+    _env: EnvUnowned,
+    _class: JClass,
+    roads: jlong,
+) {
+    if roads != 0 {
+        // SAFETY: it came from `roadsNew`; Kotlin forgets the number.
+        drop(unsafe { Box::from_raw(roads as *mut Tracker) });
+    }
+}
+
+/// One GPS fix; the answer as `wire` writes it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_daand_drivemusic_RustEngine_roadsFix<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    roads: jlong,
+    numbers: JDoubleArray<'local>,
+) -> JByteArray<'local> {
+    env.with_env(|env| -> Result<JByteArray, Failed> {
+        let mut n = [0.0; 14];
+        numbers.get_region(env, 0, &mut n)?;
+        let known = |x: f64| Some(x).filter(|x| !x.is_nan());
+        let fix = Fix {
+            lat: n[0],
+            lon: n[1],
+            heading: known(n[2]),
+            speed: n[3],
+            accuracy: n[4],
+            heading_trusted: n[5] != 0.0,
+        };
+        let car = CarNow {
+            heading: known(n[6]),
+            hint: n[7] as i32,
+            turning: n[8] as i32,
+            slowing: n[9] != 0.0,
+            moved: Moved {
+                by: known(n[10]).zip(known(n[11])).map(|(e, n)| [e, n]),
+                ms: n[12] as i64,
+            },
+            now_ms: n[13] as i64,
+        };
+        // SAFETY: it came from `roadsNew`, wasn't freed, and only one thread at a time uses it (RustRoads sees to it).
+        let roads = unsafe { (roads as *mut Tracker).as_mut() };
+        let roads = roads.ok_or_else(|| Failed("no road engine".into()))?;
+        Ok(env.byte_array_from_slice(&wire::on_fix(roads, &fix, &car))?)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

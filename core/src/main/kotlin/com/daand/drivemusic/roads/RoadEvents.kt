@@ -108,7 +108,8 @@ object RoadEvents {
             if (len < 1e-6) continue
             from += total; dir += atan2(dy, dx); total += len
         }
-        val heading = DoubleArray((total / STEP_M).toInt())
+        // (A road of 250 m is 50 steps, also when it adds up to a hair less: the last bend came and went with the rounding.)
+        val heading = DoubleArray((total / STEP_M + 1e-6).toInt())
         for (k in 1 until dir.size) {
             val turn = wrap(dir[k] - dir[k - 1])
             if (turn == 0.0) continue

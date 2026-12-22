@@ -127,6 +127,9 @@ object RoadAhead {
     private const val STOP_BACK_MIN_M = 4.0
     private const val STOP_BACK_MAX_M = 12.0
 
+    /** Level with a corner of the road, or with its end: a hair's breadth doesn't decide which piece a thing stands by. */
+    private const val ROUNDING = 1e-6
+
     /** Buildings this far round the car are looked up (the drawing fades out well before). */
     const val BUILDINGS_RADIUS_M = 190.0
     const val MAX_BUILDINGS = 220
@@ -527,7 +530,7 @@ object RoadAhead {
                 for (i in 0 until xs.size) m = min(m, hypot(xs[i], ys[i]))
                 m
             }
-            val order = net.ways.indices.filter { near[it] <= NETWORK_M + 50 }.sortedBy { near[it] }
+            val order = net.ways.indices.filter { near[it] <= NETWORK_M + 50 }.sortedBy { nearness(near[it], net.ways[it]) }
             var points = 0
             for (wi in order) {
                 if (points >= MAX_NETWORK_PTS) break
@@ -636,7 +639,7 @@ object RoadAhead {
         if (!lanes) return MarksAround(cyclePath = paths, sidewalk = walks)
         // Each way's nearest point to the car (along its stretches: a long straight one can pass close by).
         val nearM = DoubleArray(net.ways.size) { wi -> nearestOn(net.xs[wi], net.ys[wi], 0, net.xs[wi].size - 1) }
-        val order = net.ways.indices.filter { nearM[it] <= MARKS_M }.sortedBy { nearM[it] }
+        val order = net.ways.indices.filter { nearM[it] <= MARKS_M }.sortedBy { nearness(nearM[it], net.ways[it]) }
         fun inside(x: Double, y: Double) = hypot(x, y) <= MARKS_M + 20
         fun stretchNear(xs: DoubleArray, ys: DoubleArray, i: Int) = nearestOn(xs, ys, i, i + 1) <= MARKS_M + 20
 
@@ -840,10 +843,10 @@ object RoadAhead {
                 val t = raw.coerceIn(if (i == 1) -5.0 else 0.0, len)
                 val px = ax + ux * t; val py = ay + uy * t
                 val off = hypot(e - px, n - py)
-                if (off < best) { best = off; bestAlong = s + t; be = px; bn = py; bux = ux; buy = uy }
+                if (off < best - ROUNDING) { best = off; bestAlong = s + t; be = px; bn = py; bux = ux; buy = uy }
                 s += len
             }
-            if (best > maxOffM || bestAlong > maxAheadM || bestAlong < -5.0) continue
+            if (best > maxOffM || bestAlong > maxAheadM + ROUNDING || bestAlong < -5.0) continue
             if (!sg.facingDeg.isNaN() && MapMatcher.angleDiff(sg.facingDeg.toDouble(), MapMatcher.bearing(bux, buy)) > SIGNAL_FACING_DEG) continue
             // Mapped on the junction point itself (common): the stop line stands before the junction, not in it.
             val back = stops.firstOrNull { Math.abs(it.first - bestAlong) <= ON_JUNCTION_M }?.second ?: 0.0
@@ -894,10 +897,10 @@ object RoadAhead {
                 val t = raw.coerceIn(if (i == 1) -5.0 else 0.0, len)
                 val px = ax + ux * t; val py = ay + uy * t
                 val off = hypot(e - px, n - py)
-                if (off < best) { best = off; bestAlong = s + t; be = px; bn = py; bux = ux; buy = uy }
+                if (off < best - ROUNDING) { best = off; bestAlong = s + t; be = px; bn = py; bux = ux; buy = uy }
                 s += len
             }
-            if (best > maxOffM || bestAlong > maxAheadM || bestAlong < -5.0) continue
+            if (best > maxOffM || bestAlong > maxAheadM + ROUNDING || bestAlong < -5.0) continue
             if (MapMatcher.angleDiff(sg.facingDeg.toDouble(), MapMatcher.bearing(bux, buy)) > SIGN_FACING_DEG) continue
             hits += Hit(bestAlong, be, bn, bux, buy, sg)
         }
@@ -1217,7 +1220,7 @@ object RoadAhead {
         }
 
         /** Every roundabout way connected to the ones in [seed] (a ring is often several ways). */
-        fun ringWays(seed: Set<Int>): Set<Int> {
+        fun ringWays(seed: Set<Int>): List<Int> {
             val out = HashSet<Int>(); val todo = ArrayDeque(seed.filter { ways[it].roundabout })
             while (todo.isNotEmpty()) {
                 val wi = todo.removeFirst()
@@ -1225,7 +1228,7 @@ object RoadAhead {
                 val w = ways[wi]
                 for (v in intArrayOf(0, w.size - 1)) for (r in refsAt(key(w.latE6[v], w.lonE6[v]))) if (ways[r.way].roundabout && r.way !in out) todo += r.way
             }
-            return out
+            return out.sorted()
         }
 
         /** The direction way [wi] arrives at vertex [v] in, travelling along [step] (degrees), or null. */

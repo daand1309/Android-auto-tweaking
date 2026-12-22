@@ -80,6 +80,17 @@ class RouteMemory(private val file: File?) {
     fun save() {
         val f = file ?: return
         if (!dirty) return
+        val text = text()
+        runCatching {
+            AtomicText.write(f, text)
+            dirty = false
+        }
+    }
+
+    /** The whole memory as its file has it. */
+    @Synchronized
+    fun text(): String {
+        load()
         val sb = StringBuilder()
         sb.append(HEADER).append('\n')
         for ((k, w) in map) {
@@ -87,10 +98,7 @@ class RouteMemory(private val file: File?) {
             for (i in w.indices) if (w[i] >= 0.01f) sb.append(' ').append(i).append(':').append((w[i] * 100).roundToInt())
             sb.append('\n')
         }
-        runCatching {
-            AtomicText.write(f, sb.toString())
-            dirty = false
-        }
+        return sb.toString()
     }
 
     private fun load() {
