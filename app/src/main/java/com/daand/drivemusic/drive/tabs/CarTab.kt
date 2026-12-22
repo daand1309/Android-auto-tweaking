@@ -132,8 +132,11 @@ internal class CarTab(private val a: DriveModeActivity) {
     fun build(): View {
         carWarning = TextView(a).apply {
             setTextColor(Color.WHITE); textSize = 16f; typeface = Ui.MEDIUM
+            // On its side the column is short: a smaller, capped size, so a long warning keeps its last line.
+            if (kit.wide) setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, minOf(14f * resources.configuration.fontScale, 15f))
             background = Style.rounded(Style.DANGER, kit.dp(Style.R_BIG).toFloat()); setPadding(kit.dp(16), kit.dp(10), kit.dp(16), kit.dp(10))
             visibility = View.GONE
+            if (kit.wide) setPadding(paddingLeft, kit.dp(6), paddingRight, kit.dp(6))
         }
         carStatus = TextView(a).apply {
             setTextColor(Style.SOFT); textSize = 14f; gravity = Gravity.CENTER; setPadding(kit.dp(24), kit.dp(6), kit.dp(24), kit.dp(6))
@@ -167,8 +170,8 @@ internal class CarTab(private val a: DriveModeActivity) {
         orientation = LinearLayout.VERTICAL
         addView(speedHero(132), row(top = kit.dp(SPEED_TOP)))
         addView(coachRow(), LinearLayout.LayoutParams(-2, -2).apply { setMargins(kit.dp(20), kit.dp(8), kit.dp(20), 0) })
-        addView(carWarning, row(top = kit.dp(12), side = kit.dp(20)))
         addView(window(car), row(0, 1f, side = 0))
+        addView(carWarning, row(side = kit.dp(20)).apply { bottomMargin = kit.dp(8) })   // under the car, never against its roof
         addView(numbers(), row())
         addView(carStatus, row(side = 0))
     }
@@ -180,7 +183,7 @@ internal class CarTab(private val a: DriveModeActivity) {
             orientation = LinearLayout.VERTICAL
             addView(speedHero(104), row(top = kit.dp(SPEED_TOP_WIDE)))
             addView(coachRow(), LinearLayout.LayoutParams(-2, -2).apply { setMargins(kit.dp(20), kit.dp(4), 0, 0) })
-            addView(carWarning, row(top = kit.dp(10), side = kit.dp(20)))
+            addView(carWarning, row(top = kit.dp(4), side = 0).apply { marginStart = kit.dp(20) })
             addView(View(a), row(0, 1f))
             addView(carStatus, row(side = 0))
         }, LinearLayout.LayoutParams(0, -1, 1.2f))
@@ -335,9 +338,13 @@ internal class CarTab(private val a: DriveModeActivity) {
             if (tv.currentTextColor != c) tv.setTextColor(c)
         }
         val warning = CarDash.warning(s, p.greetingDutch)
-        // The warning slides in and fades out, rather than popping (it moves the car below it).
+        // The warning slides in and fades out, rather than popping.
         Motion.showIf(carWarning, warning != null)
         if (warning != null && carWarning.text != warning) carWarning.text = warning
+        car3d?.let { car ->
+            // Where the warning starts over the scene: the street name stays above it.
+            car.bannerTop = if (!kit.wide && warning != null && carWarning.height > 0) topOver(carWarning, car) else Float.MAX_VALUE
+        }
         // Red only for "stop / be careful"; amber with dark text for "get it checked".
         val severe = CarDash.warningIsSevere(s)
         if (warning != null && carWarning.tag != severe) {
@@ -357,6 +364,14 @@ internal class CarTab(private val a: DriveModeActivity) {
         tileRows.forEach { if (it.visibility != tilesVis) it.visibility = tilesVis }
         val size = if (p.obdOn) 14f else 18f
         if (carStatus.tag != size) { carStatus.tag = size; carStatus.textSize = size }
+    }
+
+    private val at = IntArray(2)
+    /** How far down [car] the top of [view] is. */
+    private fun topOver(view: View, car: View): Float {
+        view.getLocationInWindow(at); val y = at[1]
+        car.getLocationInWindow(at)
+        return (y - at[1]).toFloat()
     }
 
     private val bodyNow = Runnable { if (DriveModeActivity.onScreen) tick() }

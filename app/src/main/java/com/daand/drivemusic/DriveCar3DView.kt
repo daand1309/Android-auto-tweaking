@@ -44,7 +44,29 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     var atHome = false
         set(v) { field = v; showRoad = v; showLabels = !v; topInset = 0; frame() }
     /** The car's place in the screen: the horizon at a third of the height, the wheels at two thirds. */
-    private fun frame() { bottomRoom = if (!showRoad || ground == null) 0f else if (atHome) 0.16f else if (wide) 0.20f else 0.33f + 0.12f * behindMusic }
+    private fun frame() {
+        val room = if (!showRoad || ground == null) 0f else if (atHome) 0.16f else if (wide) 0.20f else roomFor(CAR_ROOM, bannerShown).let { it + (MUSIC_ROOM - it) * behindMusic }
+        if (room != bottomRoom) bottomRoom = room
+    }
+    /** The top of the warning under the car (px from the top), while there is one. */
+    var bannerTop = Float.MAX_VALUE
+        set(v) { if (v != field) { field = v; invalidate() } }
+    /** The same, eased: a warning slides in. */
+    private var bannerShown = 0f
+    private var framedZoom = 0f
+    private val pictureNow = RectF()
+    /** The share of the height kept below the car: at least [least], more when what starts at [top] needs it. */
+    private fun roomFor(least: Float, top: Float): Float {
+        if (top <= 0f || top >= height) return least
+        pictureRect(pictureNow)
+        // The wheels stand a fifth of the picture's height above its foot.
+        val foot = top - 8f * d + WHEELS_UP * pictureNow.height()
+        return (1f - foot / height).coerceIn(least, ROOM_MAX)
+    }
+    private fun eased(now: Float, to: Float) =
+        if (now <= 0f || !flowing()) to else (now + (to - now) * fk(0.15f)).let { if (Math.abs(it - to) < d) to else it }
+    /** No room between the wheels and the warning for the street name (large text on a small screen). */
+    internal fun noRoomUnder(dst: RectF) = (bannerTop - 8f * d < dst.bottom - WHEELS_UP * dst.height() + 20f * d)
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { super.onSizeChanged(w, h, oldw, oldh); frame() }
     private fun restZoom() = if (!showRoad || atHome && !wide) 1f else if (wide) DriveCar.WIDE_ZOOM else if (chasing) DriveCar.CHASE_ZOOM else 1f
     /** The world and the car are drawn by Rust under this view ([com.daand.drivemusic.drive.RustSceneView]): it only draws what lies over them. */
@@ -258,6 +280,12 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             again()
         }
         if (easePinch(fk(0.12f), roadNow?.fromMap == true)) again()
+        val banner = if (bannerTop == Float.MAX_VALUE) height.toFloat() else bannerTop
+        if (bannerShown != banner || framedZoom != zoomNow) {
+            if (bannerShown != banner) again()
+            bannerShown = eased(bannerShown, banner); framedZoom = zoomNow
+            frame()
+        }
         if (ground == null || !showRoad) return
         val want = if (atHome || powered && (rpm != null || speedKmh > 0)) 1f else 0f
         roadShown = if (flowing() && !atHome) (roadShown + (want - roadShown) * fk(0.08f)).let { if (Math.abs(it - want) < 0.01f) want else it } else want
@@ -382,6 +410,12 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     companion object {
         /** Roads round the car further than this (metres) are not drawn: they would sit past the fade, the route ends at 120 m. */
         const val NETWORK_DRAW_M = 160f
+        /** The share of the height below the car, at least on each tab, and at most (the car stays clear of the speed). */
+        private const val CAR_ROOM = 0.33f
+        private const val MUSIC_ROOM = 0.45f
+        private const val ROOM_MAX = 0.62f
+        /** How far above the foot of the car's picture its wheels stand. */
+        private const val WHEELS_UP = 0.2f
 
         /**
          * For the road bench only (androidTest): layers left out, to time what each costs on the device. Never set by

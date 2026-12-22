@@ -34,14 +34,20 @@ class ChipsLayer(v: DriveCar3DView) : SceneLayer(v) {
         if (streetShown != target || (name != null && name != streetLabel)) invalidate()
         if (streetShown <= 0.01f || streetLabel.isEmpty()) return
         streetText.textSize = 14f * resources.displayMetrics.scaledDensity
-        streetText.alpha = (streetShown * 255 * if (wide || height < 720f * d) 1f - v.behindMusic else 1f).toInt()   // on its side, or on a short screen, the song stands there
+        // Above the warning when one stands under the car.
+        val under = minOf(dst.bottom + 26f * d, height - 78f * d)
+        val y = under + (minOf(under, v.bannerTop - 8f * d) - under) * (1f - v.behindMusic)
+        // On its side, or on a short screen, the song stands there.
+        val taken = wide || height < 720f * d
+        val car = if (!wide && v.noRoomUnder(dst)) v.behindMusic else 1f
+        streetText.alpha = (streetShown * 255 * car * if (taken) 1f - v.behindMusic else 1f).toInt()
         val maxW = dst.width() * 0.8f
         if (streetFitFor != streetLabel || streetFitW != maxW) {
             streetFit = android.text.TextUtils.ellipsize(streetLabel, android.text.TextPaint(streetText), maxW,
                 android.text.TextUtils.TruncateAt.END).toString()
             streetFitFor = streetLabel; streetFitW = maxW
         }
-        canvas.drawText(streetFit, dst.centerX(), minOf(dst.bottom + 26f * d, height - 78f * d), streetText)
+        canvas.drawText(streetFit, dst.centerX(), y, streetText)
     }
     private var streetFit = ""
     private var streetFitFor = ""
