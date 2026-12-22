@@ -29,6 +29,7 @@ class BuildingsLayer(v: DriveCar3DView) : SceneLayer(v) {
         if (list.isNotEmpty() || trees.isNotEmpty()) { lastBuildings = list; lastPose = r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE }
         val want = if (list.isNotEmpty() || trees.isNotEmpty()) 1f else 0f
         shown = if (flowing()) (shown + (want - shown) * fk(0.05f)).let { if (Math.abs(it - want) < 0.01f) want else it } else want
+        if (shown != want) postInvalidateOnAnimation()
         if (shown < 0.01f) return
         val u = DriveCar.METRES_PER_UNIT.toFloat()
         // Where the road says the car is (the pose), plus what it drove since that was asked, straight on.

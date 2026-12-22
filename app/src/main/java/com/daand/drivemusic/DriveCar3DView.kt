@@ -253,9 +253,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             val n = frameCount
             val frame = Car3D.frameAt(pos, n)
             val want = if (atHome || powered && (rpm != null || speedKmh > 0)) 1f else 0f
-            roadShown = if (flowing()) (roadShown + (want - roadShown) * fk(0.08f)).let { if (Math.abs(it - want) < 0.01f) want else it } else want
+            roadShown = if (flowing() && !atHome) (roadShown + (want - roadShown) * fk(0.08f)).let { if (Math.abs(it - want) < 0.01f) want else it } else want
             val parkWant = if (powered && !atHome) 1f else 0f
             parkShown = if (flowing()) (parkShown + (parkWant - parkShown) * fk(0.08f)).let { if (Math.abs(it - parkWant) < 0.01f) parkWant else it } else parkWant
+            if (roadShown != want || parkShown != parkWant) postInvalidateOnAnimation()   // (not left to the zoom, which happens to ease longer)
             val off = bayOffset.coerceAtLeast(0f)
             // The speed comes every second or so: the road speeds up and slows down smoothly in between.
             speedShown = if (flowing()) speedShown + (speedKmh - speedShown) * fk(0.06f) else speedKmh.toFloat()

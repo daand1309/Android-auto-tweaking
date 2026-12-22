@@ -29,12 +29,14 @@ class RoadFlowsTest {
     @Before fun removeAnimations() { animatorScale(0f); Motion.enabled = true }
     @After fun back() { animatorScale(1f); Motion.enabled = true }
 
-    private fun drivingAt50(): DriveCar3DView {
+    private fun drivingAt50() = shown(CarSnapshot(at = System.currentTimeMillis(), rpm = 2000, speedKmh = 50, coolantC = 85))
+
+    private fun shown(s: CarSnapshot): DriveCar3DView {
         val a = Robolectric.buildActivity(Activity::class.java).setup().get()
         val v = DriveCar3DView(a).apply { showRoad = true }
         a.setContentView(v)
         ShadowLooper.idleMainLooper()
-        v.update(CarSnapshot(at = System.currentTimeMillis(), rpm = 2000, speedKmh = 50, coolantC = 85), null, false, false)
+        v.update(s, null, false, false)
         return v
     }
 
@@ -57,6 +59,28 @@ class RoadFlowsTest {
         v.frames(1)
         ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertTrue(shadowOf(v).wasInvalidated())
+    }
+
+    /** Draws only when the view asks for it, as a phone does. */
+    private fun DriveCar3DView.onlyWhenAsked(n: Int) = repeat(n) {
+        ShadowLooper.idleMainLooper(16, java.util.concurrent.TimeUnit.MILLISECONDS)
+        if (shadowOf(this).wasInvalidated()) { shadowOf(this).clearWasInvalidated(); draw(Canvas()) }
+    }
+
+    @Test fun standingStillTheRoadStillFadesInAllTheWay() {
+        val v = shown(CarSnapshot(at = System.currentTimeMillis(), rpm = 800, speedKmh = 0, coolantC = 85))
+        v.onlyWhenAsked(200)
+        assertEquals(1f, v.roadShown, 0f)
+        ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("and then it rests", false, shadowOf(v).wasInvalidated())
+    }
+
+    @Test fun onTheHomeScreenTheRoadIsThereFromTheFirstFrame() {
+        val a = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val v = DriveCar3DView(a).apply { atHome = true }
+        a.setContentView(v)
+        v.onlyWhenAsked(3)
+        assertEquals(1f, v.roadShown, 0f)
     }
 
     @Test fun theAppsOwnSwitchStillStopsIt() {
