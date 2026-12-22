@@ -285,19 +285,25 @@ class RoadBench {
     }
 
     /** The trial (stage 2 of the rework): the demo drawn by Rust. It keeps drawing, and doesn't fall back to the old scene. */
-    @Test fun theDemoDrawnByRust() {
+    @Test fun theDemoDrawnByRust() = drawnByRust(false, stations.filter { it.name.take(2) in setOf("01", "04", "08") })
+
+    /** The extra route (owner, 22 Dec 2026) round Leiden: many lanes, 100 km/h on the A44, a five-lane junction. */
+    @Test fun leidenDrawnByRust() = drawnByRust(true, listOf(Station("leiden_1_many_lanes", 97_000), Station("leiden_2_a44", 600_000), Station("leiden_3_five_lanes", 795_000)))
+
+    private fun drawnByRust(leiden: Boolean, moments: List<Station>) {
         shell("mkdir -p /data/local/tmp/screens"); shell("settings put secure immersive_mode_confirmations confirmed")
         val p = Prefs(ctx)
         val before = p.realRoad
         try {
             p.autoOpenDriveMode = false; p.realRoad = true; p.rustScene = true
             if (RoadPackStore.installed(ctx) == null) assertTrue("the road map downloaded", fetch(RoadPackStore).startsWith("ready"))
-            ctx.startActivity(Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            ctx.startActivity(Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, true)
+                .putExtra(DriveModeActivity.EXTRA_DEMO_LEIDEN, leiden).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             var tries = 0
             while (driveMode() == null && tries++ < 50) SystemClock.sleep(200)
             val dm = driveMode()
             assertNotNull("Drive Mode opened", dm)
-            for (st in stations.filter { it.name.take(2) in setOf("01", "04", "08") }) {
+            for (st in moments) {
                 if (st.atMs > 8_000L) DemoDrive.jumpTo(st.atMs - 8_000L)
                 SystemClock.sleep(8_000)
                 snap("rust_${st.name}")

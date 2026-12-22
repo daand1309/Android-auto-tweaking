@@ -46,7 +46,7 @@ class DriveModeActivity : Activity() {
     internal var demo = false
 
     /**
-     * The demo's badge, top middle: "Demo drive · Noordwijk" with a line that fills as the drive goes; at the end
+     * The demo's badge, top middle: "Demo drive · Leiden" with a line that fills as the drive goes; at the end
      * "Demo finished · tap to drive again". A tap restarts it.
      */
     private fun addDemoBadge(frame: android.widget.FrameLayout) {
@@ -75,7 +75,7 @@ class DriveModeActivity : Activity() {
             override fun run() {
                 val d = com.daand.drivemusic.drive.DemoDrive
                 label.text = if (d.finished()) (if (dutch) "Demo klaar · tik om opnieuw te rijden" else "Demo finished · tap to drive again")
-                    else (if (dutch) "Demorit · Noordwijk" else "Demo drive · Noordwijk") + carTab.fps?.let {
+                    else ((if (dutch) "Demorit · " else "Demo drive · ") + d.town) + carTab.fps?.let {
                         " · ${it.fps(android.os.SystemClock.uptimeMillis()).toInt()} fps" + (if (carTab.car3d?.held == true) " (held)" else "") }.orEmpty()
                 (bar.layoutParams as LinearLayout.LayoutParams).let { lp ->
                     val w = (label.width * d.progress()).toInt()
@@ -375,7 +375,8 @@ class DriveModeActivity : Activity() {
         // carries on where it was).
         demo = intent.getBooleanExtra(EXTRA_DEMO, false)
         if (demo && !(savedInstanceState != null && com.daand.drivemusic.drive.DemoDrive.active)) {
-            if (com.daand.drivemusic.drive.DemoDrive.start(this)) DriveLog.log("DEMO: a drive through Noordwijk started")
+            val d = com.daand.drivemusic.drive.DemoDrive
+            if (d.start(this, if (intent.getBooleanExtra(EXTRA_DEMO_LEIDEN, false)) d.LEIDEN else d.ASSET)) DriveLog.log("DEMO: a drive through ${d.town} started")
             else demo = false
         }
         // Opened for a drive (the car is already connected): that counts as having seen the car, so
@@ -635,6 +636,8 @@ class DriveModeActivity : Activity() {
         const val EXTRA_CAR_HANDOFF = "car_handoff"
         /** Open as the demo drive ([com.daand.drivemusic.drive.DemoDrive]): a mock ASX on a loop through Noordwijk. */
         const val EXTRA_DEMO = "demo"
+        /** With [EXTRA_DEMO]: the loop round Leiden instead. */
+        const val EXTRA_DEMO_LEIDEN = "demo_leiden"
     }
 
     private fun vLp(weight: Float = 0f, height: Int = LinearLayout.LayoutParams.WRAP_CONTENT) = kit.vLp(weight, height)

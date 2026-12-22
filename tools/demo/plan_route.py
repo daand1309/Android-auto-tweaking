@@ -5,6 +5,7 @@ Leiden's busy centre (dense roads, lights, buildings - the second area the bench
 
     python3 tools/demo/plan_route.py roads-nl.bin app/src/main/assets/demo/noordwijk.txt
     python3 tools/demo/plan_route.py roads-nl.bin app/src/androidTest/assets/demo/leiden.txt leiden
+    python3 tools/demo/plan_route.py roads-nl.bin app/src/main/assets/demo/leiden-north.txt leiden-north
 
 Routes through the waypoints (six roundabouts) on car roads (residential and up), then gives every 2 m a speed a calm
 driver would do: the road's limit (28 km/h on a roundabout), no more than 2 m/s2 sideways in bends, pulling away at
@@ -26,6 +27,13 @@ ROUTES = {
                [(52.1648,4.4818,"Stationsplein"),(52.1602,4.4762,"Morsweg"),(52.1555,4.4720,"Haagweg"),
                 (52.1468,4.4755,"Churchilllaan"),(52.1480,4.4921,"Lammenschansweg"),(52.1532,4.4996,"Zoeterwoudsesingel"),
                 (52.1630,4.4960,"Langegracht"),(52.1688,4.4871,"Schipholweg"),(52.1648,4.4818,"Stationsplein")]),
+    # The other side of Leiden: the Kooi, the four lanes of the Willem de Zwijgerlaan, Oegstgeest, a stretch of A44
+    # motorway, the Leiden-West junction and the Plesmanlaan - many lanes, slip roads and speed, which the others lack.
+    "leiden-north": ((52.138, 4.425, 52.200, 4.530),
+               [(52.1650,4.5065,"Kooilaan"),(52.1761,4.4860,"Oegstgeesterweg"),
+                (52.1808,4.4809,"Laan van Oud-Poelgeest"),(52.1792,4.4576,"Rijnzichtweg"),(52.1701,4.4529,"A44"),
+                (52.1647,4.4700,"Plesmanlaan"),(52.1685,4.4866,"Schipholweg"),
+                (52.1650,4.5065,"Kooilaan")]),
 }
 NAME = sys.argv[3] if len(sys.argv) == 4 else "noordwijk"
 BBOX, WPS = ROUTES[NAME]
@@ -222,7 +230,7 @@ while i < n:
     for k in range(start, min(n, g1 + 6)):
         if ind[k] == 0: ind[k] = side
 # write
-HEAD = ['# Bijrijder demo drive: a loop through ' + NAME.capitalize() + ' on OpenStreetMap roads ((c) OpenStreetMap contributors, ODbL).',
+HEAD = ['# Bijrijder demo drive: a loop through ' + NAME.title() + ' on OpenStreetMap roads ((c) OpenStreetMap contributors, ODbL).',
         '# Made by tools/demo/plan_route.py from the road map. Columns: lat e6, lon e6, speed km/h x10, indicator (-1 left, 1 right).']
 out = HEAD + ['DMDR\t1\t%d\t%d' % (int(STEP * 10), n)]
 for i, (x, y, w) in enumerate(res):

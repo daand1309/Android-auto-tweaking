@@ -179,6 +179,8 @@ class DemoCar {
  */
 object DemoDrive {
     const val ASSET = "demo/noordwijk.txt"
+    /** The second one (owner, 22 Dec 2026): Leiden's north - five-lane junctions, slip roads and a stretch of A44. */
+    const val LEIDEN = "demo/leiden-north.txt"
     const val FIX_EVERY_MS = 1_000L
 
     @Volatile var active = false; private set
@@ -190,13 +192,20 @@ object DemoDrive {
     private val feeds = java.util.concurrent.CopyOnWriteArrayList<LocationFeed>()
     private val main = Handler(Looper.getMainLooper())
 
-    /** The test bench's other area (Leiden): drive [r] instead of the Noordwijk loop; null = back to Noordwijk. */
-    fun useRoute(r: DemoRoute?) { route = r }
+    @Volatile private var benchRoute: DemoRoute? = null
+    /** Where it drives, for the badge and the log. */
+    @Volatile var town = "Noordwijk"; private set
 
-    /** Starts (or restarts) the demo from the beginning; false if the route couldn't be read. */
-    fun start(ctx: Context): Boolean {
-        val r = route ?: runCatching { ctx.assets.open(ASSET).bufferedReader().use { DemoRoute.parse(it.readText()) } }.getOrNull()
-        ?: return false
+    /** The test bench's own route: driven instead of the app's; null = the app's again. */
+    fun useRoute(r: DemoRoute?) { benchRoute = r; route = null }
+
+    /** Starts the demo on the route in [asset] (null = the same one again); false if it couldn't be read. */
+    fun start(ctx: Context, asset: String? = null): Boolean {
+        val from = asset ?: ASSET
+        val r = benchRoute ?: route.takeIf { asset == null }
+            ?: runCatching { ctx.assets.open(from).bufferedReader().use { DemoRoute.parse(it.readText()) } }.getOrNull()
+            ?: return false
+        if (asset != null) town = if (from == LEIDEN) "Leiden" else "Noordwijk"
         route = r
         synchronized(lock) { startedAt = SystemClock.elapsedRealtime(); last = null; car = DemoCar() }
         active = true

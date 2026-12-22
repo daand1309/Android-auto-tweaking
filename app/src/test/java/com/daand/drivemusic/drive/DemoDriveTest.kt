@@ -22,7 +22,9 @@ import kotlin.math.hypot
 class DemoDriveTest {
     private val route = DemoRoute.parse(File("src/main/assets/${DemoDrive.ASSET}").readText())!!
 
-    private fun states(everyMs: Long = 100L) = (0..route.totalMs step everyMs).map { route.state(it) }
+    private val leiden = DemoRoute.parse(File("src/main/assets/${DemoDrive.LEIDEN}").readText())!!
+
+    private fun states(everyMs: Long = 100L, route: DemoRoute = this.route) = (0..route.totalMs step everyMs).map { route.state(it) }
 
     @Test fun aLoopOfAboutFiveKilometresInAboutEightMinutes() {
         assertEquals(4730f, route.lengthM, 50f)
@@ -37,12 +39,19 @@ class DemoDriveTest {
         assertTrue(end.finished); assertFalse(end.engineOn); assertTrue(s.first().engineOn)
     }
 
-    @Test fun noJumpsInPositionSpeedOrHeading() {
-        val s = states()
+    @Test fun noJumpsInPositionSpeedOrHeading() { noJumps(route); noJumps(leiden) }
+
+    @Test fun leidenHasAStretchOfMotorway() {
+        assertEquals(13_680f, leiden.lengthM, 50f)
+        assertEquals(100f, states(1_000L, leiden).maxOf { it.speedMs } * 3.6f, 1f)
+    }
+
+    private fun noJumps(route: DemoRoute) {
+        val s = states(route = route)
         for (k in 1 until s.size) {
             val a = s[k - 1]; val b = s[k]
             val (ea, na) = route.posAt(a.distanceM.toDouble()); val (eb, nb) = route.posAt(b.distanceM.toDouble())
-            assertTrue("moved ${hypot(eb - ea, nb - na)} m in 0.1 s at ${b.tMs}", hypot(eb - ea, nb - na) <= 1.6)
+            assertTrue("moved ${hypot(eb - ea, nb - na)} m in 0.1 s at ${b.tMs}", hypot(eb - ea, nb - na) <= if (route === leiden) 2.9 else 1.6)
             assertTrue("speed jumped at ${b.tMs}", abs(b.speedMs - a.speedMs) <= 0.25f)
             assertTrue("heading jumped at ${b.tMs}", abs(DemoRoute.wrap180(b.headingDeg - a.headingDeg)) <= 12.0)
             assertTrue("acceleration ${b.accel} at ${b.tMs}", b.accel in -2f..1.6f)

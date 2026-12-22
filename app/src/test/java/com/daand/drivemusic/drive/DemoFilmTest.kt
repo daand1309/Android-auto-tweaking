@@ -142,7 +142,7 @@ class DemoFilmTest {
      * where it is drawn against where it really is, along the way and across it, and how much that moves in a frame
      * (60 Hz frames), on the frame a fix lands in and the others.
      */
-    private fun realPhone(pack: RoadPack, keep: Float, noisy: Boolean): Steady {
+    private fun realPhone(pack: RoadPack, keep: Float, noisy: Boolean, route: DemoRoute = this.route): Steady {
         val was = MapRoad.Glide.keepAlong
         MapRoad.Glide.keepAlong = keep
         try {
@@ -223,5 +223,17 @@ class DemoFilmTest {
         org.junit.Assert.assertTrue("lurch between fixes ${now.lurchRestP99}", now.lurchRestP99 < 0.3)
         org.junit.Assert.assertTrue("frames lurching over 0.5 m: ${now.lurchOver05} (was ${before.lurchOver05})", now.lurchOver05 <= 30)
         org.junit.Assert.assertTrue("along the way ${now.alongP99} against ${before.alongP99}", now.alongP99 < before.alongP99 * 0.7)
+    }
+
+    /** The same through Leiden's north (many lanes, slip roads, 100 km/h on the A44): the world stays as steady there. */
+    @Test fun theWorldStaysSteadyThroughLeiden() {
+        val f = File(System.getProperty("demo.roads") ?: "/tmp/claude-0/s/644402674415/scratchpad/roads-nl.bin")
+        assumeTrue("no road map at ${f.path}", f.exists())
+        val r = realPhone(RoadPack.open(f)!!, 0.8f, true, DemoRoute.parse(File("src/main/assets/${DemoDrive.LEIDEN}").readText())!!)
+        println("DEMOSTEADY %-28s along p99 %.2f m, across p99 %.2f m | lurch per frame: fix p99 %.2f, other p99 %.2f, over 0.5 m: %d of %d".format(
+            "Leiden, as the app is", r.alongP99, r.acrossP99, r.lurchFixP99, r.lurchRestP99, r.lurchOver05, r.frames))
+        org.junit.Assert.assertTrue("lurch at a fix ${r.lurchFixP99}", r.lurchFixP99 < 0.6)
+        org.junit.Assert.assertTrue("lurch between fixes ${r.lurchRestP99}", r.lurchRestP99 < 0.3)
+        org.junit.Assert.assertTrue("frames lurching over 0.5 m: ${r.lurchOver05}", r.lurchOver05 <= 30)
     }
 }

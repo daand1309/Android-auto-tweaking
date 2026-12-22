@@ -14,14 +14,16 @@ class DriveModePage(host: PageHost) : SettingsPage(host) {
     override fun render() {
         pageHeader()
         button("Open Drive Mode now", accent = true) { ctx.startActivity(Intent(ctx, DriveModeActivity::class.java)) }
-        button(if (prefs.greetingDutch) "Demorit door Noordwijk" else "Demo drive through Noordwijk") {
+        for ((label, leiden) in listOf((if (prefs.greetingDutch) "Demorit door Noordwijk" else "Demo drive through Noordwijk") to false,
+                (if (prefs.greetingDutch) "Demorit door Leiden" else "Demo drive through Leiden") to true)) button(label) {
             if (com.daand.drivemusic.roads.RoadPackStore.installed(ctx) == null)
                 host.toast(if (prefs.greetingDutch) "Download eerst de wegenkaart (hieronder), dan rijdt de demo over echte wegen."
                       else "Download the road map first (below): the demo drives on real roads.")
-            ctx.startActivity(Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, true))
+            ctx.startActivity(Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, true)
+                .putExtra(DriveModeActivity.EXTRA_DEMO_LEIDEN, leiden))
         }
-        text(if (prefs.greetingDutch) "Een nagemaakte ASX rijdt een rondje van 4,7 km door Noordwijk (zes rotondes, ongeveer 8 minuten): Drive Mode laat zien wat het tijdens het rijden doet. Niets ervan wordt bewaard of geleerd."
-             else "A mock ASX drives a 4.7 km loop through Noordwijk (six roundabouts, about 8 minutes): Drive Mode shows what it does on a drive. Nothing from it is kept or learned.")
+        text(if (prefs.greetingDutch) "Een nagemaakte ASX rijdt een rondje van 4,7 km door Noordwijk (zes rotondes, ongeveer 8 minuten) of 14 km door Leiden-Noord en Oegstgeest (drukke kruispunten en een stuk A44, ongeveer 19 minuten): Drive Mode laat zien wat het tijdens het rijden doet. Niets ervan wordt bewaard of geleerd."
+             else "A mock ASX drives a 4.7 km loop through Noordwijk (six roundabouts, about 8 minutes) or 14 km through the north of Leiden and Oegstgeest (busy junctions and a stretch of A44, about 19 minutes): Drive Mode shows what it does on a drive. Nothing from it is kept or learned.")
         if (RustEngine.version != null)
             switch(if (prefs.greetingDutch) "Demorit met de nieuwe Rust-motor (proef)" else "Draw the demo with the new Rust engine (trial)", prefs.rustScene) { prefs.rustScene = it }
 
