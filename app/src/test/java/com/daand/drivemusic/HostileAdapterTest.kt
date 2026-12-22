@@ -21,7 +21,7 @@ import kotlin.random.Random
  * say an alert out of rubbish, and never send anything but questions.
  */
 class HostileAdapterTest {
-    private class Hostile(private val rnd: Random) : ObdLink {
+    internal class Hostile(private val rnd: Random) : ObdLink {
         val sent = mutableListOf<String>()
         private fun hex(n: Int) = List(n) { "%02X".format(rnd.nextInt(256)) }.joinToString("")
         override fun send(cmd: String, timeoutMs: Long): String {

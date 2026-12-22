@@ -47,4 +47,16 @@ object RustEngine {
     @JvmStatic external fun roadsNew(paths: Array<String?>, marks: Boolean, memory: String?): Long
     @JvmStatic external fun roadsFree(roads: Long)
     @JvmStatic external fun roadsFix(roads: Long, numbers: DoubleArray): ByteArray
+
+    // The car reading (obd/RustCar, rust/engine/src/car): one thread at a time per number, and none after it was freed.
+    @JvmStatic external fun carNew(engineLitres: Double): Long
+    @JvmStatic external fun carFree(car: Long)
+    @JvmStatic external fun carAsk(car: Long, line: com.daand.drivemusic.obd.RustCar.Line, what: Int, question: ByteArray): ByteArray
+    @JvmStatic external fun driveNew(question: ByteArray): Long
+    @JvmStatic external fun driveFree(drive: Long)
+    @JvmStatic external fun driveAdd(drive: Long, reading: ByteArray): ByteArray
+    @JvmStatic external fun gearsNew(): Long
+    @JvmStatic external fun gearsFree(gears: Long)
+    @JvmStatic external fun gearsAdvise(gears: Long, question: ByteArray): ByteArray
+    @JvmStatic external fun bodyDecode(blocks: ByteArray): ByteArray
 }

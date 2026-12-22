@@ -5,12 +5,22 @@ package com.daand.drivemusic.obd
  * Works over any [ObdLink], so it's tested against a fake adapter.
  */
 class ObdSession(
-    private val link: ObdLink,
+    link: ObdLink,
     private val engineLitres: Double = 1.6,
     private val log: (String) -> Unit = {},
     /** Monotonic milliseconds (see [ObdLink.elapsedMs]): a budget is a duration, not a moment. */
-    private val now: () -> Long = { ObdLink.elapsedMs() },
+    now: () -> Long = { ObdLink.elapsedMs() },
+    /** Rust's session beside this one. */
+    private val rust: CarCompared? = null,
 ) {
+    private val tape = rust?.connect(link, now, engineLitres)
+    private val link: ObdLink = tape ?: link
+    private val now: () -> Long = tape?.let { it::now } ?: now
+
+    /** [kotlin]'s answer, after Rust was asked the same ([CarCompared]). */
+    private fun <T> both(rusts: (RustCar, RustCar.Line) -> T, kotlin: () -> T): T =
+        if (rust != null && tape != null) rust.both(this, tape, rusts, kotlin) else kotlin()
+
     var supported: Set<Int> = emptySet(); private set
     var protocol: String = ""; private set
     var vin: String? = null; private set
@@ -44,11 +54,13 @@ class ObdSession(
     private val droppedLogged = mutableSetOf<Int>()
 
     /** Returns null when the car answers, or a readable reason why not. The essentials only: see [startExtras]. */
-    fun startCore(): String? {
+    fun startCore(): String? = both({ r, line -> if (r.start(line)) null else NOT_ANSWERING }) { startCoreNow() }
+
+    private fun startCoreNow(): String? {
         for (cmd in Elm327.INIT) link.send(cmd, if (cmd == "ATZ") 3_000 else 1_500)
         // First real question: the adapter now searches for the car's protocol (can take seconds).
         val first = Elm327.lines(link.send("0100", 10_000))
-        if (Elm327.isError(first)) return "the car isn't answering (is the ignition on?)"
+        if (Elm327.isError(first)) return NOT_ANSWERING
         supported = Elm327.pidData(first, 0x00)?.let { Elm327.supported(it, 0x00) } ?: emptySet()
         // Further blocks of supported values (21-40, 41-60, ...), as far as the car says it has them.
         for (base in Pids.SUPPORT_BLOCKS.drop(1)) {
@@ -74,7 +86,9 @@ class ObdSession(
      * catalyst's self-test - a second or two on a slow adapter. Asked after the first reading, so the numbers
      * show that much sooner.
      */
-    fun startExtras() {
+    fun startExtras() = both({ r, line -> r.extras(line) }) { startExtrasNow() }
+
+    private fun startExtrasNow() {
         discover()
         if (0x51 in supported) fuel = runCatching { Elm327.fuelType(Elm327.lines(link.send("0151", 1_500))) }.getOrNull()
         val catAnswer = runCatching { Elm327.lines(link.send("0621", 3_000)) }.getOrNull().orEmpty()
@@ -86,14 +100,16 @@ class ObdSession(
      * Speed and rpm only, in one combined question (two when the car can't combine): Drive Mode's big numbers
      * between full readings. The values that answered, by PID.
      */
-    fun readQuick(): Map<Int, List<Int>> = fetch(QUICK_PIDS)
+    fun readQuick(): Map<Int, List<Int>> = both({ r, line -> r.quick(line) }) { fetch(QUICK_PIDS) }
 
     /**
      * Ask for the catalyst's self-test again. The ASX resets it at every start (answers 0 / 0 until
      * the test has run), and the engine only runs it once warm, on a steady cruise - so a reading at
      * connect is nearly always "not yet". Returns the result once the test has completed this drive.
      */
-    fun recheckCatalyst(): OnBoardTests.Catalyst? {
+    fun recheckCatalyst(): OnBoardTests.Catalyst? = both({ r, line -> r.recheckCatalyst(line); r.state.catalyst }) { recheckCatalystNow() }
+
+    private fun recheckCatalystNow(): OnBoardTests.Catalyst? {
         if (catalyst != null) return catalyst
         val ans = runCatching { Elm327.lines(link.send("0621", 3_000)) }.getOrNull().orEmpty()
         catalyst = runCatching { OnBoardTests.catalyst(OnBoardTests.parse(ans)) }.getOrNull()
@@ -108,7 +124,9 @@ class ObdSession(
      * moment. Kept out of [read] so the code alert and the live values don't wait for ~8 extra questions.
      * True when a frame was read.
      */
-    fun readFreezeIfDue(): Boolean {
+    fun readFreezeIfDue(): Boolean = both({ r, line -> r.freezeIfDue(line) }) { readFreezeIfDueNow() }
+
+    private fun readFreezeIfDueNow(): Boolean {
         if (!freezeDue) return false
         freezeDue = false
         val read = try {
@@ -230,7 +248,11 @@ class ObdSession(
      * [readCodes] = also the fault codes (every ~10 min).
      */
     fun read(previous: CarSnapshot?, full: Boolean, readCodes: Boolean): CarSnapshot {
-        val now = System.currentTimeMillis()
+        val at = System.currentTimeMillis()
+        return both({ r, line -> r.read(line, previous, full, readCodes, at) }) { readNow(previous, full, readCodes, at) }
+    }
+
+    private fun readNow(previous: CarSnapshot?, full: Boolean, readCodes: Boolean, now: Long): CarSnapshot {
         val extra = (previous?.extra ?: emptyMap()).toMutableMap()
         val wanted = Pids.ALL.filter { it.fast || full }
         // Seconds since start: interesting in the first minutes (the "ready to drive" countdown).
@@ -464,8 +486,12 @@ class ObdSession(
      * header switch, ~3-4 readings), then the cluster blocks once. Steering alone ([withBody] false) stays on the
      * one header and reads as fast as the adapter answers. Read questions only (21 xx); the normal set-up comes back after.
      */
-    fun readBurst(until: Long, cancelled: () -> Boolean, withBody: Boolean, extras: Extras? = null,
-                  onBody: (Map<Int, List<Int>>) -> Unit = {}) {
+    fun readBurst(until: Long, cancelled: () -> Boolean, withBody: Boolean, extras: Extras? = null, onBody: (Map<Int, List<Int>>) -> Unit = {}) {
+        val body = if (withBody) Body.IDS + extras?.bodyIds.orEmpty() else emptyList()
+        both({ r, line -> r.burst(line, body, extras?.steeringBlock, extras?.clusterBlocks.orEmpty()) }) { readBurstNow(until, cancelled, withBody, extras, onBody) }
+    }
+
+    private fun readBurstNow(until: Long, cancelled: () -> Boolean, withBody: Boolean, extras: Extras?, onBody: (Map<Int, List<Int>>) -> Unit) {
         var onHeader = 0
         fun aim(c: Teach.Computer) {
             if (onHeader == c.request) return
@@ -487,23 +513,25 @@ class ObdSession(
                     aim(Teach.BODY)
                     val out = LinkedHashMap<Int, List<Int>>()
                     for (id in Body.IDS + extras?.bodyIds.orEmpty()) block(Teach.BODY, id, 400)?.let { out[id] = it }
+                    tape?.got(RustCar.BODY, out)
                     onBody(out)
                     if (out.isNotEmpty()) answered = true
                 }
                 if (steerId != null) {
                     aim(Teach.STEERING)
                     repeat(if (withBody) STEER_READS_PER_ROUND else 1) {
-                        block(Teach.STEERING, steerId, 300)?.let { extras?.onSteering?.invoke(it); answered = true }
+                        block(Teach.STEERING, steerId, 300)?.let { tape?.got(RustCar.STEERING, mapOf(steerId to it)); extras?.onSteering?.invoke(it); answered = true }
                     }
                 }
                 if (clusterIds.isNotEmpty() && withBody) {
                     aim(Teach.CLUSTER)
                     val cs = LinkedHashMap<Int, List<Int>>()
                     for (id in clusterIds) block(Teach.CLUSTER, id, 300)?.let { cs[id] = it }
-                    if (cs.isNotEmpty()) { extras?.onCluster?.invoke(cs); answered = true }
+                    if (cs.isNotEmpty()) { tape?.got(RustCar.CLUSTER, cs); extras?.onCluster?.invoke(cs); answered = true }
                 }
                 if (!answered) break   // not answering: don't keep asking a silent computer
-            } while (!cancelled() && System.currentTimeMillis() + (if (withBody) BODY_READ_MS else STEER_READ_MS) < until)
+                val more = !cancelled() && System.currentTimeMillis() + (if (withBody) BODY_READ_MS else STEER_READ_MS) < until
+            } while (tape?.more(more) ?: more)
         } finally {
             for (cmd in listOf("ATAR", "ATSH7DF", "ATH0")) runCatching { link.send(cmd, 1_000) }
         }
@@ -512,13 +540,17 @@ class ObdSession(
     fun close() { runCatching { link.close() } }
 
     /** The battery voltage measured by the adapter itself (ATRV - fast, doesn't involve the car's computer). */
-    fun adapterVolts(): Double? = runCatching { Elm327.atrvVolts(Elm327.lines(link.send("ATRV", 600))) }.getOrNull()
+    fun adapterVolts(): Double? = both({ r, line -> r.volts(line) }) { adapterVoltsNow() }
+
+    private fun adapterVoltsNow(): Double? = runCatching { Elm327.atrvVolts(Elm327.lines(link.send("ATRV", 600))) }.getOrNull()
 
     /**
      * The adapter stopped answering in the middle of a drive (cheap ELM327 clones get stuck when
      * answers pile up): reset it and set it up again, as at the start. True when the car answers again.
      */
-    fun resetAdapter(): Boolean {
+    fun resetAdapter(): Boolean = both({ r, line -> r.reset(line) }) { resetAdapterNow() }
+
+    private fun resetAdapterNow(): Boolean {
         for (cmd in Elm327.INIT) runCatching { link.send(cmd, if (cmd == "ATZ") 3_000 else 1_500) }
         val ok = runCatching { !Elm327.isError(Elm327.lines(link.send("0100", 10_000))) }.getOrDefault(false)
         if (ok) { lastAnswerAt = System.currentTimeMillis(); unansweredSinceAnswer = 0 }
@@ -526,6 +558,7 @@ class ObdSession(
     }
 }
 
+private const val NOT_ANSWERING = "the car isn't answering (is the ignition on?)"
 /** About how long one reading of the doors and lamps (three blocks) takes. */
 private const val BODY_READ_MS = 450L
 /** Steering readings taken in a row after each body reading (one header switch for all of them). */

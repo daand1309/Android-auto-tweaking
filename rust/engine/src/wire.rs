@@ -6,22 +6,22 @@ use crate::matcher::Fix;
 use crate::tracker::{Answer, Car, Tracker};
 
 #[derive(Default)]
-struct Out(Vec<u8>);
+pub(crate) struct Out(pub(crate) Vec<u8>);
 
 impl Out {
-    fn yes(&mut self, v: bool) {
+    pub(crate) fn yes(&mut self, v: bool) {
         self.0.push(v.into());
     }
-    fn int(&mut self, v: i32) {
+    pub(crate) fn int(&mut self, v: i32) {
         self.0.extend(v.to_le_bytes());
     }
     fn float(&mut self, v: f32) {
         self.0.extend(v.to_le_bytes());
     }
-    fn double(&mut self, v: f64) {
+    pub(crate) fn double(&mut self, v: f64) {
         self.0.extend(v.to_le_bytes());
     }
-    fn text(&mut self, v: &str) {
+    pub(crate) fn text(&mut self, v: &str) {
         self.int(v.len() as i32);
         self.0.extend(v.as_bytes());
     }
@@ -29,7 +29,7 @@ impl Out {
         self.float(p[0]);
         self.float(p[1]);
     }
-    fn all<T>(&mut self, list: &[T], mut each: impl FnMut(&mut Out, &T)) {
+    pub(crate) fn all<T>(&mut self, list: &[T], mut each: impl FnMut(&mut Out, &T)) {
         self.int(list.len() as i32);
         for x in list {
             each(self, x);

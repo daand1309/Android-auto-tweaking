@@ -1,6 +1,8 @@
 //! What Kotlin may call (`com.daand.drivemusic.RustEngine`). Nothing here decides anything: it hands values over.
 //! A panic never crosses into Java: `with_env` catches it and it becomes a Java exception, which Kotlin catches.
 
+mod car;
+
 use std::num::NonZeroU32;
 
 use engine::matcher::Fix;

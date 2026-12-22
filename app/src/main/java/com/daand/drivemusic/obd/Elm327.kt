@@ -179,7 +179,9 @@ object Elm327 {
     }
 
     /** 01-51, the fuel the car runs on, as the fuel the price lookup asks for; null if it isn't pump fuel. */
-    fun fuelType(lines: List<String>): com.daand.drivemusic.FuelPrices.Fuel? = when (pidData(lines, 0x51)?.firstOrNull()) {
+    fun fuelType(lines: List<String>): com.daand.drivemusic.FuelPrices.Fuel? = fuelOf(pidData(lines, 0x51)?.firstOrNull())
+
+    fun fuelOf(code: Int?): com.daand.drivemusic.FuelPrices.Fuel? = when (code) {
         0x01, 0x09 -> com.daand.drivemusic.FuelPrices.Fuel.EURO95      // petrol (also bi-fuel running on petrol)
         0x04, 0x13 -> com.daand.drivemusic.FuelPrices.Fuel.DIESEL
         0x05, 0x0C -> com.daand.drivemusic.FuelPrices.Fuel.LPG

@@ -193,7 +193,7 @@ object ObdConnection {
                 val l = BluetoothObd.connect(ctx, address, cancelled = { !alive(myGen) }) { socket = it }
                 link = l
                 if (!alive(myGen)) { runCatching { l.close() }; break }  // stopped while connecting
-                val session = ObdSession(l, engineLitres, log = { DriveLog.log(it) })
+                val session = ObdSession(l, engineLitres, log = { DriveLog.log(it) }, rust = ObdPoller.compared)
                 adapterReachedThisDrive = true
                 var problem = session.startCore()
                 if (problem != null) {

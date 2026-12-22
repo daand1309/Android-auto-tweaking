@@ -4,6 +4,7 @@ import android.content.Context
 import com.daand.drivemusic.DriveLog
 import com.daand.drivemusic.Prefs
 import com.daand.drivemusic.RadioPlayer
+import com.daand.drivemusic.RustEngine
 import com.daand.drivemusic.obd.CarState.BODY_BURST_MIN_MS
 import com.daand.drivemusic.obd.CarState.BODY_EVERY_MOVING_MS
 import com.daand.drivemusic.obd.CarState.BODY_EVERY_STILL_MS
@@ -47,6 +48,9 @@ import com.daand.drivemusic.quietly
 object ObdPoller {
     /** Alert memory for the whole drive (survives the adapter reconnecting, e.g. after a stall). */
     @Volatile internal var alerts: CarAlerts? = null
+
+    /** This drive's car reading in Rust, beside this one. */
+    @Volatile internal var compared: CarCompared? = null
 
     /** Last time the half-minute draft was written. */
     internal var lastDraftAt = 0L
@@ -338,7 +342,9 @@ object ObdPoller {
             }
             if (!alive(myGen)) break
             recordRestingBattery(snap, onAlert)
-            alerts.check(snap).map { a ->
+            val said = alerts.check(snap)
+            compared?.reading(snap, said, alerts, trip, gearCoach)
+            said.map { a ->
                 // Low fuel: say how far it still goes.
                 if (a.kind == CarAlerts.Kind.LOW_FUEL) a.copy(codes = listOfNotNull(rangeKm(snap)?.toString())) else a
             }.forEach { a ->
@@ -621,7 +627,10 @@ object ObdPoller {
         readySeconds = p.obdReadySeconds
         val now = System.currentTimeMillis()
         val recent = p.obdToldCodes.filter { now - it.value < CarAlerts.REMIND_AFTER_MS }.keys
-        alerts = CarAlerts(readySeconds, recent, CodeTracker(p.storedCodeLog), CodeTracker(p.pendingCodeLog))
+        val a = CarAlerts(readySeconds, recent, CodeTracker(p.storedCodeLog), CodeTracker(p.pendingCodeLog))
+        alerts = a
+        compared?.close()
+        compared = if (RustEngine.version == null) null else CarCompared(readySeconds, recent, a.storedTracker, a.pendingTracker, gearCoach)
     }
 
     /** Stop: work still queued for the adapter is dropped. */
@@ -642,6 +651,8 @@ object ObdPoller {
                 if (ss.questions >= 20 && missed * 4 > ss.questions) " - a lot: check the adapter is firmly in the port" else "")
         }
         lastSession = null
+        compared?.let { c -> c.line()?.let { DriveLog.log(it) }; c.close() }
+        compared = null
         unknownLogged.clear()
         latest?.volts?.let { v ->
             DriveLog.log("BATTERY: last reading this drive %.2f V (%s)".format(java.util.Locale.ROOT, v,
