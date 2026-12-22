@@ -284,6 +284,32 @@ class RoadBench {
         }
     }
 
+    /** The trial (stage 2 of the rework): the demo drawn by Rust. It keeps drawing, and doesn't fall back to the old scene. */
+    @Test fun theDemoDrawnByRust() {
+        shell("mkdir -p /data/local/tmp/screens"); shell("settings put secure immersive_mode_confirmations confirmed")
+        val p = Prefs(ctx)
+        val before = p.realRoad
+        try {
+            p.autoOpenDriveMode = false; p.realRoad = true; p.rustScene = true
+            if (RoadPackStore.installed(ctx) == null) assertTrue("the road map downloaded", fetch(RoadPackStore).startsWith("ready"))
+            ctx.startActivity(Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            var tries = 0
+            while (driveMode() == null && tries++ < 50) SystemClock.sleep(200)
+            val dm = driveMode()
+            assertNotNull("Drive Mode opened", dm)
+            for (st in stations.filter { it.name.take(2) in setOf("01", "04", "08") }) {
+                if (st.atMs > 8_000L) DemoDrive.jumpTo(st.atMs - 8_000L)
+                SystemClock.sleep(8_000)
+                snap("rust_${st.name}")
+                val fps = dm!!.rustFpsForTest()?.fps(SystemClock.uptimeMillis())
+                println("----- rust scene at ${st.name}: $fps fps")
+                assertTrue("Rust draws at ${st.name} ($fps fps)", (fps ?: 0f) > 0f)
+            }
+            instr.runOnMainSync { dm!!.finish() }
+            SystemClock.sleep(1_500)
+        } finally { p.realRoad = before; p.rustScene = false }
+    }
+
     /** How far (m) the drawn road's middle line passes from the car: near 0 when the road is under it. */
     private fun middleFromCar(c: FloatArray): Float {
         var best = Float.MAX_VALUE

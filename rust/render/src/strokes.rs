@@ -51,20 +51,58 @@ pub fn mesh(data: &[f32]) -> (Vec<Vertex>, Vec<u32>) {
     (v, idx)
 }
 
+/// The map draws a bend with a few points: its corners rounded, over at most this much road either side (m).
+const ROUND_M: f32 = 8.0;
+
+fn rounded(p: &[[f32; 3]]) -> Vec<[f32; 3]> {
+    let mut out = Vec::with_capacity(p.len() * 3);
+    for (i, &b) in p.iter().enumerate() {
+        if i == 0 || i == p.len() - 1 {
+            out.push(b);
+            continue;
+        }
+        let (a, c) = (p[i - 1], p[i + 1]);
+        let turn = {
+            let (x0, y0, x1, y1) = (b[0] - a[0], b[1] - a[1], c[0] - b[0], c[1] - b[1]);
+            (x0 * y1 - y0 * x1).atan2(x0 * x1 + y0 * y1).abs()
+        };
+        let steps = (turn / 0.12).ceil().min(12.0);
+        if steps < 2.0 {
+            out.push(b);
+            continue;
+        }
+        let towards = |q: [f32; 3]| {
+            let l = (q[2] - b[2]).abs();
+            let k = (ROUND_M / l).min(0.48);
+            [0, 1, 2].map(|j| b[j] + (q[j] - b[j]) * k)
+        };
+        let (from, to) = (towards(a), towards(c));
+        for s in 0..=steps as usize {
+            let t = s as f32 / steps;
+            let (u, v, w) = ((1.0 - t) * (1.0 - t), 2.0 * t * (1.0 - t), t * t);
+            out.push([0, 1, 2].map(|j| from[j] * u + b[j] * v + to[j] * w));
+        }
+    }
+    out
+}
+
 fn stroke(h: &[f32], pts: &[f32], v: &mut Vec<Vertex>, idx: &mut Vec<u32>) {
     let half = (h[1] - h[2]) / 2.0;
     let mid = (h[1] + h[2]) / 2.0;
     if half <= 0.0 || pts.iter().any(|x| !x.is_finite()) {
         return;
     }
-    let mut p: Vec<[f32; 2]> = Vec::with_capacity(pts.len() / 2);
+    // x, y, metres along.
+    let mut p: Vec<[f32; 3]> = Vec::with_capacity(pts.len() / 2);
     for c in pts.chunks_exact(2) {
-        if p.last()
-            .is_none_or(|l| (l[0] - c[0]).hypot(l[1] - c[1]) > 0.01)
-        {
-            p.push([c[0], c[1]]);
+        let on = p.last().map(|l| ((l[0] - c[0]).hypot(l[1] - c[1]), l[2]));
+        match on {
+            None => p.push([c[0], c[1], h[6]]),
+            Some((d, along)) if d > 0.01 => p.push([c[0], c[1], along + d]),
+            _ => {}
         }
     }
+    let p = rounded(&p);
     if p.len() < 2 {
         return;
     }
@@ -81,7 +119,6 @@ fn stroke(h: &[f32], pts: &[f32], v: &mut Vec<Vertex>, idx: &mut Vec<u32>) {
     } else {
         (0.0, 0.0)
     };
-    let mut along = h[6];
     let mut push = |at: [f32; 2], across: [f32; 2], out: [f32; 2], along: f32| {
         for side in [-1.0, 1.0] {
             v.push(Vertex {
@@ -105,7 +142,7 @@ fn stroke(h: &[f32], pts: &[f32], v: &mut Vec<Vertex>, idx: &mut Vec<u32>) {
         }
         before = Some(b);
     };
-    for i in 0..=last {
+    for (i, &[x, y, along]) in p.iter().enumerate() {
         let (d0, d1) = (dir(i.saturating_sub(1)), dir(i.min(last - 1)));
         let (n0, n1) = (left(d0), left(d1));
         let sum = [n0[0] + n1[0], n0[1] + n1[1]];
@@ -117,10 +154,7 @@ fn stroke(h: &[f32], pts: &[f32], v: &mut Vec<Vertex>, idx: &mut Vec<u32>) {
             let k = (2.0 / l).min(MITRE) / l;
             [sum[0] * k, sum[1] * k]
         };
-        let at = [p[i][0] + across[0] * mid, p[i][1] + across[1] * mid];
-        if i > 0 {
-            along += (p[i][0] - p[i - 1][0]).hypot(p[i][1] - p[i - 1][1]);
-        }
+        let at = [x + across[0] * mid, y + across[1] * mid];
         let round = h[5] > 0.0;
         if i == 0 && round {
             join(push(at, across, [-d1[0], -d1[1]], along));
@@ -162,12 +196,34 @@ mod tests {
     }
 
     #[test]
-    fn a_corner_keeps_the_width_and_round_ends_add_two_rows() {
-        let (v, _) = mesh(&one(1.0, -1.0, 1.0, &[0.0, 0.0, 0.0, -10.0, 10.0, -10.0]));
-        assert_eq!(v.len(), 2 * (3 + 2));
-        let c = v[4].across;
-        assert!((c[0].hypot(c[1]) - 2f32.sqrt()).abs() < 1e-3, "{c:?}");
+    fn a_corner_is_rounded_at_its_full_width_and_the_metres_stay_the_maps() {
+        let (v, _) = mesh(&one(1.0, -1.0, 1.0, &[0.0, 0.0, 0.0, -30.0, 30.0, -30.0]));
         assert_eq!(v[0].out, [0.0, 1.0], "the first end points back");
+        let mut before: Option<[f32; 2]> = None;
+        for c in v.chunks_exact(2) {
+            assert!(
+                c[0].across[0].hypot(c[0].across[1]) < 1.01,
+                "no mitre left to see"
+            );
+            if let Some(b) = before {
+                let turned = (b[0] * c[0].across[1] - b[1] * c[0].across[0]).abs().asin();
+                assert!(turned < 0.2, "turns {turned} at once");
+            }
+            before = Some(c[0].across);
+        }
+        let past = v
+            .iter()
+            .map(|c| c.at[0].hypot(c.at[1] + 30.0))
+            .fold(f32::MAX, f32::min);
+        assert!(
+            past < 3.0,
+            "a square corner is passed at {past} m: no further off the map than that"
+        );
+        assert_eq!(
+            v.last().unwrap().along,
+            60.0,
+            "dashes don't move when a bend goes by"
+        );
     }
 
     #[test]

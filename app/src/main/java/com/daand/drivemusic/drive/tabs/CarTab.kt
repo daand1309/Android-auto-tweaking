@@ -90,6 +90,11 @@ internal class CarTab(private val a: DriveModeActivity) {
     private lateinit var carStatus: TextView
     /** The 3D car with live values; null when switched off or the frames are missing. */
     var car3d: DriveCar3DView? = null
+    /** The road and car drawn by Rust under [car3d] (the demo, with the trial switched on), or null. */
+    private var rust: com.daand.drivemusic.drive.RustSceneView? = null
+    /** Whichever draws the scene: how smoothly (the demo's badge and log line). */
+    val fps get() = rustFps ?: car3d?.fps
+    val rustFps get() = rust?.fps
 
     /** The tile rows: hidden while the adapter isn't set up (eight empty "—" tiles said nothing). */
     private val tileRows = mutableListOf<View>()
@@ -120,6 +125,7 @@ internal class CarTab(private val a: DriveModeActivity) {
             showRoad = true
             roadAround = { roadNow() }
         } else null
+        val stage: View? = car3d?.let { car -> if (a.demo && p.rustScene && RustEngine.version != null && car.camera != null) rustStage(car) else car }
         // With the car: the calm look of a car's own screen - the speed big over the car on its road, the
         // other numbers as plain text underneath (no boxes). Portrait: speed, car, 2 rows of 3. Landscape: speed
         // and car on the left, 3 rows of 2 beside them. Outside temperature is on the car itself.
@@ -134,7 +140,7 @@ internal class CarTab(private val a: DriveModeActivity) {
                 orientation = LinearLayout.VERTICAL
                 if (!kit.wide) addView(hero, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
                 if (!kit.wide) addView(coachRow(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = kit.dp(4) })
-                addView(car3d, kit.vLp(weight = 1f))
+                addView(stage, kit.vLp(weight = 1f))
                 // Landscape: under the car (the numbers' column is short; there it squeezed them half out of sight).
                 if (kit.wide) addView(coachRow(), LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = kit.dp(4) })
             }
@@ -329,6 +335,32 @@ internal class CarTab(private val a: DriveModeActivity) {
     /** The road last handed to the 3D car (memory only; the emulator's road test bench reads it). */
     @Volatile var lastRoad: com.daand.drivemusic.drive.RoadAround? = null; private set
 
+    /** [car] over the scene Rust draws; if that fails, the car view draws it all again as before. */
+    private fun rustStage(car: DriveCar3DView): View {
+        car.rustScene = true
+        val frame = android.widget.FrameLayout(a)
+        val scene = com.daand.drivemusic.drive.RustSceneView(a, car, { placedNow() }) { why ->
+            DriveLog.log("ENGINE: the Rust scene stopped ($why) - drawing it the old way")
+            rust?.let { it.onPause(); frame.removeView(it) }; rust = null
+            car.rustScene = false
+        }
+        rust = scene
+        frame.addView(scene, -1, -1); frame.addView(car, -1, -1)
+        return frame
+    }
+
+    /** The map's picture and how it lies under the car now. */
+    private fun placedNow(): com.daand.drivemusic.drive.RustSceneView.Placed? {
+        val fixed = mapRoad.fresh() ?: return null
+        val speedMs = speedMs(fixed.speedMs)
+        val pose = mapGlide.shown(fixed.result, fixed.atMs, speedMs, android.os.SystemClock.elapsedRealtime(), headingDeg())
+        return com.daand.drivemusic.drive.RustSceneView.Placed(fixed.result, pose, speedMs)
+    }
+
+    /** The car's own speed, else the GPS speed at the fix (no adapter). */
+    private fun speedMs(gps: Float?) = com.daand.drivemusic.obd.ObdManager.live()?.speedKmh?.let { it / 3.6f } ?: gps ?: 0f
+    private fun headingDeg() = if (carMotion.hasHeading()) Math.toDegrees(carMotion.heading().toDouble()) else null
+
     private fun roadNow(): com.daand.drivemusic.drive.RoadAround = roadNowBuilt().also { lastRoad = it }
 
     private fun roadNowBuilt(): com.daand.drivemusic.drive.RoadAround {
@@ -340,13 +372,12 @@ internal class CarTab(private val a: DriveModeActivity) {
         val fixed = mapRoad.fresh()
         val map = fixed?.result
         val mr = com.daand.drivemusic.drive.MapRoad
-        // The car's own speed, else the GPS speed at the fix (no adapter): driven along the road since the fix.
-        val speedMs = com.daand.drivemusic.obd.ObdManager.live()?.speedKmh?.let { it / 3.6f } ?: fixed?.speedMs ?: 0f
+        val speedMs = speedMs(fixed?.speedMs)
         // Driven along the road since the fix; a new fix's picture glides in from where the last one was drawn,
         // rather than jumping by the GPS error.
         // Moved on by the gyro's heading (dead reckoning) once it has one: turns the picture with the car, also
         // where the map's predicted road went another way.
-        val heading = if (carMotion.hasHeading()) Math.toDegrees(carMotion.heading().toDouble()) else null
+        val heading = headingDeg()
         if (heading != null && !com.daand.drivemusic.drive.DemoDrive.active) com.daand.drivemusic.drive.TraceRecorder.motion(heading, Math.round(speedMs * 3.6f))
         val pose = mapGlide.shown(map, fixed?.atMs ?: 0L, speedMs, android.os.SystemClock.elapsedRealtime(), heading)
         val ahead = map?.let { mr.aheadLine(it, pose) }?.takeIf { it.size >= 2 }
@@ -378,6 +409,7 @@ internal class CarTab(private val a: DriveModeActivity) {
         com.daand.drivemusic.obd.ObdManager.onLiveChanged = { a.handler.removeCallbacks(liveNow); a.handler.post(liveNow) }
         com.daand.drivemusic.obd.ObdManager.onSteeringChanged = { a.handler.removeCallbacks(steerNow); a.handler.post(steerNow) }
         carMotion.start(a)
+        rust?.onResume()
         // The road map: for the 3D car's road, and for the gear advice's look-ahead (also with the car hidden).
         if (car3d != null || Prefs(a).gearAdvice) mapRoad.start()
     }
@@ -389,6 +421,7 @@ internal class CarTab(private val a: DriveModeActivity) {
         a.handler.removeCallbacks(liveNow)
         com.daand.drivemusic.obd.ObdManager.onSteeringChanged = null
         a.handler.removeCallbacks(steerNow)
+        rust?.onPause()
         carMotion.stop()
         mapRoad.stop()
     }

@@ -1,5 +1,6 @@
 package com.daand.drivemusic
 
+import androidx.core.content.edit
 import android.content.Context
 
 class Prefs(context: Context) {
@@ -513,6 +514,10 @@ class Prefs(context: Context) {
     var recordTraces: Boolean
         get() = sp.getBoolean("record_traces", false)
         set(v) = sp.edit().putBoolean("record_traces", v).apply()
+    /** The demo drive drawn by the new Rust engine (a trial, 22 Dec 2026). Off by default; not backed up. */
+    var rustScene: Boolean
+        get() = sp.getBoolean("rust_scene", false)
+        set(v) = sp.edit { putBoolean("rust_scene", v) }
     /** When the traffic-lights map was last checked for a newer version (millis); working state, not backed up. */
     var signalsCheckedAt: Long
         get() = sp.getLong("signals_checked_at", 0L)
@@ -774,6 +779,7 @@ class Prefs(context: Context) {
     /** Your own choices only - not run-time state like the last drive or update checks. */
     internal val notBackedUp = setOf(
         "record_traces",   // recording positions is switched on by the owner on this phone, never by a restore
+        "rust_scene",      // a trial on this phone
         "last_car_state", "last_drive", "last_greeting", "last_weather", "last_weather_at",
         "last_update_check", "update_mid_drive_at", "notified_update", "update_status", "last_seen_music_app", "last_music_change_at",
         "parked_spot", "told_news", "follow_topic", "follow_until", "obd_told",

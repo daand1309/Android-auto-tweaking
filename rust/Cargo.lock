@@ -28,7 +28,9 @@ name = "bridge"
 version = "0.1.0"
 dependencies = [
  "engine",
+ "glow",
  "jni",
+ "render",
 ]
 
 [[package]]

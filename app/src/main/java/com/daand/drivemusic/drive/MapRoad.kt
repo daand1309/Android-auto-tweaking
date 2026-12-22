@@ -192,7 +192,7 @@ object MapRoad {
     }
 
     /** The line through the car's lane, rear to front (car frame, metres), as the map picture has it. */
-    private fun laneLine(r: RoadAhead.Result): FloatArray {
+    internal fun laneLine(r: RoadAhead.Result): FloatArray {
         laneMemo?.let { if (it.first === r) return it.second }   // asked 30x a second for the same map result
         val arr = FloatArray(r.centre.size * 2)
         r.centre.forEachIndexed { i, p -> arr[2 * i] = p.x; arr[2 * i + 1] = p.y }

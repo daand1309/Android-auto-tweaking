@@ -1,5 +1,7 @@
 # Bijrijder — foundations plan
 
+> Its "no Rust" was replaced by the owner on 22 Dec 2026: see `RUST_REWORK_PROMPT.md`.
+
 *Written 8 Dec 2026, at version 1.415 (about 29,000 lines of Kotlin and 101 test files).*
 
 ## The idea in one paragraph

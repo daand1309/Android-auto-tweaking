@@ -177,6 +177,23 @@ compare to a known value". Odometer + steering angle are very likely; temps like
 
 ---
 
+## Rework in Rust (22 Dec 2026, going on)
+
+`docs/RUST_REWORK_PROMPT.md` = the plan, the rules and the progress table; `docs/INTENDED.md` = what every feature should do.
+Owner: all stages are a go, then a full audit; new look to be picked from pictures.
+- `rust/`: `engine` (pure logic), `render` (scene: `motion`, `strokes`, `camera` are plain and tested, `lib.rs` is the OpenGL),
+  `bridge` (JNI, `libbijrijder.so`, loaded by `RustEngine.kt`; a failure is logged as ENGINE: and Kotlin carries on). Gradle's
+  `buildRust` runs `cargo ndk`; the versions are pinned in `rust-toolchain.toml`, `.github/actions/rust`, `app/build.gradle.kts`.
+  Check: `cd rust && cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`.
+- See the scene without a phone: `cargo run --release --example shot -- strokes.f32 car.png out.png [turn zoom w h]` (needs Mesa's EGL:
+  `apt-get install libegl1 libgles2 libegl-mesa0`).
+- Trial: `Prefs.rustScene` (off) -> in the demo `drive/RustSceneView` draws road + car on its own thread under `DriveCar3DView`
+  (which then draws nothing but still takes the fingers); `SceneStrokes` turns a map picture into Rust's strokes. "DEMO: fps" then says
+  "on its own thread". Gate: 55 fps held and let go on the owner's phone.
+- Logic fixes in 1.517: outside temperature = the weather service unless the car's sensor is lower (it read 13-31 °C this
+  December, so the icy warning stayed silent); no "ready to start" with revs unknown; the bounce replay waits for voices;
+  no lift-off for a bend while accelerating hard.
+
 ## Work after 1.388 (not yet tested in the car)
 
 - **3D buildings** along the real road: `tools/roads/build_buildings.py` → `buildings-nl.bin` (DMRB v1, OSM footprints +

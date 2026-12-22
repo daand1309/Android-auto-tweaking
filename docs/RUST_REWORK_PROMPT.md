@@ -1,7 +1,8 @@
 # Bijrijder rework: Rust engine, checked logic, new look. The prompt
 
-Status: **draft, waiting for the owner's go.** Nothing here is built yet. To start, the owner says "go stage 0"; every
-later stage needs its own "go stage N". Paste everything below the line into a session, or point one at this file.
+Status: **being built.** The owner gave the go for every stage on 22 Dec 2026 ("When done build it all"), and a full audit
+after the last one. Work stops only where it needs the owner: a log from their phone, their pick of the look, an answer
+to a question. Progress is at the end.
 
 ---
 
@@ -53,7 +54,8 @@ without Android's text scaling, screen reader and keyboard, and Android Auto doe
 ## Logic check: what is known to be wrong
 
 Found on 22 Dec 2026 in the owner's drive logs of 18 and 19 Dec and the CI screenshots. The last column says how sure each
-one is. This is the start of the list, not the whole of it.
+one is. This is the start of the list, not the whole of it. **All "confirmed" and most "seen" rows were fixed in 1.517;
+where each stands now is in `INTENDED.md`.**
 
 | What happened | Cause | State |
 |---|---|---|
@@ -106,10 +108,14 @@ weight, colour only for meaning, touch targets of 56 dp or more, English and Dut
 - Android builds: `arm64-v8a` for the phone, `x86_64` for the CI emulator. Built with `cargo-ndk` from Gradle.
 - Bridge: the `jni` crate, few and coarse calls: one handle, events in, commands and snapshots out, as `DriveBrain`
   already works. No call per road point, no callback into Kotlin from the render thread.
-- Rendering: `wgpu` on a `SurfaceView`, on its own thread, paced by the display, stopped when parked or hidden.
-  Map geometry is uploaded once per GPS fix and moved with a matrix, not rebuilt per frame. 4x MSAA. Text (street name,
+- Rendering: OpenGL ES 3 through `glow` on Android's `GLSurfaceView`, which brings its own thread, paced by the display.
+  (Chosen over `wgpu` in stage 2: Android then looks after the thread and the surface, and the library stays small.)
+  The main thread only posts where the car is; Rust moves the road on between two posts (`render/src/motion.rs`), so a late
+  main thread does not show. Map geometry is uploaded once per GPS fix and moved with a matrix, not rebuilt per frame.
+  Edges are softened in the shader, not by MSAA. Text (street name,
   chips, speed sign) stays Android views on top; text inside the scene is drawn to a bitmap by Android and uploaded.
-- No panic may cross JNI: catch it at the bridge, log it, and fall back. `unsafe` only in `bridge`, each with its reason.
+- No panic may cross JNI: catch it at the bridge, log it, and fall back. `unsafe` only in `bridge` (Java)
+  and `render` (OpenGL), each with its reason.
 - Few dependencies, versions pinned, `Cargo.lock` committed. Each new crate needs a one-line reason in the commit.
 
 ## Rules for every stage
@@ -197,4 +203,6 @@ against stage 0. Update the docs.
 
 | Stage | State | Version | Numbers |
 |---|---|---|---|
-| 0 | waiting for go | | |
+| 0 | built, waiting for the phone's log line "ENGINE: Rust ... loaded" | 1.519 | Engine 415 KB; demo 59 fps held, 11 fps let go (1.513) |
+| 1 | faults fixed; two real drives and the owner's answer to one question to go (`INTENDED.md`) | 1.517 | |
+| 2 | built; switch "Draw the demo with the new Rust engine (trial)" on the Drive Mode page | 1.520 | waiting for the phone |

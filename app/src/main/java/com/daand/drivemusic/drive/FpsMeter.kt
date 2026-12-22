@@ -3,9 +3,9 @@ package com.daand.drivemusic.drive
 /**
  * Frames per second the 3D scene really draws, told apart by whether a finger is on the car (owner, 19 Dec 2026:
  * "when i hold the car to look around it is fast, when i release it follows the car at 5 fps"). Fed one call per
- * draw; main thread. A pause of over [IDLE_MS] between two draws is the scene resting (parked), not a slow frame.
+ * draw, from one thread. A pause of over [IDLE_MS] between two draws is the scene resting (parked), not a slow frame.
  */
-class FpsMeter {
+class FpsMeter(private val drawnOn: String = "the main thread") {
     private class Tally { var frames = 0; var ms = 0L; var worstGapMs = 0L; var slow = 0; var costNs = 0L; var worstCostNs = 0L; var ticks = 0; var tickMs = 0L }
     private val held = Tally(); private val free = Tally()
     private var cur: Tally? = null
@@ -45,7 +45,7 @@ class FpsMeter {
     }
 
     private fun Tally.text(name: String) = if (frames == 0) null else
-        "$name ${"%.0f".format(frames * 1000f / ms)} fps over ${ms / 1000} s (worst gap $worstGapMs ms, $slow frames over $SLOW_MS ms; drawing ${"%.1f".format(costNs / 1e6f / frames)} ms each on the main thread, worst ${worstCostNs / 1_000_000} ms" + (if (ticks > 0) "; screen refreshed ${"%.0f".format(ticks * 1000f / tickMs)}x a second" else "") + ")"
+        "$name ${"%.0f".format(frames * 1000f / ms)} fps over ${ms / 1000} s (worst gap $worstGapMs ms, $slow frames over $SLOW_MS ms; drawing ${"%.1f".format(costNs / 1e6f / frames)} ms each on $drawnOn, worst ${worstCostNs / 1_000_000} ms" + (if (ticks > 0) "; screen refreshed ${"%.0f".format(ticks * 1000f / tickMs)}x a second" else "") + ")"
 
     /** For the drive log: both states, whichever had frames. */
     fun summary(): String = listOfNotNull(held.text("driving, finger on the car"), free.text("driving, let go")).joinToString("; ").ifEmpty { "no frames drawn" }

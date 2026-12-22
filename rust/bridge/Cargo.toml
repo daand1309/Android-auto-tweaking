@@ -8,7 +8,11 @@ publish.workspace = true
 [lib]
 name = "bijrijder"
 crate-type = ["cdylib"]
+# Links against Android's EGL: nothing to run on a computer.
+test = false
 
 [dependencies]
 engine = { path = "../engine" }
+glow = "=0.16.0"
+render = { path = "../render" }
 jni = "=0.22.5"

@@ -7,7 +7,7 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-# Only `bridge` may (it talks to Java); it lifts this for itself.
+# Only `bridge` (Java) and `render` (OpenGL) may, where the other side is C; they do not take these lints over.
 [workspace.lints.rust]
 unsafe_code = "deny"
 

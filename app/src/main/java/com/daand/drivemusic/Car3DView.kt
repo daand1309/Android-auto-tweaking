@@ -92,7 +92,8 @@ open class Car3DView(context: Context) : CarStage(context) {
 
     override fun nudge() = spinBy(Car3D.FRAMES_PER_NUDGE.toFloat())
 
-    private fun decode(i: Int): Bitmap? = runCatching {
+    /** Any thread but the main one, please: tens of milliseconds. */
+    internal fun decode(i: Int): Bitmap? = runCatching {
         // Decoded at the size it is shown: a half or a quarter of the frame in a small view (never on the A57's full-width car).
         val probe = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.assets.open("car3d/" + names[i]).use { BitmapFactory.decodeStream(it, null, probe) }
@@ -353,6 +354,7 @@ open class Car3DView(context: Context) : CarStage(context) {
 /** The 3D turntable's pure parts (tested). */
 object Car3D {
     const val MIN_FRAMES = 24
+    const val FRAMES = 72
     /** 72 frames, 5 degrees apart; frame 6 (30 degrees) is the front three-quarter view. */
     const val START_FRAME = 6
     /** Half a turn in memory (~0.7 MB a frame). */

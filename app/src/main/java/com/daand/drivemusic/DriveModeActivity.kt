@@ -75,8 +75,8 @@ class DriveModeActivity : Activity() {
             override fun run() {
                 val d = com.daand.drivemusic.drive.DemoDrive
                 label.text = if (d.finished()) (if (dutch) "Demo klaar · tik om opnieuw te rijden" else "Demo finished · tap to drive again")
-                    else (if (dutch) "Demorit · Noordwijk" else "Demo drive · Noordwijk") + carTab.car3d?.let {
-                        " · ${it.fps.fps(android.os.SystemClock.uptimeMillis()).toInt()} fps" + (if (it.held) " (held)" else "") }.orEmpty()
+                    else (if (dutch) "Demorit · Noordwijk" else "Demo drive · Noordwijk") + carTab.fps?.let {
+                        " · ${it.fps(android.os.SystemClock.uptimeMillis()).toInt()} fps" + (if (carTab.car3d?.held == true) " (held)" else "") }.orEmpty()
                 (bar.layoutParams as LinearLayout.LayoutParams).let { lp ->
                     val w = (label.width * d.progress()).toInt()
                     if (lp.width != w) { lp.width = w; bar.layoutParams = lp }
@@ -102,7 +102,7 @@ class DriveModeActivity : Activity() {
         if (open?.get() === this) open = null
         stopFrameWatch()
         if (demo && !isChangingConfigurations) {
-            carTab.car3d?.let { DriveLog.log("DEMO: fps - ${it.fps.summary()}") }
+            carTab.fps?.let { DriveLog.log("DEMO: fps - ${it.summary()}") }
             com.daand.drivemusic.drive.DemoDrive.stop(); DriveLog.log("DEMO: ended")
         }
         UpdatePrompt.removeListener(promptChanged)
@@ -261,6 +261,8 @@ class DriveModeActivity : Activity() {
     internal val pagerReady get() = ::pager.isInitialized
     /** The road last handed to the 3D car (memory only; the emulator's road test bench reads it). */
     val lastRoad get() = carTab.lastRoad
+    /** How smoothly Rust draws the scene; null when it does not. */
+    @androidx.annotation.VisibleForTesting internal fun rustFpsForTest() = carTab.rustFps
     @androidx.annotation.VisibleForTesting internal fun pagerForTest() = pager
     @androidx.annotation.VisibleForTesting internal fun showMoreForTest() = music.showMore()
     @androidx.annotation.VisibleForTesting internal fun closeSheetForTest() = go.closeSheet()

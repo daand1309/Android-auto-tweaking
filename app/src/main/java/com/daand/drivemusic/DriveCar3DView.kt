@@ -30,6 +30,12 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     var showRoad = false
         set(v) { field = v; bottomRoom = if (v && ground != null) 0.16f else 0f }
     internal var roadShown = 0f
+    /** Road and car are drawn by Rust under this view ([com.daand.drivemusic.drive.RustSceneView]): it draws nothing itself. */
+    var rustScene = false
+        set(v) { field = v; invalidate() }
+    /** The zoom the scene should have now (for [rustScene], once a frame: also lets a pinch ease back). */
+    internal fun sceneZoom(): Float { easePinch(0.12f, false); return (if (chasing && showRoad) DriveCar.CHASE_ZOOM else 1f) * userZoom }
+    override fun onDraw(canvas: Canvas) { if (!rustScene) super.onDraw(canvas) }
     /** Following the car from behind (driving) rather than the front view in the bay. */
     private var chasing = false
     /** How far the road has moved under the car (model units), and when the last frame was drawn. */
@@ -127,7 +133,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         chasing = DriveCar.chase(chasing, speedNow, newRpm != null, now - stillSince, body?.driverOpen == true)
         autoSpin = false
         // The pictures for the swing round behind the car are decoded before it starts, not as it goes.
-        if (engineOn && showRoad && !benchFrontView) warm(DriveCar.CHASE_FRAME)
+        if (engineOn && showRoad && !benchFrontView && !rustScene) warm(DriveCar.CHASE_FRAME)
         if (doorsLayer.doorTarget.isEmpty()) glideTo(if (chasing && !benchFrontView) DriveCar.CHASE_FRAME else DriveCar.PARKED_FRAME, if (benchFrontView) 0L else DriveCar.SWING_MS)
         // The bay: there when parked with the engine off, already gone if this screen opens on the move.
         if (bayOffset < 0f) bayOffset = if (speedKmh >= DriveCar.MOVING_KMH) DriveCar.BAY_FADE else 0f
