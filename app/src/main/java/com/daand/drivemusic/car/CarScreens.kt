@@ -52,7 +52,7 @@ class FuelScreen(c: CarContext) : Screen(c) {
     private fun row(why: String, s: FuelStops.Stop) = Item(why,
         "%s · €%.3f · %.1f km".format(java.util.Locale.ROOT, s.station.name, s.price, s.km)) {
         if (CarLink.navigate(s.station.lat, s.station.lon, carContext)) {
-            DriveLog.log("FUEL: navigating to ${s.station.name} on the car screen (car screen, $why, €%.3f, %.1f km)".format(java.util.Locale.ROOT, s.price, s.km))
+            DriveLog.log("FUEL: navigating to a station on the car screen (car screen, $why, €%.3f, %.1f km)".format(java.util.Locale.ROOT, s.price, s.km))
         } else carContext.toast("Couldn't start navigation")
     }
 

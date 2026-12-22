@@ -130,7 +130,7 @@ internal class GoTab(private val a: DriveModeActivity) {
     private fun currentPosition(): Pair<Double, Double>? = Here.position(a)
 
     private fun navigate(stop: FuelStops.Stop, why: String) = navigate(stop.station.lat, stop.station.lon,
-        "FUEL: navigating to ${stop.station.name}", " ($why, €%.3f, %.1f km)".format(java.util.Locale.ROOT, stop.price, stop.km))
+        "FUEL: navigating to a station", " ($why, €%.3f, %.1f km)".format(java.util.Locale.ROOT, stop.price, stop.km))
 
     /** Turn-by-turn in Waze (shows on the car screen too); Google Maps, then any maps app, if it isn't there. */
     private fun navigate(lat: Double, lon: Double, what: String, detail: String = "") {

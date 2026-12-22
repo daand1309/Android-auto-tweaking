@@ -204,6 +204,12 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   and fades, `moving()` only decoration; the camera swing runs on `Motion` (`RoadFlowsTest`). The CI emulator has animations off
   too, so every bench number up to 1.522 has the same fault. "Drive Mode: opened - the phone's animations are off" says so in the log.
 - After the Assistant's last sound the app waits 10 s before pressing play (`ASSISTANT_QUIET_MS`); a tapped answer cuts the question short.
+- **Drive of 22 Dec 2026 (18:15, still on 1.521)**: 34 fps on average (18-46), the "before" number for 1.523's fix. False "Lift off, bend":
+  the map draws a wide curve with a point every 40-50 m and each small corner was read as a whole bend (250 m radius = 60-65 km/h);
+  `RoadEvents.bends` now spreads a corner's turn along the pieces beside it (`MAP_OFF_M`): a third fewer bends round Leiden, no corner
+  of 45+ degrees lost. The first stop right after the start waits 0.5 s instead of 3 (`START_BOUNCE_GRACE_MS`). The log screen reloads each
+  time it comes into view (`LogActivity.onStart`); it shows the last 600 lines, Share sends all. The log no longer names
+  petrol stations, the weather town or FM transmitter places (it is shared, and they say where the owner is).
 - Logic fixes in 1.517: outside temperature = the weather service unless the car's sensor is lower (it read 13-31 °C this
   December, so the icy warning stayed silent); no "ready to start" with revs unknown; the bounce replay waits for voices;
   no lift-off for a bend while accelerating hard.

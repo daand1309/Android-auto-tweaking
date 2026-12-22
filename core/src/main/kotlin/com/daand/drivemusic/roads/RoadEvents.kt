@@ -38,6 +38,11 @@ object RoadEvents {
     private const val STEP_M = 5.0
     /** A bend is only worth a mention when it asks this much less than the road's limit. */
     private const val BEND_BELOW_LIMIT = 10
+    /**
+     * How far the map's line may lie off the real curve (m): the packs drop points within 1 m, and mappers draw roughly.
+     * Points d apart on a curve of radius R lie d²/8R off it and turn d/R there, so a corner stands for at most 8 x this / its turn.
+     */
+    private const val MAP_OFF_M = 2.0
     /** Turning this much within the window: a turn (at a junction), not a bend. */
     private const val TURN_DEG = 60.0
     /** Bends this close together count as one (the slowest point). */
@@ -89,35 +94,39 @@ object RoadEvents {
         return Coming(merged, faster)
     }
 
-    /** The road sampled every [STEP_M]; for each place, the turn over the next [WINDOW_M] → (where, km/h, a turn?). */
+    /**
+     * The road's direction every [STEP_M]; for each place, the turn over the next [WINDOW_M] → (where, km/h, a turn?).
+     * The map draws a curve as straight pieces with a corner between them: each corner's turn is spread along the pieces
+     * beside it, as the curve it stands for (a sharp corner stays sharp, see [MAP_OFF_M]).
+     */
     private fun bends(xs: List<Double>, ys: List<Double>, found: (Double, Int, Boolean) -> Unit) {
-        if (xs.size < 2) return
-        val px = ArrayList<Double>(); val py = ArrayList<Double>()
-        px += xs[0]; py += ys[0]
-        var carry = 0.0
+        val from = ArrayList<Double>(); val dir = ArrayList<Double>()   // of each straight piece
+        var total = 0.0
         for (i in 1 until xs.size) {
-            val ax = xs[i - 1]; val ay = ys[i - 1]
-            val len = hypot(xs[i] - ax, ys[i] - ay)
+            val dx = xs[i] - xs[i - 1]; val dy = ys[i] - ys[i - 1]
+            val len = hypot(dx, dy)
             if (len < 1e-6) continue
-            var t = STEP_M - carry
-            while (t <= len) { px += ax + (xs[i] - ax) * t / len; py += ay + (ys[i] - ay) * t / len; t += STEP_M }
-            carry = len - (t - STEP_M)
+            from += total; dir += atan2(dy, dx); total += len
         }
-        val n = px.size
-        if (n < 3) return
-        val heading = DoubleArray(n - 1) { atan2(py[it + 1] - py[it], px[it + 1] - px[it]) }
+        val heading = DoubleArray((total / STEP_M).toInt())
+        for (k in 1 until dir.size) {
+            val turn = wrap(dir[k] - dir[k - 1])
+            if (turn == 0.0) continue
+            val reach = 8 * MAP_OFF_M / abs(turn)
+            // The first and last piece run on past what is known here.
+            val before = (if (k == 1) reach else minOf(reach, from[k] - from[k - 1])) / 2
+            val after = (if (k == dir.lastIndex) reach else minOf(reach, from[k + 1] - from[k])) / 2
+            for (j in heading.indices)
+                heading[j] += turn * (((j + 0.5) * STEP_M - (from[k] - before)) / (before + after)).coerceIn(0.0, 1.0)
+        }
         val span = (WINDOW_M / STEP_M).toInt()
-        var i = 0
-        while (i + span <= heading.size) {
-            var turn = 0.0
-            for (j in i + 1 until i + span) turn += wrap(heading[j] - heading[j - 1])
-            val a = abs(turn)
+        for (i in 0..heading.size - span) {
+            val a = abs(heading[i + span - 1] - heading[i])
             if (a > 0.15) {
                 val radius = WINDOW_M / a
                 val kmh = (sqrt(COMFORT_LATERAL * radius) * 3.6 / 5).toInt() * 5
                 found(i * STEP_M + WINDOW_M / 2, kmh.coerceAtLeast(10), Math.toDegrees(a) >= TURN_DEG)   // the middle of the turn
             }
-            i++
         }
     }
 

@@ -102,8 +102,10 @@ class LogActivity : Activity() {
         }
         window.statusBarColor = Style.BG
         window.navigationBarColor = Style.BG
-        load()
     }
+
+    /** Every time it comes into view, not only the first: left open during a drive, it still showed the log from before it. */
+    override fun onStart() { super.onStart(); load() }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 

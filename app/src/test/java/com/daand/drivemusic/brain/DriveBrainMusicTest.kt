@@ -259,6 +259,19 @@ class DriveBrainMusicTest {
         assertEquals(0, h.brain.pausesThisDrive)
     }
 
+    /** 22 Dec 2026, both drives: stopped half a second after the start, back 5 s later. The first time is quick now. */
+    @Test fun theFirstStartBounceIsBackInTwoSecondsTheNextOnesWaitAsBefore() {
+        val h = driving { startBounceMs = 6_000L }
+        repeat(2) { n ->
+            h.send(Event.StartMusic("x"))
+            h.w.ytm = PAUSED
+            h.ytm(PLAYING)
+            h.advance(500); h.ytm(PAUSED); h.advance(600)
+            assertEquals("stop ${n + 1}", n == 0, h.logged("Music stopped right after starting - pressing play again in 1.5s (not counted, ${n + 1} of 3)"))
+            h.advance(4_000)
+        }
+    }
+
     @Test fun theStartSuccessEventClosesTheStartAndCountsTheFirstStart() {
         val h = driving()
         h.send(Event.StartMusic("x"))

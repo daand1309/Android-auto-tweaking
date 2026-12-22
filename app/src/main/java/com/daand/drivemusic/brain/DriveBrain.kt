@@ -924,7 +924,14 @@ class DriveBrain(private val w: World) {
         // that come back by themselves or stay unexplained.
         if (carConnected && now >= suppressPauseUntil) emit(Command.LogOtherSound)
         pendingPause = true
-        after(Tm.PendingPause, if (stopState == STATE_ERROR) ERROR_PAUSE_GRACE_MS else PAUSE_GRACE_MS)
+        after(Tm.PendingPause, when {
+            stopState == STATE_ERROR -> ERROR_PAUSE_GRACE_MS
+            // The first stop right after the start is YouTube Music settling. Later ones keep the full wait: it can stop
+            // for up to half a minute, and three quick tries would all be used up by then.
+            quickRestarts == 0 && lastStartedAt > 0 &&
+                StartRules.quickRestart(now - firstStartAt, now - lastStartedAt, 0, w.startBounceMs) -> START_BOUNCE_GRACE_MS
+            else -> PAUSE_GRACE_MS
+        })
     }
 
     /** A stop that lasted past the grace period: a genuine pause. */
@@ -1191,6 +1198,8 @@ class DriveBrain(private val w: World) {
         /** Wait this long before calling a stop a "pause": patched builds briefly flip to ERROR
          *  (e.g. a "Premium" blip) and recover on their own within about a second. */
         const val PAUSE_GRACE_MS = 3000L
+        /** The same for the first stop right after the app started the music: press play again sooner. */
+        const val START_BOUNCE_GRACE_MS = 500L
         /** A stop into ERROR can be the same "Premium" blip recovering slower than a buffer hiccup
          *  (a few seconds, not one): wait longer before calling an ERROR stop a real pause. A user
          *  pause shows up as PAUSED, which still uses the short grace. */

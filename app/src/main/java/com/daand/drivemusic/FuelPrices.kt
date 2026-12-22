@@ -183,7 +183,7 @@ object FuelPrices {
             return null
         }
         DriveLog.log("FUEL: ${"%.3f".format(java.util.Locale.ROOT, q.euro)} €/L ${fuel.en} " +
-            "(median of ${q.stations} within 10 km, nearest ${q.nearestName}, ${q.nearestKm} km)")
+            "(median of ${q.stations} within 10 km)")   // not which station is nearest: the log is shared, and that says where you are
         return q
     }
 

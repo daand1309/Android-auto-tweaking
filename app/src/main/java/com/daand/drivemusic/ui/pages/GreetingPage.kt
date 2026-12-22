@@ -187,7 +187,7 @@ class GreetingPage(host: PageHost) : SettingsPage(host) {
         prefs.weatherLat = Weather.round(lat)
         prefs.weatherLon = Weather.round(lon)
         prefs.weatherPlace = name
-        DriveLog.log("Setting changed: weather location = ${name.ifBlank { "current location" }}")
+        DriveLog.log("Setting changed: weather location = ${if (name.isBlank()) "current location" else "a place you chose"}")
         host.refresh()
     }
 

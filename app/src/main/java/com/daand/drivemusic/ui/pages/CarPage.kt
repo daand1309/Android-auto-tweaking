@@ -76,7 +76,7 @@ class CarPage(host: PageHost) : SettingsPage(host) {
                 if (txs.isEmpty()) { host.toast("The FM list is missing from this version"); return@runOnUiThread }
                 val mine = prefs.fmFrequency.takeIf { it > 0 }?.let { FmTip.verdict(it, where, txs) }
                 val picks = FmTip.best(where, txs)
-                DriveLog.log("FM: checked ${where.size} place(s) - yours ${mine?.let { FmTip.describe(it, false) } ?: "not set"}; best " +
+                DriveLog.log("FM: checked ${where.size} place(s) - yours ${mine?.let { FmTip.describe(it, false).substringBefore(" - ") } ?: "not set"}; best " +
                     picks.joinToString { "%.1f".format(java.util.Locale.ROOT, it.mhz) })
                 val msg = (mine?.let { "Yours now: ${FmTip.describe(it, prefs.greetingDutch)}\n\n" } ?: "") +
                     "Quietest here" + (if (where.size > 1) ", Home and Work" else "") + ":\n" +

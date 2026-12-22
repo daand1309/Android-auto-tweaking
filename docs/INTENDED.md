@@ -19,7 +19,7 @@ How each works is in `HOW_IT_WORKS.md`.
 | Reading the car | Asks only what `ReadOnly` lets through. Reconnects by itself. | `ObdTest`, `HostileAdapterTest`, `ExplorerTest`, `ObdTimingsTest` | Seen: 0 unanswered questions |
 | Battery | Says whether the engine was running, off, or not known with each voltage. | `BatteryLogTest`, `LastReadingTest`, `CrankCheckTest` | Fixed: "13.62 V (engine off)" |
 | Trips and score | Distance, use and a strict score per drive; a restart mid-drive loses nothing. | `DrivingScoreTest`, `TripDraftTest`, `TripStatsTest` | Seen |
-| Gear advice | Shown, never spoken. Calm: no advice a driver would call wrong. | `GearAdvisorTest`, `GearCoachTest` | Fixed: "lift off, bend" while pressing on. Open: one advice stood for 61 s; the log now shows why |
+| Gear advice | Shown, never spoken. Calm: no advice a driver would call wrong. | `GearAdvisorTest`, `GearCoachTest` | Fixed: "lift off, bend" while pressing on. Fixed: wide curves read as sharp bends. Open: one advice stood for 61 s; the log now shows why |
 | Fuel price | Price near you, for the fuel you use, looked up at most every 6 hours. | `FuelPricesTest`, `FuelStopsTest`, `FuelLogTest` | Seen |
 | Road around the car | From the map, where the car really is, moving with it. | `RoadDriveSimTest`, `DemoFilmTest`, `MapMatcherTest`, `RoutePredictTest`, `LaneTrackerTest` | Was wrong at roundabouts and where the map cuts a road in two; fixed. The stutter when let go is open (stage 2) |
 | Jams, garages, lights | Where they are; never a light's colour, that is not known. | `TrafficJamsTest`, `GaragePackTest`, `SignalPackTest` | Seen |

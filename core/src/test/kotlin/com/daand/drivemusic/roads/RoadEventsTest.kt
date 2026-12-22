@@ -39,6 +39,23 @@ class RoadEventsTest {
         assertTrue(RoadEvents.find(xs, ys, listOf(0.0 to 50), null).slow.isEmpty())
     }
 
+    /** A quarter of a circle or less, [everyM] between the map's points. */
+    private fun curve(radius: Double, everyM: Double): Pair<List<Double>, List<Double>> {
+        val a = (0..(240 / everyM).toInt()).map { it * everyM / radius }
+        return a.map { radius * (1 - Math.cos(it)) } to a.map { radius * Math.sin(it) }
+    }
+
+    @Test fun aWideCurveDrawnWithFewPointsIsNoSharpBend() {
+        // 22 Dec 2026: "Lift off, bend in 90 m" where the owner drove on at 79. The map draws a wide curve with a point
+        // every 40-50 m; each small corner was taken for a whole bend (250 m radius, fine at 80, read as 60-65).
+        val (xs, ys) = curve(250.0, 45.0)
+        assertEquals(emptyList<Int>(), RoadEvents.find(xs, ys, listOf(0.0 to 80), null).slow.map { it.kmh })
+        // A real bend drawn the same way still counts.
+        val (bx, by) = curve(100.0, 28.0)
+        val b = RoadEvents.find(bx, by, listOf(0.0 to 80), null).slow
+        assertTrue("a bend of 100 m radius, got ${b.map { it.kmh }}", b.isNotEmpty() && b.all { it.kind == RoadEvents.BEND && it.kmh in 45..60 })
+    }
+
     @Test fun aRoundaboutAndMovingOn() {
         val (xs, ys) = straight(250.0)
         val c = RoadEvents.find(xs, ys, listOf(0.0 to 50), 180.0, listOf(60.0))
