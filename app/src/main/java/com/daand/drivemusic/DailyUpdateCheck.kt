@@ -17,22 +17,23 @@ object DailyUpdateCheck {
     private const val ACTION = "com.daand.drivemusic.DAILY_UPDATE_CHECK"
     private const val DAY_MS = 24 * 60 * 60 * 1000L
 
-    /** Safe to call on every start: the same alarm is replaced, not duplicated. */
+    /** Safe to call on every start: an alarm that is already set stays as it is (set anew it would move up a day each time). */
     fun schedule(ctx: Context) {
+        if (alarm(ctx, PendingIntent.FLAG_NO_CREATE) != null) return
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         runCatching {
-            am.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + DAY_MS, DAY_MS, alarm(ctx))
+            am.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + DAY_MS, DAY_MS, alarm(ctx)!!)
         }
     }
 
     fun cancel(ctx: Context) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-        runCatching { am.cancel(alarm(ctx)) }
+        alarm(ctx, PendingIntent.FLAG_NO_CREATE)?.let { am.cancel(it); it.cancel() }
     }
 
-    private fun alarm(ctx: Context) = PendingIntent.getBroadcast(
+    private fun alarm(ctx: Context, flag: Int = PendingIntent.FLAG_UPDATE_CURRENT): PendingIntent? = PendingIntent.getBroadcast(
         ctx, 7, Intent(ctx, Receiver::class.java).setAction(ACTION),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        PendingIntent.FLAG_IMMUTABLE or flag,
     )
 
     class Receiver : BroadcastReceiver() {

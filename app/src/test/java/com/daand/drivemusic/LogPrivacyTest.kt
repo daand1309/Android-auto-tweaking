@@ -82,6 +82,15 @@ class LogPrivacyTest {
         DriveLog.setPrivateNames("Dickhoff", "Dick-hoff")
     }
 
+    @Test fun theTownTheWeatherIsForStaysOut() {
+        val p = Prefs(ctx)
+        p.weatherPlace = "Alphen aan den Rijn"
+        p.greetingName = "Dickhoff"   // (set later: it must not bring the town back)
+        DriveLog.log("GREETING: \"Welcome, Dickhoff. In Alphen aan den Rijn it is 6 degrees, aan de kust 8.\"")
+        val written = DriveLog.readAll()
+        assertTrue(written, written.contains("Welcome, (name). In (name) it is 6 degrees, aan de kust 8."))
+    }
+
     @Test fun theDriveLogItselfWritesTheRedactedLine() {
         DriveLog.log("""GREETING: "Welcome back, Dick-hoff. Have a good drive." VIN: WP0ZZZ99ZTS392124""")
         val written = DriveLog.readAll()

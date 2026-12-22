@@ -208,7 +208,7 @@ class DriveMediaService : MediaBrowserService() {
     /** A menu item or custom button was tapped. */
     private fun menu(id: String) {
         val p = Prefs(this)
-        DriveLog.log("Car media: tapped $id")
+        DriveLog.log("Car media: tapped ${if (MediaMenu.nearUrl(id) != null) "a station near you" else id}")
         MediaMenu.nearUrl(id)?.let { url ->
             radioPausedFromCar = false
             RadioNearby.byUrl(url)?.let { RadioPlayer.toggle(this, it) } ?: DriveLog.log("Car media: that station isn't near you any more")

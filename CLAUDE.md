@@ -200,6 +200,15 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   compares them (Gradle's `buildRustForTests` builds the library for this computer, so unit tests need `cargo`; plain JUnit only, a native library
   loads into one class loader). With the published maps in the scratch folder `maps3` it also drives both demos and round Leiden.
   Ties are settled the same way in both (`nearness`, `ROUNDING`): equally near roads by id, never by the last bit.
+- **Car reading in Rust** (stage 7, 22 Dec 2026): `rust/engine/src/car` = the port of `obd/`'s session, decoding, trip, health, alerts and gears. `CarCompared`
+  records what the adapter said to Kotlin and plays it back to Rust, which has to ask the same questions; one per drive, its line ("ENGINE: car compared") is logged
+  at the drive's end. Kotlin's answers are the ones used, Rust never holds the socket, and `ReadOnly` stays the last gate. A rule changed in `obd/` goes into both:
+  `RustCarTest` compares them. The gear advice and the body blocks are compared in the tests only.
+- **Audit, part 1 (22 Dec 2026)**, the parts the rework leaves alone: the demo now ends when its screen is left (`onStop`) or a real drive begins
+  (`DriveModeActivity.endDemo`; it could play on into a real drive); a restart during a drive keeps the part driven so far (`App.onCreate`); the log leaves out
+  the weather's town (`Prefs.hideInLog`), hardware addresses and local stations' addresses; a cut-off map download is tried again after a day; `roads.yml`
+  publishes from the default branch only and never a file under 60% of the published one's size. **Open, owner's decision**: the number plate is stored and sent
+  to the RDW (APK and recalls), your name goes to Azure with the premium voice, a typed Home/Work address to Google's geocoder - all against "Privacy" above.
 - **Second demo, Leiden** (owner, 22 Dec 2026): `assets/demo/leiden-north.txt` (`plan_route.py ... leiden-north`, 12.3 km, ~17 min: five-lane
   junctions, slip roads, 100 km/h on the A44), its own button and `EXTRA_DEMO_LEIDEN`; `DemoFilmTest.theWorldStaysSteadyThroughLeiden`,
   `RoadBench.leidenDrawnByRust`. The bench's older `androidTest/assets/demo/leiden.txt` (ring + centre) stays.

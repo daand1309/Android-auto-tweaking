@@ -23,6 +23,10 @@ class DailyUpdateCheckTest {
         assertTrue("nothing armed to start with", shadow.scheduledAlarms.isEmpty())
         DailyUpdateCheck.schedule(ctx)
         assertTrue("one daily alarm is armed", shadow.scheduledAlarms.isNotEmpty())
+        val at = shadow.scheduledAlarms[0].triggerAtMs
+        Thread.sleep(5)
+        DailyUpdateCheck.schedule(ctx)
+        assertEquals("the next start of the app doesn't put it off", at, shadow.scheduledAlarms.single().triggerAtMs)
         DailyUpdateCheck.cancel(ctx)
         assertTrue("cancel removes it", shadow.scheduledAlarms.isEmpty())
     }

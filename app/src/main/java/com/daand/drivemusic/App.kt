@@ -9,7 +9,7 @@ class App : Application() {
         super.onCreate()
         DriveLog.init(this)
         val startPrefs = Prefs(this)
-        DriveLog.setPrivateNames(*LogPrivacy.names(startPrefs.greetingName, startPrefs.namePronunciation).toTypedArray())
+        startPrefs.hideInLog()
         Style.apply(startPrefs.theme)
         Ui.load(this)
         // One line per process start: a shared log then says which build wrote the lines around it
@@ -18,8 +18,12 @@ class App : Application() {
             DriveLog.log("Bijrijder ${packageManager.getPackageInfo(packageName, 0).versionName} started")
         }
         DriveLog.log(RustEngine.state)
+        // The process was restarted during a drive (an update, or Android needed the memory): the part driven so far is a trip.
+        // Now, while nothing is writing one: the next drive's own copy would replace it.
+        quietly("keeping the trip that was cut short") { com.daand.drivemusic.obd.TripHistory.recoverDraft(this, staleAfterMs = 0) }
+            ?.let { DriveLog.log("OBD: the drive that was cut short is kept (%.1f km)".format(java.util.Locale.ROOT, it.km)) }
         // A daily update check that doesn't depend on the app being open or the car being used.
-        // Re-armed on every process start, so a reboot only delays it until the app runs again.
+        // Armed at a process start if it isn't yet, so a reboot only delays it until the app runs again.
         runCatching { DailyUpdateCheck.schedule(this) }
         // The offline road map: at most once a month, on Wi-Fi, only if "Real road" is on (returns at once otherwise).
         runCatching { com.daand.drivemusic.roads.RoadPackStore.maybeUpdate(this) }
