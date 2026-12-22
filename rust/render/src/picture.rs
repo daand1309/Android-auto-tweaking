@@ -1,6 +1,7 @@
 //! One map picture as the app sends it, made ready to draw: the flat ground as triangles, the houses and the trees.
 //! Plain work without OpenGL, so a thread of its own can do it.
 
+use crate::boards::Board;
 use crate::houses::Houses;
 use crate::strokes::{self, Vertex};
 
@@ -10,6 +11,9 @@ const HOUSE: f32 = 3.0;
 const TREES: f32 = 4.0;
 /// An area along a road (a cycle lane): its bends rounded as the road's are.
 const LANE: f32 = 5.0;
+/// Something upright ([`Board::read`]): on a pole or not, the middle's height, a name or not; its points: where it stands,
+/// half its size, its drawing and how far it shows, pixels a metre at least and at most.
+const BOARD: f32 = 6.0;
 const HEADER: usize = 8;
 
 #[derive(Default)]
@@ -18,6 +22,7 @@ pub struct Picture {
     pub order: Vec<u32>,
     pub houses: Houses,
     pub trees: Vec<[f32; 2]>,
+    pub boards: Vec<Board>,
     /// Which way its "ahead" (-y) points: radians clockwise from north.
     pub heading: f32,
 }
@@ -52,6 +57,7 @@ impl Picture {
                 AREA => p.area(h[0], outline(pts)),
                 LANE => p.area(h[0], bends_rounded(&outline(pts))),
                 HOUSE => p.houses.add(outline(pts), h[1]),
+                BOARD => p.boards.extend(Board::read(h[0], h[1], h[2], pts)),
                 TREES => p.trees.extend(pts.chunks_exact(2).map(|c| [c[0], c[1]])),
                 _ => strokes::stroke(h, pts, &mut p.ground, &mut p.order),
             }

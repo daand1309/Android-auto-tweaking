@@ -167,6 +167,27 @@ pub extern "system" fn Java_com_daand_drivemusic_RustEngine_sceneSpots<'local>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// The drawing of a sign, a traffic light or a name (texture 0: gone).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_daand_drivemusic_RustEngine_sceneDrawing(
+    mut env: EnvUnowned,
+    _class: JClass,
+    scene: jlong,
+    key: jint,
+    texture: jint,
+) {
+    env.with_env(|_| -> Result<(), Failed> {
+        // SAFETY: see `at`.
+        let drawings = &mut unsafe { at(scene) }?.boards.drawings;
+        match NonZeroU32::new(texture as u32) {
+            Some(t) => drawings.insert(key as u32, glow::NativeTexture(t)),
+            None => drawings.remove(&(key as u32)),
+        };
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_daand_drivemusic_RustEngine_sceneCar<'local>(
     mut env: EnvUnowned<'local>,

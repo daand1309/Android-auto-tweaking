@@ -18,13 +18,16 @@ void main() {
             float m = length(p), aside = atan(p.x, p.y), start = smoothstep(0.0, 3.0, p.y);
             // Dipped: cut off short of who comes the other way, further along our own side.
             float reach = mix(62.0, 34.0, smoothstep(-0.07, 0.01, aside));
-            light += u_road.x * 2.6 * start * cone(aside + 0.04, 0.34) * fades(m, reach) * vec3(1.0, 0.86, 0.66);
-            light += u_road.y * 2.4 * start * cone(aside, 0.2) * fades(m, 130.0) * vec3(0.93, 0.96, 1.0);
+            light += u_road.x * 2.0 * start * cone(aside + 0.04, 0.34) * fades(m, reach) * vec3(1.0, 0.86, 0.66);
+            light += u_road.y * 2.0 * start * cone(aside, 0.2) * fades(m, 130.0) * vec3(0.93, 0.96, 1.0);
         }
         vec2 back = vec2(p.x, v_at.y - 2.12);
         if (back.y > 0.0) light += u_road.w * 1.6 * smoothstep(0.0, 1.0, back.y) * cone(atan(back.x, back.y), 0.6) * fades(length(back), 8.0);
     }
     vec2 fog = vec2(v_at.x, -2.12 - v_at.y);
     if (fog.y > 0.0) light += u_road.z * 2.0 * smoothstep(0.0, 2.0, fog.y) * cone(atan(fog.x, fog.y), 0.8) * fades(length(fog), 16.0) * vec3(1.0, 0.91, 0.72);
-    colour = vec4(pow(1.0 + min(light, 7.0), vec3(1.0 / 3.0)) - 1.0, 0.0);
+    // A touch of noise, as in the sky: on dark ground the light's edge shows its steps.
+    float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    vec3 l = pow(1.0 + min(light, 7.0), vec3(1.0 / 3.0)) - 1.0;
+    colour = vec4(l + (n - 0.5) * 0.04 * step(0.004, l), 0.0);
 }

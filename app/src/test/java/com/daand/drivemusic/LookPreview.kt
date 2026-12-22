@@ -82,8 +82,10 @@ class LookPreview {
     private fun moment(tab: com.daand.drivemusic.drive.tabs.CarTab, name: String) {
         val car = tab.car3d!!; val p = tab.placedNow()!!; val l = com.daand.drivemusic.drive.Outside.light()
         val data = com.daand.drivemusic.drive.ScenePicture.of(p.picture, p.jam)
+        val boards = com.daand.drivemusic.drive.scene.SceneBoards(car.resources.displayMetrics.density)
+        val boardData = boards.of(p.picture)
         val spots = car.sceneSpots(); val marks = com.daand.drivemusic.drive.CarMarks(car)
-        val b = java.nio.ByteBuffer.allocate(4 * (data.size + spots.size + marks.data.size + 200)).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val b = java.nio.ByteBuffer.allocate(4 * (data.size + boardData.size + spots.size + marks.data.size + 200 + boards.changes.sumOf { 3 + it.bitmap!!.width * it.bitmap.height })).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         fun f(vararg x: Float) = x.forEach { b.putFloat(it) }
         val ink = com.daand.drivemusic.drive.Ink.colours(l)
         b.putInt(ink.size); ink.forEach { b.putInt(it) }; f(*com.daand.drivemusic.drive.Ink.REACH); b.putInt(Style.BG)
@@ -92,7 +94,12 @@ class LookPreview {
         f(car.width.toFloat(), car.height.toFloat(), car.position, r.left, r.top, r.width(), r.height(), car.worldShown)
         f(*spots); f(*car.lamps.numbers(map = true))
         b.putInt(marks.colours.size); marks.colours.forEach { b.putInt(it) }; b.putInt(marks.data.size); f(*marks.data)
-        f(p.pose.ox, p.pose.oy, p.pose.turn, Math.toRadians(p.picture.headingDeg).toFloat()); f(*data)
+        b.putInt(boards.changes.size)
+        for (c in boards.changes) {
+            val m = c.bitmap!!; val px = IntArray(m.width * m.height).also { m.getPixels(it, 0, m.width, 0, 0, m.width, m.height) }
+            b.putInt(c.key); b.putInt(m.width); b.putInt(m.height); px.forEach { b.putInt(it) }
+        }
+        f(p.pose.ox, p.pose.oy, p.pose.turn, Math.toRadians(p.picture.headingDeg).toFloat()); f(*data); f(*boardData)
         File(out!!, "$name.moment").writeBytes(b.array().copyOf(b.position()))
         File(out, "$name.car.png").outputStream().use { car.decode(Car3D.frameAt(car.position, Car3D.FRAMES))!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }

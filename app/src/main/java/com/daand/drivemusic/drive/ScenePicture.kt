@@ -44,7 +44,7 @@ object ScenePicture {
     /** Added to a colour: the dashes stay where they are on the road from one picture to the next. */
     private const val MOVES = 64
     private const val LINE_M = 0.15f
-    private const val ROUND_ENDS = 1f; internal const val AREA = 2f; private const val HOUSE = 3f; private const val TREES = 4f; private const val LANE = 5f
+    private const val ROUND_ENDS = 1f; internal const val AREA = 2f; private const val HOUSE = 3f; private const val TREES = 4f; private const val LANE = 5f; internal const val BOARD = 6f
 
     fun of(r: RoadAhead.Result, jam: JamAhead? = null): FloatArray {
         val out = Records(65_536)

@@ -15,6 +15,7 @@ import com.daand.drivemusic.DriveCar
 import com.daand.drivemusic.DriveCar3DView
 import com.daand.drivemusic.RustEngine
 import com.daand.drivemusic.Style
+import com.daand.drivemusic.drive.scene.SceneBoards
 import com.daand.drivemusic.roads.RoadAhead
 import com.daand.drivemusic.traffic.JamAhead
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -58,12 +59,14 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
     private val ready = AtomicReference<Ready?>()
     @Volatile private var wanted: RoadAhead.Result? = null
     @Volatile private var closed = false
+    /** Signs, traffic lights and names (that thread's own, but for the drawings it hands over). */
+    private val boards = SceneBoards(resources.displayMetrics.density)
 
     private fun prepare(p: Placed) {
         wanted = p.picture
         worker.execute {
             guarded("a map picture") {
-                swap(Ready(p.picture, RustEngine.pictureNew(ScenePicture.of(p.picture, p.jam), p.picture.headingDeg)))
+                swap(Ready(p.picture, RustEngine.pictureNew(ScenePicture.of(p.picture, p.jam) + boards.of(p.picture), p.picture.headingDeg)))
                 if (closed) swap(null)
             }
         }
@@ -78,6 +81,7 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
     private val textures = IntArray(Car3D.FRAMES)
     /** Pictures of open doors, while one is open. */
     private val sprites = HashMap<String, Int>()
+    private val drawings = HashMap<Int, Int>()
     /** The map picture the scene has, and the light. */
     private var has: RoadAhead.Result? = null
     private var lit: Daylight? = null
@@ -115,7 +119,7 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) = guarded("starting") {
         // Also after Android threw the drawing context away: everything in it is gone, so all of it again.
         if (scene != 0L) RustEngine.sceneFree(scene)
-        textures.fill(0); sprites.clear(); drawn = null; decoded.clear(); has = null; lit = null; wanted = null
+        textures.fill(0); sprites.clear(); drawings.clear(); worker.execute(boards::forget); drawn = null; decoded.clear(); has = null; lit = null; wanted = null
         scene = RustEngine.sceneNew(car.camera!!.of(0)!!)
         RustEngine.sceneSpots(scene, car.sceneSpots())
         val first = car.decode(DriveCar.CHASE_FRAME)!!
@@ -156,6 +160,7 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
             drawn = n
         }
         decoded.poll()?.let { (f, b) -> textures[f] = upload(b); b.recycle() }
+        repeat(2) { boards.changes.poll()?.let(::change) }   // (two a frame: none is held up)
         val f = nearest(RustEngine.sceneBegin(scene, seconds()))
         val doors = openParts(n?.doors.orEmpty(), f)
         val ids = IntArray(1 + doors.size); val places = FloatArray(5 * ids.size)
@@ -179,6 +184,18 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         draw()
         GLES30.glEndQuery(TIME_ELAPSED)
         asked = true
+    }
+
+    private fun change(c: SceneBoards.Drawing) {
+        val id = c.bitmap?.let(::upload) ?: 0
+        if (c.bitmap != null) {
+            // Smaller ones too: from far off a sign is a few pixels, and would sparkle.
+            GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+            c.bitmap.recycle()
+            drawings[c.key] = id
+        } else drawings.remove(c.key)?.let { GLES30.glDeleteTextures(1, intArrayOf(it), 0) }
+        RustEngine.sceneDrawing(scene, c.key, id)
     }
 
     /** The open doors as the car's picture [f] has them, each with its texture. */

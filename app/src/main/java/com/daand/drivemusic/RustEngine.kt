@@ -28,6 +28,8 @@ object RustEngine {
     @JvmStatic external fun scenePose(scene: Long, picture: Long, ox: Float, oy: Float, turn: Float, at: Double, speedMs: Float)
     /** Where the lamps are in the car's pictures: [com.daand.drivemusic.DriveCar.LAMPS], each 72 times x, y, seen, facing. */
     @JvmStatic external fun sceneSpots(scene: Long, spots: FloatArray)
+    /** The drawing of a board ([com.daand.drivemusic.drive.scene.SceneBoards]) is in [texture]; 0 = gone. */
+    @JvmStatic external fun sceneDrawing(scene: Long, key: Int, texture: Int)
     /** What the car does ([com.daand.drivemusic.drive.scene.LampsLayer.numbers]) and what lies round it ([com.daand.drivemusic.drive.CarMarks]). */
     @JvmStatic external fun sceneCar(scene: Long, doing: FloatArray, marks: FloatArray, colours: IntArray)
     /** Starts a frame; the car picture it wants. */

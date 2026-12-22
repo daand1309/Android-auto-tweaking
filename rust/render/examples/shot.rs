@@ -38,6 +38,15 @@ fn main() {
     let mark_colours: Vec<u32> = (0..n).map(|_| num().to_bits()).collect();
     let n = num().to_bits() as usize;
     let marks: Vec<f32> = (0..n).map(|_| num()).collect();
+    let n = num().to_bits();
+    let drawings: Vec<(u32, i32, i32, Vec<u8>)> = (0..n)
+        .map(|_| {
+            let [key, w, h] = [(); 3].map(|_| num().to_bits());
+            let argb = (0..w * h).map(|_| num().to_bits());
+            let px = argb.flat_map(|c| [16, 8, 0, 24].map(|s| (c >> s) as u8));
+            (key, w as i32, h as i32, px.collect())
+        })
+        .collect();
     let pose = Rigid::from_pose(num(), num(), num());
     let heading = num();
     let data: Vec<f32> = all.map(f32::from_bits).collect();
@@ -103,6 +112,31 @@ fn main() {
         };
         let (flat, frame) = (target(0), target(4));
 
+        // Without the see-through part mixed in, as rows of red, green, blue, solid.
+        let texture = |w: i32, h: i32, mut px: Vec<u8>| {
+            for p in px.chunks_exact_mut(4) {
+                for k in 0..3 {
+                    p[k] = (p[k] as u16 * p[3] as u16 / 255) as u8;
+                }
+            }
+            let t = gl.create_texture().unwrap();
+            gl.bind_texture(glow::TEXTURE_2D, Some(t));
+            let px = glow::PixelUnpackData::Slice(Some(&px));
+            let format = (glow::RGBA8 as i32, glow::RGBA, glow::UNSIGNED_BYTE);
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                format.0,
+                w,
+                h,
+                0,
+                format.1,
+                format.2,
+                px,
+            );
+            gl.generate_mipmap(glow::TEXTURE_2D);
+            t
+        };
         let picture = |file: &str| {
             let mut reader = png::Decoder::new(std::fs::File::open(file).expect("picture"))
                 .read_info()
@@ -110,31 +144,7 @@ fn main() {
             let mut px = vec![0; reader.output_buffer_size()];
             let info = reader.next_frame(&mut px).unwrap();
             assert_eq!(info.color_type, png::ColorType::Rgba);
-            for p in px.chunks_exact_mut(4) {
-                for k in 0..3 {
-                    p[k] = (p[k] as u16 * p[3] as u16 / 255) as u8;
-                }
-            }
-            let picture = gl.create_texture().unwrap();
-            gl.bind_texture(glow::TEXTURE_2D, Some(picture));
-            gl.tex_image_2d(
-                glow::TEXTURE_2D,
-                0,
-                glow::RGBA8 as i32,
-                info.width as i32,
-                info.height as i32,
-                0,
-                glow::RGBA,
-                glow::UNSIGNED_BYTE,
-                glow::PixelUnpackData::Slice(Some(&px)),
-            );
-            gl.tex_parameter_i32(
-                glow::TEXTURE_2D,
-                glow::TEXTURE_MIN_FILTER,
-                glow::LINEAR as i32,
-            );
-
-            picture
+            texture(info.width as i32, info.height as i32, px)
         };
         let mut car = vec![(picture(&a[2]), [0.0, 0.0, 1.0, 1.0, 1.0])];
         for part in a[4..].chunks_exact(6) {
@@ -151,6 +161,9 @@ fn main() {
         s.doing = doing;
         s.spots = Spots::read(&spots);
         s.marks(&marks, &mark_colours);
+        for (key, w, h, px) in drawings {
+            s.boards.drawings.insert(key, texture(w, h, px));
+        }
         s.eye.to(turn, place, false);
         let t = std::time::Instant::now();
         let picture = Picture::read(&data, heading);
@@ -164,6 +177,9 @@ fn main() {
         s.picture(picture, pose, 1.0, 0.0);
         s.begin(1.0);
         let t = std::time::Instant::now();
+        s.draw(&car);
+        // Signs come up in the first quarter of a second.
+        s.begin(2.0);
         s.draw(&car);
         gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(frame));
         gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(flat));

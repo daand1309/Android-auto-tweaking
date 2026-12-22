@@ -57,4 +57,19 @@ class ScenePictureTest {
         assertTrue("nothing sees through but lines and tints", Ink.entries.filter { Ink.colours(Daylight.NIGHT)[it.ordinal] ushr 24 < 255 }
             .all { it in setOf(Ink.PARKING_EDGE, Ink.FAINT_LINE, Ink.STOP_LINE, Ink.JAM_SLOW, Ink.JAM) })
     }
+
+    @Test fun eachDifferentSignIsDrawnOnceAndDroppedAPictureAfterItIsGone() {
+        fun picture(vararg places: String) = RoadAhead.Result((0..20).map { RoadAhead.Pt(0f, 50f - it * 10f) }, 5, 3, false, false, false, false, false,
+            2, 1, 3.5f, 7f, 0f, 80, 0.0, emptyList(), places = places.mapIndexed { i, n -> RoadAhead.Spot(20f, -10f * i, 1, n) })
+        val b = com.daand.drivemusic.drive.scene.SceneBoards(2f)
+        fun changes() = generateSequence { b.changes.poll() }.map { it.key to (it.bitmap != null) }.toList()
+        val first = read(b.of(picture("Shell", "Shell", "Bakker")))
+        assertEquals("two of the same share a drawing", listOf(1f, 1f, 2f), first.map { it.pts[4] })
+        assertTrue(first.all { it.h[5] == ScenePicture.BOARD && it.h[2] == 1f && it.pts.size == 8 })
+        assertEquals(listOf(1 to true, 2 to true), changes())
+        b.of(picture("Bakker")); assertEquals("the last picture may still show", emptyList<Any>(), changes())
+        b.of(picture("Bakker")); assertEquals(listOf(1 to false), changes())
+        b.forget(); assertEquals(listOf(2 to false), changes())
+        b.of(picture("Bakker")); assertEquals("under a new number: the old one's end may come after it", listOf(3 to true), changes())
+    }
 }

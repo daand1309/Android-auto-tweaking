@@ -5,6 +5,7 @@
 //! Every method needs the context that was current in [`Scene::new`] to be current (one thread: the app's GL thread).
 #![allow(unsafe_code)] // every call to OpenGL is
 
+pub mod boards;
 pub mod camera;
 pub mod houses;
 pub mod lamps;
@@ -14,6 +15,7 @@ pub mod strokes;
 
 use std::collections::HashMap;
 
+use boards::Boards;
 use camera::{Eye, HORIZON, Place, View};
 use glow::HasContext;
 use houses::{CarBox, House};
@@ -35,6 +37,7 @@ pub struct Scene {
     car: Program,
     lamplight: Program,
     glow: Program,
+    board: Program,
     strokes: Mesh,
     marks: Mesh,
     walls: Mesh,
@@ -56,6 +59,10 @@ pub struct Scene {
     /// What the car itself is doing, where its lamps are, and the colours of what lies round it.
     pub doing: Car,
     pub spots: Spots,
+    /// Signs, traffic lights and names; whose drawings the app hands in and takes back.
+    pub boards: Boards,
+    /// Since the frame before (s).
+    dt: f32,
     marked: Light,
     /// This frame: its time, and how the camera stands.
     now: f64,
@@ -191,6 +198,7 @@ impl Scene {
                 car: program(&gl, include_str!("car.vert"), include_str!("car.frag"))?,
                 lamplight: program(&gl, include_str!("light.vert"), include_str!("light.frag"))?,
                 glow: program(&gl, include_str!("glow.vert"), include_str!("glow.frag"))?,
+                board: program(&gl, include_str!("board.vert"), include_str!("board.frag"))?,
                 strokes: Mesh::new(&gl, STROKE)?,
                 marks: Mesh::new(&gl, STROKE)?,
                 walls: Mesh::new(&gl, CORNER)?,
@@ -209,6 +217,8 @@ impl Scene {
                 shown: 1.0,
                 doing: Car::default(),
                 spots: Spots::default(),
+                boards: Boards::default(),
+                dt: 0.0,
                 marked: Light::new(&[], &[], 0, [0.0; 2]),
                 now: 0.0,
                 stands: (0.0, Place::default()),
@@ -228,7 +238,10 @@ impl Scene {
 
     /// A new picture, lying at `pose` at `now` (s) with the car doing `speed` m/s.
     pub fn picture(&mut self, p: Picture, pose: Rigid, now: f64, speed: f32) {
+        let before = self.motion.shown(self.now);
         self.motion.new_picture(pose, now, speed);
+        self.boards
+            .replace(p.boards, before, self.motion.shown(self.now));
         self.driven = self.motion.travelled(now);
         // Eight corners a tree.
         let crowns: Vec<[f32; 2]> = p.trees.iter().flat_map(|&t| [t; 8]).collect();
@@ -261,7 +274,9 @@ impl Scene {
 
     /// Starts the frame of `now` (s). Which of the car's pictures it needs.
     pub fn begin(&mut self, now: f64) -> usize {
+        let before = self.now;
         self.now = self.clock.tick(now);
+        self.dt = (self.now - before).clamp(0.0, 1.0) as f32;
         self.stands = self.eye.at(self.now);
         (self.stands.0.round() as i64).rem_euclid(camera::FRAMES as i64) as usize
     }
@@ -295,6 +310,7 @@ impl Scene {
             self.lamplight(&camera);
             if map {
                 self.standing(&camera, &ground, place);
+                self.upright(&camera, place);
             }
             let gl = &self.gl;
             gl.disable(glow::DEPTH_TEST);
@@ -361,6 +377,59 @@ impl Scene {
             gl.uniform_4_f32_slice(p.at("u_core"), &core);
             gl.uniform_4_f32_slice(p.at("u_halo"), &halo);
             gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+        }
+    }
+
+    /// The boards: behind the houses that hide them, names over everything. SAFETY: a context is current.
+    unsafe fn upright(&mut self, camera: &[f32; 16], place: Place) {
+        let at = self.motion.shown(self.now);
+        let seen = self.boards.step(camera, at, &self.view, self.dt);
+        let (gl, p, v) = (&self.gl, &self.board, &self.view);
+        let lit = |away: f32| {
+            // As light as the day; at night a sign throws the headlights back.
+            let [r, g, b, _] = self.light.colours[2];
+            let day = ((r + g + b) / 2.0).clamp(0.45, 1.0);
+            let [low, high, ..] = self.doing.road;
+            (day + low * (1.0 - away / 70.0).max(0.0) + high * (1.0 - away / 150.0).max(0.0))
+                .min(1.0)
+        };
+        // The thinnest pole: about a pixel and a half of the car's picture as it was drawn.
+        let thin = place.w / 600.0 * 1.5;
+        unsafe {
+            gl.use_program(Some(p.id));
+            gl.uniform_1_i32(p.at("u_drawing"), 0);
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_vertex_array(Some(self.empty));
+            gl.disable(glow::CULL_FACE);
+            gl.enable(glow::DEPTH_TEST);
+            gl.depth_mask(false);
+            let rectangle = |[x, y]: [f32; 2], [w, h]: [f32; 2], plain: [f32; 4]| {
+                gl.uniform_4_f32(p.at("u_box"), x / v.w, y / v.h, w / v.w, h / v.h);
+                gl.uniform_4_f32_slice(p.at("u_plain"), &plain);
+                gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+            };
+            for s in seen {
+                if s.words {
+                    gl.disable(glow::DEPTH_TEST);
+                }
+                gl.uniform_1_f32(p.at("u_depth"), s.depth);
+                gl.uniform_2_f32(
+                    p.at("u_level"),
+                    s.alpha,
+                    if s.words { 1.0 } else { lit(s.away) },
+                );
+                if s.pole {
+                    let up = (s.foot[1] - s.middle[1]) / 2.0;
+                    rectangle(
+                        [s.foot[0], s.foot[1] - up],
+                        [(0.035 * s.scale).max(thin / 2.0), up],
+                        [0.55, 0.58, 0.61, 1.0],
+                    );
+                }
+                gl.bind_texture(glow::TEXTURE_2D, self.boards.drawings.get(&s.key).copied());
+                rectangle(s.middle, s.half, [0.0; 4]);
+            }
+            gl.depth_mask(true);
         }
     }
 

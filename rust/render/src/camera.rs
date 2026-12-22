@@ -117,16 +117,16 @@ pub(crate) mod tests {
     use super::*;
 
     // anchors.json, pictures 0 and 36 (chase view).
-    const FIRST: [f32; 12] = [
+    pub(crate) const FIRST: [f32; 12] = [
         0.5813176, 0.1749989, -0.0472497, 0.5, 0.0, -0.1929336, -1.2307149, 0.5903649, 0.0,
         0.3499977, -0.0944994, 1.0,
     ];
 
-    const VIEW: View = View {
+    pub(crate) const VIEW: View = View {
         w: 1000.0,
         h: 800.0,
     };
-    const fn place(zoom: f32) -> Place {
+    pub(crate) const fn place(zoom: f32) -> Place {
         Place {
             x: 500.0 - 500.0 * zoom,
             y: 672.0 - 470.0 * zoom,
