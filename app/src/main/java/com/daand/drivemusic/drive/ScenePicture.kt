@@ -44,10 +44,10 @@ object ScenePicture {
     /** Added to a colour: the dashes stay where they are on the road from one picture to the next. */
     private const val MOVES = 64
     private const val LINE_M = 0.15f
-    private const val ROUND_ENDS = 1f; private const val AREA = 2f; private const val HOUSE = 3f; private const val TREES = 4f; private const val LANE = 5f
+    private const val ROUND_ENDS = 1f; internal const val AREA = 2f; private const val HOUSE = 3f; private const val TREES = 4f; private const val LANE = 5f
 
     fun of(r: RoadAhead.Result, jam: JamAhead? = null): FloatArray {
-        val out = Records()
+        val out = Records(65_536)
         for (w in r.land.water) { out.area(Ink.WATER, w); out.outline(Ink.WATER_EDGE, w) }
         for (g in r.land.green) out.area(Ink.GREEN, g)
         for (w in r.land.wood) out.area(Ink.WOOD, w)
@@ -119,9 +119,9 @@ object ScenePicture {
         return out.toFloatArray().takeIf { it.size >= 4 }
     }
 
-    private class Records {
-        private var a = FloatArray(65_536); private var n = 0
-        private fun put(colour: Int, left: Float, right: Float, points: FloatArray, dash: Float, gap: Float, kind: Float, along: Float, close: Boolean) {
+    internal class Records(room: Int) {
+        private var a = FloatArray(room); private var n = 0
+        fun put(colour: Int, left: Float, right: Float, points: FloatArray, dash: Float = 0f, gap: Float = 0f, kind: Float = 0f, along: Float = 0f, close: Boolean = false) {
             val more = if (close) 2 else 0
             if (n + 8 + points.size + more > a.size) a = a.copyOf(maxOf(a.size * 2, n + 8 + points.size + more))
             a[n++] = colour.toFloat(); a[n++] = left; a[n++] = right; a[n++] = dash; a[n++] = gap; a[n++] = kind; a[n++] = along
@@ -129,13 +129,13 @@ object ScenePicture {
             System.arraycopy(points, 0, a, n, points.size); n += points.size
             if (close) { a[n++] = points[0]; a[n++] = points[1] }
         }
-        fun add(ink: Ink, left: Float, right: Float, line: FloatArray, kind: Float = 0f) = put(ink.ordinal, left, right, line, 0f, 0f, kind, 0f, false)
+        fun add(ink: Ink, left: Float, right: Float, line: FloatArray, kind: Float = 0f) = put(ink.ordinal, left, right, line, kind = kind)
         fun area(ink: Ink, outline: FloatArray) = add(ink, 0f, 0f, outline, AREA)
         /** ... beside a road: rounded in the bends as the road is. */
         fun lane(ink: Ink, outline: FloatArray) = add(ink, 0f, 0f, outline, LANE)
-        fun outline(ink: Ink, points: FloatArray) { if (points.size >= 6) put(ink.ordinal, LINE_M, -LINE_M, points, 0f, 0f, 0f, 0f, true) }
+        fun outline(ink: Ink, points: FloatArray) { if (points.size >= 6) put(ink.ordinal, LINE_M, -LINE_M, points, close = true) }
         fun line(colour: Int, at: Float, line: FloatArray, dashed: Boolean, along: Float) =
-            put(colour, at + LINE_M / 2, at - LINE_M / 2, line, if (dashed) DriveCar.DASH_M.toFloat() else 0f, DriveCar.GAP_M.toFloat(), 0f, along, false)
+            put(colour, at + LINE_M / 2, at - LINE_M / 2, line, if (dashed) DriveCar.DASH_M.toFloat() else 0f, DriveCar.GAP_M.toFloat(), along = along)
         fun done() = a.copyOf(n)
     }
 }

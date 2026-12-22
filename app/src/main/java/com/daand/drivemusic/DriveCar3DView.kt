@@ -50,17 +50,20 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     /** The world and the car are drawn by Rust under this view ([com.daand.drivemusic.drive.RustSceneView]): it only draws what lies over them. */
     var rustScene = false
         set(v) { field = v; invalidate() }
-    /** Where the car's picture belongs now (for [rustScene], once a frame: also lets a pinch ease back). */
-    internal fun scenePlace(out: RectF) { easePinch(0.12f, false); zoom = restZoom(); pictureRect(out) }
+    /** Where the car's picture belongs now (for [rustScene]). */
+    internal fun scenePlace(out: RectF) = pictureRect(out)
+    /** One frame on, for [rustScene]. */
+    internal fun sceneStep() { light = com.daand.drivemusic.drive.Outside.light(); step(android.os.SystemClock.uptimeMillis()); lamps.ease(); doorsLayer.step(Car3D.frameAt(pos, frameCount)) }
+    /** Where the lamps are in every picture, as Rust takes it. */
+    internal fun sceneSpots() = DriveCar.LAMPS.flatMap { anchors[it].orEmpty() }.flatMap { listOf(it.x, it.y, if (it.seen) 1f else 0f, it.facing) }.toFloatArray()
     private val place = RectF()
     override fun onDraw(canvas: Canvas) {
         if (!rustScene) return super.onDraw(canvas)
-        frameK = 1f
         roadNow = runCatching { roadAround?.invoke() }.getOrNull()
-        roadShown = if (roadNow != null) 1f else 0f
         pictureRect(place)
         drawInk(canvas)
         if (worldShown > 0.9f) chips.draw(canvas, place)
+        if (anchors.isNotEmpty()) callouts.draw(canvas, place, pos, false)
     }
     /** The light outside, and which way the car is heading (degrees, for the sun; null = not known). */
     internal var light = com.daand.drivemusic.drive.Daylight.NIGHT; private set
@@ -237,9 +240,13 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         }
     }
 
-    private fun drawUnderTimed(canvas: Canvas, dst: RectF) {
-        val now = android.os.SystemClock.uptimeMillis()
-        fps.frame(now, held, speedShown > 0.5f)
+    /** The bay the car is parked in, and the road over it (0..1). */
+    internal val bayNow get() = DriveCar.bayAlpha(bayOffset.coerceAtLeast(0f)) * parkShown * worldShown
+    internal val roadOver get() = roadShown * (1f - bayNow) * worldShown
+
+    /** One frame on ([now], uptime): what eases eases, and asks for the next frame while it isn't there yet. */
+    internal fun step(now: Long) {
+        fun again() { if (!rustScene) postInvalidateOnAnimation() }
         val dt = if (lastDrawAt == 0L) 0L else minOf(now - lastDrawAt, 100L)
         lastDrawAt = now
         // Eases are tuned per 60 Hz frame: scaled by the real time between draws, so they run at the same pace
@@ -249,43 +256,48 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         val zoomWant = restZoom()
         if (zoom != zoomWant) {
             zoom = if (flowing()) (zoom + (zoomWant - zoom) * fk(0.04f)).let { if (Math.abs(it - zoomWant) < 0.003f) zoomWant else it } else zoomWant
-            postInvalidateOnAnimation()
+            again()
         }
-        if (easePinch(fk(0.12f), roadNow?.fromMap == true)) postInvalidateOnAnimation()
-        val gr = ground
+        if (easePinch(fk(0.12f), roadNow?.fromMap == true)) again()
+        if (ground == null || !showRoad) return
+        val want = if (atHome || powered && (rpm != null || speedKmh > 0)) 1f else 0f
+        roadShown = if (flowing() && !atHome) (roadShown + (want - roadShown) * fk(0.08f)).let { if (Math.abs(it - want) < 0.01f) want else it } else want
+        val parkWant = if (powered && !atHome) 1f else 0f
+        parkShown = if (flowing()) (parkShown + (parkWant - parkShown) * fk(0.08f)).let { if (Math.abs(it - parkWant) < 0.01f) parkWant else it } else parkWant
+        if (roadShown != want || parkShown != parkWant) again()   // (not left to the zoom, which happens to ease longer)
+        val off = bayOffset.coerceAtLeast(0f)
+        // The speed comes every second or so: the road speeds up and slows down smoothly in between.
+        speedShown = if (flowing()) speedShown + (speedKmh - speedShown) * fk(0.06f) else speedKmh.toFloat()
+        if (speedKmh > 0 && off < DriveCar.BAY_FADE) bayOffset = if (flowing()) off + DriveCar.roadMove(speedShown, dt) else DriveCar.BAY_FADE
+        if (roadShown > 0f) {
+            if (flowing()) travelled += DriveCar.roadMove(speedShown, dt)
+            if (Math.abs(speedShown - speedKmh) > 0.2f) again()
+        }
+    }
+
+    private fun drawUnderTimed(canvas: Canvas, dst: RectF) {
+        val now = android.os.SystemClock.uptimeMillis()
+        fps.frame(now, held, speedShown > 0.5f)
         light = com.daand.drivemusic.drive.Outside.light()
+        step(now)
+        val gr = ground
         if (showRoad) sky.draw(canvas, dst, Car3D.frameAt(pos, frameCount), worldShown)
         eggs.drawBehind(canvas, dst, now)
         if (gr != null && showRoad) {
             // On the road while the engine runs or the car moves, at every angle. Parked, in a bay instead: it
             // slides away behind as the car drives out, and the road takes over.
-            val n = frameCount
-            val frame = Car3D.frameAt(pos, n)
-            val want = if (atHome || powered && (rpm != null || speedKmh > 0)) 1f else 0f
-            roadShown = if (flowing() && !atHome) (roadShown + (want - roadShown) * fk(0.08f)).let { if (Math.abs(it - want) < 0.01f) want else it } else want
-            val parkWant = if (powered && !atHome) 1f else 0f
-            parkShown = if (flowing()) (parkShown + (parkWant - parkShown) * fk(0.08f)).let { if (Math.abs(it - parkWant) < 0.01f) parkWant else it } else parkWant
-            if (roadShown != want || parkShown != parkWant) postInvalidateOnAnimation()   // (not left to the zoom, which happens to ease longer)
-            val off = bayOffset.coerceAtLeast(0f)
-            // The speed comes every second or so: the road speeds up and slows down smoothly in between.
-            speedShown = if (flowing()) speedShown + (speedKmh - speedShown) * fk(0.06f) else speedKmh.toFloat()
-            if (speedKmh > 0 && off < DriveCar.BAY_FADE) bayOffset = if (flowing()) off + DriveCar.roadMove(speedShown, dt) else DriveCar.BAY_FADE
-            val bay = DriveCar.bayAlpha(bayOffset.coerceAtLeast(0f)) * parkShown * worldShown
-            val road = roadShown * (1f - bay) * worldShown
+            val frame = Car3D.frameAt(pos, frameCount)
+            val bay = bayNow; val road = roadOver
             // The town round the car, its roads too: driving, and parked in the bay when the map knows where that is.
             val town = maxOf(road, parkShown * worldShown)
-            if (roadShown > 0f) {
-                if (flowing()) travelled += DriveCar.roadMove(speedShown, dt)
-                if (Math.abs(speedShown - speedKmh) > 0.2f) postInvalidateOnAnimation()
-                // Driving: a frame on every screen refresh. Without this the scene drew only when an OBD reading or an ease
-                // asked for it - 28-45 frames a second on the phone's own log (19 Dec 2026), the road stepping forward at
-                // the reading rate. Stops by itself when the car does.
-                if (flowing() && isShown && (speedKmh > 0 || speedShown > 0.5f)) {
-                    postInvalidateOnAnimation()
-                    // The same wish as the window's (DriveModeActivity.sixtyHz), for this view.
-                    if (android.os.Build.VERSION.SDK_INT >= 35 && requestedFrameRate != 60f) requestedFrameRate = 60f
-                    if (com.daand.drivemusic.drive.DemoDrive.active && !ticking) { ticking = true; android.view.Choreographer.getInstance().postFrameCallback(tick) }
-                }
+            // Driving: a frame on every screen refresh. Without this the scene drew only when an OBD reading or an ease
+            // asked for it - 28-45 frames a second on the phone's own log (19 Dec 2026), the road stepping forward at
+            // the reading rate. Stops by itself when the car does.
+            if (roadShown > 0f && flowing() && isShown && (speedKmh > 0 || speedShown > 0.5f)) {
+                postInvalidateOnAnimation()
+                // The same wish as the window's (DriveModeActivity.sixtyHz), for this view.
+                if (android.os.Build.VERSION.SDK_INT >= 35 && requestedFrameRate != 60f) requestedFrameRate = 60f
+                if (com.daand.drivemusic.drive.DemoDrive.active && !ticking) { ticking = true; android.view.Choreographer.getInstance().postFrameCallback(tick) }
             }
             val ground = if (roadNow?.fromMap == true) town else road
             if (ground > 0.01f) { val t0 = System.nanoTime(); this.road.drawRoad(canvas, dst, gr, frame, ground); perfNs[0] += System.nanoTime() - t0 }

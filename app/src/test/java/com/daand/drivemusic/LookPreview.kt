@@ -82,13 +82,16 @@ class LookPreview {
     private fun moment(tab: com.daand.drivemusic.drive.tabs.CarTab, name: String) {
         val car = tab.car3d!!; val p = tab.placedNow()!!; val l = com.daand.drivemusic.drive.Outside.light()
         val data = com.daand.drivemusic.drive.ScenePicture.of(p.picture, p.jam)
-        val b = java.nio.ByteBuffer.allocate(4 * (data.size + 200)).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val spots = car.sceneSpots(); val marks = com.daand.drivemusic.drive.CarMarks(car)
+        val b = java.nio.ByteBuffer.allocate(4 * (data.size + spots.size + marks.data.size + 200)).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         fun f(vararg x: Float) = x.forEach { b.putFloat(it) }
         val ink = com.daand.drivemusic.drive.Ink.colours(l)
         b.putInt(ink.size); ink.forEach { b.putInt(it) }; f(*com.daand.drivemusic.drive.Ink.REACH); b.putInt(Style.BG)
         f(Math.toRadians(l.azimuth.toDouble()).toFloat(), Math.toRadians(l.elevation.toDouble()).toFloat()); f(*car.camera!!.of(0)!!)
         val r = android.graphics.RectF().also(car::scenePlace)
         f(car.width.toFloat(), car.height.toFloat(), car.position, r.left, r.top, r.width(), r.height(), car.worldShown)
+        f(*spots); f(*car.lamps.numbers(map = true))
+        b.putInt(marks.colours.size); marks.colours.forEach { b.putInt(it) }; b.putInt(marks.data.size); f(*marks.data)
         f(p.pose.ox, p.pose.oy, p.pose.turn, Math.toRadians(p.picture.headingDeg).toFloat()); f(*data)
         File(out!!, "$name.moment").writeBytes(b.array().copyOf(b.position()))
         File(out, "$name.car.png").outputStream().use { car.decode(Car3D.frameAt(car.position, Car3D.FRAMES))!!.compress(Bitmap.CompressFormat.PNG, 100, it) }

@@ -16,6 +16,8 @@ object DriveCar {
     val HEADLIGHTS = listOf("head_l", "head_r")
     val TAILLIGHTS = listOf("tail_l", "tail_r")
     const val HIGH_BRAKE = "brake_high"
+    /** All of them, in the order Rust knows them by (rust/render/src/lamps.rs). */
+    val LAMPS = HEADLIGHTS + TAILLIGHTS + HIGH_BRAKE
     /**
      * The lamps on each side of the car, for the indicators. The model's front faces -y with z up, so the car's
      * own left is +x: the spots named "_r" in anchors.py (named by the picture's side, seen from the front).
@@ -190,10 +192,12 @@ object DriveCar {
         return out
     }
 
+    /** How far it trembles at most (px): 0 with the engine off. */
+    fun trembles(rpm: Int?, density: Float): Float = if (rpm == null || rpm < 400) 0f else (0.35f + 0.9f * (rpm.coerceAtMost(6000) / 6000f)) * density
+
     /** The engine running: the body trembles a little, more as it revs (px offset for [tMs], [rpm], [density]). */
     fun shake(rpm: Int?, tMs: Long, density: Float): Float {
-        if (rpm == null || rpm < 400) return 0f
-        val amp = (0.35f + 0.9f * (rpm.coerceAtMost(6000) / 6000f)) * density
+        val amp = trembles(rpm, density)
         // Two uneven waves, so it trembles rather than bobs.
         return amp * (0.6f * Math.sin(tMs / 1000.0 * 2 * Math.PI * 9.0).toFloat() + 0.4f * Math.sin(tMs / 1000.0 * 2 * Math.PI * 14.3).toFloat())
     }

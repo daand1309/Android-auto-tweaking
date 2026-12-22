@@ -8,6 +8,7 @@ use jni::objects::{JClass, JFloatArray, JIntArray, JString};
 use jni::sys::{jboolean, jdouble, jfloat, jint, jlong};
 use jni::{Env, EnvUnowned};
 use render::camera::{Place, View};
+use render::lamps::{Car, Spots};
 use render::{Light, Scene, motion::Rigid, picture::Picture};
 
 #[unsafe(no_mangle)]
@@ -150,6 +151,47 @@ pub extern "system" fn Java_com_daand_drivemusic_RustEngine_sceneEye(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_daand_drivemusic_RustEngine_sceneSpots<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    scene: jlong,
+    spots: JFloatArray<'local>,
+) {
+    env.with_env(|env| -> Result<(), Failed> {
+        let spots = Spots::read(&floats(env, &spots)?);
+        // SAFETY: see `at`.
+        unsafe { at(scene) }?.spots = spots;
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_daand_drivemusic_RustEngine_sceneCar<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    scene: jlong,
+    doing: JFloatArray<'local>,
+    marks: JFloatArray<'local>,
+    colours: JIntArray<'local>,
+) {
+    env.with_env(|env| -> Result<(), Failed> {
+        let mut n = [0.0; Car::NUMBERS];
+        doing.get_region(env, 0, &mut n)?;
+        let mut argb = vec![0; colours.len(env)?];
+        colours.get_region(env, 0, &mut argb)?;
+        let argb: Vec<u32> = argb.into_iter().map(|c| c as u32).collect();
+        let marks = floats(env, &marks)?;
+        // SAFETY: see `at`.
+        let scene = unsafe { at(scene) }?;
+        scene.doing = Car::read(&n);
+        scene.marks(&marks, &argb);
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 /// A picture on its way to the scene, which Kotlin holds as a number: made on any thread, then handed on once.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_daand_drivemusic_RustEngine_pictureNew<'local>(
@@ -219,15 +261,25 @@ pub extern "system" fn Java_com_daand_drivemusic_RustEngine_sceneBegin(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_daand_drivemusic_RustEngine_sceneDraw(
-    mut env: EnvUnowned,
-    _class: JClass,
+pub extern "system" fn Java_com_daand_drivemusic_RustEngine_sceneDraw<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
     scene: jlong,
-    texture: jint,
+    textures: JIntArray<'local>,
+    places: JFloatArray<'local>,
 ) {
-    env.with_env(|_| -> Result<(), Failed> {
+    env.with_env(|env| -> Result<(), Failed> {
+        let mut ids = vec![0; textures.len(env)?];
+        textures.get_region(env, 0, &mut ids)?;
+        let places = floats(env, &places)?;
+        // (A texture 0 is one that is not there yet.)
+        let car: Vec<_> = ids
+            .iter()
+            .zip(places.as_chunks::<5>().0)
+            .filter_map(|(&id, &p)| Some((glow::NativeTexture(NonZeroU32::new(id as u32)?), p)))
+            .collect();
         // SAFETY: see `at`.
-        unsafe { at(scene) }?.draw(NonZeroU32::new(texture as u32).map(glow::NativeTexture));
+        unsafe { at(scene) }?.draw(&car);
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()

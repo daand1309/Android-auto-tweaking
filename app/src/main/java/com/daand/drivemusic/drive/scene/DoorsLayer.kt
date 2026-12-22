@@ -15,6 +15,8 @@ class DoorsLayer(v: DriveCar3DView) : SceneLayer(v) {
     /** The parts open now (from the body computer), how far each is shown open (0..1), and since when it waits. */
     internal var doorTarget: Set<String> = emptySet()
     private val doorShown = HashMap<String, Float>()
+    /** The same for another thread: how far open each part is that isn't shut. */
+    internal fun shown(): Map<String, Float> = if (doorShown.isEmpty()) emptyMap() else HashMap(doorShown)
     /** A part just opened: the car turns to show it, and it swings open once it's there (or after a moment). */
     private var showcase: String? = null
     private var showcaseAt = 0L
@@ -41,7 +43,7 @@ class DoorsLayer(v: DriveCar3DView) : SceneLayer(v) {
         invalidate()
     }
 
-    private fun sprite(file: String): android.graphics.Bitmap? {
+    internal fun sprite(file: String): android.graphics.Bitmap? {
         sprites.get(file)?.let { return it }
         if (file in missing) return null
         val bm = runCatching { context.assets.open("car3d/doors/$file.webp").use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull()
@@ -50,7 +52,8 @@ class DoorsLayer(v: DriveCar3DView) : SceneLayer(v) {
         return bm
     }
 
-    fun draw(canvas: Canvas, dst: RectF, frame: Int) {
+    /** The parts one frame on, with the car standing at [frame]. */
+    fun step(frame: Int) {
         val d = doors ?: return
         if (doorTarget.isEmpty() && doorShown.isEmpty()) return
         val now = android.os.SystemClock.uptimeMillis()
@@ -71,7 +74,15 @@ class DoorsLayer(v: DriveCar3DView) : SceneLayer(v) {
             if (p != target) swinging = true
             if (p <= 0f && target == 0f) { doorShown.remove(part); continue }
             doorShown[part] = p
-            for (draw in d.pick(part, frame, CarDoors.ease(p))) {
+        }
+        if (swinging) postInvalidateOnAnimation()
+    }
+
+    fun draw(canvas: Canvas, dst: RectF, frame: Int) {
+        step(frame)
+        for (part in CarDoors.ORDER) {
+            val p = doorShown[part] ?: continue
+            for (draw in doors!!.pick(part, frame, CarDoors.ease(p))) {
                 val bm = sprite(draw.file) ?: continue
                 spriteRect.set(dst.left + draw.box[0] * dst.width(), dst.top + draw.box[1] * dst.height(),
                     dst.left + (draw.box[0] + draw.box[2]) * dst.width(), dst.top + (draw.box[1] + draw.box[3]) * dst.height())
@@ -79,6 +90,5 @@ class DoorsLayer(v: DriveCar3DView) : SceneLayer(v) {
                 canvas.drawBitmap(bm, null, spriteRect, spritePaint)
             }
         }
-        if (swinging) postInvalidateOnAnimation()
     }
 }

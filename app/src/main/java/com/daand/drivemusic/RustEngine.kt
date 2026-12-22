@@ -26,10 +26,14 @@ object RustEngine {
     @JvmStatic external fun sceneEye(scene: Long, turn: Float, x: Float, y: Float, width: Float, height: Float, held: Boolean, shown: Float)
     /** The map picture lies at this pose at [at] (s); [picture]: a new one, which is the scene's from then on, or 0. */
     @JvmStatic external fun scenePose(scene: Long, picture: Long, ox: Float, oy: Float, turn: Float, at: Double, speedMs: Float)
+    /** Where the lamps are in the car's pictures: [com.daand.drivemusic.DriveCar.LAMPS], each 72 times x, y, seen, facing. */
+    @JvmStatic external fun sceneSpots(scene: Long, spots: FloatArray)
+    /** What the car does ([com.daand.drivemusic.drive.scene.LampsLayer.numbers]) and what lies round it ([com.daand.drivemusic.drive.CarMarks]). */
+    @JvmStatic external fun sceneCar(scene: Long, doing: FloatArray, marks: FloatArray, colours: IntArray)
     /** Starts a frame; the car picture it wants. */
     @JvmStatic external fun sceneBegin(scene: Long, at: Double): Int
-    /** Draws it, with the car picture in [texture] (0 = none). */
-    @JvmStatic external fun sceneDraw(scene: Long, texture: Int)
+    /** Draws it, with the car's [textures] over each other (0 = none): for each its left, top, width and height in the car's own picture (0..1) and how solid. */
+    @JvmStatic external fun sceneDraw(scene: Long, textures: IntArray, places: FloatArray)
 
     /** [data] ([com.daand.drivemusic.drive.ScenePicture]) made ready to draw, on any thread; its "ahead" points to [headingDeg]. */
     @JvmStatic external fun pictureNew(data: FloatArray, headingDeg: Double): Long

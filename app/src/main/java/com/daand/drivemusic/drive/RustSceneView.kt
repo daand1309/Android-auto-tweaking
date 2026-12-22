@@ -10,6 +10,7 @@ import android.opengl.GLUtils
 import android.os.SystemClock
 import android.view.Choreographer
 import com.daand.drivemusic.Car3D
+import com.daand.drivemusic.CarDoors
 import com.daand.drivemusic.DriveCar
 import com.daand.drivemusic.DriveCar3DView
 import com.daand.drivemusic.RustEngine
@@ -32,7 +33,8 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
                              private val failed: (String) -> Unit) : GLSurfaceView(context), GLSurfaceView.Renderer {
     /** A map picture and how it lies under the car now. */
     class Placed(val picture: RoadAhead.Result, val pose: MapRoad.Pose, val speedMs: Float, val jam: JamAhead? = null)
-    private class Now(val placed: Placed?, val at: Double, val turn: Float, val place: RectF, val held: Boolean, val shown: Float, val light: Daylight)
+    private class Now(val placed: Placed?, val at: Double, val turn: Float, val place: RectF, val held: Boolean, val shown: Float, val light: Daylight,
+                      val doing: FloatArray, val marks: CarMarks, val doors: Map<String, Float>)
     /** [of] made ready by Rust ([RustEngine.pictureNew]): whoever takes it out of [ready] hands it on or frees it. */
     private class Ready(val of: RoadAhead.Result, val id: Long)
 
@@ -45,7 +47,8 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
             if (!feeding) return
             val p = road()
             if (p != null && p.picture !== wanted) prepare(p)
-            now = Now(p, seconds(), car.position, RectF().also(car::scenePlace), car.held, car.worldShown, Outside.light())
+            car.sceneStep()
+            now = Now(p, seconds(), car.position, RectF().also(car::scenePlace), car.held, car.worldShown, car.light, car.lamps.numbers(map = p != null), CarMarks(car), car.doorsLayer.shown())
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
@@ -73,6 +76,8 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
     private var scene = 0L
     private var drawn: Now? = null
     private val textures = IntArray(Car3D.FRAMES)
+    /** Pictures of open doors, while one is open. */
+    private val sprites = HashMap<String, Int>()
     /** The map picture the scene has, and the light. */
     private var has: RoadAhead.Result? = null
     private var lit: Daylight? = null
@@ -110,13 +115,14 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) = guarded("starting") {
         // Also after Android threw the drawing context away: everything in it is gone, so all of it again.
         if (scene != 0L) RustEngine.sceneFree(scene)
-        textures.fill(0); drawn = null; decoded.clear(); has = null; lit = null; wanted = null
+        textures.fill(0); sprites.clear(); drawn = null; decoded.clear(); has = null; lit = null; wanted = null
         scene = RustEngine.sceneNew(car.camera!!.of(0)!!)
+        RustEngine.sceneSpots(scene, car.sceneSpots())
         val first = car.decode(DriveCar.CHASE_FRAME)!!
         asked = false
         query = if ("GL_EXT_disjoint_timer_query" in GLES30.glGetString(GLES30.GL_EXTENSIONS).orEmpty())
             IntArray(1).also { GLES30.glGenQueries(1, it, 0) }[0] else 0
-        upload(DriveCar.CHASE_FRAME, first)
+        textures[DriveCar.CHASE_FRAME] = upload(first); first.recycle()
         val round = ++loading
         kotlin.concurrent.thread(name = "rust-scene-car", isDaemon = true) {
             for (d in 1..Car3D.FRAMES / 2) for (k in setOf(DriveCar.CHASE_FRAME + d, DriveCar.CHASE_FRAME - d)) {
@@ -140,6 +146,7 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         if (n != null && n !== drawn) {
             RustEngine.sceneEye(scene, n.turn, n.place.left, n.place.top, n.place.width(), n.place.height(), n.held, n.shown)
             if (n.light !== lit) { lit = n.light; RustEngine.sceneLight(scene, Ink.colours(n.light), Ink.REACH, Style.BG, n.light.azimuth, n.light.elevation) }
+            RustEngine.sceneCar(scene, n.doing, n.marks.data, n.marks.colours)
             if (p != null) {
                 val new = ready.get()?.takeIf { it.of === p.picture && ready.compareAndSet(it, null) }
                 if (new != null) has = new.of
@@ -148,9 +155,13 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
             }
             drawn = n
         }
-        decoded.poll()?.let { (f, b) -> upload(f, b) }
-        val f = RustEngine.sceneBegin(scene, seconds())
-        timed { RustEngine.sceneDraw(scene, nearest(f)) }
+        decoded.poll()?.let { (f, b) -> textures[f] = upload(b); b.recycle() }
+        val f = nearest(RustEngine.sceneBegin(scene, seconds()))
+        val doors = openParts(n?.doors.orEmpty(), f)
+        val ids = IntArray(1 + doors.size); val places = FloatArray(5 * ids.size)
+        ids[0] = textures[f]; places[2] = 1f; places[3] = 1f; places[4] = 1f
+        doors.forEachIndexed { i, p -> ids[i + 1] = p.first; p.second.box.copyInto(places, 5 * i + 5); places[5 * i + 9] = p.second.alpha }
+        timed { RustEngine.sceneDraw(scene, ids, places) }
         fps.cost(android.os.Debug.threadCpuTimeNanos() - t0)
     }
 
@@ -170,20 +181,30 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         asked = true
     }
 
-    private fun nearest(f: Int): Int {
-        for (d in 0..Car3D.FRAMES / 2) for (k in intArrayOf(f + d, f - d)) textures[Math.floorMod(k, Car3D.FRAMES)].let { if (it != 0) return it }
-        return 0
+    /** The open doors as the car's picture [f] has them, each with its texture. */
+    private fun openParts(open: Map<String, Float>, f: Int): List<Pair<Int, CarDoors.Draw>> {
+        if (open.isEmpty()) {
+            if (sprites.isNotEmpty()) { GLES30.glDeleteTextures(sprites.size, sprites.values.toIntArray(), 0); sprites.clear() }
+            return emptyList()
+        }
+        return CarDoors.ORDER.flatMap { p -> open[p]?.let { car.doorsLayer.doors?.pick(p, f, CarDoors.ease(it)) }.orEmpty() }
+            .map { sprites.getOrPut(it.file) { car.doorsLayer.sprite(it.file)?.let(::upload) ?: 0 } to it }
     }
 
-    private fun upload(f: Int, b: Bitmap) {
+    /** The picture nearest to [f] that is on the graphics chip already. */
+    private fun nearest(f: Int): Int {
+        for (d in 0..Car3D.FRAMES / 2) for (k in intArrayOf(f + d, f - d)) Math.floorMod(k, Car3D.FRAMES).let { if (textures[it] != 0) return it }
+        return f
+    }
+
+    private fun upload(b: Bitmap): Int {
         val id = IntArray(1)
         GLES30.glGenTextures(1, id, 0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, id[0])
         GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, b, 0)
         for (side in intArrayOf(GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T)) GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, side, GLES30.GL_CLAMP_TO_EDGE)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
-        textures[f] = id[0]
-        b.recycle()
+        return id[0]
     }
 
     /** Every edge smoothed by four samples a pixel (cheap on a phone's chip), and depth; without the samples if it can't. */

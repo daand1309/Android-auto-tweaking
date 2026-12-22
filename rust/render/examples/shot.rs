@@ -4,7 +4,8 @@
 #![allow(unsafe_code)]
 
 use glow::HasContext;
-use render::camera::{Place, View};
+use render::camera::{FRAMES, Place, View};
+use render::lamps::{Car, LAMPS, Spots};
 use render::{Light, Scene, motion::Rigid, picture::Picture};
 
 fn main() {
@@ -31,6 +32,12 @@ fn main() {
         h: num(),
     };
     let shown = num();
+    let spots: Vec<f32> = (0..4 * LAMPS * FRAMES as usize).map(|_| num()).collect();
+    let doing = Car::read(&std::array::from_fn(|_| num()));
+    let n = num().to_bits() as usize;
+    let mark_colours: Vec<u32> = (0..n).map(|_| num().to_bits()).collect();
+    let n = num().to_bits() as usize;
+    let marks: Vec<f32> = (0..n).map(|_| num()).collect();
     let pose = Rigid::from_pose(num(), num(), num());
     let heading = num();
     let data: Vec<f32> = all.map(f32::from_bits).collect();
@@ -96,40 +103,54 @@ fn main() {
         };
         let (flat, frame) = (target(0), target(4));
 
-        let mut reader = png::Decoder::new(std::fs::File::open(&a[2]).expect("car"))
-            .read_info()
-            .unwrap();
-        let mut px = vec![0; reader.output_buffer_size()];
-        let info = reader.next_frame(&mut px).unwrap();
-        assert_eq!(info.color_type, png::ColorType::Rgba);
-        for p in px.chunks_exact_mut(4) {
-            for k in 0..3 {
-                p[k] = (p[k] as u16 * p[3] as u16 / 255) as u8;
+        let picture = |file: &str| {
+            let mut reader = png::Decoder::new(std::fs::File::open(file).expect("picture"))
+                .read_info()
+                .unwrap();
+            let mut px = vec![0; reader.output_buffer_size()];
+            let info = reader.next_frame(&mut px).unwrap();
+            assert_eq!(info.color_type, png::ColorType::Rgba);
+            for p in px.chunks_exact_mut(4) {
+                for k in 0..3 {
+                    p[k] = (p[k] as u16 * p[3] as u16 / 255) as u8;
+                }
             }
+            let picture = gl.create_texture().unwrap();
+            gl.bind_texture(glow::TEXTURE_2D, Some(picture));
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA8 as i32,
+                info.width as i32,
+                info.height as i32,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(Some(&px)),
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_MIN_FILTER,
+                glow::LINEAR as i32,
+            );
+
+            picture
+        };
+        let mut car = vec![(picture(&a[2]), [0.0, 0.0, 1.0, 1.0, 1.0])];
+        for part in a[4..].chunks_exact(6) {
+            car.push((
+                picture(&part[0]),
+                std::array::from_fn(|i| part[i + 1].parse().unwrap()),
+            ));
         }
-        let car = gl.create_texture().unwrap();
-        gl.bind_texture(glow::TEXTURE_2D, Some(car));
-        gl.tex_image_2d(
-            glow::TEXTURE_2D,
-            0,
-            glow::RGBA8 as i32,
-            info.width as i32,
-            info.height as i32,
-            0,
-            glow::RGBA,
-            glow::UNSIGNED_BYTE,
-            glow::PixelUnpackData::Slice(Some(&px)),
-        );
-        gl.tex_parameter_i32(
-            glow::TEXTURE_2D,
-            glow::TEXTURE_MIN_FILTER,
-            glow::LINEAR as i32,
-        );
 
         let mut s = Scene::new(load(), first).expect("scene");
         s.view(view);
         s.light(light);
         s.shown = shown;
+        s.doing = doing;
+        s.spots = Spots::read(&spots);
+        s.marks(&marks, &mark_colours);
         s.eye.to(turn, place, false);
         let t = std::time::Instant::now();
         let picture = Picture::read(&data, heading);
@@ -143,7 +164,7 @@ fn main() {
         s.picture(picture, pose, 1.0, 0.0);
         s.begin(1.0);
         let t = std::time::Instant::now();
-        s.draw(Some(car));
+        s.draw(&car);
         gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(frame));
         gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(flat));
         gl.blit_framebuffer(

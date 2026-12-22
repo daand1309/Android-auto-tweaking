@@ -7,6 +7,7 @@
 
 pub mod camera;
 pub mod houses;
+pub mod lamps;
 pub mod motion;
 pub mod picture;
 pub mod strokes;
@@ -16,6 +17,7 @@ use std::collections::HashMap;
 use camera::{Eye, HORIZON, Place, View};
 use glow::HasContext;
 use houses::{CarBox, House};
+use lamps::{Car, Spots};
 use motion::{FrameClock, Motion, Rigid};
 use picture::Picture;
 
@@ -31,7 +33,10 @@ pub struct Scene {
     house: Program,
     tree: Program,
     car: Program,
+    lamplight: Program,
+    glow: Program,
     strokes: Mesh,
+    marks: Mesh,
     walls: Mesh,
     crowns: Mesh,
     empty: glow::VertexArray,
@@ -48,6 +53,10 @@ pub struct Scene {
     heading: f32,
     /// How much of the world shows (0: only the background's colour).
     pub shown: f32,
+    /// What the car itself is doing, where its lamps are, and the colours of what lies round it.
+    pub doing: Car,
+    pub spots: Spots,
+    marked: Light,
     /// This frame: its time, and how the camera stands.
     now: f64,
     stands: (f32, Place),
@@ -180,7 +189,10 @@ impl Scene {
                 house: program(&gl, include_str!("house.vert"), include_str!("house.frag"))?,
                 tree: program(&gl, include_str!("tree.vert"), include_str!("tree.frag"))?,
                 car: program(&gl, include_str!("car.vert"), include_str!("car.frag"))?,
+                lamplight: program(&gl, include_str!("light.vert"), include_str!("light.frag"))?,
+                glow: program(&gl, include_str!("glow.vert"), include_str!("glow.frag"))?,
                 strokes: Mesh::new(&gl, STROKE)?,
+                marks: Mesh::new(&gl, STROKE)?,
                 walls: Mesh::new(&gl, CORNER)?,
                 crowns: Mesh::new(&gl, TREE)?,
                 empty: gl.create_vertex_array()?,
@@ -195,6 +207,9 @@ impl Scene {
                 trees: Vec::new(),
                 heading: 0.0,
                 shown: 1.0,
+                doing: Car::default(),
+                spots: Spots::default(),
+                marked: Light::new(&[], &[], 0, [0.0; 2]),
                 now: 0.0,
                 stands: (0.0, Place::default()),
                 gl,
@@ -231,6 +246,19 @@ impl Scene {
         self.heading = p.heading;
     }
 
+    /// What lies on the ground round the car itself (the road without a map, the parking bay, the indicator's hint): records
+    /// as a picture's, in the car's own frame, in these colours (ARGB).
+    pub fn marks(&mut self, data: &[f32], colours: &[u32]) {
+        let p = Picture::read(data, 0.0);
+        self.marked = Light::new(colours, &[150.0; COLOURS], 0, [0.0; 2]);
+        // SAFETY: as in `picture`.
+        unsafe {
+            self.marks.points(&self.gl, &p.ground);
+            self.marks.order(&self.gl, &p.order);
+            self.gl.bind_vertex_array(None);
+        }
+    }
+
     /// Starts the frame of `now` (s). Which of the car's pictures it needs.
     pub fn begin(&mut self, now: f64) -> usize {
         self.now = self.clock.tick(now);
@@ -238,8 +266,9 @@ impl Scene {
         (self.stands.0.round() as i64).rem_euclid(camera::FRAMES as i64) as usize
     }
 
-    /// Draws it, with the car's picture in `car` (a texture; None: not there yet).
-    pub fn draw(&mut self, car: Option<glow::Texture>) {
+    /// Draws it, with the car's pictures over each other: a texture, its place in the car's own picture (left, top, width,
+    /// height, 0..1) and how solid it is. The car itself first, then its open doors.
+    pub fn draw(&mut self, car: &[(glow::Texture, [f32; 5])]) {
         let (turn, place) = self.stands;
         let camera = camera::matrix(&self.camera, turn, place, &self.view);
         let ground = camera::moved(&camera, self.motion.shown(self.now));
@@ -258,8 +287,13 @@ impl Scene {
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
             self.sky(&ground, place, horizon);
             gl.enable(glow::BLEND);
-            if self.motion.known() {
-                self.ground(&ground, place, horizon);
+            let map = self.motion.known() && self.doing.map > 0.5;
+            if map {
+                self.ground(&self.strokes, &self.light, &ground, place, horizon);
+            }
+            self.ground(&self.marks, &self.marked, &camera, place, horizon);
+            self.lamplight(&camera);
+            if map {
                 self.standing(&camera, &ground, place);
             }
             let gl = &self.gl;
@@ -273,29 +307,102 @@ impl Scene {
                 gl.uniform_4_f32(self.veil.at("u_colour"), r * a, g * a, b * a, a);
                 gl.draw_arrays(glow::TRIANGLES, 0, 3);
             }
-            if car.is_some() {
-                gl.use_program(Some(self.car.id));
+            let [r, g, b, strong] = self.doing.glow;
+            if strong > 0.0 {
+                let (x, y) = (place.x + 0.5 * place.w, place.y + 0.8 * place.h);
+                gl.use_program(Some(self.glow.id));
+                self.glow(
+                    x,
+                    y,
+                    [0.42 * place.w, 0.12 * place.h],
+                    [r, g, b, strong],
+                    [0.0, 0.0, 0.0, 1.0],
+                );
+            }
+            let place = Place {
+                y: place.y + self.doing.trembles(self.now),
+                ..place
+            };
+            gl.use_program(Some(self.car.id));
+            gl.active_texture(glow::TEXTURE0);
+            gl.uniform_1_i32(self.car.at("u_car"), 0);
+            for &(picture, [x, y, w, h, solid]) in car {
                 gl.uniform_4_f32(
                     self.car.at("u_place"),
-                    place.x / self.view.w,
-                    place.y / self.view.h,
-                    place.w / self.view.w,
-                    place.h / self.view.h,
+                    (place.x + x * place.w) / self.view.w,
+                    (place.y + y * place.h) / self.view.h,
+                    w * place.w / self.view.w,
+                    h * place.h / self.view.h,
                 );
-                gl.active_texture(glow::TEXTURE0);
-                gl.bind_texture(glow::TEXTURE_2D, car);
-                gl.uniform_1_i32(self.car.at("u_car"), 0);
+                gl.uniform_1_f32(self.car.at("u_solid"), solid);
+                gl.bind_texture(glow::TEXTURE_2D, Some(picture));
                 gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+            }
+            gl.use_program(Some(self.glow.id));
+            for l in self.spots.glows(&self.doing, turn, place) {
+                let ([r, g, b], [hr, hg, hb]) = (l.core, l.halo);
+                self.glow(
+                    l.x,
+                    l.y,
+                    [l.radius; 2],
+                    [r, g, b, l.level],
+                    [hr, hg, hb, 0.0],
+                );
             }
             gl.bind_vertex_array(None);
         }
     }
 
+    /// SAFETY: a context is current, with the glow's program and the empty array in use.
+    unsafe fn glow(&self, x: f32, y: f32, [rx, ry]: [f32; 2], core: [f32; 4], halo: [f32; 4]) {
+        let (gl, p, v) = (&self.gl, &self.glow, &self.view);
+        unsafe {
+            gl.uniform_4_f32(p.at("u_box"), x / v.w, y / v.h, rx / v.w, ry / v.h);
+            gl.uniform_4_f32_slice(p.at("u_core"), &core);
+            gl.uniform_4_f32_slice(p.at("u_halo"), &halo);
+            gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+        }
+    }
+
+    /// What the car's lamps light up on the ground. SAFETY: a context is current.
+    unsafe fn lamplight(&self, camera: &[f32; 16]) {
+        let (gl, p) = (&self.gl, &self.lamplight);
+        let [low, high, fog, back] = self.doing.road;
+        if low + high + fog + back < 0.02 {
+            return;
+        }
+        // No further than the light goes.
+        let ahead = if high > 0.0 {
+            130.0
+        } else if low > 0.0 {
+            62.0
+        } else {
+            16.0
+        };
+        unsafe {
+            gl.use_program(Some(p.id));
+            gl.uniform_matrix_4_f32_slice(p.at("u_view"), false, camera);
+            gl.uniform_4_f32(p.at("u_box"), -40.0, -2.12 - ahead, 40.0, 10.5);
+            gl.uniform_4_f32_slice(p.at("u_road"), &self.doing.road);
+            gl.bind_vertex_array(Some(self.empty));
+            gl.blend_func(glow::DST_COLOR, glow::ONE);
+            for _ in 0..3 {
+                gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+            }
+            gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+        }
+    }
+
     /// SAFETY: a context is current.
     unsafe fn painted(&self, p: &Program) {
+        unsafe { self.painted_in(p, &self.light.colours) }
+    }
+
+    /// SAFETY: a context is current.
+    unsafe fn painted_in(&self, p: &Program, colours: &[[f32; 4]; COLOURS]) {
         unsafe {
             self.gl.use_program(Some(p.id));
-            let c = self.light.colours.as_flattened();
+            let c = colours.as_flattened();
             self.gl.uniform_4_f32_slice(p.at("u_palette"), c);
         }
     }
@@ -337,8 +444,15 @@ impl Scene {
     }
 
     /// SAFETY: a context is current.
-    unsafe fn ground(&self, ground: &[f32; 16], place: Place, horizon: [f32; 2]) {
-        if self.strokes.count == 0 {
+    unsafe fn ground(
+        &self,
+        strokes: &Mesh,
+        light: &Light,
+        ground: &[f32; 16],
+        place: Place,
+        horizon: [f32; 2],
+    ) {
+        if strokes.count == 0 {
             return;
         }
         let (gl, p) = (&self.gl, &self.ground);
@@ -346,13 +460,13 @@ impl Scene {
         let pixel =
             camera::METRES_PER_UNIT / (self.camera[0].hypot(self.camera[1]) * place.w).max(1.0);
         unsafe {
-            self.painted(p);
-            gl.uniform_1_f32_slice(p.at("u_reach"), &self.light.reach);
+            self.painted_in(p, &light.colours);
+            gl.uniform_1_f32_slice(p.at("u_reach"), &light.reach);
             gl.uniform_matrix_4_f32_slice(p.at("u_view"), false, ground);
             gl.uniform_2_f32_slice(p.at("u_horizon"), &horizon);
             gl.uniform_1_f32(p.at("u_pixel"), pixel);
             gl.uniform_1_f32(p.at("u_driven"), (self.driven % 12_000.0) as f32);
-            self.strokes.draw(gl, 0..self.strokes.count as u32);
+            strokes.draw(gl, 0..strokes.count as u32);
         }
     }
 

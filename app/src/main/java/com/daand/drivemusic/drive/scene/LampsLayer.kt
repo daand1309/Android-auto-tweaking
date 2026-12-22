@@ -9,6 +9,7 @@ import com.daand.drivemusic.CarDash
 import com.daand.drivemusic.DriveCar
 import com.daand.drivemusic.Motion
 import com.daand.drivemusic.DriveCar3DView
+import com.daand.drivemusic.drive.Tint
 
 /** The car's lamps glowing on the picture, the colour glow under it, and the eased lamp / scene state they share with the ground effects. */
 class LampsLayer(v: DriveCar3DView) : SceneLayer(v) {
@@ -17,8 +18,8 @@ class LampsLayer(v: DriveCar3DView) : SceneLayer(v) {
     }
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    /** The lamps (power, headlights, tail, brake, indicators) and the eased scene state; true while something is still easing. */
-    fun draw(canvas: Canvas, dst: RectF, pos: Float): Boolean {
+    /** The eased state of the lamps (power, headlights, tail, brake, indicators) one frame on; true while something is still easing. */
+    fun ease(): Boolean {
         var settling = false
         // Lamps first (under the labels). Power on: taillights, then the headlights sweep up after them.
         val now = System.currentTimeMillis()
@@ -59,6 +60,30 @@ class LampsLayer(v: DriveCar3DView) : SceneLayer(v) {
         val braking = b?.brake ?: (now < v.brakeUntil)
         v.brake = ease(v.brake, if (braking) 1f else 0f, 0.15f)
         if (b?.brake == null && now < v.brakeUntil) settling = true
+        return settling
+    }
+
+    /** What the car does, for Rust to draw, in the order it reads them (rust/render/src/lamps.rs, Car::read). */
+    fun numbers(map: Boolean): FloatArray {
+        val b = v.body
+        val lit = (System.currentTimeMillis() / 350) % 2 == 0L
+        // Lamplight adds to what light there is: all of it in the dark, little at dusk, none by day.
+        fun bright(l: com.daand.drivemusic.drive.Daylight) = l[Tint.GROUND].let { (it shr 16 and 255) + (it shr 8 and 255) + (it and 255) }.toFloat()
+        val night = ((bright(com.daand.drivemusic.drive.Daylight.NIGHT) / bright(v.light) - 0.13f) / 0.87f).coerceIn(0f, 1f)
+        val glow = glowNow()
+        fun on(yes: Boolean) = if (yes) 1f else 0f
+        return floatArrayOf((v.lights / 0.6f).coerceAtMost(1f), v.beam, v.high, v.brake, on(b?.reverse == true),
+            on(lit && v.blinkers.left), on(lit && v.blinkers.right),
+            v.lowGround * (1f - 0.5f * v.high) * night, v.high * night, v.fogGround * night, v.rev * night,
+            if (moving() && v.powered) DriveCar.trembles(v.rpm, d) else 0f, on(map),
+            (glow shr 16 and 255) / 255f, (glow shr 8 and 255) / 255f, (glow and 255) / 255f, on(glow != 0))
+    }
+
+    /** Draws them on the car's picture; true while something is still easing. */
+    fun draw(canvas: Canvas, dst: RectF, pos: Float): Boolean {
+        var settling = ease()
+        val now = System.currentTimeMillis()
+        val b = v.body
         val red = 0xFFFF8070.toInt(); val deepRed = 0xFFFF2A1A.toInt()
         if (v.lights > 0f || v.brake > 0f || b?.reverse == true) {
             val tail = (v.lights / 0.6f).coerceAtMost(1f)
@@ -95,10 +120,14 @@ class LampsLayer(v: DriveCar3DView) : SceneLayer(v) {
     private var glowShaderColor = 0
     /** Lamp gradients drawn once on a unit circle per colour pair and brightness step, then scaled into place. */
     private val lampShaders = HashMap<Triple<Int, Int, Int>, Shader>()
+    /** The colour under the car, or 0. On the road only what needs a look: a green sheen on grass by day said nothing. */
+    private fun glowNow(): Int {
+        val c = v.eggs.rainbowNow() ?: v.glowColor
+        return if (v.showRoad && c == v.glowColor && c != CarDash.HOT && c != DriveCar.AMBER) 0 else c
+    }
     fun drawGlow(canvas: Canvas, dst: RectF) {
-        val glowColor = v.eggs.rainbowNow() ?: v.glowColor
-        // On the road only what needs a look: a green sheen on grass by day said nothing.
-        if (glowColor == 0 || (v.showRoad && glowColor == v.glowColor && glowColor != CarDash.HOT && glowColor != DriveCar.AMBER)) return
+        val glowColor = glowNow()
+        if (glowColor == 0) return
         // Under the wheels (the frames keep a margin of shadow below the car), not cut off by the view's edge.
         val cx = dst.centerX(); val cy = dst.bottom - dst.height() * 0.2f
         val rx = dst.width() * 0.42f; val ry = dst.height() * 0.12f
