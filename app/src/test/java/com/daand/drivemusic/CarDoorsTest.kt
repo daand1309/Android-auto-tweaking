@@ -125,6 +125,15 @@ class CarDoorsTest {
         assertTrue(DriveCar.bayAlpha(1f) in 0.1f..0.9f)
     }
 
+    @Test fun theBaysTarmacEndsSoftlyOnceItSlides() {
+        assertEquals(0f, DriveCar.baySoftEnd(0f) { _, _, _ -> throw AssertionError("parked: a real edge") }, 0f)
+        var end = 0f; var share = 0f
+        val soft = DriveCar.baySoftEnd(2f) { a, b, k -> assertEquals(end, a, 1e-6f); assertTrue(k > share && k - share < 0.11f); end = b; share = k }
+        assertEquals(DriveCar.BAY_SOFT, soft, 0f)
+        assertEquals(soft, end, 1e-6f)
+        assertTrue(1f - share < 0.11f)
+    }
+
     @Test fun chimeStartsAndEndsQuietly() {
         val s = DoorChime.samples()
         assertTrue(s.size in 10_000..20_000)

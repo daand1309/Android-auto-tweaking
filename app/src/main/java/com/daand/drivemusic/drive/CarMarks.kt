@@ -49,7 +49,10 @@ internal class CarMarks(v: DriveCar3DView, nowMs: Long = System.currentTimeMilli
         val off = v.bayOffset.coerceAtLeast(0f)
         // Paved as far as the five bays go, with an edge like a real one.
         val front = (DriveCar.BAY_FRONT + off) * U; val back = (DriveCar.BAY_BACK + off) * U; val side = 2.5f * DriveCar.BAY_W * U
-        out.put(tint(v.light[Tint.PARKING], v.bayNow), 0f, 0f, floatArrayOf(-side, front, side, front, side, back, -side, back), kind = ScenePicture.AREA)
+        fun tarmac(y0: Float, y1: Float, share: Float) =
+            out.put(tint(v.light[Tint.PARKING], v.bayNow * share), 0f, 0f, floatArrayOf(-side, y0, side, y0, side, y1, -side, y1), kind = ScenePicture.AREA)
+        val soft = DriveCar.baySoftEnd(off) { a, b, share -> tarmac(front + a * U, front + b * U, share) }
+        tarmac(front + soft * U, back, 1f)
         val line = tint(v.eggs.rainbowNow() ?: v.light[Tint.LINE], v.bayNow)
         for (l in DriveCar.bayLines(off)) wide(line, DriveCar.BAY_LINE / 2 * U, metres(l))
     }

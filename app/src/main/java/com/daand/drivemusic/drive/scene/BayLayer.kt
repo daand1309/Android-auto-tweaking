@@ -25,8 +25,9 @@ class BayLayer(v: DriveCar3DView) : SceneLayer(v) {
         bayGround.color = v.light[Tint.PARKING]
         val off = v.bayOffset.coerceAtLeast(0f)
         // The tarmac round the bays (it moves with them, so the ground itself is seen to slide away).
-        bayPts[1] = DriveCar.BAY_FRONT - 0.5f + off; bayPts[3] = bayPts[1]; bayPts[5] = DriveCar.BAY_BACK + 0.6f + off; bayPts[7] = bayPts[5]
-        kit.groundPath(g, frame, dst, bayPts)?.let { canvas.drawPath(it, bayGround) }
+        val front = DriveCar.BAY_FRONT - 0.5f + off
+        val soft = DriveCar.baySoftEnd(off) { a, b, share -> tarmac(canvas, dst, g, frame, front + a, front + b, share) }
+        tarmac(canvas, dst, g, frame, front + soft, DriveCar.BAY_BACK + 0.6f + off, 1f)
         bayPaint.color = v.eggs.rainbowNow() ?: v.light[Tint.LINE]
         val hw = DriveCar.BAY_LINE / 2
         for (l in DriveCar.bayLines(off)) {
@@ -44,5 +45,11 @@ class BayLayer(v: DriveCar3DView) : SceneLayer(v) {
         canvas.drawRect(-20f, -20f, 20f, 20f, kit.maskPaint)
         canvas.restore()
         canvas.restoreToCount(layer)
+    }
+
+    private fun tarmac(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, y0: Float, y1: Float, share: Float) {
+        bayPts[1] = y0; bayPts[3] = y0; bayPts[5] = y1; bayPts[7] = y1
+        bayGround.alpha = (share * 255).toInt()
+        kit.groundPath(g, frame, dst, bayPts)?.let { canvas.drawPath(it, bayGround) }
     }
 }
