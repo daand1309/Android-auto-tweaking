@@ -5,6 +5,7 @@ import com.daand.drivemusic.drive.DemoRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.junit.Test
@@ -174,6 +175,21 @@ class RustRoadsTest {
     @Test fun theSameThroughNoordwijk() = netherlands().run { demo(DemoDrive.ASSET); agree("Noordwijk", 400) }
     @Test fun theSameThroughLeiden() = netherlands().run { demo(DemoDrive.LEIDEN); agree("Leiden", 900) }
     @Test fun theSameAnywhereRoundLeiden() = netherlands().run { wander(11, 52.16, 4.49, 3000.0, 20, 60); agree("round Leiden", 800) }
+
+    /** As the app does it: fixes that agree don't stop the comparison, a failure does, and Kotlin's picture is the answer. */
+    @Test fun theAppsComparisonGoesOn() {
+        val maps = fixture("roads").map { it?.path }
+        fun drive(c: RoadsCompared, fixes: Int) {
+            val t = RoadTracker(RoadPack.open(File(maps[0]!!))!!, marks = true)
+            for (n in 0 until fixes) {
+                val fix = TestScene.fix(-100.0 + 10 * n, 0.0, 90.0); val now = 1000L * n
+                assertNotNull(c.both({ t.onFix(fix, nowMs = now) }) { it.onFix(fix, nowMs = now) })
+            }
+        }
+        RoadsCompared { RustRoads.open(maps, marks = true, memory = null) }.use { drive(it, 9); assertTrue(it.line(), it.line()!!.startsWith("ENGINE: roads compared, 9 fixes, 0 differ; ")) }
+        RoadsCompared { RustRoads.open(maps, marks = true, memory = null)!!.also { it.close() } }.use { drive(it, 3); assertNull("a broken engine", it.line()) }
+        RoadsCompared { null }.use { drive(it, 3); assertNull("no engine", it.line()) }
+    }
 
     /** A map that is cut off or damaged gives no road or less of it, never a crash. */
     @Test fun damagedMapsDoNoHarm() {

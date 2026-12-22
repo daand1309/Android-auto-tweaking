@@ -1,6 +1,5 @@
 package com.daand.drivemusic.roads
 
-import com.daand.drivemusic.RustEngine
 import com.daand.drivemusic.quietly
 import java.util.concurrent.ConcurrentSkipListMap
 
@@ -8,11 +7,9 @@ import java.util.concurrent.ConcurrentSkipListMap
  * The road engine in Rust run beside Kotlin's for now, on the owner's own drives: its picture is only compared, and [line]
  * says how often it differed. All on the map's worker thread but [line].
  */
-class RoadsCompared(private val paths: List<String?>, private val marks: Boolean, private val memory: RouteMemory?) : AutoCloseable {
-    private val rust by lazy {
-        if (RustEngine.version == null) null
-        else quietly("starting the road engine in Rust") { RustRoads.open(paths, marks, memory?.text()) }
-    }
+class RoadsCompared(private val open: () -> RustRoads?) : AutoCloseable {
+    private var rust: RustRoads? = null
+    private var opened = false
     @Volatile private var broken = false
     @Volatile private var fixes = 0
     @Volatile private var kotlinNs = 0L
@@ -22,6 +19,7 @@ class RoadsCompared(private val paths: List<String?>, private val marks: Boolean
     /** The same fix to Kotlin's engine and to Rust's; Kotlin's picture is the answer. */
     fun both(kotlin: () -> RoadAhead.Result?, rusts: (RustRoads) -> RoadAhead.Result?): RoadAhead.Result? {
         // (Opened before Kotlin's turn: what that learns from this fix, Rust learns by itself.)
+        if (!opened) { opened = true; rust = quietly("starting the road engine in Rust", open) }
         val r = rust?.takeIf { !broken }
         val t0 = System.nanoTime()
         val answer = quietly("map matching") { kotlin() }
@@ -30,6 +28,7 @@ class RoadsCompared(private val paths: List<String?>, private val marks: Boolean
             val other = rusts(r)
             kotlinNs += t1 - t0; rustNs += System.nanoTime() - t1; fixes++
             RustRoads.difference(answer, other)?.let { differ.merge(it, 1, Int::plus) }
+            true   // (only a failure stops it, not two pictures that are the same)
         } ?: run { broken = true }
         return answer
     }

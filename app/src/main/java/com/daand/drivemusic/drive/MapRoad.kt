@@ -628,7 +628,10 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             trees = map(prefs.trees, com.daand.drivemusic.roads.TreePackStore),
             sidewalks = map(prefs.sidewalks, com.daand.drivemusic.roads.SidewalkPackStore),
             places = map(prefs.places, com.daand.drivemusic.roads.PlacePackStore))
-        compared = com.daand.drivemusic.roads.RoadsCompared(files.toList(), marks, memory)
+        val maps = files.toList(); val usual = memory
+        compared = com.daand.drivemusic.roads.RoadsCompared {
+            if (com.daand.drivemusic.RustEngine.version == null) null else com.daand.drivemusic.roads.RustRoads.open(maps, marks, usual?.text())
+        }
         garages = map(prefs.parking, com.daand.drivemusic.roads.GaragePackStore)
         if (garages != null) com.daand.drivemusic.traffic.GarageFeed.start()
         val ex = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "road-map") }.also { exec = it }
