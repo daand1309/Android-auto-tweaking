@@ -6,7 +6,7 @@ package com.daand.drivemusic.drive
  * draw, from one thread. A pause of over [IDLE_MS] between two draws is the scene resting (parked), not a slow frame.
  */
 class FpsMeter(private val drawnOn: String = "the main thread") {
-    private class Tally { var frames = 0; var ms = 0L; var worstGapMs = 0L; var slow = 0; var costNs = 0L; var worstCostNs = 0L; var ticks = 0; var tickMs = 0L }
+    private class Tally { var frames = 0; var ms = 0L; var worstGapMs = 0L; var slow = 0; var costNs = 0L; var worstCostNs = 0L; var ticks = 0; var tickMs = 0L; var gpus = 0; var gpuNs = 0L }
     private val held = Tally(); private val free = Tally()
     private var cur: Tally? = null
     private var last = 0L
@@ -34,8 +34,11 @@ class FpsMeter(private val drawnOn: String = "the main thread") {
         (if (fingerOn) held else free).let { it.ticks++; it.tickMs += gap }
     }
 
-    /** What the draw just counted took on the main thread (ns). */
+    /** What the draw just counted took on its thread (ns). */
     fun cost(ns: Long) { cur?.let { it.costNs += ns; it.worstCostNs = maxOf(it.worstCostNs, ns) } }
+
+    /** What the graphics chip needed for a draw a few frames back (ns): it answers late. */
+    fun gpu(ns: Long) { cur?.let { it.gpus++; it.gpuNs += ns } }
 
     /** Draws in the last second. */
     fun fps(nowMs: Long): Float {
@@ -45,7 +48,8 @@ class FpsMeter(private val drawnOn: String = "the main thread") {
     }
 
     private fun Tally.text(name: String) = if (frames == 0) null else
-        "$name ${"%.0f".format(frames * 1000f / ms)} fps over ${ms / 1000} s (worst gap $worstGapMs ms, $slow frames over $SLOW_MS ms; drawing ${"%.1f".format(costNs / 1e6f / frames)} ms each on $drawnOn, worst ${worstCostNs / 1_000_000} ms" + (if (ticks > 0) "; screen refreshed ${"%.0f".format(ticks * 1000f / tickMs)}x a second" else "") + ")"
+        "$name ${"%.0f".format(frames * 1000f / ms)} fps over ${ms / 1000} s (worst gap $worstGapMs ms, $slow frames over $SLOW_MS ms; drawing ${"%.1f".format(costNs / 1e6f / frames)} ms each on $drawnOn, worst ${worstCostNs / 1_000_000} ms" +
+        (if (gpus > 0) "; GPU ${"%.1f".format(gpuNs / 1e6f / gpus)} ms" else "") + (if (ticks > 0) "; screen refreshed ${"%.0f".format(ticks * 1000f / tickMs)}x a second" else "") + ")"
 
     /** For the drive log: both states, whichever had frames. */
     fun summary(): String = listOfNotNull(held.text("driving, finger on the car"), free.text("driving, let go")).joinToString("; ").ifEmpty { "no frames drawn" }

@@ -207,7 +207,7 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   clues and isn't right after a play is the owner's (steering wheel, the music app): `DriveBrain.onConfirmedPause` sets `userPausedViaUi`, cleared
   by the next PLAYING or a new drive. YouTube Music's own stops say STOPPED / ERROR or are back within ~1 s (76 stops, 8-22 Dec) and are still
   undone. In tests a stop "by itself" is STATE_STOPPED. Not told apart: "Hey Google, pause" and a pause while a voice talks. "Looks deliberate" is gone.
-- **Look chosen: 1, "Outside"** (22 Dec 2026): the real sky behind everything, no cards. Rust trial gate passed on the phone (60 fps held and let go).
+- **Look chosen: 1, "Outside"** (22 Dec 2026): the real sky behind everything, no cards. Rust trial on the phone: 60 fps held and let go; its real cost per frame is measured from the version after 1.525 on (CPU time of its thread, GPU timer).
 - Android reported animations off on the owner's phone (20:13, 22 Dec), the owner says they are on: the log now adds the animator scale and power saving.
 - After the Assistant's last sound the app waits 10 s before pressing play (`ASSISTANT_QUIET_MS`); a tapped answer cuts the question short.
 - **Drive of 22 Dec 2026 (18:15, still on 1.521)**: 34 fps on average (18-46), the "before" number for 1.523's fix. False "Lift off, bend":

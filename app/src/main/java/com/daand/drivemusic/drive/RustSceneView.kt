@@ -49,6 +49,8 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
     private val textures = IntArray(Car3D.FRAMES)
     private var pic = floatArrayOf(0f, 0f)
     private var broken = false
+    private var query = 0
+    private var asked = false
     private val decoded = ConcurrentLinkedQueue<Pair<Int, Bitmap>>()
     @Volatile private var loading = 0   // which round of decoding is wanted; an older one stops
 
@@ -84,6 +86,9 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
             DriveCar3DView.DASH_COLOR, (DriveCar3DView.DASH_COLOR and 0xFFFFFF) or (120 shl 24)))
         val first = car.decode(DriveCar.CHASE_FRAME)!!
         pic = floatArrayOf(first.width.toFloat(), first.height.toFloat())
+        asked = false
+        query = if ("GL_EXT_disjoint_timer_query" in GLES30.glGetString(GLES30.GL_EXTENSIONS).orEmpty())
+            IntArray(1).also { GLES30.glGenQueries(1, it, 0) }[0] else 0
         upload(DriveCar.CHASE_FRAME, first)
         val round = ++loading
         kotlin.concurrent.thread(name = "rust-scene-car", isDaemon = true) {
@@ -101,7 +106,7 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
     }
 
     override fun onDrawFrame(gl: GL10?) = guarded("drawing") {
-        val t0 = System.nanoTime()
+        val t0 = android.os.Debug.threadCpuTimeNanos()   // not the clock: that also counts waiting for the screen
         val n = now
         val p = n?.placed
         fps.frame(SystemClock.uptimeMillis(), n?.held == true, (p?.speedMs ?: 0f) > 0.5f)
@@ -115,8 +120,24 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         }
         decoded.poll()?.let { (f, b) -> upload(f, b) }
         val f = RustEngine.sceneBegin(scene, seconds())
-        RustEngine.sceneDraw(scene, nearest(f))
-        fps.cost(System.nanoTime() - t0)
+        timed { RustEngine.sceneDraw(scene, nearest(f)) }
+        fps.cost(android.os.Debug.threadCpuTimeNanos() - t0)
+    }
+
+    /** Asks the graphics chip how long [draw] keeps it busy, one frame at a time (GL_EXT_disjoint_timer_query, where the phone has it). */
+    private inline fun timed(draw: () -> Unit) {
+        if (query == 0) return draw()
+        val out = IntArray(1)
+        if (asked) {
+            GLES30.glGetQueryObjectuiv(query, GLES30.GL_QUERY_RESULT_AVAILABLE, out, 0)
+            if (out[0] == 0) return draw()
+            GLES30.glGetQueryObjectuiv(query, GLES30.GL_QUERY_RESULT, out, 0)
+            if (out[0] > 0) fps.gpu(out[0].toLong())
+        }
+        GLES30.glBeginQuery(TIME_ELAPSED, query)
+        draw()
+        GLES30.glEndQuery(TIME_ELAPSED)
+        asked = true
     }
 
     private fun nearest(f: Int): Int {
@@ -134,4 +155,6 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         textures[f] = id[0]
         b.recycle()
     }
+
+    private companion object { const val TIME_ELAPSED = 0x88BF   /* GL_TIME_ELAPSED_EXT */ }
 }

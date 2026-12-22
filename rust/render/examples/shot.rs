@@ -1,5 +1,5 @@
 //! One frame of the scene as a PNG, without a phone (needs a desktop EGL, Mesa's software one will do):
-//! `cargo run --example shot -- <strokes: little-endian f32> <car.png> <out.png> [turn] [zoom] [w h]`
+//! `cargo run --example shot -- <strokes: little-endian f32> <car.png> <out.png> [turn] [zoom] [w h] [bottom]`
 #![allow(unsafe_code)]
 
 use glow::HasContext;
@@ -120,7 +120,7 @@ fn main() {
             w: w as f32,
             h: h as f32,
             top: 30.0,
-            bottom: 0.16,
+            bottom: num(8, 0.16),
             pic: [info.width as f32, info.height as f32],
         });
         s.eye.to(turn, zoom, false);

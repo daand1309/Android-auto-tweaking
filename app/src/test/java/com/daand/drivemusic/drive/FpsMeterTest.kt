@@ -41,4 +41,11 @@ class FpsMeterTest {
         for (i in 0..30) m.tick(i * 100L, false); for (i in 0..30) m.frame(i * 100L, false)
         assertTrue(m.summary(), m.summary().contains("screen refreshed 10x a second"))
     }
+
+    @Test fun theGraphicsChipsTimeIsAveragedOverTheDrawsItAnsweredFor() {
+        val m = FpsMeter("its own thread")
+        var t = 1000L
+        repeat(60) { t += 16; m.frame(t, false); m.cost(1_000_000); if (it % 3 == 0) m.gpu(4_000_000) }
+        assertTrue(m.summary(), Regex("GPU 4[.,]0 ms").containsMatchIn(m.summary()))
+    }
 }
