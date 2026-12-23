@@ -113,9 +113,20 @@ jobs:
             app/build/reports/tests/
             core/build/reports/tests/
 
+  # Three emulators at once, about 5 minutes of tests each. A new test class runs in "app" by itself.
   emulator-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false   # the other two still finish, with their pictures
+      matrix:
+        include:
+          - { part: roads, tests: class=$ROADS }
+          - { part: screens, tests: class=$SCREENS }
+          - { part: app, tests: "notClass=$ROADS,$SCREENS" }
+    env:
+      ROADS: com.daand.drivemusic.RoadBench
+      SCREENS: com.daand.drivemusic.ScreenshotTour,com.daand.drivemusic.NewUserJourney,com.daand.drivemusic.PerfBaseline,com.daand.drivemusic.LargeTextTest,com.daand.drivemusic.DemoDriveTour
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -142,7 +153,7 @@ jobs:
           # Screenshots from the ScreenshotTour test are collected even if a test fails.
           # The device log is kept too (reconnected when adb restarts), for when the emulator itself dies; the loop is
           # stopped at the end, or the step would never finish.
-          script: mkdir -p screens; (while true; do adb logcat -v time -b main,system,crash; sleep 1; done > screens/logcat.txt 2>&1) & L=$!; ./gradlew connectedDebugAndroidTest --no-daemon; status=$?; adb pull /data/local/tmp/screens screens || true; kill $L; pkill -f "^adb logcat"; exit $status
+          script: mkdir -p screens; (while true; do adb logcat -v time -b main,system,crash; sleep 1; done > screens/logcat.txt 2>&1) & L=$!; ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.${{ matrix.tests }} --no-daemon; status=$?; adb pull /data/local/tmp/screens screens || true; kill $L; pkill -f "^adb logcat"; exit $status
 
       - name: Kernel messages (was the emulator killed?)
         if: always()
@@ -152,7 +163,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: emulator-test-results
+          name: emulator-test-results-${{ matrix.part }}
           path: |
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
@@ -161,7 +172,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.part }}
           path: screens/
           if-no-files-found: ignore
 

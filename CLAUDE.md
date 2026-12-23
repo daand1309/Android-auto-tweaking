@@ -86,7 +86,8 @@ cd /home/user/Android-auto-tweaking
 
 - CI emulator draws with `-gpu swangle_indirect` (9 Dec 2026): the old `swiftshader_indirect` took ~2 s per frame of the
   3D car scene and froze the whole emulator once Drive Mode had live (demo) data. The job keeps `logcat.txt` in screenshots.
-- CI jobs: **build, unit-tests, emulator-tests** (ScreenshotTour → "screenshots" artifact), **release**.
+- CI jobs: **build, rust, unit-tests, emulator-tests** (three emulators at once since 23 Dec 2026: `roads` = RoadBench, `screens` = the pictures and
+  `perf.txt`, `app` = the rest and every new test class; artifacts `screenshots-<part>`), **release**. Push a change to the workflow only when no build runs.
 - Poll a run by head SHA:
   `gh api "repos/daand1309/Android-auto-tweaking/actions/runs?head_sha=$sha" --jq '.workflow_runs[0]|"\(.id) \(.run_number) \(.status) \(.conclusion)"'`
   Then jobs: `.../runs/<id>/jobs`, logs: `.../jobs/<id>/logs`.
