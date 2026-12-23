@@ -121,6 +121,8 @@ pub struct Advisor {
     speeds: VecDeque<(i64, i32)>,
     candidate: Option<(Advice, i64)>,
     shown: Option<(Advice, i64)>,
+    /// "Stay in gear" was the last word (it doesn't come and go while the revs hover at the edge of it).
+    stay: bool,
 }
 
 impl Default for Advisor {
@@ -130,6 +132,7 @@ impl Default for Advisor {
             speeds: VecDeque::new(),
             candidate: None,
             shown: None,
+            stay: false,
         }
     }
 }
@@ -212,7 +215,7 @@ impl Advisor {
     }
 
     /// The advice for this reading alone.
-    fn raw(&self, r: &Now, style: usize) -> Advice {
+    fn raw(&mut self, r: &Now, style: usize) -> Advice {
         let gear = self.gear_of(r.kmh, r.rpm);
         let Some(g) = gear.filter(|_| r.kmh >= 8) else {
             return Advice::nothing(gear);
@@ -232,9 +235,7 @@ impl Advisor {
         // 1. Labouring: pressing on with too few revs. Down to the gear that pulls.
         if g > 1 && level >= 1 && r.rpm < floor {
             let lowest = if r.kmh > FIRST_GEAR_MAX_KMH { 2 } else { 1 };
-            let to = (lowest..g)
-                .rev()
-                .find(|t| self.rpm_in(*t, r.kmh) >= floor + 200);
+            let to = (lowest..g).rev().find(|t| self.rpm_in(*t, r.kmh) >= floor);
             if let Some(to) = to.filter(|t| self.rpm_in(*t, r.kmh) < s.up_at[level] + 300) {
                 return Advice {
                     kind: Kind::Down,
@@ -271,11 +272,12 @@ impl Advisor {
                 }
             }
             if let Some((c, _)) = best.filter(|_| !foot_off && !r.brake && a > -0.6) {
+                self.stay = r.rpm > FUEL_CUT_RPM + if self.stay { 50 } else { 200 };
                 let why = Why::Coming {
                     what: c.kind,
                     kmh: c.kmh,
                     ahead: c.ahead,
-                    stay: r.rpm > FUEL_CUT_RPM + 200,
+                    stay: self.stay,
                 };
                 return Advice {
                     kind: Kind::LiftOff,

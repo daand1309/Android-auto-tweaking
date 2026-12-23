@@ -62,6 +62,16 @@ class GearAdvisorTest {
         assertEquals(Kind.DOWN, a.kind); assertEquals(3, a.to)
     }
 
+    /** The drive of 23 Dec 2026: "Down to 2" at 38 km/h, and "stay in gear" coming and going at 1500 rpm. */
+    @Test fun oneGearDownWhenThatPullsAndNoFlickering() {
+        assertEquals(3, held(4, 38, DriveStyle.ECO, load = 85.0).to)
+        val a = GearAdvisor()
+        val ring = RoadEvents.Coming(listOf(RoadEvents.Slow(80f, 25, RoadEvents.ROUNDABOUT)), null)
+        val said = listOf(1519, 1519, 1519, 1519, 1519, 1519, 1500, 1503, 1476, 1510).mapIndexed { i, rpm ->
+            a.advise(GearAdvisor.Reading(i * 250L, 43, rpm, 43.0, coming = ring), DriveStyle.ECO, false).sub }.filter { it.isNotEmpty() }
+        assertEquals(setOf("roundabout in 80 m · stay in gear"), said.toSet())
+    }
+
     @Test fun aShiftClearsTheAdviceAndTheNextOneSettles() {
         val a = GearAdvisor()
         var t = 0L

@@ -79,6 +79,8 @@ class GearAdvisor {
     private var candidateSince = 0L
     private var shown: Advice? = null
     private var shownSince = 0L
+    /** "Stay in gear" was the last word: it doesn't come and go while the revs hover at the edge of it. */
+    private var inGear = false
 
     /** The gear for these revs and speed (1-based), or null when none fits. */
     fun gearOf(kmh: Int, rpm: Int): Int? {
@@ -145,7 +147,7 @@ class GearAdvisor {
         // the move, never past the shift point). Light load at low revs is fine (thrifty cruising, rolling).
         if (gear > 1 && level >= 1 && r.rpm < floor) {
             val lowest = if (r.kmh > FIRST_GEAR_MAX_KMH) 2 else 1
-            val to = (gear - 1 downTo lowest).firstOrNull { g -> rpmIn(g, r.kmh) >= floor + 200 }
+            val to = (gear - 1 downTo lowest).firstOrNull { g -> rpmIn(g, r.kmh) >= floor }
             if (to != null && rpmIn(to, r.kmh) < style.upAt[level] + 300)
                 return Advice(Kind.DOWN, gear, to, if (dutch) "Terug naar $to" else "Down to $to",
                     if (dutch) "de motor zwoegt" else "engine labouring")
@@ -175,7 +177,7 @@ class GearAdvisor {
                     RoadEvents.LIGHTS -> if (dutch) "stoplicht over ${dist(best.aheadM)}" else "lights in ${dist(best.aheadM)}"
                     else -> if (dutch) "bocht over ${dist(best.aheadM)}" else "bend in ${dist(best.aheadM)}"
                 }
-                val inGear = r.rpm > FUEL_CUT_RPM + 200
+                inGear = r.rpm > FUEL_CUT_RPM + if (inGear) 50 else 200
                 return Advice(Kind.LIFT_OFF, gear, null, if (dutch) "Gas los" else "Lift off",
                     what + if (inGear) (if (dutch) " · in de versnelling" else " · stay in gear") else "")
             }
