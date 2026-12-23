@@ -386,8 +386,6 @@ anything – that's enforced at the lowest level, before anything is sent.
   (needs the AUTO lights taught once), the cheapest fuel nearby after the low fuel warning, a break every two hours, and after
   you switch off the drive in one line: distance and fuel cost, plus your lights if the car says they are still on. That last
   one comes from the phone itself, because the car's sound is gone by then; a phone on silent stays silent.
-  During a drive a quiet notification ("Your co-driver is with you") shows: without it Android 17 would silence the co-driver
-  whenever another app is in front.
 - **"How are we doing?"** (Drive Mode's Go tab, or the car screen's media menu): the car, the fuel and the road ahead, when you ask.
 
 A faulty reading can't trigger a warning: values must make physical sense and hold for a while, and

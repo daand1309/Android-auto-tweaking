@@ -275,7 +275,6 @@ class DriveMonitorService : NotificationListenerService() {
         // keeps saying "reconnecting").
         if (holdingSince > 0) dispatch(Event.EndDrive("monitor stopped"))
         instance = null
-        RoadService.stop(this)
         // The adapter belongs to the monitor. A rebind re-arms it with the new instance (ObdManager.start),
         // but a monitor that is really going away must not leave a polling thread behind - it would keep
         // waking the adapter with nobody listening.
@@ -398,7 +397,7 @@ class DriveMonitorService : NotificationListenerService() {
             Command.NewDriveUpdates -> DriveUpdates.newDrive()
             Command.MarkDataStart -> driveDataStart = appBytes()
             Command.ClearAdapterReminder -> com.daand.drivemusic.obd.AdapterReminder.clear(this)
-            Command.StartObd -> { RoadService.start(this); startObd() }
+            Command.StartObd -> startObd()
             Command.ApplyConnectVolume -> applyConnectVolume()
             Command.AskCarState -> carCheckExecutor.execute {
                 val type = queryCarState()
@@ -460,7 +459,7 @@ class DriveMonitorService : NotificationListenerService() {
             " - ${c.mins} min, ${c.pauses} pause(s), ${c.resumes} auto-resume(s)" +
             (if (c.lastPauseClue.isNotEmpty()) "\nLast pause: ${c.lastPauseClue}" else "") + tripLine
         Parking.captureAtDrop(this)
-        goodbye { if (!inDrive) RoadService.stop(this) }
+        goodbye()
         if (driveDataStart >= 0) {
             val used = appBytes() - driveDataStart
             if (used >= 0) DriveLog.log("Data used by Bijrijder this drive: ${used / 1024} KB")
@@ -478,7 +477,7 @@ class DriveMonitorService : NotificationListenerService() {
     }
 
     /** Called by [DriveModeActivity] when it comes to the front: you've seen it, so stop pushing it. */
-    fun noteDriveModeOnScreen() { dispatch(Event.DriveModeOnScreen); if (inDrive) RoadService.start(this) }
+    fun noteDriveModeOnScreen() { dispatch(Event.DriveModeOnScreen) }
 
     /** Mobile/Wi-Fi bytes this app sent + received (Android's own count), or -1 if unavailable. */
     private var driveDataStart = -1L
@@ -957,13 +956,13 @@ class DriveMonitorService : NotificationListenerService() {
      * The drive in one line, and the lights if they are still on. Android Auto goes a few seconds after the ignition, so this
      * is the phone itself speaking: not when its sound is off, and only once the car really is switched off.
      */
-    private fun goodbye(done: () -> Unit) {
+    private fun goodbye() {
         val obd = com.daand.drivemusic.obd.ObdManager; val trip = obd.trip
         val said = if (!prefs.remarks || resumeBlocker() != null || getSystemService(AudioManager::class.java).ringerMode != AudioManager.RINGER_MODE_NORMAL) emptyList()
             else Remark.goodbye(System.currentTimeMillis(), trip.km, trip.litres * prefs.fuelPriceForCosts, obd.ecuSilentMs(), obd.movingAtLastAnswer, obd.lightsOnAfterOff)
-        if (said.isEmpty()) { done(); return }
+        if (said.isEmpty()) return
         DriveLog.log("ARRIVED: saying it on the phone" + if (said.size > 1) ", with the lights left on" else "")
-        safeSpeak(said.joinToString(" ") { it.text(prefs.greetingDutch, prefs.butler) }, done)
+        safeSpeak(said.joinToString(" ") { it.text(prefs.greetingDutch, prefs.butler) }) {}
     }
 
     /** The adapter was chosen / OBD switched on while driving: connect now instead of next drive. */

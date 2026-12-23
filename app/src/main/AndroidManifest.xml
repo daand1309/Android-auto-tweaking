@@ -21,9 +21,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Opens Drive Mode on connect via a full-screen-intent notification (no overlay permission). -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-    <!-- Being heard during a drive while another app is in front (RoadService). -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- One-tap calls to the favourites you pick (Drive Mode / car screen), hands-free through the car. -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- Calling is optional: the app still installs on a phone/tablet without a SIM. -->
@@ -163,11 +160,6 @@
                 android:name="android.service.notification.disabled_filter_types"
                 android:value="15" />
         </service>
-
-        <service
-            android:name=".RoadService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
 
         <service
             android:name=".AutoResumeTileService"

@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application>
-        <!-- Only in the debug build, only for the test computer (adb): see tools/ci/heard-on-17.sh. -->
-        <receiver android:name=".SoundProbe" android:exported="true" android:permission="android.permission.DUMP" />
-    </application>
-</manifest>

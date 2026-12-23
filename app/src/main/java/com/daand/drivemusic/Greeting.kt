@@ -435,7 +435,7 @@ object GreetingText {
         "Alles is voorbereid. Over uw vorige afspeellijst zeg ik niets. Hardop.",
         "Ik heb het dashboard gepoetst. Bij wijze van spreken. Armen heb ik helaas niet.",
         "Wees gerust, ik houd alles in de gaten terwijl u de weg in de gaten houdt.",
-        "Uw koets staat klaar. Paarden niet inbegrepen, en eerlijk gezegd ook niet gemist.",
+        "Uw rijtuig staat klaar. Paarden niet inbegrepen, en eerlijk gezegd ook niet gemist.",
         "Zoals altijd is het mij een eer u van dienst te zijn, meneer.",
         "Mocht u iets nodig hebben, vraagt u het maar. Binnen redelijke grenzen, en binnen de wet.",
         "Ik heb de banden gecontroleerd. Visueel. Van hieruit. Ze lijken rond.",
@@ -568,7 +568,7 @@ object GreetingText {
     )
 
     val LINES_NL = listOf(
-        "Alle systemen staan klaar. Je koets wacht op je.",
+        "Alle systemen doen het. Je rijtuig staat klaar.",
         "Gordel om, zonnebril optioneel, legendestatus bevestigd.",
         "Het verkeer is op de hoogte gebracht van je komst.",
         "De voorspelling van vandaag: honderd procent kans op uitstekend rijden.",
@@ -596,11 +596,11 @@ object GreetingText {
         "Voor de goede orde: je zag er fantastisch uit toen je instapte.",
         "Ik heb het doorgerekend. Je bent statistisch gezien een topchauffeur.",
         "Riem vast, schoonheid.",
-        "Ik heb de paparazzi gewaarschuwd. Doe maar gewoon.",
+        "Ik heb de paparazzi gewaarschuwd. Doe maar alsof je ze niet ziet.",
         "Waarschuwing: de bestuurder is vandaag gevaarlijk knap.",
         "De weg is van jou. Laat de macht niet naar je hoofd stijgen.",
         "Ik hield de motor warm en mijn mening voor me.",
-        "Chauffeur meldt zich voor dienst. Fooi mag, hoeft niet.",
+        "Chauffeur meldt zich voor dienst. Een fooi mag, maar het hoeft niet.",
         "Laten we de andere auto's jaloers maken.",
         "Ik heb al je afspraken afgezegd. Grapje. Of niet?",
         "Rode lichten zijn de natuur die zegt: even chillen.",
@@ -656,7 +656,7 @@ object GreetingText {
         "Goede vibes laden... honderd procent voltooid.",
         "Hoofddoel: bereik de bestemming. Zijmissie: geniet van de muziek.",
         "Blijf even, en luister naar deze absolute kraker.",
-        "Doe een vatrol! ...Nee, toch maar niet.",
+        "Tijd voor een looping! ...Nee, toch maar niet.",
         "Het is gevaarlijk om alleen te gaan. Neem deze afspeellijst mee.",
         "Zou je zo vriendelijk willen zijn je gordel om te doen?",
         "Hé! Luister! Let op de fietsers.",
@@ -1202,7 +1202,7 @@ class Greeter(context: Context) {
         focus = AudioFocusRequest.Builder(if (pauseOthers) AudioManager.AUDIOFOCUS_GAIN_TRANSIENT else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(speech).build().also {
                 if (context.getSystemService(AudioManager::class.java).requestAudioFocus(it) == AudioManager.AUDIOFOCUS_REQUEST_FAILED)
-                    DriveLog.log("SOUND: Android didn't give the app the sound - this may not have been heard (drive's service ${if (RoadService.running) "running" else "not running"})")
+                    DriveLog.log("SOUND: Android didn't give the app the sound - this may not have been heard")
             }
         if (done) dropFocus()       // cut short just then
     }
