@@ -143,7 +143,7 @@ class GreetingTest {
         assertEquals("16:58", w.sunset)
         val t = GreetingText.roadSentence(w, false)
         assertTrue(t, t.contains("black ice"))
-        assertTrue(t, t.contains("visibility is only 800 metres"))
+        assertTrue(t, t.contains("isibility is only 800 metres"))
         assertTrue(t, t.contains("gusts up to 65"))
         assertTrue(t, t.contains("sun sets at 4:58 PM"))
     }
@@ -223,7 +223,7 @@ class GreetingTest {
     @Test fun oneLineIsJustThatUnlessTheDayOrTheCarAsksForMore() {
         val plain = onDate(Calendar.MARCH, 3)
         assertEquals("Co-driver loaded.", GreetingText.oneLine(false, plain, birthday = "04-27"))
-        assertEquals("Bijrijder geladen.", GreetingText.oneLine(true, plain))
+        assertEquals("Je bijrijder is geladen.", GreetingText.oneLine(true, plain))
         assertEquals("Co-driver loaded. The car is due its service.", GreetingText.oneLine(false, plain, reminder = "The car is due its service."))
         assertTrue(GreetingText.oneLine(false, onDate(Calendar.APRIL, 27), birthday = "04-27").startsWith("Co-driver loaded. And something important: happy birthday!"))
     }

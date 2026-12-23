@@ -56,7 +56,9 @@ settings → *Unknown sources*, then *Customise launcher* → tick Bijrijder).
   the first song; birthday, Dutch or English.
   **Set your town (Location)** here – weather is on by default but needs a place; until then the
   app has none (the home screen's car card shows it, and the icy road warning uses it).
-- *Voice & style*: **Sassy** (cheeky one-liners) or **Butler** (refined, British); pick a voice and hear it.
+- *Voice & style*: **Sassy** (cheeky one-liners) or **Butler** (refined, British); pick a voice and hear it. The app
+  speaks with a **natural voice** on the phone itself: George (English) or Daan (Dutch), fetched once over Wi-Fi (281 /
+  119 MB). Until it is there, or when it can't speak in time, the phone's own voice does.
 - *Music & driving*: which music app, how long to wait before starting/resuming, volume on connect.
 - *Drive Mode*: open it automatically when the car connects.
 
@@ -456,6 +458,8 @@ with your drives, so both remind you together. Or set the last service date and 
   - internet radio: the station you play; radio-browser.info gets the words you type, or a position rounded to ~10 km for
     stations near you;
   - APK and recalls, if you enter your plate: the plate goes to the RDW, weekly;
+  - the natural voice: fetched once from Hugging Face; what it says never leaves the phone. It runs on Google's MediaPipe,
+    which would report its own use (never the words) to Google: the app leaves its reporter out and lets nothing reach it;
   - the premium voice, if you set it up: the spoken text goes to Microsoft, your name in the greeting included;
   - a Home or Work address you type is looked up by Android's own geocoder (Google); it also names the town when you set the
     weather to where you are, from a position rounded to ~1 km.

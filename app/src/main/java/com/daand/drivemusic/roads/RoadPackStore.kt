@@ -34,8 +34,9 @@ abstract class MapPackStore<T : Any>(
     val packName: String,
     /** For the log: "road map", "buildings map". */
     private val what: String,
+    private val tag: String = "ROADS",
 ) {
-    val packUrl get() = URL_BASE + packName
+    open val packUrl get() = URL_BASE + packName
     val shaUrl get() = "$packUrl.sha256"
 
     /** Build date and size of a pack file without opening it, or null if it is not one. */
@@ -51,8 +52,12 @@ abstract class MapPackStore<T : Any>(
      * button: [maybeUpdate] then also does the first download.
      */
     protected open val autoInstall: Boolean = false
-    /** After the first download (switch the feature on, unless the owner chose). */
-    protected open fun installedFirstTime(p: Prefs) {}
+    /** After a download (the road map switches its feature on, unless the owner chose). */
+    protected open fun arrived(ctx: Context) {}
+    /** The SHA-256 of a file that never changes (someone else's, at a fixed version); null = the `.sha256` beside it says. */
+    protected open val pinned: String? = null
+    /** Where it may come from, every redirect included. */
+    protected open fun allowed(url: String) = Updater.isAllowedHost(url)
 
     companion object {
         const val URL_BASE = "https://github.com/${Updater.REPO}/releases/download/roads/"
@@ -151,13 +156,13 @@ abstract class MapPackStore<T : Any>(
                 return
             }
             set(Status.Downloading(0))
-            val expected = Updater.parseSha256File(getText(shaUrl) ?: throw Fail(Why.NOT_PUBLISHED))
+            val expected = pinned ?: Updater.parseSha256File(getText(shaUrl) ?: throw Fail(Why.NOT_PUBLISHED))
                 ?: throw Fail(Why.SERVER)
             // (Cut off halfway from here on: again in a day, not in a month.)
             setCheckedAt(prefs, System.currentTimeMillis() - CHECK_EVERY_MS + 24L * 3600 * 1000)
             val have = shaFile(ctx).takeIf { it.exists() }?.readText()?.let { Updater.parseSha256File(it) }
             if (have == expected && installed(ctx) != null) {
-                DriveLog.log("ROADS: the $what is up to date")
+                DriveLog.log("$tag: the $what is up to date")
                 setCheckedAt(prefs, System.currentTimeMillis())
                 set(null)
                 return
@@ -195,20 +200,20 @@ abstract class MapPackStore<T : Any>(
             // The old pack stays until here; moving over it is one atomic step.
             Files.move(part.toPath(), file(ctx).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             shaFile(ctx).writeText(expected)
-            installedFirstTime(prefs)
-            DriveLog.log("ROADS: $what installed (${installed(ctx)?.sizeBytes?.div(1024)} KB)")
+            arrived(ctx)
+            DriveLog.log("$tag: $what installed (${installed(ctx)?.sizeBytes?.div(1024)} KB)")
             set(null)
         } catch (e: Fail) {
             part.delete()
-            DriveLog.log("ROADS: download stopped: ${e.why}")
+            DriveLog.log("$tag: download stopped: ${e.why}")
             set(Status.Failed(e.why))
         } catch (e: IOException) {
             part.delete()
-            DriveLog.log("ROADS: download failed: ${e.javaClass.simpleName}")
+            DriveLog.log("$tag: download failed: ${e.javaClass.simpleName}")
             set(Status.Failed(Why.OFFLINE))
         } catch (e: Exception) {
             part.delete()
-            DriveLog.log("ROADS: download failed: ${e.javaClass.simpleName}")
+            DriveLog.log("$tag: download failed: ${e.javaClass.simpleName}")
             set(Status.Failed(Why.SERVER))
         }
     }
@@ -226,7 +231,7 @@ abstract class MapPackStore<T : Any>(
     private fun connect(url: String): HttpURLConnection {
         var u = url
         repeat(6) {
-            if (!Updater.isAllowedHost(u)) throw Fail(Why.SERVER)
+            if (!allowed(u)) throw Fail(Why.SERVER)
             val c = (URL(u).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 20_000; readTimeout = 30_000
                 instanceFollowRedirects = false
@@ -268,7 +273,7 @@ object RoadPackStore : MapPackStore<RoadPack>("roads-nl.bin", "road map") {
     override fun wanted(p: Prefs) = p.realRoad
     override fun checkedAt(p: Prefs) = p.roadCheckedAt
     override fun setCheckedAt(p: Prefs, at: Long) { p.roadCheckedAt = at }
-    override fun installedFirstTime(p: Prefs) { if (!p.realRoadChosen) p.realRoad = true }   // first download: switch it on
+    override fun arrived(ctx: Context) { Prefs(ctx).let { if (!it.realRoadChosen) it.realRoad = true } }   // first download: switch it on
 }
 
 /** The buildings map (`buildings-nl.bin`): footprints and heights for the 3D buildings along the real road. */

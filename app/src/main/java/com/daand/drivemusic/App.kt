@@ -39,6 +39,9 @@ class App : Application() {
         runCatching { com.daand.drivemusic.roads.SidewalkPackStore.maybeUpdate(this) }
         runCatching { com.daand.drivemusic.roads.SignPackStore.maybeUpdate(this) }
         runCatching { com.daand.drivemusic.roads.SurfacePackStore.maybeUpdate(this) }
+        runCatching { GeorgeStore.maybeUpdate(this) }
+        runCatching { DaanStore.maybeUpdate(this) }
+        runCatching { LocalVoice.prepare(this) }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             // OBD poller is stopped with Thread.interrupt(); sleep() surfaces that as

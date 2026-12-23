@@ -21,7 +21,6 @@ import com.daand.drivemusic.roads.SignalPackStore
 import com.daand.drivemusic.roads.SurfacePackStore
 import com.daand.drivemusic.roads.TreePackStore
 import com.daand.drivemusic.ui.Sheet
-import com.daand.drivemusic.ui.Spinner
 
 /** Drive Mode settings: opening, the road map and its layers, map downloads. */
 @SuppressLint("SetTextI18n")
@@ -222,45 +221,8 @@ class DriveModePage(host: PageHost) : SettingsPage(host) {
         }
     }
 
-    /** A map: which one the phone has, and a tap to get it or a newer one. */
-    private fun mapRow(map: Layer) {
-        val dutch = prefs.greetingDutch
-        val store = map.store
-        val st = store.status(ctx)
-        val have = store.installed(ctx)
-        // A download reports progress from its own thread; redraw this page while it is showing.
-        store.onChange = { ctx.runOnUiThread { if (!ctx.isDestroyed && host.page == Page.DRIVE_MODE) host.refresh() } }
-        val value = when (st) {
-            is MapPackStore.Status.None -> if (dutch) "Nog niet gedownload" else "Not downloaded yet"
-            is MapPackStore.Status.Downloading -> (if (dutch) "Downloaden " else "Downloading ") + st.percent + "%"
-            is MapPackStore.Status.Ready -> roadMapSummary(st, dutch)
-            is MapPackStore.Status.Failed -> when (st.why) {
-                MapPackStore.Why.NEEDS_WIFI ->
-                    if (dutch) "Wacht op wifi - tik nogmaals om mobiel internet te gebruiken" else "Waiting for Wi-Fi - tap again to use mobile data"
-                MapPackStore.Why.OFFLINE -> if (dutch) "Geen verbinding, probeer het later" else "No connection, try again later"
-                MapPackStore.Why.NO_SPACE -> if (dutch) "Te weinig opslagruimte" else "Not enough free storage"
-                MapPackStore.Why.NOT_PUBLISHED -> if (dutch) "De kaart is nog niet gepubliceerd" else "The map is not published yet"
-                MapPackStore.Why.BAD_CHECKSUM -> if (dutch) "Download beschadigd, probeer opnieuw" else "Download damaged, try again"
-                else -> if (dutch) "Downloaden mislukt" else "Download failed"
-            } + (if (have != null) "\n" + roadMapSummary(have, dutch) else "")
-        }
-        val busy = st is MapPackStore.Status.Downloading
-        val get: () -> Unit = { store.download(ctx, allowMetered = st is MapPackStore.Status.Failed && st.needsUnmetered) }
-        // The road map is what all the others lie on: without it, getting it is this page's main button.
-        if (store === RoadPackStore && have == null) {
-            button(if (busy) value else map.download, accent = true, enabled = !busy, busy = busy) { get() }
-            if (st is MapPackStore.Status.Failed) text(value)
-            return
-        }
-        val end: android.view.View? = when {
-            busy -> Spinner(ctx, Style.TEXT).apply { layoutParams = android.widget.LinearLayout.LayoutParams(dp(22), dp(22)) }
-            have == null -> android.widget.TextView(ctx).apply { text = "Download"; textSize = 14f; Ui.link(this); setPadding(dp(12), 0, 0, 0) }
-            else -> Ui.icon(ctx, LineIcon.Kind.REFRESH, 18).apply { layoutParams = android.widget.LinearLayout.LayoutParams(dp(18), dp(18)) }
-        }
-        add(line(map.title, value, if (have == null) LineIcon.Kind.DOWNLOAD else null, end, onClick = if (busy) null else get).apply {
-            contentDescription = "${map.title}: $value. " + if (have == null) map.download else if (dutch) "Zoek een nieuwere kaart" else "Check for a newer map"
-        }, true)
-    }
+    /** A map's row; the road map is what all the others lie on: without it, getting it is this page's main button. */
+    private fun mapRow(map: Layer) = packRow(map.store, map.title, map.download, big = map.store === RoadPackStore) { roadMapSummary(it, prefs.greetingDutch) }
 
     private fun roadMapSummary(r: MapPackStore.Status.Ready, dutch: Boolean): String {
         val months = java.text.DateFormatSymbols(java.util.Locale(if (dutch) "nl" else "en")).shortMonths

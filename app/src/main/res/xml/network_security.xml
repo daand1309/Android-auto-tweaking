@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <!-- The engine behind the natural voices reports its use to Google (app name, Android version, how often and how fast; not
+         what is said). Nobody is trusted at that address, so no connection to it ever succeeds. NaturalVoiceTest checks it. -->
+    <domain-config>
+        <domain includeSubdomains="true">play.googleapis.com</domain>
+        <trust-anchors />
+    </domain-config>
+</network-security-config>

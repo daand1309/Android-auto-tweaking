@@ -95,7 +95,7 @@ object DriveUpdates {
                 "I regret to report that freezing rain has begun. The roads may be like glass. The utmost care, if you please.")
             snowing(new) && !snowing(old) -> say("Het is gaan sneeuwen. Schilderachtig, maar houdt u alstublieft wat extra afstand.",
                 "It has begun to snow. Terribly picturesque. Do keep a little extra distance all the same.")
-            storm(new) && !storm(old) -> say("Er nadert onweer. Ik raad u aan de bliksem niet persoonlijk te nemen.",
+            storm(new) && !storm(old) -> say("Er nadert onweer. Neemt u de bliksem vooral niet persoonlijk.",
                 "A thunderstorm approaches. I suggest we do not take the lightning personally.")
             raining(new) && !raining(old) -> say("Het is gaan regenen. De weg wordt nat, en ik vrees ook mijn humeur.",
                 "It has started to rain. The roads will be wet, and I fear so will my mood.")

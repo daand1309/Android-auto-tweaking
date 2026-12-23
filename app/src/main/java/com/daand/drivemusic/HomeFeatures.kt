@@ -22,7 +22,7 @@ object HomeFeatures {
             "welcome", "name", "birthday", "weather", "news", "updates", "rain", "follow", "welkom", "naam",
             "verjaardag", "weer", "nieuws", "begroeting")),
         Feature("voice", FeatureGroup.MUSIC, "Voice", LineIcon.Kind.HAT, listOf(
-            "butler", "sassy", "pitch", "speed", "accent", "premium", "azure", "pronunciation", "stem",
+            "butler", "sassy", "pitch", "speed", "accent", "premium", "azure", "natural", "george", "daan", "pronunciation", "stem", "natuurlijk",
             "toonhoogte", "snelheid", "uitspraak")),
         Feature("drive_mode", FeatureGroup.MUSIC, "Drive Mode", LineIcon.Kind.GAUGE, listOf(
             "big buttons", "holder", "full-screen", "full screen", "opens by itself", "grote knoppen", "houder")),

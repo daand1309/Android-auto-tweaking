@@ -598,7 +598,7 @@ class CarAlerts(
                 Kind.LOW_BATTERY -> when {
                     // Read with the ignition on (lights, fan, screen drawing on it), often after short cold trips:
                     // usually undercharged rather than worn out (24 Nov 20:29: 11.35 V, then charged fine).
-                    dutch -> "De accu staat wat laag, ${volts(a.value)} volt. Een langere rit laadt hem bij; blijft hij laag, laat hem dan testen."
+                    dutch -> "De accu staat wat laag, ${volts(a.value)} volt. Een langere rit laadt hem bij. Blijft hij laag, laat hem dan testen."
                     butler -> "The battery is running a little low, sir: ${volts(a.value)} volts. A longer drive should top it up; should it stay low, do have it tested."
                     else -> "The battery is a bit low: ${volts(a.value)} volts. A longer drive will charge it; if it stays low, have it tested."
                 }
@@ -639,7 +639,7 @@ class CarAlerts(
                     else -> "Battery check ready - go ahead and start the engine."
                 }
                 Kind.WEAK_CRANK -> when {
-                    dutch -> "Bij het starten zakte de accu naar ${volts(a.value)} volt. Hij wordt moe; laat hem testen voor het gaat vriezen."
+                    dutch -> "Bij het starten zakte de accu naar ${volts(a.value)} volt. Hij wordt moe. Laat hem testen voordat het gaat vriezen."
                     butler -> "Starting just now, the battery sank to ${volts(a.value)} volts, sir. It is tiring - best have it tested before the frost decides for us."
                     else -> "Starting just now the battery dropped to ${volts(a.value)} volts - it's getting tired. Have it tested before the frost does."
                 }

@@ -31,6 +31,7 @@ class HelpPage(host: PageHost) : SettingsPage(host) {
             "drive news (NU.nl, NOS, NL Times and regional newsrooms; Google News is searched for your town name).\n" +
             "• Notifications are never read. Logs stay on the phone unless you share them.\n" +
             "• Where's my car (optional): your parked spot is saved on the phone only, never sent anywhere.\n" +
+            "• The natural voices (George, Daan) run on the phone: nothing they say is sent. Each is fetched once from Hugging Face. Google's engine under them would report its use to Google; the app blocks that.\n" +
             "• The premium voice (if you set it up) sends the spoken text to Microsoft (with your name, if the greeting uses it), and nothing else.\n" +
             "• APK & recalls (if you enter your plate): the plate is sent to the RDW's open data, weekly - never logged.\n" +
             "• Search the web (Possible issues, only when you tap it): the fault code and \"Mitsubishi ASX 1.6\" go to Bing, the code to Mechanics Stack Exchange.\n" +

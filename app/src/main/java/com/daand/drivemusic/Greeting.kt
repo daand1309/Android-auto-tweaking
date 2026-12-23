@@ -130,7 +130,7 @@ object GreetingText {
      * birthday or holiday, and when the car needs something ([reminder]).
      */
     fun oneLine(dutch: Boolean, cal: Calendar, birthday: String = "", reminder: String? = null): String =
-        listOfNotNull(if (dutch) "Bijrijder geladen." else "Co-driver loaded.", occasionLine(cal, birthday, dutch), reminder).joinToString(" ")
+        listOfNotNull(if (dutch) "Je bijrijder is geladen." else "Co-driver loaded.", occasionLine(cal, birthday, dutch), reminder).joinToString(" ")
 
     /** The last line before the music. */
     fun signOff(dutch: Boolean, butler: Boolean, short: Boolean): String = when {
@@ -167,7 +167,7 @@ object GreetingText {
         return when (md) {
             "01-01" -> if (dutch) "Gelukkig nieuwjaar! Laten we er een topjaar van maken." else "Happy New Year! Let's make this one count."
             // Easter egg (owner, 8 Dec 2026): one day a year the car gets an upgrade.
-            "04-01" -> if (dutch) "Goed nieuws: vannacht is je ASX geüpgraded naar een V12 met zeshonderd pk. Grapje. Eén april. Het is nog steeds de trouwe één punt zes, en zo hoort het."
+            "04-01" -> if (dutch) "Goed nieuws: vannacht is je auto omgebouwd naar een V12 met zeshonderd paardenkracht. Grapje. Eén april. Het is nog steeds de trouwe één punt zes, en zo hoort het."
                 else "Good news: overnight your ASX was upgraded to a V12 with six hundred horsepower. Just kidding. April fools. It's still the trusty one point six, and that's how I like it."
             "12-24" -> if (dutch) "Kerstavond! Kijk vanavond even naar je autoscherm als je stilstaat." else "It's Christmas Eve! Have a look at the car screen when you're parked."
             "12-25", "12-26" -> if (dutch) "Vrolijk kerstfeest! Rij voorzichtig door de drukte." else "Merry Christmas! Drive gently through the holiday rush."
@@ -300,7 +300,7 @@ object GreetingText {
         val wet = w.precipMm > 0.0 || w.code in 51..67 || w.code in 80..82
         when {
             w.snowfallCm > 0.0 || w.code in 71..77 || w.code in 85..86 ->
-                issues += if (dutch) "Er ligt mogelijk sneeuw op de weg, rij rustig" else "there may be snow on the roads, so take it slow"
+                issues += if (dutch) "er ligt mogelijk sneeuw op de weg, rij rustig" else "there may be snow on the roads, so take it slow"
             w.code in setOf(56, 57, 66, 67) || (w.tempNow <= 1.0 && wet) ->
                 issues += if (dutch) "er is kans op ijzel, vooral op bruggen" else "black ice is possible, especially on bridges"
             w.tempNow <= 1.0 ->
@@ -314,7 +314,7 @@ object GreetingText {
             } else if (dutch) "het is mistig" else "it's foggy"
         }
         if (w.precipMm >= 4.0 || w.code in setOf(65, 82)) {
-            issues += if (dutch) "het regent hard, let op voor aquaplaning" else "it's raining hard, so watch out for aquaplaning"
+            issues += if (dutch) "het regent hard, pas op voor plassen op de weg" else "it's raining hard, so watch out for aquaplaning"
         } else if (wet && issues.isEmpty()) {
             issues += if (dutch) "de wegen zijn nat" else "the roads are wet"
         }
@@ -330,7 +330,8 @@ object GreetingText {
         val head = if (issues.isEmpty()) {
             if (dutch) "Wegcondities: droog en goed zicht." else "Road conditions look good: dry with good visibility."
         } else {
-            (if (dutch) "Wegcondities: " else "Road conditions: ") + issues.joinToString(", ") + "."
+            // Each its own sentence: in one of 200 letters a voice drops a word.
+            (if (dutch) "Wegcondities: " else "Road conditions: ") + issues.first() + "." + issues.drop(1).joinToString("") { " ${it.replaceFirstChar(Char::uppercase)}." }
         }
         return if (lights != null) "$head $lights" else head
     }
@@ -367,7 +368,7 @@ object GreetingText {
         w.windKmh >= 50 -> if (dutch) "Het waait flink, houd het stuur stevig vast." else "It's very windy, keep a firm grip on the wheel."
         w.rainChance >= 60 || w.code in 51..82 -> if (dutch) "De ruitenwissers krijgen vandaag wat te doen." else "Your wipers might get a workout today."
         w.tempNow >= 28 -> if (dutch) "Het is warm, zet de airco maar aan." else "It's a hot one, so crank up the air conditioning."
-        w.code <= 1 -> if (dutch) "Zonnebril op, het is een mooie dag." else "Sunglasses on, it's a beautiful day."
+        w.code <= 1 -> if (dutch) "Zet je zonnebril op, het is een mooie dag." else "Sunglasses on, it's a beautiful day."
         else -> null
     }
 
@@ -751,6 +752,12 @@ object SpeechText {
         .replace(Regex("""\s+"""), " ")
         .trim(' ', '-', '–', ':', ',')
 
+    /** The sentences as the voices on the phone ([LocalVoice]) get them: brackets become a pause, Dutch numbers become words. */
+    fun forVoice(text: String, dutch: Boolean): List<String> = sentences(text).map { s ->
+        val plain = s.replace(Regex("""\s*\((.*?)\)"""), ", $1").replace(Regex("""\s+[-–—]\s+"""), ", ").replace(Regex(""",\s*,"""), ",")
+        if (dutch) DutchWords.inWords(plain) else plain
+    }
+
     /** Splits text into sentences so the voice can pause naturally between them. */
     fun sentences(text: String): List<String> {
         val pieces = text.split(Regex("""(?<=[.!?])\s+""")).map { it.trim() }.filter { it.isNotEmpty() }
@@ -1041,6 +1048,11 @@ object Voice {
 
 /** Speaks text through the car speakers, then calls [onDone] (always, even if speech fails). */
 class Greeter(context: Context) {
+    private companion object {
+        /** A natural voice has this long for a sentence before the phone's own voice takes over. */
+        const val NATURAL_WAIT_MS = 9_000L
+    }
+
     // The app's context, not the screen that asked: a greeting outlives a closed screen, and the
     // voice being kept in [Voice] mustn't keep that whole screen in memory (lint StaticFieldLeak).
     private val context: Context = context.applicationContext
@@ -1048,24 +1060,29 @@ class Greeter(context: Context) {
     private var tts: TextToSpeech? = null
     private var player: android.media.MediaPlayer? = null
     /** Set once the speech has finished, failed, timed out or been cut short - whichever is first. */
-    private var done = false
+    @Volatile private var done = false
     /** The first sound has actually begun (a network voice with no signal never gets this far). */
-    private var startedSpeaking = false
+    @Volatile private var startedSpeaking = false
     /** [stop] was called while the voice was still being prepared: don't start talking at all. */
     @Volatile private var stopped = false
 
     /** You cut it short (Stop / Skip): whatever was going to be said after it should not be. */
     val cutShort: Boolean get() = stopped
-    private var focus: AudioFocusRequest? = null
+    @Volatile private var focus: AudioFocusRequest? = null
     private var onDone: () -> Unit = {}
     // Kept for the premium-voice fallback (when its audio can't be played, the phone speaks instead).
     private var fallback: (() -> Unit)? = null
+    /** The natural voice's sound, played by its own thread. */
+    @Volatile private var track: android.media.AudioTrack? = null
+    /** That voice is at work: whatever ends the speech has to stop it too. */
+    @Volatile private var natural = false
 
     fun speak(text: String, dutch: Boolean, pauseOthers: Boolean = false, onDone: () -> Unit) {
         this.onDone = onDone
         startedSpeaking = false
         Voice.attach(this)
         val prefs = Prefs(context)
+        if (LocalVoice.ready(context, prefs, dutch)) { speakNaturally(text, dutch, pauseOthers); return }
         fallback = { speakOnDevice(text, dutch, pauseOthers) }
         // The premium (Azure) voice when it's set up and the month's free allowance has room; any
         // problem at all -> the phone's own voice, so there's never silence.
@@ -1100,6 +1117,7 @@ class Greeter(context: Context) {
         if (done) return
         done = true
         handler.removeCallbacksAndMessages(null)
+        if (natural) { LocalVoice.cancel(); track?.let { runCatching { it.pause(); it.flush() } } }
         dropFocus()
         player?.let { runCatching { it.release() } }
         player = null
@@ -1115,6 +1133,82 @@ class Greeter(context: Context) {
         focus?.let { f -> runCatching { context.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(f) } }
         focus = null
     }
+
+    /**
+     * George or Daan ([LocalVoice]): one thread makes the sentences, another plays them with a pause in between, so the first
+     * is heard while the next is made. What the voice can't manage (in time), the phone's own voice says.
+     */
+    private fun speakNaturally(text: String, dutch: Boolean, pauseOthers: Boolean) {
+        val prefs = Prefs(context)
+        val parts = SpeechText.forVoice(text, dutch)
+        if (parts.isEmpty()) { handler.post { end("nothing to say") }; return }
+        handler.postDelayed({ end("timed out - continuing") }, 60_000)
+        natural = true
+        val made = java.util.concurrent.LinkedBlockingQueue<Any>()       // a sentence's sound, or why there is none
+        LocalVoice.worker.execute {
+            for (s in parts) {
+                if (stopped || done) return@execute
+                val sound: Any = try { LocalVoice.sound(context, prefs, dutch, s) } catch (e: Throwable) { e }
+                made += sound
+                if (sound is Throwable) return@execute
+            }
+        }
+        Thread({
+            val began = android.os.SystemClock.elapsedRealtime()
+            var said = 0
+            var problem: String? = null
+            var frames = 0
+            try {
+                while (said < parts.size && !stopped && !done) {
+                    val sound = made.poll(NATURAL_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    if (stopped || done) break
+                    if (sound !is ShortArray) { problem = (sound as? Throwable)?.let { it.message ?: it.javaClass.simpleName } ?: "took too long"; break }
+                    val t = track ?: naturalTrack().also {
+                        askFocus(pauseOthers)
+                        it.play(); track = it; startedSpeaking = true
+                        DriveLog.log("GREETING: voice ${LocalVoice.store(dutch).who} (on this phone, first sound after ${android.os.SystemClock.elapsedRealtime() - began} ms)")
+                    }
+                    val all = if (said == 0) sound else ShortArray(SpokenAudio.HZ * SpokenAudio.PAUSE_MS / 1000) + sound
+                    frames += t.write(all, 0, all.size).coerceAtLeast(0)
+                    said++
+                }
+                // Let what is still in the buffer be heard.
+                track?.let { t ->
+                    t.stop()
+                    val until = android.os.SystemClock.elapsedRealtime() + 5_000
+                    while (!stopped && !done && t.playbackHeadPosition < frames && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(20)
+                }
+            } catch (e: Exception) { problem = e.javaClass.simpleName }
+            track?.let { runCatching { it.release() } }; track = null
+            handler.post {
+                if (done || stopped) return@post         // [stop] ends it
+                natural = false
+                if (problem == null) end("spoken")
+                else {
+                    LocalVoice.cancel()
+                    DriveLog.log("GREETING: ${LocalVoice.store(dutch).who} couldn't ($problem) - phone voice instead")
+                    handler.removeCallbacksAndMessages(null)      // the phone voice has its own time limits
+                    dropFocus(); startedSpeaking = false
+                    speakOnDevice(parts.drop(said).joinToString(" "), dutch, pauseOthers)
+                }
+            }
+        }, "voice-playing").start()
+    }
+
+    private val speech = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+
+    private fun askFocus(pauseOthers: Boolean) {
+        focus = AudioFocusRequest.Builder(if (pauseOthers) AudioManager.AUDIOFOCUS_GAIN_TRANSIENT else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(speech).build().also { context.getSystemService(AudioManager::class.java).requestAudioFocus(it) }
+        if (done) dropFocus()       // cut short just then
+    }
+
+    private fun naturalTrack() = android.media.AudioTrack.Builder().setAudioAttributes(speech)
+        .setAudioFormat(android.media.AudioFormat.Builder().setSampleRate(SpokenAudio.HZ).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+            .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
+        .setBufferSizeInBytes(maxOf(SpokenAudio.HZ, android.media.AudioTrack.getMinBufferSize(SpokenAudio.HZ, android.media.AudioFormat.CHANNEL_OUT_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)))
+        .setTransferMode(android.media.AudioTrack.MODE_STREAM).build()
 
     /** Plays the premium voice's audio through the car (like a nav prompt), then [onDone]. */
     private fun playCloud(mp3: ByteArray, dutch: Boolean, pauseOthers: Boolean) {

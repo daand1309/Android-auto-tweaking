@@ -32,9 +32,10 @@ class VoicePage(host: PageHost) : SettingsPage(host) {
         ))
         button(if (Voice.speaking) "Stop" else "Hear the greeting", accent = true) { previewVoice() }
 
+        naturalVoiceSection(dutch)
         premiumVoiceSection(dutch)
 
-        header(if (prefs.cloudVoiceOn) "Phone voice (fallback)" else "Voice")
+        header(if (prefs.localVoice || prefs.cloudVoiceOn) "Phone voice (fallback)" else "Voice")
         if (!voiceTtsReady) {
             text("Loading voices…")
         } else if (voiceList.isEmpty()) {
@@ -73,7 +74,8 @@ class VoicePage(host: PageHost) : SettingsPage(host) {
         stepper("Speed", "%.2fx".format(prefs.speechRate),
             { prefs.speechRate = (prefs.speechRate - 0.05f).coerceAtLeast(0.6f); sampleSoon() },
             { prefs.speechRate = (prefs.speechRate + 0.05f).coerceAtMost(1.4f); sampleSoon() }, LineIcon.Kind.GAUGE)
-        stepper("Pitch", "%.2f".format(prefs.speechPitch),
+        // George and Daan have a pitch of their own.
+        if (!natural()) stepper("Pitch", "%.2f".format(prefs.speechPitch),
             { prefs.speechPitch = (prefs.speechPitch - 0.05f).coerceAtLeast(0.6f); sampleSoon() },
             { prefs.speechPitch = (prefs.speechPitch + 0.05f).coerceAtMost(1.4f); sampleSoon() }, LineIcon.Kind.PULSE)
         setting("Say my name as", prefs.namePronunciation.ifBlank { "as written" }, icon = LineIcon.Kind.PERSON) { askPronunciation() }
@@ -160,6 +162,13 @@ class VoicePage(host: PageHost) : SettingsPage(host) {
     }
 
     private fun playSample(voice: android.speech.tts.Voice?, automatic: Boolean = false) {
+        // Not one of the phone's voices picked by hand: then what you hear is what speaks in the car.
+        if (automatic && natural()) {
+            if (Voice.speaking) Voice.stop("you tried a different voice")
+            stopVoiceSample()
+            Greeter(ctx).speak(shortSample(), prefs.greetingDutch) { refreshIfOn(Page.VOICE) }
+            return
+        }
         val e = voiceTts ?: return
         if (!voiceTtsReady) return
         val dutch = prefs.greetingDutch
@@ -282,6 +291,26 @@ class VoicePage(host: PageHost) : SettingsPage(host) {
         prefs.namePronunciation = it
         host.refresh()
         playSample(null, automatic = prefs.voiceName.isBlank())
+    }
+
+    private fun natural() = LocalVoice.ready(ctx, prefs, prefs.greetingDutch)
+
+    /** George or Daan, on the phone itself. */
+    private fun naturalVoiceSection(dutch: Boolean) {
+        val store = LocalVoice.store(dutch)
+        header("Natural voice")
+        switch("${store.who}, on this phone", prefs.localVoice, LineIcon.Kind.PERSON,
+            help = "A natural voice that runs on the phone itself: George speaks English, Daan speaks Dutch. It works without signal and " +
+                "nothing you hear is sent anywhere. The voice is fetched once over Wi-Fi. If it can't speak in time, the phone's own voice does.\n" +
+                "George: Kokoro-82M (Apache 2.0). Daan: Pocket TTS by Kyutai (CC BY 4.0). Both from Hugging Face, run by Google's MediaPipe.") {
+            prefs.localVoice = it
+            if (it) { LocalVoice.forgetCrashes(ctx); store.maybeUpdate(ctx) }
+            DriveLog.log("Setting changed: natural voice = ${if (it) "on" else "off"}")
+            host.refresh()
+        }
+        if (!prefs.localVoice) return
+        packRow(store, "${store.who}'s voice", "Download ${store.who}'s voice") { "On this phone, ${Math.round(it.sizeBytes / 1_048_576.0)} MB" }
+        if (LocalVoice.crashed(ctx)) text("${store.who} is resting: the app was closed twice while the voice was at work. Switch it off and on to try again.")
     }
 
     /** The optional premium butler voice (Microsoft Azure, free tier). */

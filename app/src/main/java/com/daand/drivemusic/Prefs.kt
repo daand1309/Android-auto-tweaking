@@ -710,6 +710,14 @@ class Prefs(context: Context) {
         get() = sp.getString("voice_name", "") ?: ""
         set(v) = sp.edit().putString("voice_name", v).apply()
 
+    /** George (English) or Daan (Dutch) speaks, on the phone itself (owner, 23 Dec 2026); see [LocalVoice]. */
+    var localVoice: Boolean
+        get() = sp.getBoolean("local_voice", true)
+        set(v) = sp.edit { putBoolean("local_voice", v) }
+    var voicesCheckedAt: Long
+        get() = sp.getLong("voices_checked_at", 0L)
+        set(v) = sp.edit { putLong("voices_checked_at", v) }
+
     var speechRate: Float
         get() = sp.getFloat("speech_rate", 0.95f).let { if (it.isNaN()) 0.95f else it.coerceIn(0.6f, 1.4f) }
         set(v) = sp.edit().putFloat("speech_rate", v).apply()
@@ -813,7 +821,7 @@ class Prefs(context: Context) {
         // This car's own history and the app's working state: not for another phone / car.
         "apk_date", "recalls", "rdw_checked_at", "last_rdw_reminder", "crank_log", "last_crank_prompt",
         "fuel_log", "last_fuel_pct", "gear_learned", "mode_fuel", "radio_last", "radio_was_on", "last_month_summary",
-        "odo_km", "odo_at", "road_checked_at", "buildings_checked_at", "signals_checked_at", "parking_checked_at", "garages_checked_at", "markings_checked_at", "cycles_checked_at", "signs_checked_at", "land_checked_at", "trees_checked_at", "sidewalks_checked_at", "surfaces_checked_at",
+        "odo_km", "odo_at", "road_checked_at", "buildings_checked_at", "signals_checked_at", "parking_checked_at", "garages_checked_at", "voices_checked_at", "markings_checked_at", "cycles_checked_at", "signs_checked_at", "land_checked_at", "trees_checked_at", "sidewalks_checked_at", "surfaces_checked_at",
         "update_changelog", "update_changelog_for", "teach_map", "teach_report", "steering_report", "places_checked_at",
     )
 
@@ -827,7 +835,7 @@ class Prefs(context: Context) {
         "auto_update" to "bool", "greeting" to "bool", "greeting_dutch" to "bool", "pause_on_disconnect" to "bool",
         "remember_parking" to "bool", "road_conditions" to "bool", "set_volume" to "bool",
         "weather" to "bool", "updates_weather" to "bool", "updates_news" to "bool", "ask_before_updates" to "bool",
-        "obd_enabled" to "bool", "service_reminder_on" to "bool", "cloud_voice_on" to "bool", "obd_unplug_reminder" to "bool", "animations" to "bool", "door_chime" to "bool", "real_road" to "bool", "buildings_3d" to "bool", "traffic_lights" to "bool", "traffic_jams" to "bool", "parking" to "bool", "land_areas" to "bool", "trees" to "bool", "places" to "bool", "road_markings" to "bool", "cycle_paths" to "bool", "sidewalks" to "bool", "road_surfaces" to "bool", "road_signs" to "bool", "gear_advice" to "bool", "learn_routes" to "bool", "obd_warmup" to "bool", "obd_fuel" to "bool",
+        "obd_enabled" to "bool", "service_reminder_on" to "bool", "cloud_voice_on" to "bool", "local_voice" to "bool", "obd_unplug_reminder" to "bool", "animations" to "bool", "door_chime" to "bool", "real_road" to "bool", "buildings_3d" to "bool", "traffic_lights" to "bool", "traffic_jams" to "bool", "parking" to "bool", "land_areas" to "bool", "trees" to "bool", "places" to "bool", "road_markings" to "bool", "cycle_paths" to "bool", "sidewalks" to "bool", "road_surfaces" to "bool", "road_signs" to "bool", "gear_advice" to "bool", "learn_routes" to "bool", "obd_warmup" to "bool", "obd_fuel" to "bool",
         "resume_delay" to "int", "start_delay" to "int", "volume_pct" to "int", "obd_ready_s" to "int", "service_km" to "int", "service_months" to "int", "service_sync_km" to "int", "service_sync_days" to "int",
         "speech_pitch" to "float", "speech_rate" to "float", "obd_engine_l" to "float",
         "tank_l" to "float", "fuel_price" to "float", "service_date" to "long", "service_sync_at" to "long", "weather_lat" to "float", "weather_lon" to "float",

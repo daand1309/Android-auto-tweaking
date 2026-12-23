@@ -32,7 +32,7 @@ class GreetingPage(host: PageHost) : SettingsPage(host) {
         }
         header("What it says")
         val oneLine = prefs.greetingOneLine
-        switch("Just say \"${if (prefs.greetingDutch) "Bijrijder geladen" else "Co-driver loaded"}\"", oneLine, LineIcon.Kind.CLOCK,
+        switch("Just say \"${if (prefs.greetingDutch) "Je bijrijder is geladen" else "Co-driver loaded"}\"", oneLine, LineIcon.Kind.CLOCK,
             help = "Then the music. After a cold start you hear when the oil is ready, if you haven't driven off by then. " +
                 "A birthday, a holiday or something the car needs (service, APK, an early warning) is still told.\n" +
                 "Off: the welcome with your name, the weather and the first song.") { prefs.greetingOneLine = it; host.refresh() }
@@ -64,7 +64,7 @@ class GreetingPage(host: PageHost) : SettingsPage(host) {
         header("How it sounds")
         switch("Speak Dutch (Nederlands)", prefs.greetingDutch, LineIcon.Kind.SPEAKER) { prefs.greetingDutch = it; host.refresh() }
         navRow("Voice & style", (if (prefs.butler) "Butler" else "Sassy") + " · " +
-            (if (prefs.voiceName.isBlank()) "automatic voice" else "your chosen voice"), LineIcon.Kind.HAT) { host.go(Page.VOICE) }
+            (if (LocalVoice.ready(ctx, prefs, prefs.greetingDutch)) LocalVoice.store(prefs.greetingDutch).who else if (prefs.voiceName.isBlank()) "automatic voice" else "your chosen voice"), LineIcon.Kind.HAT) { host.go(Page.VOICE) }
 
         header("During the drive")
         switch("Tell me when the weather or roads change", prefs.updatesWeather, LineIcon.Kind.CLOUD) { prefs.updatesWeather = it }

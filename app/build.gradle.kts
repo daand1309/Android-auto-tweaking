@@ -85,7 +85,7 @@ android {
             test.systemProperty("bijrijder.library", buildRustForTests.get().outputs.files.singleFile.absolutePath)
             test.systemProperty("robolectric.offline", "true")
             test.systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
-            for (k in listOf("preview", "maps", "shots", "photo", "moment", "route")) project.findProperty(k)?.let { test.systemProperty(k, it) }
+            for (k in listOf("preview", "maps", "shots", "photo", "moment", "route", "speech")) project.findProperty(k)?.let { test.systemProperty(k, it) }
             if (!project.hasProperty("preview")) test.exclude("**/LookPreview*")   // really draws: needs the runtime left out below
         }
     }
@@ -97,6 +97,7 @@ android {
         disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
         disable += "ChromeOsAbiSupport"   // one phone, no Chromebook
     }
+    packaging.jniLibs.excludes += "**/libmediapipe_tasks_jni.so"   // MediaPipe's pictures and text: 12 MB nobody calls
     kotlinOptions {
         jvmTarget = "17"
     }
@@ -107,6 +108,13 @@ dependencies {
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.car.app:app:1.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // The natural voices (LocalVoice). Without what only its other parts use: usage reports to Google (datatransport), Play's
+    // model delivery and background jobs (litert-api), the graphics chip.
+    implementation("com.google.mediapipe:tasks-audio:1.5.0") {
+        exclude(group = "com.google.android.datatransport")
+        exclude(group = "com.google.ai.edge.litert", module = "litert-api")
+        exclude(group = "com.google.ai.edge.litert", module = "litert-gpu")
+    }
 
     testImplementation("junit:junit:4.13.2")
     testImplementation(testFixtures(project(":core")))
