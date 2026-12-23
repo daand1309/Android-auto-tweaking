@@ -288,6 +288,13 @@ class RustCarTest {
         val tapeB = b.connect(FakeElm(mapOf("ATRV" to "12.4V\r\r")), { 0L }, 1.6)
         b.both(session, tapeB, { r, line -> r.volts(line) }) { tapeB.send("ATRV", 600); 12.5 }
         assertTrue(b.line(), "1 differ (an answer 1x)" in b.line()!! && "stopped" !in b.line()!!)
+        val dropped = object : ObdLink { override fun send(cmd: String, timeoutMs: Long) = throw IOException("dropped"); override fun close() {} }
+        fun failing(rusts: (RustCar, RustCar.Line) -> Unit) = compared().also { c ->
+            val t = c.connect(dropped, { 0L }, 1.6)
+            assertTrue(runCatching { c.both(session, t, rusts) { t.send("ATRV", 600); Unit } }.exceptionOrNull() is IOException)
+        }.line()!!
+        assertTrue("the adapter failed, for both", "0 differ" in failing { _, line -> line.send("ATRV", 600) })
+        assertTrue("Rust failed by itself", "1 differ (a failure 1x), then Rust stopped" in failing { _, line -> runCatching { line.send("ATRV", 600) }; error("own") })
         val s = CarSnapshot(1, coolantC = 80, codes = listOf("P0420"))
         assertEquals(listOf(null, "the main numbers", "the fault codes", "the values"),
             listOf(s, s.copy(coolantC = 81), s.copy(codes = emptyList()), s.copy(extra = mapOf(5 to 1.0))).map { CarCompared.difference(s, it) })

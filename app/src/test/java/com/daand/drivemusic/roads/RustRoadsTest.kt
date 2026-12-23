@@ -55,8 +55,7 @@ class RustRoadsTest {
             fixes++
             val kept = k != null && k === last.first
             if (kept) held++
-            val d = RustRoads.difference(k, r) ?: "a picture kept".takeIf { kept != (r != null && r === last.second) }
-                ?: "lane changes".takeIf { kotlin.lanes.changes != rust.laneChanges }
+            val d = RustRoads.difference(kotlin, k, rust, r) ?: "a picture kept".takeIf { kept != (r != null && r === last.second) }
             if (d != null) differ.merge(d, 1, Int::plus)
             if (k != null) count(k)
             last = k to r
@@ -179,16 +178,18 @@ class RustRoadsTest {
     /** As the app does it: fixes that agree don't stop the comparison, a failure does, and Kotlin's picture is the answer. */
     @Test fun theAppsComparisonGoesOn() {
         val maps = fixture("roads").map { it?.path }
-        fun drive(c: RoadsCompared, fixes: Int) {
-            val t = RoadTracker(RoadPack.open(File(maps[0]!!))!!, marks = true)
+        fun drive(c: RoadsCompared, fixes: Int, memory: RouteMemory? = null) {
+            val t = RoadTracker(RoadPack.open(File(maps[0]!!))!!, marks = true, memory = memory)
             for (n in 0 until fixes) {
                 val fix = TestScene.fix(-100.0 + 10 * n, 0.0, 90.0); val now = 1000L * n
-                assertNotNull(c.both({ t.onFix(fix, nowMs = now) }) { it.onFix(fix, nowMs = now) })
+                assertNotNull(c.both(t, { t.onFix(fix, nowMs = now) }) { it.onFix(fix, nowMs = now) })
             }
         }
         RoadsCompared { RustRoads.open(maps, marks = true, memory = null) }.use { drive(it, 9); assertTrue(it.line(), it.line()!!.startsWith("ENGINE: roads compared, 9 fixes, 0 differ; ")) }
-        RoadsCompared { RustRoads.open(maps, marks = true, memory = null)!!.also { it.close() } }.use { drive(it, 3); assertNull("a broken engine", it.line()) }
-        RoadsCompared { null }.use { drive(it, 3); assertNull("no engine", it.line()) }
+        RoadsCompared { RustRoads.open(maps, marks = true, memory = null)!!.also { it.close() } }.use { drive(it, 3); assertTrue("a broken engine", "not compared" in it.line()!!) }
+        RoadsCompared { null }.use { assertNull("not driven", it.line()); drive(it, 3); assertTrue("no engine", "not compared" in it.line()!!) }
+        // Kotlin learns the way at a junction and Rust, without a memory, doesn't: seen, though the pictures are the same.
+        RoadsCompared { RustRoads.open(maps, marks = true, memory = null) }.use { drive(it, 40, RouteMemory(null)); assertTrue(it.line(), "usual ways" in it.line()!!) }
     }
 
     /** A map that is cut off or damaged gives no road or less of it, never a crash. */

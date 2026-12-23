@@ -80,7 +80,8 @@ class CarCompared(readySeconds: Int, told: Set<String>, stored: CodeTracker, pen
         val part = when {
             tape.parted || (theirs.isSuccess && !tape.allPlayed()) -> "the questions"
             theirs.isSuccess != answer.isSuccess -> "a failure"
-            theirs.isFailure -> return
+            // (The adapter failed, for both: nothing to compare. Anything else that failed in Rust counts.)
+            theirs.isFailure -> if (tape.allPlayed() && theirs.exceptionOrNull()?.javaClass == answer.exceptionOrNull()?.javaClass) return else "a failure"
             else -> difference(answer.getOrNull(), theirs.getOrNull()) ?: difference(session, r.state) ?: return
         }
         differ.merge(part, 1, Int::plus)

@@ -49,6 +49,7 @@ class RoadTracker(
               slowing: Boolean = false,
               /** The car's own dead-reckoned move since the last fix (east, north metres; null: not known) and its time. */
               movedEN: DoubleArray? = null, movedMs: Long = 0L, nowMs: Long = 0L): RoadAhead.Result? {
+        learned.clear()
         val m = matcher.update(fix) ?: run { shown = null; held = 0; lanes.reset(); return null }
         // Which lane (multi-lane roads): followed sideways by the gyroscope, nudged by the indicator.
         val prof = RoadAhead.profile(m.way)
@@ -102,6 +103,8 @@ class RoadTracker(
     /** The car's heading on the road before the roundabout it is on (memory only: a direction, not a place). */
     private var beforeRing: Double? = null
     private var watching: RoadAhead.NextJunction? = null
+    /** Ways taken at junctions, told to [memory] at the last fix (for the comparison with Rust's). */
+    val learned = ArrayList<RustRoads.Learned>()
     private class Waiting(val j: RoadAhead.NextJunction) { var fixes = 0 }
     private val waiting = ArrayList<Waiting>()
 
@@ -131,6 +134,7 @@ class RoadTracker(
             val back = MapMatcher.angleDiff(b.bearingDeg, j.inDeg + 180.0) < 30.0
             if (back) continue                                                              // still on the way in
             memory?.record(j.latE6, j.lonE6, j.inDeg, b.bearingDeg)
+            learned += RustRoads.Learned(j.latE6, j.lonE6, j.inDeg, b.bearingDeg)
             it.remove()
         }
     }

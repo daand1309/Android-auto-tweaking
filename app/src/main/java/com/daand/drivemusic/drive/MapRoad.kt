@@ -554,7 +554,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             val movedMs = now0 - lastPosAt
             lastPos = pos; lastPosAt = now0
             if (!DemoDrive.active) TraceRecorder.fix(lat, lon, (accuracy ?: 25f), speed ?: 0f, bearing, heading, hint, turning)
-            val r = beside.both({ t.onFix(fix, heading, hint, turning, slowing, moved, movedMs, now0) }) {
+            val r = beside.both(t, { t.onFix(fix, heading, hint, turning, slowing, moved, movedMs, now0) }) {
                 it.onFix(fix, heading, hint, turning, slowing, moved, movedMs, now0) }
             // The learned junctions are written now and then (and when Drive Mode closes), not on every pass.
             val now = SystemClock.elapsedRealtime()

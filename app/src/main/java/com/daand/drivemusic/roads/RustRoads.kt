@@ -86,6 +86,13 @@ class RustRoads private constructor(private var engine: Long) : AutoCloseable {
             else -> parts(a).zip(parts(b)).firstOrNull { (x, y) -> !same(x.second, y.second) }?.first?.first
         }
 
+        /** After the same fix to both: their pictures, and what they remember for later ones. */
+        fun difference(t: RoadTracker, a: RoadAhead.Result?, rust: RustRoads, b: RoadAhead.Result?): String? {
+            fun ways(l: List<Learned>) = l.map { listOf(it.latE6, it.lonE6, it.inDeg, it.outDeg) }
+            return difference(a, b) ?: "lane changes".takeIf { t.lanes.changes != rust.laneChanges }
+                ?: "usual ways".takeIf { !same(ways(t.learned), ways(rust.learned)) }
+        }
+
         private fun parts(r: RoadAhead.Result): List<Pair<String, Any?>> {
             fun roads(l: List<RoadAhead.Ring>) = l.map { listOf(it.points, it.widthM, it.lanesTotal, it.lanesPerDirection, it.oneway) }
             fun slow(s: RoadEvents.Slow) = listOf(s.aheadM, s.kmh, s.kind)
