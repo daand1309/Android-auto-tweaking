@@ -213,7 +213,7 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   they really are"): Kotlin writes "the real surfaces go here" (`Records.instead`) before the records they replace, and Rust fills them in
   (`rust/engine/src/surface.rs` `Ground`: records, `steer` = the car stands on the road there (OSM's lines lie up to a metre or so beside it: off the real road 0.6-3.8% of three drives instead of 3.8-8.8%), at 1 m/s at most and never while standing, `beside` = poles step off the road).
   Order: all that goes over or under our road, whole (`Ring.level`), then the roads of our own level, lane lines and paint, then its pavements, islands and
-  kerbs. Known: where the two maps lie over 2 m apart the car can stand on an island (Leiden demo, 356 s), and lane lines are OSM's, so they can be half a lane off. Only the Rust scene has them. See them here: give `shot` such a map.
+  kerbs. First national map 23 Dec 2026: 323 MB, 8.9 million pieces, download from the BGT 3 h 40 + building 38 min; opens in 1 ms, only its index (370 KB) stays in memory. Known: where the two maps lie over 2 m apart the car can stand on an island (Leiden demo, 356 s), and lane lines are OSM's, so they can be half a lane off. Only the Rust scene has them. See them here: give `shot` such a map.
 - **Road engine in Rust** (stage 4, 22 Dec 2026): `rust/engine` = the port of `roads/` (`pack`, `matcher`, `net`, `ahead`, `marks`, `lanes`, `memory`,
   `events`, `tracker`; `wire.rs` writes the picture as bytes, `roads/RustRoads.kt` reads them back in the same order). `RoadsCompared` runs it beside
   Kotlin's on every fix; Kotlin's picture is still the one drawn. A change to a rule in `roads/` goes into both until Kotlin's is gone: `RustRoadsTest`

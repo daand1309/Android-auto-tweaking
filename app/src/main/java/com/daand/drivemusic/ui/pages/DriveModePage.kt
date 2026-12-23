@@ -103,9 +103,9 @@ class DriveModePage(host: PageHost) : SettingsPage(host) {
             Layer(MarkingPackStore, if (dutch) "Markeringskaart" else "Road-markings map", if (dutch) "Download de markeringskaart" else "Download the road-markings map")) { prefs.roadMarkings = it }
         if (prefs.rustScene) layer(if (dutch) "Wegen zoals ze echt liggen" else "Roads as they really are", prefs.roadSurfaces, LineIcon.Kind.ROAD,
             if (dutch) "De echte omtrek van elke weg, stoep, parkeerplaats en verkeersheuvel, uit de Basisregistratie Grootschalige Topografie (BGT, Kadaster). " +
-                "Een grote kaart: hij komt vanzelf via wifi. Zonder die kaart worden de wegen op hun breedte getekend."
+                "Een grote kaart, ruim 300 MB: hij komt vanzelf via wifi. Zonder die kaart worden de wegen op hun breedte getekend."
             else "The real outline of every road, pavement, parking bay and traffic island, from the Dutch large-scale base map (BGT, Kadaster). " +
-                "A big map: it comes by itself on Wi-Fi. Without it the roads are drawn by their width.",
+                "A big map, over 300 MB: it comes by itself on Wi-Fi. Without it the roads are drawn by their width.",
             Layer(SurfacePackStore, if (dutch) "Wegvlakkenkaart" else "Road surfaces map", if (dutch) "Download de wegvlakkenkaart" else "Download the road surfaces map")) { prefs.roadSurfaces = it }
         layer(if (dutch) "Verkeersborden en gemeentegrenzen" else "Traffic signs and municipality borders", prefs.roadSigns, LineIcon.Kind.SIGN,
             if (dutch) "Borden naast de weg vooruit, uit de landelijke verkeersbordendatabase van de NDW: maximumsnelheid, voorrang, stop, " +
