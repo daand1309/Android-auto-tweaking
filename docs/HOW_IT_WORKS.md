@@ -52,9 +52,10 @@ settings → *Unknown sources*, then *Customise launcher* → tick Bijrijder).
 
 **Personalising** (all optional), from the home screen:
 
-- *Welcome greeting*: your name, birthday, Dutch or English, weather and roads, announcing the first song.
+- *Welcome greeting*: just "Co-driver loaded" (as it comes), or a longer one with your name, the weather, the roads and
+  the first song; birthday, Dutch or English.
   **Set your town (Location)** here – weather is on by default but needs a place; until then the
-  greeting has no weather (the home screen's car card shows the weather once it has a place).
+  app has none (the home screen's car card shows it, and the icy road warning uses it).
 - *Voice & style*: **Sassy** (cheeky one-liners) or **Butler** (refined, British); pick a voice and hear it.
 - *Music & driving*: which music app, how long to wait before starting/resuming, volume on connect.
 - *Drive Mode*: open it automatically when the car connects.
@@ -67,9 +68,10 @@ What happens, in order:
 
 1. **Android Auto connects.** The app notices within a second or two.
 2. **The greeting** (on by default) is spoken first, about 2 s after connecting. While it speaks, the
-   car screen shows it as a pop-up, which disappears when it's finished. A greeting takes about 15–20 s.
-3. **Music starts** as soon as the greeting is done – so on a normal start, roughly 20 s after
-   connecting (2 s if the greeting is off). Then the first song is announced ("Now playing: …").
+   car screen shows it as a pop-up, which disappears when it's finished. It is one line, "Co-driver loaded"; the longer
+   greeting (*Just say "Co-driver loaded"* off) takes about 15–20 s.
+3. **Music starts** as soon as the greeting is done. After the longer greeting the first song is announced ("Now playing: …").
+   After a cold start *The oil is ready* follows once the engine has idled long enough, unless you have driven off by then.
 4. **Drive Mode** opens on the phone if you switched that on.
 5. **During the drive:**
    - if the music stops by itself, it is put back on after the resume delay (default 8 s) – shown in the log as an auto-resume;
@@ -339,7 +341,8 @@ gears are learned from your steady driving (until then, the ASX 1.6's ratios).
 **Styles.** *Sassy* is playful; *Butler* is a refined British gentleman ("Good morning, sir…") who
 uses "sir" two or three times per greeting, not every sentence. English or Dutch.
 
-**The greeting** includes some of: time of day, your name, birthday, the weather for the next hours
+**The greeting** is one line, "Co-driver loaded", with something added only on a birthday or holiday, or when the car needs
+something (service, APK, an early warning). The longer one includes some of: time of day, your name, birthday, the weather for the next hours
 (once your town is set), road conditions (ice, fog, gusts), a service reminder or early warning about
 the car if there is one, and a few playful lines. The very first one says "Welcome", after that
 "Welcome back". The first song is announced right after the music starts.

@@ -31,16 +31,23 @@ class GreetingPage(host: PageHost) : SettingsPage(host) {
             refreshIfOn(Page.GREETING)
         }
         header("What it says")
+        val oneLine = prefs.greetingOneLine
+        switch("Just say \"${if (prefs.greetingDutch) "Bijrijder geladen" else "Co-driver loaded"}\"", oneLine, LineIcon.Kind.CLOCK,
+            help = "Then the music. After a cold start you hear when the oil is ready, if you haven't driven off by then. " +
+                "A birthday, a holiday or something the car needs (service, APK, an early warning) is still told.\n" +
+                "Off: the welcome with your name, the weather and the first song.") { prefs.greetingOneLine = it; host.refresh() }
         setting("Your name", prefs.greetingName.ifBlank { "not set" }, icon = LineIcon.Kind.PERSON) { askName() }
         setting("Birthday", prefs.birthday.ifBlank { "none" }, icon = LineIcon.Kind.CALENDAR) { askBirthday() }
-        switch("Short greeting (about 20 seconds)", prefs.greetingShort, LineIcon.Kind.CLOCK) { prefs.greetingShort = it; host.refresh() }
-        switch("Say which song plays first", prefs.announceSong, LineIcon.Kind.MUSIC) { prefs.announceSong = it }
+        if (!oneLine) {
+            switch("Short greeting (about 20 seconds)", prefs.greetingShort, LineIcon.Kind.CLOCK) { prefs.greetingShort = it; host.refresh() }
+            switch("Say which song plays first", prefs.announceSong, LineIcon.Kind.MUSIC) { prefs.announceSong = it }
+        }
 
         header("Weather")
-        switch("Weather in the greeting", prefs.weatherEnabled, LineIcon.Kind.CLOUD) { prefs.weatherEnabled = it; host.refresh() }
-        if (prefs.weatherEnabled) switch("Ask before the forecast (green / red)", prefs.weatherAsk, LineIcon.Kind.HELP) { prefs.weatherAsk = it }
+        switch(if (oneLine) "Look up the weather (Home, icy roads)" else "Weather in the greeting", prefs.weatherEnabled, LineIcon.Kind.CLOUD) { prefs.weatherEnabled = it; host.refresh() }
+        if (prefs.weatherEnabled && !oneLine) switch("Ask before the forecast (green / red)", prefs.weatherAsk, LineIcon.Kind.HELP) { prefs.weatherAsk = it }
         if (prefs.weatherEnabled) {
-            switch("Road conditions too", prefs.roadConditionsEnabled, LineIcon.Kind.WARN) { prefs.roadConditionsEnabled = it }
+            if (!oneLine) switch("Road conditions too", prefs.roadConditionsEnabled, LineIcon.Kind.WARN) { prefs.roadConditionsEnabled = it }
             val place = when {
                 prefs.weatherPlace.isNotBlank() -> prefs.weatherPlace
                 !prefs.weatherLat.isNaN() -> "your location"

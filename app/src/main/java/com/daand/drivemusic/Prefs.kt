@@ -685,6 +685,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("weather_ask", true)
         set(v) = sp.edit().putBoolean("weather_ask", v).apply()
 
+    /** The greeting is one line, "Co-driver loaded." ([GreetingText.oneLine]); off = [greetingShort] and the other choices count. */
+    var greetingOneLine: Boolean
+        get() = sp.getBoolean("greeting_one_line", true)
+        set(v) = sp.edit { putBoolean("greeting_one_line", v) }
+
     /** The greeting in about 20 seconds (one joke, the weather in one sentence...); off = the long one. */
     var greetingShort: Boolean
         get() = sp.getBoolean("greeting_short", true)
@@ -817,7 +822,7 @@ class Prefs(context: Context) {
      * damaged or edited backup can't plant a wrong-typed value that would crash the app on start.
      */
     internal val restorable = mapOf(
-        "fuel_type_by_user" to "bool", "show_turntable" to "bool", "prefer_own_photo" to "bool", "weather_ask" to "bool", "greeting_short" to "bool",
+        "fuel_type_by_user" to "bool", "show_turntable" to "bool", "prefer_own_photo" to "bool", "weather_ask" to "bool", "greeting_short" to "bool", "greeting_one_line" to "bool",
         "announce_song" to "bool", "auto_open_drive_mode" to "bool", "auto_resume" to "bool", "auto_start" to "bool",
         "auto_update" to "bool", "greeting" to "bool", "greeting_dutch" to "bool", "pause_on_disconnect" to "bool",
         "remember_parking" to "bool", "road_conditions" to "bool", "set_volume" to "bool",

@@ -30,7 +30,7 @@ class VoicePage(host: PageHost) : SettingsPage(host) {
             tile("Sassy", "Cheeky one-liners", !prefs.butler, LineIcon.Kind.SPARK) { setStyle(butler = false) },
             tile("Butler", if (dutch) "Refined, polite (u)" else "Refined, British", prefs.butler, LineIcon.Kind.HAT) { setStyle(butler = true) },
         ))
-        button(if (Voice.speaking) "Stop" else "Hear a full greeting", accent = true) { previewVoice() }
+        button(if (Voice.speaking) "Stop" else "Hear the greeting", accent = true) { previewVoice() }
 
         premiumVoiceSection(dutch)
 

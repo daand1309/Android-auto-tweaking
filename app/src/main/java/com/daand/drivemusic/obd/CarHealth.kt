@@ -608,10 +608,10 @@ class CarAlerts(
                     else -> "The battery isn't charging properly: only ${volts(a.value)} volts with the engine running. Have the alternator checked."
                 }
                 Kind.READY_TO_DRIVE -> when {
-                    dutch && butler -> "De olie is rondgepompt, meneer. U kunt rustig wegrijden."
-                    dutch -> "De olie is rond. Je kunt rustig wegrijden."
-                    butler -> "The oil has had its moment, sir. You may proceed. Gently, for the first few minutes."
-                    else -> "Oil's had its moment. You're good to go, take it easy for the first few minutes."
+                    dutch && butler -> "De olie is rond, meneer."
+                    dutch -> "De olie is rond."
+                    butler -> "The oil is ready, sir."
+                    else -> "The oil is ready."
                 }
                 Kind.EARLY_CODE -> {
                     val list = a.codes.take(3).joinToString(if (dutch) ". En " else ". And ") {

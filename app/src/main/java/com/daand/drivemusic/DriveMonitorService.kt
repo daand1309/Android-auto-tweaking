@@ -106,7 +106,8 @@ class DriveMonitorService : NotificationListenerService() {
         override val startDelaySec get() = prefs.startDelaySec
         override val radioWasOn get() = prefs.radioWasOn
         override val radioResume get() = prefs.radioResume
-        override val announceSong get() = prefs.announceSong
+        // One line is one line: no "now playing" after it.
+        override val announceSong get() = prefs.announceSong && !(prefs.greetingEnabled && prefs.greetingOneLine)
         override val pauseOnDisconnect get() = prefs.pauseOnDisconnect
         override val lastGreetingAt get() = prefs.lastGreetingAt
         override val updateMidDriveAt get() = prefs.updateMidDriveAt

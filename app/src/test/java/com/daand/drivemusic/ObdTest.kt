@@ -284,8 +284,8 @@ class ObdTest {
 
     @Test fun readyToDriveWordsAndRuntimeDecoding() {
         val r = CarAlerts.Alert(CarAlerts.Kind.READY_TO_DRIVE, false, 30.0, timely = true)
-        assertTrue(CarAlerts.message(r, dutch = false, butler = true).startsWith("The oil has had its moment, sir. You may proceed."))
-        assertTrue(CarAlerts.message(r, dutch = true, butler = true).contains("U kunt rustig wegrijden"))
+        assertEquals("The oil is ready, sir.", CarAlerts.message(r, dutch = false, butler = true))
+        assertEquals("De olie is rond.", CarAlerts.message(r, dutch = true, butler = false))
         assertEquals(300, Elm327.runtimeS(listOf(0x01, 0x2C)))
         // The session reads the engine's run time while it's young.
         val fake = FakeElm(FakeElm.ASX + mapOf("011F" to "411F0012\r\r"))  // 18 s

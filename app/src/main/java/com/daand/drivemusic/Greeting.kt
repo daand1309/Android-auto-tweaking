@@ -125,6 +125,13 @@ object GreetingText {
         return parts.joinToString(" ")
     }
 
+    /**
+     * The greeting as one line (owner, 23 Dec 2026: "a short single line, co-driver loaded"). Something is added only on a
+     * birthday or holiday, and when the car needs something ([reminder]).
+     */
+    fun oneLine(dutch: Boolean, cal: Calendar, birthday: String = "", reminder: String? = null): String =
+        listOfNotNull(if (dutch) "Bijrijder geladen." else "Co-driver loaded.", occasionLine(cal, birthday, dutch), reminder).joinToString(" ")
+
     /** The last line before the music. */
     fun signOff(dutch: Boolean, butler: Boolean, short: Boolean): String = when {
             short && butler && dutch -> "Muziek aan. Rijdt u voorzichtig, meneer."
@@ -1263,31 +1270,18 @@ object WelcomeAnnouncer {
         DriveLog.log("GREETING: preparing")
         Thread {
           try {
-            // Your town if set; otherwise where the phone is (when location is allowed).
-            val here = if (p.weatherLat.isNaN()) DriveUpdates.whereAreWe(ctx) else null
-            val lat = here?.first ?: p.weatherLat
-            val lon = here?.second ?: p.weatherLon
-            val weather = when {
-                !p.weatherEnabled -> null
-                lat.isNaN() || lon.isNaN() -> { DriveLog.log("GREETING: no weather location set"); null }
-                else -> fetchWithDeadline(lat, lon)
-            }
-            if (weather != null) {
-                // Baseline for "the weather changed" updates later. Without its short-term forecast, so
-                // rain coming in the next hour is still told at the first check.
-                DriveUpdates.lastWeather = weather.copy(rainInMin = null, dryInMin = null)
-                p.lastWeatherSummary = GreetingText.tileWeather(weather, p.greetingDutch)
-                p.lastWeatherAt = System.currentTimeMillis()
-            }
-            val text = GreetingText.build(
+            // One line says nothing about the weather, so it doesn't wait for it (the icy road warning and Home do need it).
+            val oneLine = p.greetingOneLine
+            val weather = if (oneLine) { Thread({ quietly("the weather at the start") { weatherNow(ctx, p) } }, "weather-start").start(); null }
+                else weatherNow(ctx, p)
+            val reminders = listOfNotNull(earlyWarningToSay(ctx, p, recordAsGreeted, later),
+                serviceReminderIfDue(ctx, p, recordAsGreeted, later), rdwReminderIfDue(p, recordAsGreeted, later),
+                if (oneLine) null else monthSummaryIfDue(ctx, p, recordAsGreeted, later)).joinToString(" ").ifEmpty { null }
+            val text = if (oneLine) GreetingText.oneLine(p.greetingDutch, Calendar.getInstance(), p.birthday, reminders) else GreetingText.build(
                 p.namePronunciation.ifBlank { p.greetingName }, p.greetingDutch, Calendar.getInstance(), weather, p.weatherPlace,
                 roads = p.roadConditionsEnabled, song = song.takeIf { p.announceSong }, birthday = p.birthday,
                 butler = p.butler, firstDrive = p.lastGreetingAt == 0L, short = p.greetingShort,
-                askWeather = weather != null && p.weatherAsk,
-                reminder = listOfNotNull(earlyWarningToSay(ctx, p, recordAsGreeted, later),
-                    serviceReminderIfDue(ctx, p, recordAsGreeted, later), rdwReminderIfDue(p, recordAsGreeted, later),
-                    monthSummaryIfDue(ctx, p, recordAsGreeted, later))
-                    .joinToString(" ").ifEmpty { null },
+                askWeather = weather != null && p.weatherAsk, reminder = reminders,
             )
             // On screen: your name as written, not the phonetic spelling used for the voice.
             val pron = p.namePronunciation
@@ -1349,6 +1343,23 @@ object WelcomeAnnouncer {
             main.post { then() }
           }
         }.start()
+    }
+
+    /** The weather as the drive starts, kept for what comes later; null when it is off, has no place or can't be had. */
+    private fun weatherNow(ctx: Context, p: Prefs): GreetingText.WeatherNow? {
+        if (!p.weatherEnabled) return null
+        // Your town if set; otherwise where the phone is (when location is allowed).
+        val here = if (p.weatherLat.isNaN()) DriveUpdates.whereAreWe(ctx) else null
+        val lat = here?.first ?: p.weatherLat
+        val lon = here?.second ?: p.weatherLon
+        if (lat.isNaN() || lon.isNaN()) { DriveLog.log("GREETING: no weather location set"); return null }
+        return fetchWithDeadline(lat, lon)?.also {
+            // Baseline for "the weather changed" updates later. Without its short-term forecast, so
+            // rain coming in the next hour is still told at the first check.
+            DriveUpdates.lastWeather = it.copy(rainInMin = null, dryInMin = null)
+            p.lastWeatherSummary = GreetingText.tileWeather(it, p.greetingDutch)
+            p.lastWeatherAt = System.currentTimeMillis()
+        }
     }
 
     /**

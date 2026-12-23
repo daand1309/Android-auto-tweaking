@@ -218,7 +218,17 @@ class GreetingTest {
         assertEquals("Freedom", GreetingText.cleanMeta("  Freedom \t "))
     }
 
-    // ---- the short greeting (about 20 seconds, the default)
+    // ---- one line (the default since 23 Dec 2026)
+
+    @Test fun oneLineIsJustThatUnlessTheDayOrTheCarAsksForMore() {
+        val plain = onDate(Calendar.MARCH, 3)
+        assertEquals("Co-driver loaded.", GreetingText.oneLine(false, plain, birthday = "04-27"))
+        assertEquals("Bijrijder geladen.", GreetingText.oneLine(true, plain))
+        assertEquals("Co-driver loaded. The car is due its service.", GreetingText.oneLine(false, plain, reminder = "The car is due its service."))
+        assertTrue(GreetingText.oneLine(false, onDate(Calendar.APRIL, 27), birthday = "04-27").startsWith("Co-driver loaded. And something important: happy birthday!"))
+    }
+
+    // ---- the short greeting (about 20 seconds)
 
     private val wetDark = GreetingText.WeatherNow(tempNow = 5.0, code = 61, windKmh = 15.0, tempMin = 3.0, tempMax = 12.0,
         rainChance = 100, precipMm = 0.6, isDay = false)

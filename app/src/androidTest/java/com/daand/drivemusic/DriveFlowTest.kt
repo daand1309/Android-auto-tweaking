@@ -307,21 +307,14 @@ class DriveFlowTest {
     @Test
     fun greetingPlaysThenMusicStarts() {
         prefs.greetingEnabled = true
+        prefs.greetingOneLine = false
         prefs.weatherEnabled = false
         prefs.greetingName = "Mr. Test"
         prefs.announceSong = true
         prefs.lastGreetingAt = 0L
         // The song is named so it cannot collide with the greeting name: the log has to keep the song
         // and must not keep the name, so the two must be distinguishable.
-        onMain {
-            session.setMetadata(
-                android.media.MediaMetadata.Builder()
-                    .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, "Highway Song")
-                    .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, "Some Artist")
-                    .build()
-            )
-        }
-        waitFor("song info to reach the service", 5_000) { service().currentSong()?.title == "Highway Song" }
+        highwaySong()
         onMain { service().simulateCarStateForTest(CarConnection.CONNECTION_TYPE_PROJECTION) }
         // Whether or not the emulator has a voice installed, music must start after the greeting.
         waitFor("music to start after the greeting", 60_000) { currentState == PlaybackState.STATE_PLAYING }
@@ -332,6 +325,36 @@ class DriveFlowTest {
         assertTrue("the redacted greeting is still readable:\n$log", log.contains("Mister (name)"))
         assertTrue(log, log.contains("Up first: Highway Song by Some Artist."))
         assertTrue(log, Regex("GREETING: (spoken|no text-to-speech|speech|timed out)").containsMatchIn(log))
+    }
+
+    private fun highwaySong() {
+        onMain {
+            session.setMetadata(
+                android.media.MediaMetadata.Builder()
+                    .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, "Highway Song")
+                    .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, "Some Artist")
+                    .build()
+            )
+        }
+        waitFor("song info to reach the service", 5_000) { service().currentSong()?.title == "Highway Song" }
+    }
+
+    /** The greeting as it is by default: one line, then the music, and no "now playing" over it. */
+    @Test
+    fun theGreetingIsOneLine() {
+        prefs.greetingEnabled = true
+        prefs.greetingOneLine = true
+        prefs.weatherEnabled = false
+        prefs.birthday = ""
+        prefs.announceSong = true
+        prefs.lastGreetingAt = 0L
+        highwaySong()
+        onMain { service().simulateCarStateForTest(CarConnection.CONNECTION_TYPE_PROJECTION) }
+        waitFor("music to start after the greeting", 60_000) { currentState == PlaybackState.STATE_PLAYING }
+        SystemClock.sleep(4_000)   // the song would be announced 2.5 s after the start
+        val log = log()
+        assertTrue(log, log.contains("GREETING: \"Co-driver loaded."))
+        assertFalse(log, log.contains("Now playing:") || log.contains("Up first:"))
     }
 
     @Test

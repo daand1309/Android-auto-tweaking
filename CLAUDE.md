@@ -298,6 +298,8 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
 - **Two more real drives (23 Dec 2026, 1.547 + 1.553, 11 + 9 min)**: every ENGINE line 0 differ, 60 fps let go all the way, music control fine with the notification filter. Found:
   a stop where the engine only stopped after 9 s was counted twice (`StopGo.count`), and the voltage is only read every 30 s, so "11.57 V (engine running)" was that of the
   restart: `PollPace.fullDue` now reads everything again when the engine starts or stops. Not seen yet: a jam, a lane change, a value for the settled idle (Stop & Go ends most warm stops too soon).
+- **The greeting is one line (owner, 23 Dec 2026)**: "Co-driver loaded." / "Bijrijder geladen." (`Prefs.greetingOneLine`, on; `GreetingText.oneLine`), then "The oil is ready." after a cold start. That
+  one existed (`READY_TO_DRIVE`) but waited behind the 20 s greeting until they had driven off. The weather is still fetched, beside it: the icy road warning and Home need it. A greeting cut off by Android Auto is not repeated.
 - **The car was drawn too far on (found 23 Dec 2026, up to 1.539)**: `MapRoad.Glide` lined a new picture up with the old one *as it is now* but took the new one
   as if made this instant, so a fix's age counted twice, and `keepAlong` (since 19 Dec) kept 80% of it at every fix: with fixes used 0.3 s late the drawn car was 11 m
   off (middle; 23 m worst 1%), now 2 m (5 m). `carry(..., newPose)`; `MapGlideTest.aFixThatIsHandledLate...`. Every simulation before had fixes that arrive at once:
