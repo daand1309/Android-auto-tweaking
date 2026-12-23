@@ -16,12 +16,10 @@ import kotlin.math.sin
  * positive when the road bends left (x increases ahead).
  *
  * The centreline is a FloatArray of x,y pairs, ordered from behind to ahead, one point every
- * [STEP] metres from [BEHIND] m behind to [AHEAD] m ahead; the car is point [CAR_INDEX].
+ * [STEP] metres from 40 m behind to 120 m ahead; the car is point [CAR_INDEX].
  */
 object RoadShape {
     const val STEP = 2f
-    const val BEHIND = 40f
-    const val AHEAD = 120f
     const val CAR_INDEX = 20
     const val POINTS = 81
 

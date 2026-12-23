@@ -89,9 +89,6 @@ object Style {
         TEXT = t.text; TEXT2 = t.text2; ON_PRIMARY = t.onPrimary
     }
 
-    /** The accent at ~40% opacity (switch tracks). */
-    fun primarySoft() = (PRIMARY and 0x00FFFFFF) or 0x66000000
-
     fun rounded(color: Int, radiusPx: Float) = GradientDrawable().apply {
         setColor(color); cornerRadius = radiusPx
     }

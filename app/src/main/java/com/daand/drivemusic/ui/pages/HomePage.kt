@@ -422,7 +422,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         // their own underneath - side by side, the three buttons squeezed the title to a letter or two.
         val radio = if (RadioPlayer.on) RadioPlayer.station?.name else null
         val song = if (radio != null) GreetingText.Song(radio, "") else svc?.currentSong()
-        if (driving && svc != null) column.addView(LinearLayout(ctx).apply {
+        if (driving) column.addView(LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = Style.rounded(Style.GLASS, dp(28).toFloat())
             setPadding(dp(12), dp(12), dp(12), dp(2))

@@ -30,8 +30,6 @@ object MapRoad {
         private val c = kotlin.math.cos(turn); private val s = kotlin.math.sin(turn)
         fun x(px: Float, py: Float) = (px - ox) * c - (py - oy) * s
         fun y(px: Float, py: Float) = (px - ox) * s + (py - oy) * c
-        /** This much of the way from no change (0) to this pose (1): a hand-over shrinking away. */
-        fun scaled(k: Float) = if (k >= 1f) this else Pose(ox * k, oy * k, turn * k)
         val isNone get() = ox == 0f && oy == 0f && turn == 0f
         companion object { val NONE = Pose(0f, 0f, 0f) }
     }

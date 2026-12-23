@@ -35,7 +35,7 @@ Tap it. Each item has a button that opens the right Android setting:
 
 | Step | Why |
 |---|---|
-| **Notification access** (required) | This is how the app sees and controls your music, and it keeps the app running. |
+| **Notification access** (required) | This is how the app sees and controls your music, and it keeps the app running. The notifications themselves never reach it: the app tells Android to hand over none. |
 | **Bijrijder: battery Unrestricted** | So Android doesn't put it to sleep. On Samsung also check *Settings → Battery → Background usage limits*: Bijrijder must not be under *Sleeping apps*. |
 | **YouTube Music: battery Unrestricted** | Same for the music app. |
 | **Android Auto: battery Unrestricted** | Same for Android Auto. |

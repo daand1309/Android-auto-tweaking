@@ -65,7 +65,7 @@ The app is built to be as boring as possible to security scanners:
 - **Internet is only used by the built-in updater** to check this app's own GitHub Releases (api.github.com / github.com). No data about you, your music or your logs is sent. You can turn automatic checks off.
 - **Updates are verified before installing**: HTTPS from GitHub only, SHA-256 checksum must match, same package, newer version, and signed with the same key as the installed app. Android always shows its own "Update" confirmation.
 - **No** overlay, accessibility, location, contacts, SMS, storage or "ignore battery optimisation" permissions.
-- Notification access is only used to control media; notification contents are never read or logged.
+- Notification access is only used to control media; Android itself is told never to hand the app a notification.
 - The only exported components are protected by system-only permissions (notification listener, Quick Settings tile) and the launcher screen.
 
 What you may see when installing, and what to do:

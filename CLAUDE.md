@@ -127,7 +127,7 @@ Kotlin, **all UI built in code — no XML layouts**. Package `com.daand.drivemus
 - 3D car: `Car3DView.kt` (base turntable, background frame decode), `DriveCar3DView.kt` (Drive Mode
   variant, ~400 lines: the state, `update()`, draw passes calling `drive/scene/` layers in a fixed order - `RoadLayer`,
   `SignalsLayer`, `SignsLayer`, `TreesLayer`, `PlacesLayer`, `BuildingsLayer`, `BayLayer`, `GroundFxLayer`, `LampsLayer`,
-  `DoorsLayer`, `ChipsLayer` (+ street name), `LabelsLayer`, `EggsLayer`; shared helpers in `SceneKit`; `SKIP_*` stay on the view), `Car3D` object (pure maths, tested). 72 webp frames in
+  `DoorsLayer`, `ChipsLayer` (+ street name), `LabelsLayer`, `EggsLayer`; shared helpers in `SceneKit`), `Car3D` object (pure maths, tested). 72 webp frames in
   `assets/car3d/`, 5° apart.
 - `StatsViews.kt` — Tesla-style stats header (ScoreRingView, WeekDotsView, MonthBarsView).
 
@@ -201,7 +201,7 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   that mirrors the sky. "DEMO: fps" / "PERF: fps" (a real drive, at its end) then says "on its own thread".
   The old drawing stays as the way back: until Rust's first whole frame, when Rust fails (`CarTab.rustFailed`), at severe heat (checked with the minute's PERF line, which
   also logs the battery's temperature), without OpenGL ES 3 and right after a crash (`rustCan`). It rests while nothing on it changes (`Now.differs`) and behind Go and Radio.
-  `RustSceneTest` (emulator) covers those; the cost tables of `RoadBench` pin the old drawing.
+  `RustSceneTest` (emulator) covers those; `RoadBench` drives the old drawing, so the way back stays tested.
 - **How roads are drawn (overhauled 23 Dec 2026)**; owner: "the roads to a roundabout were a double road". Two causes: the whole route was painted with the
   lanes of the piece the car is on, and a one-way half round an island got the whole road's width. Now each piece of road has its own `drive/RoadPaint` (core:
   width, edge, lines by class and limit: motorway with hard shoulder, 100 green between two lines, 80 two lines + broken edges, 60 broken edges only, 30 nothing),
@@ -236,6 +236,11 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
 - **Audit of the Rust half (23 Dec 2026)**: 254,769 mangled maps, 26,754 drives over them and 300,000 random adapter answers, 0 panics. Before Rust's answers are the ones
   used: a fallback for a failure that throws the half-updated Rust object away (roads, car), one that keeps the drive's state (brain), a `Line` over the real `ObdLink` so
   `ReadOnly` stays the gate, and an OpenGL ES 3 check before `RustSceneView` is made.
+- **Audit, part 3 (23 Dec 2026)**, whole project, measured first. Changed: `RoadBench`'s cost tables and film are gone, with `benchSkip` / `SKIP_*` / `benchFrontView`
+  (they timed the old drawing and took 13 of the emulator's 31 minutes; older notes below still name them; `DemoFilmTest` still plays the whole drive); the release APK holds the
+  phone's processor only (arm64); Android hands the monitor no notification at all (`disabled_filter_types` 15; it remembers that, taking the line out does not undo it);
+  the doors are only blamed for a silent engine computer on the move (standing still it was the ignition, 21 of 21 times). Measured and left alone: the layer over the Rust scene
+  redraws ~25x a second because the revs roll to each reading (parked: December's snow, first minute only), the 72 car pictures are 49 MB, `Ground::new` 0.3 ms and `steer` 0.003 ms.
 - **Traffic in Rust** (23 Dec 2026): `rust/engine/src/traffic` = NDW's queues, the jam ahead, a garage's answer and which garage is shown; `RustTraffic.beside` compares
   ("ENGINE: traffic compared, N lists and M looks, 0 differ"). Downloading stays in Kotlin.
 - **Faults and predictor overhauled (23 Dec 2026)**: `core/obd/FaultCauses` = causes + first check per code this engine can store (codes: workshop
@@ -523,7 +528,7 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   (wrong guess corrected) was eased through the side for ~1 s - now snapped when > 15 m apart (`RoadShape.ease`);
   (4) the indicator's last blink after a turn read as 4 s of **hazards** (`Body.Blinkers` STALK_GRACE_MS); (5) the
   demo indicated right 25 m before a ring exit (often before the previous exit) - `plan_route.py` now as a Dutch
-  driver does. RoadBench also films the demo (`demo_film_1..3.mp4` + `film.txt` in the screenshots artifact).
+  driver does.
 - **Ghost roads + chase-view speed (9 Dec 2026, after 1.447)**: owner watched the demo: "road ahead does not render
   much, major performance issue (better when I turn the camera), roads jump, ghost roads". (1) The route was eased on its
   own while everything round it (roads around, side roads, markings) is drawn exactly from the map: it sat beside its own
@@ -659,7 +664,7 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
 - **Door chime** (`DoorChime.kt`, generated, no sound file) when a door/bonnet/tailgate goes shut→open;
   setting "Chime when a door opens" (Drive Mode page, `Prefs.doorChime`). Triggered in `ObdManager.gotBody`.
 - **Faster body reads**: parked, the gap between engine rounds is filled with back-to-back body reads
-  (`ObdSession.readBodyBurst`, ~450 ms each) and Drive Mode redraws on change (`ObdManager.onBodyChanged`).
+  (`ObdSession.readBurst`, ~450 ms each) and Drive Mode redraws on change (`ObdManager.onBodyChanged`).
 - **Parking bay + road at every angle**: ground homography per frame in anchors.json (`tools/car3d/ground.py`,
   `DriveCar.Ground`); the bay slides back and fades over ~10 m as you drive out, the road taking over.
 

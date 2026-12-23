@@ -188,9 +188,6 @@ class DriveMonitorService : NotificationListenerService() {
     /** This drive's own auto-resume choice (a button in the car): on, off, or null = follow the setting.
      *  Cleared when a drive starts. */
     var resumeThisDrive: Boolean? by brain::resumeThisDrive
-    var resumeOffThisDrive: Boolean
-        get() = resumeThisDrive == false
-        set(v) { resumeThisDrive = if (v) false else null }
     /** In the car right now (connected, or holding the drive through an Android Auto restart). */
     val inDrive get() = brain.inDrive
     /** Announce "Now playing ..." once music starts (when the song wasn't known before the greeting). */
@@ -293,10 +290,8 @@ class DriveMonitorService : NotificationListenerService() {
         detachYtm()
     }
 
-    // Notification access is only used to get permission to control media sessions.
-    // We deliberately never read, store or log the content of any notification.
-    override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {}
-    override fun onNotificationRemoved(sbn: android.service.notification.StatusBarNotification?) {}
+    // Notification access is only used to get permission to control media sessions: the manifest asks Android to
+    // hand this service no notification at all (disabled_filter_types).
 
     /** Daily update check (the Updater skips it if checked recently, disabled, or driving). */
     private val updateCheck = object : Runnable {

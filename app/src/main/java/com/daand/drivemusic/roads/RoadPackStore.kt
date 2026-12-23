@@ -261,7 +261,6 @@ abstract class MapPackStore<T : Any>(
 
 /** The road map (`roads-nl.bin`, ~30 MB): the real road around the car. */
 object RoadPackStore : MapPackStore<RoadPack>("roads-nl.bin", "road map") {
-    const val PACK_NAME = "roads-nl.bin"
     val PACK_URL get() = packUrl
     val SHA_URL get() = shaUrl
     override fun peek(f: File) = RoadPack.peek(f)

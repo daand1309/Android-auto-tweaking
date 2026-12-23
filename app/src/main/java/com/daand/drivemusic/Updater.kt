@@ -40,7 +40,6 @@ object Updater {
         val apkUrl: String,
         val sha256Url: String?,
         val notes: String,
-        val pageUrl: String,
     )
 
     class UpdateException(message: String) : Exception(message)
@@ -77,7 +76,7 @@ object Updater {
             }
         }
         if (apk == null) return null
-        return Release(code, tag.removePrefix("v"), apk, sha, o.optString("body"), o.optString("html_url"))
+        return Release(code, tag.removePrefix("v"), apk, sha, o.optString("body"))
     }
 
     /**

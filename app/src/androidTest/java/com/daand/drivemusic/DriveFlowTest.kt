@@ -527,6 +527,8 @@ class DriveFlowTest {
         var t = 0
         onMain { t = Briefing.start(ctx, "Good morning Mr. Smith.", "It's 4 degrees.") }
         waitFor("the briefing pop-up", 5_000) { shown() != null }
+        // The access is for the music only: Android hands the monitor no notification, not even this one (the manifest's filter).
+        assertEquals("notifications the monitor can see", 0, service().activeNotifications.size)
         val car = androidx.car.app.notification.CarAppExtender(shown()!!.notification)
         assertEquals("Good morning Mr. Smith.", car.contentTitle.toString())
         assertEquals(androidx.core.app.NotificationManagerCompat.IMPORTANCE_HIGH, car.importance)

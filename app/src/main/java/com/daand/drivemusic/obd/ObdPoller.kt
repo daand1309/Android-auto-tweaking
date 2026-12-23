@@ -213,7 +213,7 @@ object ObdPoller {
         var lastReset = 0L
         var lastCatalystCheck = System.currentTimeMillis()
         var steerMisses = 0
-        var bodyOk = true; var bodyMisses = 0; var lastBodyAt = 0L; var bodyCheck = false; var answeredBeforeBody = false
+        var bodyOk = true; var bodyMisses = 0; var lastBodyAt = 0L; var bodyCheck = false
         CarState.bodyNow = null; steerOk = true; steerAt = 0L
         quickCount = 0; quickMs = 0L
         var extrasAsked = false
@@ -263,7 +263,9 @@ object ObdPoller {
             snap.fuelPct?.takeIf { it in 0..100 }?.let { pct -> appCtx?.let { c -> quietly("tracking fuel") { trackFuel(c, pct) } } }
             val answered = snap.coolantC != null || snap.rpm != null || snap.speedKmh != null
             // Doors and lamps (Body) while a 3D car is on screen: every 2 s standing, every 5 s moving.
-            if (bodyCheck && !answered && answeredBeforeBody) {
+            // Only on the move: standing still it is the ignition going off (all 21 times in the logs of 17-23 Dec 2026), and
+            // after a stall the doors are read again.
+            if (bodyCheck && !answered && movingAtLastAnswer) {
                 bodyOk = false
                 DriveLog.log("BODY: the engine computer went quiet right after reading the doors - not reading them again this connection")
             }
@@ -278,7 +280,7 @@ object ObdPoller {
                     bodyOk = false
                     DriveLog.log("BODY: the body computer didn't answer 3 times - not asking again this connection")
                 }
-                bodyCheck = true; answeredBeforeBody = true
+                bodyCheck = true
             }
             if (answered) {
                 lastEcuAnswerAt = snap.at
@@ -424,7 +426,7 @@ object ObdPoller {
                             bodyOk = false
                             DriveLog.log("BODY: the body computer didn't answer 3 times - not asking again this connection")
                         }
-                        bodyCheck = true; answeredBeforeBody = true
+                        bodyCheck = true
                     }
                 }
                 // Driving with Drive Mode's car on screen: spend the wait on speed and rpm alone, several times a

@@ -11,15 +11,6 @@ import com.daand.drivemusic.DriveCar3DView.Companion.PARKING_DRAW_M
 import com.daand.drivemusic.DriveCar3DView.Companion.ROAD_EASE
 import com.daand.drivemusic.DriveCar3DView.Companion.ROAD_EVERY_MS
 import com.daand.drivemusic.DriveCar3DView.Companion.SIDEWALK_DRAW_M
-import com.daand.drivemusic.DriveCar3DView.Companion.SKIP_AA
-import com.daand.drivemusic.DriveCar3DView.Companion.SKIP_AROUND
-import com.daand.drivemusic.DriveCar3DView.Companion.SKIP_CYCLE
-import com.daand.drivemusic.DriveCar3DView.Companion.SKIP_FADE
-import com.daand.drivemusic.DriveCar3DView.Companion.SKIP_LAND
-import com.daand.drivemusic.DriveCar3DView.Companion.SKIP_MARKS
-import com.daand.drivemusic.DriveCar3DView.Companion.SKIP_PARKING
-import com.daand.drivemusic.DriveCar3DView.Companion.SKIP_SIDEWALK
-import com.daand.drivemusic.DriveCar3DView.Companion.benchSkip
 import com.daand.drivemusic.Style
 import com.daand.drivemusic.DriveCar3DView
 import com.daand.drivemusic.drive.Tint
@@ -161,8 +152,6 @@ class RoadLayer(v: DriveCar3DView) : SceneLayer(v) {
      * surface and side roads, edges, lane lines (dashes moving with the car), darker when wet; fading out away
      * from the car.
      */
-    private val groundPaints by lazy { arrayOf(roadPaint, aroundEdgePaint, aroundLinePaint, parkingPaint, parkingEdge, waterPaint, waterEdge, greenPaint, woodPaint, cyclePathPaint, sidewalkPaint, markPaint, cyclePaint, cycleSharedPaint, busPaint) }
-
     fun drawRoad(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, alpha: Float) {
         val geo = geometry(android.os.SystemClock.uptimeMillis())
         // The road is worked out 30 times a second; in between it moves on with the car every frame (a 120 Hz screen
@@ -173,16 +162,13 @@ class RoadLayer(v: DriveCar3DView) : SceneLayer(v) {
 
     private fun drawRoadShifted(canvas: Canvas, dst: RectF, g: DriveCar.Ground, frame: Int, alpha: Float, geo: RoadGeo) {
         relight()
-        val skip = benchSkip
-        val aa = skip and SKIP_AA == 0
-        if (groundPaints[0].isAntiAlias != aa) for (pt in groundPaints) pt.isAntiAlias = aa
         // Ground pieces wholly off the view or past the haze are not built into the paths (owner, 9 Dec 2026: "have it not
         // render things that cant be seen"); the haze itself is in each paint, not an offscreen layer masked afterwards.
         kit.haze(dst, v)
-        kit.fadeOn = skip and SKIP_FADE == 0; kit.fadeAlpha = alpha
+        kit.fadeAlpha = alpha
         // Water, green areas and woods flat on the ground, under everything (the land map): water with a faint lighter
         // edge, green and wood plain fills. One path and one draw per kind.
-        if (skip and SKIP_LAND == 0 && geo.land.count > 0) {
+        if (geo.land.count > 0) {
             if (kit.unionGround(g, frame, dst, geo.land.water)) { kit.drawFaded(canvas, kit.unionPath, waterPaint, LAND_DRAW_M); kit.drawFaded(canvas, kit.unionPath, waterEdge, LAND_DRAW_M) }
             if (kit.unionGround(g, frame, dst, geo.land.green)) kit.drawFaded(canvas, kit.unionPath, greenPaint, LAND_DRAW_M)
             if (kit.unionGround(g, frame, dst, geo.land.wood)) kit.drawFaded(canvas, kit.unionPath, woodPaint, LAND_DRAW_M)
@@ -190,19 +176,19 @@ class RoadLayer(v: DriveCar3DView) : SceneLayer(v) {
         // Car parks next (above the land): a slightly lighter, flat tarmac with a faint edge. One path for all of
         // them, filled and outlined: with the roads within 300 m drawn, a draw per piece came to 100+ a frame - and the
         // phone's GPU work grows with them (owner, 9 Dec 2026: "major performance issue" in the view from behind).
-        if (skip and SKIP_PARKING == 0 && kit.unionGround(g, frame, dst, geo.parking)) { kit.drawFaded(canvas, kit.unionPath, parkingPaint, PARKING_DRAW_M); kit.drawFaded(canvas, kit.unionPath, parkingEdge, PARKING_DRAW_M) }
+        if (kit.unionGround(g, frame, dst, geo.parking)) { kit.drawFaded(canvas, kit.unionPath, parkingPaint, PARKING_DRAW_M); kit.drawFaded(canvas, kit.unionPath, parkingEdge, PARKING_DRAW_M) }
         // Cycle paths beside the roads (the cycle-path map), under the roads where they cross.
-        if (skip and SKIP_CYCLE == 0) kit.fillGround(canvas, g, frame, dst, geo.marks.cyclePath, cyclePathPaint, CYCLE_DRAW_M)
+        kit.fillGround(canvas, g, frame, dst, geo.marks.cyclePath, cyclePathPaint, CYCLE_DRAW_M)
         // Sidewalks (the sidewalk map): pale strips over the cycle paths, under the roads.
-        if (skip and SKIP_SIDEWALK == 0) kit.fillGround(canvas, g, frame, dst, geo.marks.sidewalk, sidewalkPaint, SIDEWALK_DRAW_M)
+        kit.fillGround(canvas, g, frame, dst, geo.marks.sidewalk, sidewalkPaint, SIDEWALK_DRAW_M)
         // The roads around, the side roads and hard shoulders: all plain tarmac, so one path and one draw.
         // First the same roads a touch wider in the edge colour: the tarmac on top then leaves an outline only round the
         // outside of all of them together (an edge line never runs across a junction or between two carriageways that touch).
-        if (skip and SKIP_AROUND == 0 && kit.unionGround(g, frame, dst, geo.aroundEdges)) kit.drawFaded(canvas, kit.unionPath, aroundEdgePaint)
-        if (skip and SKIP_AROUND == 0 && kit.unionGround(g, frame, dst, geo.network, geo.sides, geo.marks.shoulder)) kit.drawFaded(canvas, kit.unionPath, roadPaint)
+        if (kit.unionGround(g, frame, dst, geo.aroundEdges)) kit.drawFaded(canvas, kit.unionPath, aroundEdgePaint)
+        if (kit.unionGround(g, frame, dst, geo.network, geo.sides, geo.marks.shoulder)) kit.drawFaded(canvas, kit.unionPath, roadPaint)
         // Lane lines of the roads around (the opposite carriageway, crossing roads): faint, under the route's tarmac,
         // so the route's own surface covers them wherever it runs over the same road. One path, one draw.
-        if (skip and SKIP_AROUND == 0 && (geo.aroundSolid.isNotEmpty() || geo.aroundDashes.isNotEmpty())) {
+        if (geo.aroundSolid.isNotEmpty() || geo.aroundDashes.isNotEmpty()) {
             linesPath.reset()
             for (sl in geo.aroundSolid) kit.lineInto(dst, g, frame, sl, linesPath)
             for (dash in geo.aroundDashes) kit.lineInto(dst, g, frame, dash, linesPath)
@@ -214,11 +200,9 @@ class RoadLayer(v: DriveCar3DView) : SceneLayer(v) {
             if (v.wet > 0.01f) { wetPaint.alpha = (v.wet * 0.38f * 255).toInt(); kit.drawFaded(canvas, it, wetPaint) }
         }
         // Coloured lanes (the road map's tags): red cycle lanes, softer suggestion lanes, darker bus lanes.
-        if (skip and SKIP_MARKS == 0) {
-            kit.fillGround(canvas, g, frame, dst, geo.marks.bus, busPaint, MARKS_DRAW_M)
-            kit.fillGround(canvas, g, frame, dst, geo.marks.cycle, cyclePaint, MARKS_DRAW_M)
-            kit.fillGround(canvas, g, frame, dst, geo.marks.cycleShared, cycleSharedPaint, MARKS_DRAW_M)
-        }
+        kit.fillGround(canvas, g, frame, dst, geo.marks.bus, busPaint, MARKS_DRAW_M)
+        kit.fillGround(canvas, g, frame, dst, geo.marks.cycle, cyclePaint, MARKS_DRAW_M)
+        kit.fillGround(canvas, g, frame, dst, geo.marks.cycleShared, cycleSharedPaint, MARKS_DRAW_M)
         // A live traffic jam on the road ahead: the car's half of the road tinted where the queue stands.
         v.roadNow?.jam?.let { j ->
             if (j.fromM.isNaN()) return@let
@@ -249,7 +233,7 @@ class RoadLayer(v: DriveCar3DView) : SceneLayer(v) {
         if (!linesPath.isEmpty) kit.drawFaded(canvas, linesPath, dashPaint)
         // White paint the map knows: lane arrows, zebras, shark's teeth, stop lines.
         markPaint.color = rb ?: v.light[Tint.LINE]
-        if (skip and SKIP_MARKS == 0) kit.fillGround(canvas, g, frame, dst, geo.marks.white, markPaint, MARKS_DRAW_M)
+        kit.fillGround(canvas, g, frame, dst, geo.marks.white, markPaint, MARKS_DRAW_M)
         // Traffic lights ahead (the traffic-lights map): the painted stop line across the car's half of the road.
         v.roadNow?.signals?.let { list ->
             val on = v.signalMoved()

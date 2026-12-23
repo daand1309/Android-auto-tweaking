@@ -155,6 +155,10 @@
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
+            <!-- Never hand it a notification, of any type: conversations 1, alerting 2, silent 4, ongoing 8. -->
+            <meta-data
+                android:name="android.service.notification.disabled_filter_types"
+                android:value="15" />
         </service>
 
         <service

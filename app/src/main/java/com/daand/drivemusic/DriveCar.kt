@@ -329,14 +329,8 @@ object DriveCar {
         return ch(24) or ch(16) or ch(8) or ch(0)
     }
 
-    /** Spin by itself only once parked this long: a car turning at every red light would pull the eye. */
-    const val SPIN_AFTER_STILL_MS = 30_000L
     const val MOVING_KMH = 5
 
-    /**
-     * Hold still at the front three-quarter view (true) or show off by turning (false). Moving, or not
-     * long stopped: hold. No reading at all (adapter off, not connected): turn.
-     */
     /**
      * Drive Mode's camera, like a Tesla: parked, the car from the front in its bay; driving, the view swings
      * round behind it and zooms out to follow it. Stays behind at red lights and in queues while the engine runs;
@@ -370,9 +364,6 @@ object DriveCar {
     const val WIDE_ZOOM = 0.54f
     /** How long the camera takes to swing round (ms). */
     const val SWING_MS = 1_800L
-
-    fun holdStill(speedKmh: Int?, stillForMs: Long): Boolean =
-        speedKmh != null && (speedKmh >= MOVING_KMH || stillForMs < SPIN_AFTER_STILL_MS)
 
     // ---- What the car is doing, on the ground round it (all in model units; ahead = -y, the car's left = +x) ----
 

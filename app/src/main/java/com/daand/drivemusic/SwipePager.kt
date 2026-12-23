@@ -31,8 +31,6 @@ class SwipePager(context: Context) : FrameLayout(context) {
     private var settling = false
     private var tracker: VelocityTracker? = null
 
-    val pageCount get() = pages.size
-
     fun addPage(v: View) {
         pages += v
         addView(v, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))

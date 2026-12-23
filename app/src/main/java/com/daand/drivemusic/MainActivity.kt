@@ -211,8 +211,8 @@ class MainActivity : Activity(), PageHost {
     private var animateNext = 0
     override val entering: Boolean get() = animateNext == ENTER
 
-    override fun go(p: Page, back: Boolean, section: String?) {
-        page = p
+    override fun go(page: Page, back: Boolean, section: String?) {
+        this.page = page
         animateNext = if (back) BACK else ENTER
         render()
         if (section == null) { scroll.post { scroll.scrollTo(0, 0) }; return }
@@ -484,5 +484,5 @@ class MainActivity : Activity(), PageHost {
 
     override fun featureState(id: String): String = homePage.featureState(id)
 
-    override fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    override fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 }

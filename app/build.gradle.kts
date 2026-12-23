@@ -64,6 +64,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            ndk { abiFilters += "arm64-v8a" }   // the phone; the emulator (x86_64) tests the debug build
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("stable") ?: signingConfigs.getByName("debug")
         }
@@ -94,6 +95,7 @@ android {
         warningsAsErrors = true
         // "A newer version is out" checks depend on the day the build runs, not on the code.
         disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
+        disable += "ChromeOsAbiSupport"   // one phone, no Chromebook
     }
     kotlinOptions {
         jvmTarget = "17"

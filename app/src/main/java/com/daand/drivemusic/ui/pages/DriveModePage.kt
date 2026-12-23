@@ -210,7 +210,7 @@ class DriveModePage(host: PageHost) : SettingsPage(host) {
             statRow(if (dutch) "Opgeslagen" else "Saved", if (dutch) "$n ritten" else if (n == 1) "1 drive" else "$n drives")
             button(if (dutch) "Deel laatste rit" else "Share last drive") {
                 Thread({
-                    val f = com.daand.drivemusic.drive.TraceRecorder.exportLast(ctx)
+                    val f = com.daand.drivemusic.quietly("sharing a drive") { com.daand.drivemusic.drive.TraceRecorder.exportLast(ctx) }
                     (ctx as? android.app.Activity)?.runOnUiThread {
                         if (f == null) android.widget.Toast.makeText(ctx, if (dutch) "Geen rit lang genoeg om te delen" else "No drive long enough to share", android.widget.Toast.LENGTH_LONG).show()
                         else {

@@ -36,13 +36,6 @@ class DriveCarTest {
         assertEquals(CarDash.HOT, DriveCar.glow(warm.copy(coolantC = 114)))
     }
 
-    @Test fun holdsStillWhileDriving() {
-        assertTrue(DriveCar.holdStill(50, 0))
-        assertTrue("a red light: still holding", DriveCar.holdStill(0, 20_000))
-        assertFalse("parked a while: shows off", DriveCar.holdStill(0, 31_000))
-        assertFalse("no reading: shows off", DriveCar.holdStill(null, 0))
-    }
-
     @Test fun theShortWayRound() {
         assertEquals(6f, Car3D.shortestTurn(0f, 6, 72), 0.01f)
         assertEquals(-10f, Car3D.shortestTurn(16f, 6, 72), 0.01f)

@@ -69,7 +69,6 @@ class ObdTest {
         assertEquals(1726, Elm327.rpm(listOf(0x1A, 0xF8)))
         assertEquals(50, Elm327.speedKmh(listOf(0x32)))
         assertEquals(50, Elm327.fuelPct(listOf(0x80)))
-        assertEquals(14.0, Elm327.moduleVolts(listOf(0x36, 0xB0))!!, 0.001)
         assertEquals(true to 3, Elm327.status(listOf(0x83, 0x07)))
         assertEquals(12.4, Elm327.atrvVolts(listOf("12.4V"))!!, 0.001)
         assertNull(Elm327.atrvVolts(listOf("?")))

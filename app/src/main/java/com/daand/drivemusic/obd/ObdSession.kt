@@ -484,22 +484,16 @@ class ObdSession(
         return out
     }
 
-    /**
-     * Doors and lamps over and over until [until] (wall clock), set up for the body computer once: the
-     * set-up and the way back cost six questions, the readings three each - so while parked the gap between
-     * engine rounds becomes several fresh readings (a door shows in well under a second, not 2-4 s).
-     * [onRead] gets every reading (empty when nothing answered). At least one reading, whatever [until] says.
-     */
-    fun readBodyBurst(until: Long, cancelled: () -> Boolean, onRead: (Map<Int, List<Int>>) -> Unit) =
-        readBurst(until, cancelled, withBody = true, onBody = onRead)
-
     /** What to read live besides the body: the steering angle sensor's block ([Steering]) and the cluster's handbrake blocks. */
     class Extras(val steeringBlock: Int? = null, val clusterBlocks: List<Int> = emptyList(), val bodyIds: List<Int> = emptyList(),
                  val onSteering: (List<Int>) -> Unit = {}, val onCluster: (Sample) -> Unit = {})
 
     /**
-     * [readBodyBurst] plus the optional [extras], batched so the adapter changes computer as little as possible: per
-     * round the body blocks (if [withBody]), then the steering block read [STEER_READS_PER_ROUND] times in a row (one
+     * Doors and lamps (if [withBody]) and the optional [extras], over and over until [until] (wall clock), set up for the body
+     * computer once: the set-up and the way back cost six questions, the readings three each - so while parked the gap between
+     * engine rounds becomes several fresh readings (a door shows in well under a second, not 2-4 s). [onBody] gets every
+     * reading (empty when nothing answered); at least one, whatever [until] says.
+     * Batched so the adapter changes computer as little as possible: per round the body blocks, then the steering block read [STEER_READS_PER_ROUND] times in a row (one
      * header switch, ~3-4 readings), then the cluster blocks once. Steering alone ([withBody] false) stays on the
      * one header and reads as fast as the adapter answers. Read questions only (21 xx); the normal set-up comes back after.
      */

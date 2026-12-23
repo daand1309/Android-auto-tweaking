@@ -192,8 +192,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         chasing = DriveCar.chase(chasing, speedNow, newRpm != null, now - stillSince, body?.driverOpen == true)
         autoSpin = false
         // The pictures for the swing round behind the car are decoded before it starts, not as it goes.
-        if (engineOn && showRoad && !benchFrontView && !rustScene) warm(DriveCar.CHASE_FRAME)
-        if (doorsLayer.doorTarget.isEmpty()) glideTo(if (chasing && !benchFrontView) DriveCar.CHASE_FRAME else if (atHome) DriveCar.HOME_FRAME else DriveCar.PARKED_FRAME, if (benchFrontView) 0L else DriveCar.SWING_MS)
+        if (engineOn && showRoad && !rustScene) warm(DriveCar.CHASE_FRAME)
+        if (doorsLayer.doorTarget.isEmpty()) glideTo(if (chasing) DriveCar.CHASE_FRAME else if (atHome) DriveCar.HOME_FRAME else DriveCar.PARKED_FRAME, DriveCar.SWING_MS)
         // The bay: there when parked with the engine off, already gone if this screen opens on the move.
         if (bayOffset < 0f) bayOffset = if (speedKmh >= DriveCar.MOVING_KMH) DriveCar.BAY_FADE else 0f
         else if (s != null && newRpm == null && !resting && speedKmh == 0 && bayOffset > 0f) { bayOffset = 0f; invalidate() }
@@ -335,8 +335,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
             val ground = if (roadNow?.fromMap == true) town else road
             if (ground > 0.01f) { val t0 = System.nanoTime(); this.road.drawRoad(canvas, dst, gr, frame, ground); perfNs[0] += System.nanoTime() - t0 }
             if (town > 0.01f) { val t0 = System.nanoTime(); buildings.draw(canvas, dst, frame, town); perfNs[1] += System.nanoTime() - t0 }
-            if (road > 0.01f && benchSkip and SKIP_PLACES == 0) places.draw(canvas, dst, frame, road)
-            if (road > 0.01f && benchSkip and SKIP_SIGNS == 0) { signals.draw(canvas, dst, frame, road); signs.draw(canvas, dst, frame, road) }
+            if (road > 0.01f) places.draw(canvas, dst, frame, road)
+            if (road > 0.01f) { signals.draw(canvas, dst, frame, road); signs.draw(canvas, dst, frame, road) }
             if (bay > 0.01f) bayLayer.draw(canvas, dst, gr, frame, bay)
             groundFx.draw(canvas, dst, gr, frame, road, parkShown * worldShown)
         }
@@ -423,37 +423,10 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         /** How far above the foot of the car's picture its wheels stand. */
         private const val WHEELS_UP = 0.2f
 
-        /**
-         * For the road bench only (androidTest): layers left out, to time what each costs on the device. Never set by
-         * the app itself. Bits: [SKIP_PARKING] .. [SKIP_SIDEWALK].
-         */
-        @Volatile @JvmStatic var benchSkip = 0
-        /** Test bench only: the camera stays in front while driving (as when you hold the car), zoom as driving. */
-        @Volatile @JvmStatic var benchFrontView = false
-        const val SKIP_PARKING = 1
-        const val SKIP_CYCLE = 2
-        const val SKIP_AROUND = 4
-        const val SKIP_MARKS = 8
-        const val SKIP_BUILDINGS = 16
-        const val SKIP_SIGNS = 32
-        /** The ground without the haze over it. */
-        const val SKIP_FADE = 64
-        /** The ground's fills without anti-aliasing. */
-        const val SKIP_AA = 128
-        /** Water, green areas and woods. */
-        const val SKIP_LAND = 256
-        /** Trees beside the road. */
-        const val SKIP_TREES = 512
-        /** Sidewalks. */
-        const val SKIP_SIDEWALK = 1024
-        /** Shops and other places (labels). */
-        const val SKIP_PLACES = 2048
         /** Place labels: at most this many a frame, only this near (metres), the chip this high above the ground. */
         const val MAX_PLACE_LABELS = 12
         const val PLACES_DRAW_M = 90f
         const val PLACE_CHIP_M = 2.6f
-        /** Every bit above (the bench's "all left out"). */
-        const val SKIP_ALL = 0xFFFF
         /** Car parks, road paint and cycle paths are drawn this near (smaller things: far off they are specks in the fade). */
         const val PARKING_DRAW_M = 120f
         const val MARKS_DRAW_M = 90f
@@ -463,8 +436,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         /** Sidewalks are drawn this near. */
         const val SIDEWALK_DRAW_M = 90f
         internal const val CHEVRONS = 4
-        /** How often the road's shape is asked for again (it follows the car's turning about 10 times a second). */
-        /** The road asked for about 30 times a second: the map, the buildings and the bend move smoothly. */
+        /** The road is asked for on every frame of a 60 Hz screen: the map, the buildings and the bend move smoothly. */
         const val ROAD_EVERY_MS = 16L
         /** The red of a Dutch speed-limit sign's ring (a road sign, not a status colour). */
         const val SIGN_RED = 0xFFD6252B.toInt()

@@ -23,8 +23,6 @@ class SceneKit(val d: Float) {
     val gp = android.graphics.PointF()
     internal val sp0 = android.graphics.PointF()
     internal val sp1 = android.graphics.PointF()
-    internal val sp2 = android.graphics.PointF()
-    internal val sp3 = android.graphics.PointF()
     /** A point (model units, z up) through camera [cam] into [out] (0..1 of the frame); false when it is too near or behind it. */
     internal fun project3(cam: FloatArray, x: Float, y: Float, z: Float, out: android.graphics.PointF): Boolean {
         val w = cam[8] * x + cam[9] * y + cam[10] * z + cam[11]
@@ -40,7 +38,6 @@ class SceneKit(val d: Float) {
     internal fun signFade(aheadM: Float): Float =
         ((SIGNAL_SHOW_M - aheadM) / 40f).coerceIn(0f, 1f) * ((aheadM + com.daand.drivemusic.drive.MapRoad.SIGNAL_PASSED_M) / 4f).coerceIn(0f, 1f)
 
-    internal var fadeOn = true
     internal var fadeAlpha = 1f
     private val fadeM = android.graphics.Matrix()
     private class Fade { var color = 0; var shader: Shader? = null }
@@ -54,7 +51,7 @@ class SceneKit(val d: Float) {
     internal fun drawFaded(canvas: Canvas, path: android.graphics.Path, paint: Paint, reachM: Float = NETWORK_DRAW_M) {
         val a0 = paint.alpha
         paint.alpha = (a0 * fadeAlpha).toInt()
-        if (fadeOn) paint.shader = fadeShader(paint, paint.color, reachM)
+        paint.shader = fadeShader(paint, paint.color, reachM)
         canvas.drawPath(path, paint)
         paint.shader = null
         paint.alpha = a0

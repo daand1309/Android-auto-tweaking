@@ -23,9 +23,8 @@ class BuildingsLayer(v: DriveCar3DView) : SceneLayer(v) {
     fun draw(canvas: Canvas, dst: RectF, frame: Int, alpha: Float) {
         val cam = v.camera?.of(frame) ?: return
         val r = v.road.geometry(android.os.SystemClock.uptimeMillis())
-        val skip = DriveCar3DView.benchSkip
-        val list = if (skip and DriveCar3DView.SKIP_BUILDINGS == 0) r?.buildings.orEmpty() else emptyList()
-        val trees = v.roadNow?.trees?.takeIf { skip and DriveCar3DView.SKIP_TREES == 0 } ?: com.daand.drivemusic.roads.RoadAhead.NO_TREES
+        val list = r?.buildings.orEmpty()
+        val trees = v.roadNow?.trees ?: com.daand.drivemusic.roads.RoadAhead.NO_TREES
         if (list.isNotEmpty() || trees.isNotEmpty()) { lastBuildings = list; lastPose = r?.pose ?: com.daand.drivemusic.drive.MapRoad.Pose.NONE }
         val want = if (list.isNotEmpty() || trees.isNotEmpty()) 1f else 0f
         shown = if (flowing()) (shown + (want - shown) * fk(0.05f)).let { if (Math.abs(it - want) < 0.01f) want else it } else want
