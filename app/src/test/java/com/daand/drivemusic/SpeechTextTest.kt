@@ -15,15 +15,15 @@ class SpeechTextTest {
     // ---------------- names & titles
 
     @Test fun expandsTitlesInEnglish() {
-        assertEquals("Mister Dickhoff", SpeechText.spokenName("Mr. Dickhoff", false))
-        assertEquals("Mister Dickhoff", SpeechText.spokenName("mr Dickhoff", false))
+        assertEquals("Mister Veldhuis", SpeechText.spokenName("Mr. Veldhuis", false))
+        assertEquals("Mister Veldhuis", SpeechText.spokenName("mr Veldhuis", false))
         assertEquals("Doctor Who", SpeechText.spokenName("Dr. Who", false))
         assertEquals("Missus Jones", SpeechText.spokenName("Mrs. Jones", false))
     }
 
     @Test fun expandsTitlesInDutch() {
-        assertEquals("meneer Dickhoff", SpeechText.spokenName("Mr. Dickhoff", true))
-        assertEquals("meneer Dickhoff", SpeechText.spokenName("Dhr. Dickhoff", true))
+        assertEquals("meneer Veldhuis", SpeechText.spokenName("Mr. Veldhuis", true))
+        assertEquals("meneer Veldhuis", SpeechText.spokenName("Dhr. Veldhuis", true))
         assertEquals("mevrouw Jansen", SpeechText.spokenName("Mevr. Jansen", true))
     }
 

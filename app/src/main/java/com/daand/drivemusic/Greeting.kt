@@ -684,7 +684,7 @@ object SpeechText {
         "dr" to "dokter", "sir" to "meneer",
     )
 
-    /** "Mr. Dickhoff" -> "Mister Dickhoff" (English) / "meneer Dickhoff" (Dutch). */
+    /** "Mr. Veldhuis" -> "Mister Veldhuis" (English) / "meneer Veldhuis" (Dutch). */
     fun spokenName(name: String, dutch: Boolean): String {
         val words = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return ""

@@ -40,7 +40,7 @@ class ScreenshotTour {
         // "Viewing full screen / Got it" tip across the middle - over every Drive Mode screenshot.
         shell("settings put secure immersive_mode_confirmations confirmed")
         Prefs(ctx).apply {
-            greetingEnabled = true; greetingName = "Mr. Dickhoff"; greetingStyle = "butler"; carName = "ASX"
+            greetingEnabled = true; greetingName = "Mr. Veldhuis"; greetingStyle = "butler"; carName = "ASX"
             // What the car would have saved with the P0420 shown elsewhere in the tour, and its catalyst test over drives.
             freezeFrame = com.daand.drivemusic.obd.FreezeFrame("P0420", mapOf(0x0D to 72.0, 0x0C to 2350.0, 0x05 to 88.0, 0x04 to 34.0)).encode()
             catalystLog = "1731500000000:0.780;1731600000000:0.840;1731700000000:0.910"

@@ -78,8 +78,8 @@ class CarTemplateTest {
     }
 
     @Test fun briefingShowsTheWrittenNameNotThePhoneticOne() {
-        assertEquals("Welcome, Mr. Dickhoff. Dickens is on.",
-            Briefing.forScreen("Welcome, Mr. Dikhof. Dickens is on.", "Dikhof", "Dickhoff"))
+        assertEquals("Welcome, Mr. Veldhuis. Veldman is on.",
+            Briefing.forScreen("Welcome, Mr. Velthuis. Veldman is on.", "Velthuis", "Veldhuis"))
         // Only whole words: a pronunciation that's part of another word is left alone.
         assertEquals("Welcome Dan. Dancing Queen is up.", Briefing.forScreen("Welcome Dan. Dancing Queen is up.", "Dan", "Dan"))
         assertEquals("Hi Daan, \$5 off.", Briefing.forScreen("Hi Dahn, \$5 off.", "Dahn", "Daan"))

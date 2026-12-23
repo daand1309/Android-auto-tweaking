@@ -44,9 +44,14 @@ seems to want otherwise.
   owner's tap on "Share last drive", with the first and last 200 m cut. A shared trace is for replaying the road
   pipeline in a scratch folder - **never commit one** (it is the owner's real route).
 - **Privacy.** Never store, log, commit, or send to any service: the VIN, number plate, names,
-  Home/Work addresses, or favourites' phone numbers. The plate is never stored or shown anywhere.
-  No example VINs/plates in docs. Logs say "Home"/"Work"/"favourite 2", never the value. The owner's
-  email is for attribution/identity only — never to external services.
+  Home/Work addresses, or favourites' phone numbers - **except what a feature can't work without** (owner, 23 Dec 2026: "If its
+  logs i share with you its fine, if its needed for a feature to work its fine otherwise no"). That is: the plate to the RDW (APK,
+  recalls), the name in the text the premium voice speaks (Azure), a typed Home/Work address to Android's geocoder (Google).
+  Those are stored on the phone only and sent only while that feature is set up; never in the log, and the plate and addresses
+  never in a backup (the name and birthday are: they are greeting settings, in a file only the owner exports). Positions go
+  out rounded to what the feature needs. A new feature that sends anything: the least that works, said in the app's Help page.
+  Never the owner's own name in the code, tests or docs (the repo is public). No example VINs/plates in docs.
+  Logs say "Home"/"Work"/"favourite 2", never the value. The owner's email is for attribution/identity only — never to external services.
 - **No horn or lights control** without the owner's explicit decision.
 
 ## Git & delivery
@@ -222,8 +227,8 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
 - **Audit, part 1 (22 Dec 2026)**, the parts the rework leaves alone: the demo now ends when its screen is left (`onStop`) or a real drive begins
   (`DriveModeActivity.endDemo`; it could play on into a real drive); a restart during a drive keeps the part driven so far (`App.onCreate`); the log leaves out
   the weather's town (`Prefs.hideInLog`), hardware addresses and local stations' addresses; a cut-off map download is tried again after a day; `roads.yml`
-  publishes from the default branch only and never a file under 60% of the published one's size. **Open, owner's decision**: the number plate is stored and sent
-  to the RDW (APK and recalls), your name goes to Azure with the premium voice, a typed Home/Work address to Google's geocoder - all against "Privacy" above.
+  publishes from the default branch only and never a file under 60% of the published one's size. The plate to the RDW, the name to Azure and a typed
+  address to Google's geocoder: settled 23 Dec 2026, they stay (see "Privacy" above).
 - **Audit, part 2 (23 Dec 2026)**, every screen and setting against what it promises: the monitor's buttons (`skipNext`, `skipPrevious`, `playPause`: Home, car screen)
   work the radio while it is on; a teach or an exploration ends when the car moves (`ObdSession.drivingOff`, every 10 s) and a recording after 10 minutes; switching the
   adapter off or choosing another works mid-drive; car screen row titles are constant (Android Auto counts a changed title as a new screen, five allowed while driving);

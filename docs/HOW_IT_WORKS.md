@@ -454,7 +454,8 @@ with your drives, so both remind you together. Or set the last service date and 
     stations near you;
   - APK and recalls, if you enter your plate: the plate goes to the RDW, weekly;
   - the premium voice, if you set it up: the spoken text goes to Microsoft, your name in the greeting included;
-  - a Home or Work address you type is looked up by Android's own geocoder (Google).
+  - a Home or Work address you type is looked up by Android's own geocoder (Google); it also names the town when you set the
+    weather to where you are, from a position rounded to ~1 km.
 - GPS: while Drive Mode shows the real road; and a single position for the weather, fuel prices, radio near you and, if on,
   the parking spot. Positions are never logged. Two things keep places, on the phone only: *Learn my usual routes* (which
   way you go at junctions; *Forget learned routes* wipes it) and, if you switch it on, *Record my drives (GPS)* (the last

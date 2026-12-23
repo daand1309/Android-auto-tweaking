@@ -30,6 +30,8 @@ class HelpPage(host: PageHost) : SettingsPage(host) {
             "• Where's my car (optional): your parked spot is saved on the phone only, never sent anywhere.\n" +
             "• The premium voice (if you set it up) sends the spoken text to Microsoft (with your name, if the greeting uses it), and nothing else.\n" +
             "• APK & recalls (if you enter your plate): the plate is sent to the RDW's open data, weekly - never logged.\n" +
+            "• Search the web (Possible issues, only when you tap it): the fault code and \"Mitsubishi ASX 1.6\" go to Bing, the code to Mechanics Stack Exchange.\n" +
+            "• Setting the weather to where you are: Android (Google) names the town, from a position rounded to ~1 km.\n" +
             "• FM tip: worked out on the phone from a built-in list of Dutch FM transmitters (frequencies: radios.nl; " +
             "places: © OpenStreetMap contributors) - nothing is sent.\n" +
             "• Traffic jams (Drive Mode, real road, if on): NDW's list for the whole country, every 2 minutes - your position is never sent.\n" +

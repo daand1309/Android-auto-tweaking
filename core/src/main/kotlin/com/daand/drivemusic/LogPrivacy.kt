@@ -4,7 +4,7 @@ package com.daand.drivemusic
  * What may never end up in the drive log.
  *
  * The log is meant to be pasted into a chat when something goes wrong, and it already carries
- * "GREETING: \"Good morning, Master, Dick-hoff...\"" - the name you configured, in the phonetic
+ * "GREETING: \"Good morning, Master, Veld-huis...\"" - the name you configured, in the phonetic
  * spelling the voice uses. That is a personal detail in a file that gets shared, so it is taken out
  * here, once, for every line rather than at each call site that happens to include speech.
  *
@@ -22,7 +22,7 @@ object LogPrivacy {
 
     /**
      * Every spelling that should be hidden: the name as configured, the phonetic one, and the parts of
-     * a hyphenated or double-barrelled name ("Dick-hoff" also hides a bare "Dick" in a later line),
+     * a hyphenated or double-barrelled name ("Veld-huis" also hides a bare "Veld" in a later line),
      * longest first. Whole words only, so a name is never found inside another word.
      */
     fun names(vararg names: String): List<String> =

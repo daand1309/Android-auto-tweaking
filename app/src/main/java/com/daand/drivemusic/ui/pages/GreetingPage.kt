@@ -204,8 +204,9 @@ class GreetingPage(host: PageHost) : SettingsPage(host) {
             val l = loc ?: lm.getLastKnownLocation(android.location.LocationManager.PASSIVE_PROVIDER)
             if (l == null) host.toast("Couldn't get your location - try 'Type a city'") else Thread {
                 val name = try {
+                    fun about(v: Double) = Math.round(v * 100) / 100.0   // (~1 km: enough to name the town)
                     @Suppress("DEPRECATION")
-                    android.location.Geocoder(ctx).getFromLocation(l.latitude, l.longitude, 1)?.firstOrNull()?.locality ?: ""
+                    android.location.Geocoder(ctx).getFromLocation(about(l.latitude), about(l.longitude), 1)?.firstOrNull()?.locality ?: ""
                 } catch (e: Exception) { "" }
                 ctx.runOnUiThread { saveWeatherLocation(l.latitude, l.longitude, name); host.toast("Weather location saved") }
             }.start()

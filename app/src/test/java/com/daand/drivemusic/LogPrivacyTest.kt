@@ -18,9 +18,9 @@ import org.robolectric.RobolectricTestRunner
 class LogPrivacyTest {
 
     @Test fun theGreetingLineKeepsItsShapeWithoutTheName() {
-        val line = """GREETING: "Good morning, Master, Dick-hoff. It is 6 degrees and light rain in Noordwijk. "Now playing: Ayesha Erotica by Vacation Bible School."""
-        val out = LogPrivacy.redact(line, listOf("Dickhoff", "Dick-hoff"))
-        assertFalse("the name is gone: $out", out.contains("Dick", ignoreCase = true))
+        val line = """GREETING: "Good morning, Master, Veld-huis. It is 6 degrees and light rain in Noordwijk. "Now playing: Ayesha Erotica by Vacation Bible School."""
+        val out = LogPrivacy.redact(line, listOf("Veldhuis", "Veld-huis"))
+        assertFalse("the name is gone: $out", out.contains("Veld", ignoreCase = true))
         assertTrue("but the rest is still readable: $out", out.contains("Good morning, Master, (name)."))
         assertTrue("including the song: $out", out.contains("Now playing: Ayesha Erotica by Vacation Bible School."))
     }
@@ -31,7 +31,7 @@ class LogPrivacyTest {
     }
 
     @Test fun theLongerSpellingIsNotHalfEatenByTheShorterOne() {
-        val out = LogPrivacy.redact("Master, Dick-hoff", listOf("Dick", "Dick-hoff"))
+        val out = LogPrivacy.redact("Master, Veld-huis", listOf("Veld", "Veld-huis"))
         assertEquals("Master, (name)", out)
     }
 
@@ -57,12 +57,12 @@ class LogPrivacyTest {
     }
 
     @Test fun aHyphenatedNameAlsoHidesItsPartsAndPunctuationDoesNotHideIt() {
-        val spellings = LogPrivacy.names("Dick-hoff")
-        assertTrue("both parts and the whole: $spellings", spellings.containsAll(listOf("Dick-hoff", "Dick", "hoff")))
-        assertEquals("(name), welcome", LogPrivacy.redact("Dick, welcome", spellings))
-        assertEquals("(name) and (name)", LogPrivacy.redact("Dick-hoff and Dickhoff", LogPrivacy.names("Dick-hoff", "Dickhoff")))
+        val spellings = LogPrivacy.names("Veld-huis")
+        assertTrue("both parts and the whole: $spellings", spellings.containsAll(listOf("Veld-huis", "Veld", "huis")))
+        assertEquals("(name), welcome", LogPrivacy.redact("Veld, welcome", spellings))
+        assertEquals("(name) and (name)", LogPrivacy.redact("Veld-huis and Veldhuis", LogPrivacy.names("Veld-huis", "Veldhuis")))
         // A name in quotes or before a comma is still a whole word.
-        assertEquals("Master, (name).", LogPrivacy.redact("Master, Dick-hoff.", spellings))
+        assertEquals("Master, (name).", LogPrivacy.redact("Master, Veld-huis.", spellings))
     }
 
     @Test fun shortPartsOfANameAreNotSplitOut() {
@@ -79,22 +79,22 @@ class LogPrivacyTest {
     @Before fun setUp() {
         DriveLog.init(ctx)
         DriveLog.clear()
-        DriveLog.setPrivateNames("Dickhoff", "Dick-hoff")
+        DriveLog.setPrivateNames("Veldhuis", "Veld-huis")
     }
 
     @Test fun theTownTheWeatherIsForStaysOut() {
         val p = Prefs(ctx)
         p.weatherPlace = "Alphen aan den Rijn"
-        p.greetingName = "Dickhoff"   // (set later: it must not bring the town back)
-        DriveLog.log("GREETING: \"Welcome, Dickhoff. In Alphen aan den Rijn it is 6 degrees, aan de kust 8.\"")
+        p.greetingName = "Veldhuis"   // (set later: it must not bring the town back)
+        DriveLog.log("GREETING: \"Welcome, Veldhuis. In Alphen aan den Rijn it is 6 degrees, aan de kust 8.\"")
         val written = DriveLog.readAll()
         assertTrue(written, written.contains("Welcome, (name). In (name) it is 6 degrees, aan de kust 8."))
     }
 
     @Test fun theDriveLogItselfWritesTheRedactedLine() {
-        DriveLog.log("""GREETING: "Welcome back, Dick-hoff. Have a good drive." VIN: WP0ZZZ99ZTS392124""")
+        DriveLog.log("""GREETING: "Welcome back, Veld-huis. Have a good drive." VIN: WP0ZZZ99ZTS392124""")
         val written = DriveLog.readAll()
-        assertFalse("no name in the file: $written", written.contains("Dick", ignoreCase = true))
+        assertFalse("no name in the file: $written", written.contains("Veld", ignoreCase = true))
         assertFalse("no VIN in the file: $written", written.contains("WP0ZZZ99ZTS392124"))
         assertTrue(written, written.contains("Welcome back, (name). Have a good drive."))
         assertTrue(written, written.contains("VIN: (hidden)"))
