@@ -45,7 +45,7 @@ class RustRoads private constructor(private var engine: Long) : AutoCloseable {
         private fun line() = all { RoadAhead.Pt(float(), float()) }
         private fun outline() = FloatArray(2 * int()) { float() }
         private fun outlines() = all { outline() }
-        private fun road() = RoadAhead.Ring(line(), float(), int(), int(), yes())
+        private fun road() = RoadAhead.Ring(line(), float(), int(), int(), yes(), int(), yes(), yes(), int(), float())
         private fun slow() = RoadEvents.Slow(float(), int(), int())
 
         // (Kotlin works out arguments in the order they are written, named ones too.)
@@ -94,7 +94,7 @@ class RustRoads private constructor(private var engine: Long) : AutoCloseable {
         }
 
         private fun parts(r: RoadAhead.Result): List<Pair<String, Any?>> {
-            fun roads(l: List<RoadAhead.Ring>) = l.map { listOf(it.points, it.widthM, it.lanesTotal, it.lanesPerDirection, it.oneway) }
+            fun roads(l: List<RoadAhead.Ring>) = l.map { listOf(it.points, it.widthM, it.lanesTotal, it.lanesPerDirection, it.oneway, it.cls, it.link, it.roundabout, it.maxSpeedKmh, it.alongM) }
             fun slow(s: RoadEvents.Slow) = listOf(s.aheadM, s.kmh, s.kind)
             return listOf(
                 "road" to listOf(r.roadClass, r.link, r.roundabout, r.bridge, r.tunnel, r.oneway, r.maxSpeedKmh, r.streetName),

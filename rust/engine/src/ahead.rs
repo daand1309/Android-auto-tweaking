@@ -100,6 +100,9 @@ pub fn profile(w: &Way) -> Profile {
         (1, 1.75, 3.5),
     ];
     const LINK_WIDTH_M: f64 = 4.0;
+    // One lane of a road split by an island, kerb to kerb. Such a half often has the whole road's width.
+    const HALF_WIDTH_M: f64 = 4.7;
+    const LANE_FITS_DM: i32 = 25;
     let (each, lane, whole) = USUAL[usize::from(w.class.min(8))];
     let oneway = w.is_oneway();
     let slip = w.link && w.lanes == 0;
@@ -113,8 +116,11 @@ pub fn profile(w: &Way) -> Profile {
         2 * each
     };
     let lanes_one_way = if oneway { lanes } else { (lanes / 2).max(1) };
-    let width = if w.width_dm > 0 {
-        f64::from(w.width_dm) / 10.0
+    let half = oneway && lanes == 1 && (1..=5).contains(&w.class) && !w.link;
+    // Measured where the road had fewer lanes than here (three in 3.4 m).
+    let tight = lanes >= if oneway { 2 } else { 3 } && w.width_dm < lanes * LANE_FITS_DM;
+    let width = if w.width_dm > 0 && !tight {
+        (f64::from(w.width_dm) / 10.0).min(if half { HALF_WIDTH_M } else { f64::MAX })
     } else if slip {
         LINK_WIDTH_M
     } else if w.lanes == 0 && whole > 0.0 {
@@ -173,6 +179,12 @@ pub struct Road {
     pub lanes: i32,
     pub lanes_one_way: i32,
     pub oneway: bool,
+    pub class: u8,
+    pub link: bool,
+    pub roundabout: bool,
+    pub speed: i32,
+    /// How far along its way it starts: its dashes stay put from one picture to the next.
+    pub along: f32,
 }
 
 pub struct SideRoad {
@@ -444,6 +456,11 @@ fn rings(net: &Net, visited: &[usize], car: &Turn) -> Vec<Road> {
             lanes: 0,
             lanes_one_way: 0,
             oneway: false,
+            class: 6,
+            link: false,
+            roundabout: false,
+            speed: 0,
+            along: 0.0,
         })
         .filter(|r| r.points.iter().any(|p| p[0].hypot(p[1]) < RING_DRAW_M))
         .collect()
@@ -466,7 +483,8 @@ fn network(net: &Net, car: &Turn) -> Vec<Road> {
         if points >= MAX_NETWORK_PTS {
             break;
         }
-        let p = profile(&net.ways[w]);
+        let way = &net.ways[w];
+        let p = profile(way);
         let line = &net.lines[w];
         let inside = |v: usize| geo::len(line[v]).min(geo::len(line[v + 1])) <= NETWORK_M;
         for (from, to) in runs(line.len(), inside) {
@@ -476,7 +494,15 @@ fn network(net: &Net, car: &Turn) -> Vec<Road> {
                 width: p.width as f32,
                 lanes: p.lanes,
                 lanes_one_way: p.lanes_one_way,
-                oneway: net.ways[w].is_oneway(),
+                oneway: way.is_oneway(),
+                class: way.class,
+                link: way.link,
+                roundabout: way.roundabout,
+                speed: way.max_speed,
+                along: line[..=from]
+                    .windows(2)
+                    .map(|s| (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1]))
+                    .sum::<f64>() as f32,
             });
         }
     }

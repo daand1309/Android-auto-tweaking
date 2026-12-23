@@ -58,7 +58,10 @@ class LookPreview {
             dress(name, p)
             // "off": really parked, no demo, the car switched off.
             p.obdEnabled = true
-            val c = Robolectric.buildActivity(DriveModeActivity::class.java, Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, !name.startsWith("off"))).setup()
+            // "route": the drive in -Proute (made by tools/demo/plan_route.py).
+            DemoDrive.useRoute(if (name.startsWith("route")) com.daand.drivemusic.drive.DemoRoute.parse(File(System.getProperty("route")!!).readText()) else null)
+            val c = Robolectric.buildActivity(DriveModeActivity::class.java, Intent(ctx, DriveModeActivity::class.java).putExtra(DriveModeActivity.EXTRA_DEMO, !name.startsWith("off"))
+                .putExtra(DriveModeActivity.EXTRA_DEMO_LEIDEN, name.startsWith("leiden"))).setup()
             val a = c.get()
             val root = a.window.decorView
             while (root.width == 0) ShadowLooper.idleMainLooper(33, TimeUnit.MILLISECONDS)

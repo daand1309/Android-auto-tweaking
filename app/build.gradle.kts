@@ -84,7 +84,7 @@ android {
             test.systemProperty("bijrijder.library", buildRustForTests.get().outputs.files.singleFile.absolutePath)
             test.systemProperty("robolectric.offline", "true")
             test.systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
-            for (k in listOf("preview", "maps", "shots", "photo", "moment")) project.findProperty(k)?.let { test.systemProperty(k, it) }
+            for (k in listOf("preview", "maps", "shots", "photo", "moment", "route")) project.findProperty(k)?.let { test.systemProperty(k, it) }
             if (!project.hasProperty("preview")) test.exclude("**/LookPreview*")   // really draws: needs the runtime left out below
         }
     }

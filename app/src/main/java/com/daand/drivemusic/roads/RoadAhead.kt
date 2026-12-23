@@ -70,7 +70,7 @@ object RoadAhead {
     private const val RING_DRAW_M = 200.0
 
     /** A point in the car frame (metres). */
-    class Pt(val x: Float, val y: Float)
+    data class Pt(val x: Float, val y: Float)
 
     class SideRoad(
         val roadClass: Int,
@@ -240,7 +240,10 @@ object RoadAhead {
     /** A roundabout (one way of it: rings are often split), its centreline in the car frame and its width. */
     class Ring(val points: List<Pt>, val widthM: Float,
                /** Lanes across and per direction, and one-way (network pieces only; 0 = not known), as the route's [profile] has them. */
-               val lanesTotal: Int = 0, val lanesPerDirection: Int = 0, val oneway: Boolean = false)
+               val lanesTotal: Int = 0, val lanesPerDirection: Int = 0, val oneway: Boolean = false,
+               /** What kind of road it is, and how far along its way it starts (its dashes stay put from one picture to the next). */
+               val cls: Int = RoadWay.CLASS_RESIDENTIAL, val link: Boolean = false, val roundabout: Boolean = false,
+               val maxSpeedKmh: Int = 0, val alongM: Float = 0f)
 
     /** Lane/width figures for a road: from its tags where known, from [Defaults] where not. */
     class Profile(val lanesTotal: Int, val lanesPerDirection: Int, val laneWidthM: Double, val widthM: Double, val carOffsetM: Double)
@@ -266,6 +269,9 @@ object RoadAhead {
         private val laneWidth = doubleArrayOf(3.5, 3.5, 3.25, 3.0, 2.9, 2.5, 2.75, 2.25, 1.75)
         private val totalWidth = doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 5.0, 5.5, 4.5, 3.5)
         const val LINK_WIDTH_M = 4.0
+        /** One lane of a road split by an island, kerb to kerb (measured: 4.7 m halfway, 23 Dec 2026). */
+        const val HALF_WIDTH_M = 4.7
+        const val LANE_FITS_DM = 25
 
         fun lanesPerDirection(cls: Int) = lanesPerDir[cls.coerceIn(0, 8)]
         fun laneWidth(cls: Int) = laneWidth[cls.coerceIn(0, 8)]
@@ -283,8 +289,12 @@ object RoadAhead {
             else -> 2 * Defaults.lanesPerDirection(c)
         }
         val perDir = if (oneway) lanesTotal else max(1, lanesTotal / 2)
+        // Measured where the road had fewer lanes than here (three in 3.4 m).
+        val tight = lanesTotal >= (if (oneway) 2 else 3) && w.widthDm < lanesTotal * Defaults.LANE_FITS_DM
         val width = when {
-            w.widthDm > 0 -> w.widthDm / 10.0
+            // One half of a road that splits round an island often has the whole road's width: 7.2 m, where 4.7 is real.
+            w.widthDm > 0 && oneway && lanesTotal == 1 && c in 1..5 && !w.link -> min(w.widthDm / 10.0, Defaults.HALF_WIDTH_M)
+            w.widthDm > 0 && !tight -> w.widthDm / 10.0
             linkOneLane -> Defaults.LINK_WIDTH_M
             w.lanes > 0 -> w.lanes * Defaults.laneWidth(c)
             Defaults.totalWidth(c) > 0.0 -> if (oneway) Defaults.totalWidth(c) / 2 else Defaults.totalWidth(c)
@@ -537,17 +547,24 @@ object RoadAhead {
                 val xs = net.xs[wi]; val ys = net.ys[wi]
                 val prof = profile(net.ways[wi])
                 val width = prof.widthM.toFloat()
-                val oneway = net.ways[wi].isOneway
-                var run = ArrayList<Pt>()
-                for (v in 0 until xs.size - 1) {
-                    if (min(hypot(xs[v], ys[v]), hypot(xs[v + 1], ys[v + 1])) > NETWORK_M) {
-                        if (run.size >= 2) { network += Ring(run, width, prof.lanesTotal, prof.lanesPerDirection, oneway); points += run.size }
-                        run = ArrayList(); continue
+                val way = net.ways[wi]
+                var run = ArrayList<Pt>(); var from = 0f; var along = 0.0
+                fun done() {
+                    if (run.size >= 2) {
+                        network += Ring(run, width, prof.lanesTotal, prof.lanesPerDirection, way.isOneway, way.cls, way.link, way.roundabout, way.maxSpeedKmh, from)
+                        points += run.size
                     }
-                    if (run.isEmpty()) run += car(xs[v], ys[v])
-                    run += car(xs[v + 1], ys[v + 1])
+                    run = ArrayList()
                 }
-                if (run.size >= 2) { network += Ring(run, width, prof.lanesTotal, prof.lanesPerDirection, oneway); points += run.size }
+                for (v in 0 until xs.size - 1) {
+                    if (min(hypot(xs[v], ys[v]), hypot(xs[v + 1], ys[v + 1])) > NETWORK_M) done()
+                    else {
+                        if (run.isEmpty()) { run += car(xs[v], ys[v]); from = along.toFloat() }
+                        run += car(xs[v + 1], ys[v + 1])
+                    }
+                    along += hypot(xs[v + 1] - xs[v], ys[v + 1] - ys[v])
+                }
+                done()
             }
         }
 

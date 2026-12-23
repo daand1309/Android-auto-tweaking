@@ -49,6 +49,11 @@ impl Out {
         self.int(r.lanes);
         self.int(r.lanes_one_way);
         self.yes(r.oneway);
+        self.int(r.class.into());
+        self.yes(r.link);
+        self.yes(r.roundabout);
+        self.int(r.speed);
+        self.float(r.along);
     }
     fn slow(&mut self, s: &Slow) {
         self.float(s.ahead);

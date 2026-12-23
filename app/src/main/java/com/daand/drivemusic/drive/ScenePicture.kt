@@ -38,7 +38,7 @@ enum class Ink(private val tint: Tint, val reachM: Float = 1f, private val alpha
 /**
  * One map picture as the Rust scene takes it (rust/render/src/picture.rs): one record after the other, in drawing order,
  * each 8 numbers (colour, left edge, right edge, dash, gap, kind, metres along at its first point, points) and then its
- * points, in metres in the picture's own frame. The rules for lanes are [MapRoad.networkArt]'s.
+ * points, in metres in the picture's own frame. What is painted on a road: [RoadPaint].
  */
 object ScenePicture {
     /** Added to a colour: the dashes stay where they are on the road from one picture to the next. */
@@ -58,7 +58,7 @@ object ScenePicture {
         for (b in r.marks.bus) out.lane(Ink.BUS, b)
         for (c in r.marks.cycle) out.lane(Ink.CYCLE, c)
         for (c in r.marks.cycleShared) out.lane(Ink.CYCLE_SHARED, c)
-        route(r, jam, out)
+        queue(r, jam, out)
         for (m in r.marks.white) out.area(Ink.PAINT, m)
         for (s in MapRoad.signals(r, MapRoad.Pose.NONE, 0f)) out.area(Ink.STOP_LINE, s.stopLine)
         for (b in r.buildings) out.add(Ink.WALL, b.heightM, 0f, b.pts, kind = HOUSE)
@@ -66,40 +66,55 @@ object ScenePicture {
         return out.done()
     }
 
-    /** All roads' tarmac, ours last, over the lines of the others. */
+    /**
+     * Every road round the car, ours among them: each piece with its own width and lines, so a road that splits round an
+     * island is two halves there and one road again behind it. What goes round a whole crossing goes under the next layer
+     * of tarmac: that leaves it only along the outside of all roads together, never across a side road's mouth.
+     */
     private fun roads(r: RoadAhead.Result, out: Records) {
-        class Way(val line: FloatArray, val half: Float, val lanes: Int, val mine: Int, val oneway: Boolean)
-        val ways = r.network.filter { it.points.size >= 2 }.map { w ->
-            Way(FloatArray(w.points.size * 2) { i -> w.points[i / 2].let { p -> if (i % 2 == 0) p.x else p.y } },
-                (w.widthM / 2).coerceIn(2f, 8f), w.lanesTotal, if (w.oneway) w.lanesTotal else w.lanesPerDirection.coerceIn(1, maxOf(1, w.lanesTotal - 1)), w.oneway)
-        }
-        val route = MapRoad.laneLine(r).takeIf { it.size >= 4 }
-        val lay = MapRoad.layout(r)
-        // First a little wider in the edge colour, then the tarmac: an outline only round the outside of all roads together.
-        if (route != null) out.add(Ink.EDGE, lay.leftEdge + MapRoad.AROUND_EDGE_M, lay.rightEdge - MapRoad.AROUND_EDGE_M, route)
-        for (w in ways) out.add(Ink.EDGE, w.half + MapRoad.AROUND_EDGE_M, -w.half - MapRoad.AROUND_EDGE_M, w.line, kind = ROUND_ENDS)
-        for (w in ways) out.add(Ink.ROAD, w.half, -w.half, w.line, kind = ROUND_ENDS)
+        val ways = r.network.filter { it.points.size >= 2 }.map { w -> w to RoadPaint.of(w.cls, w.link, w.roundabout, w.oneway, w.lanesTotal, w.lanesPerDirection, w.widthM, w.maxSpeedKmh) }
+        if (ways.isEmpty()) return alone(r, out)
+        val lines = ways.map { (w, _) -> FloatArray(w.points.size * 2) { i -> w.points[i / 2].let { p -> if (i % 2 == 0) p.x else p.y } } }
+        fun each(draw: (RoadPaint, FloatArray, Float) -> Unit) { for ((i, w) in ways.withIndex()) draw(w.second, lines[i], w.first.alongM) }
+        each { p, l, _ -> if (p.kerb) out.add(Ink.EDGE, p.left + MapRoad.AROUND_EDGE_M, p.right - MapRoad.AROUND_EDGE_M, l, kind = ROUND_ENDS) }
+        each { p, l, _ -> out.add(Ink.ROAD, p.left, p.right, l, kind = ROUND_ENDS) }
         for (s in r.marks.shoulder) out.lane(Ink.ROAD, s)
-        for (w in ways) for (i in 1 until w.lanes) {
-            val at = -w.half + i * 2 * w.half / w.lanes
-            out.line(Ink.FAINT_LINE.ordinal, at, w.line, dashed = i != w.mine || w.oneway || w.lanes <= 2, along = 0f)
+        each { p, l, along -> p.edge?.let { e -> out.put(Ink.LINE.ordinal, e.left, e.right, l, e.dash, e.gap, along = along) } }
+        each { p, l, _ -> out.add(Ink.ROAD, p.inner(p.left, p.edge?.left), p.inner(p.right, p.edge?.right), l, kind = ROUND_ENDS) }
+        // Lines between lanes stop where their road ends on a crossing.
+        val at = HashMap<RoadAhead.Pt, ArrayList<Int>>()
+        for ((i, w) in ways.withIndex()) for ((k, p) in w.first.points.withIndex()) at.getOrPut(p) { ArrayList(2) }.let { it += i; if (k in 1 until w.first.points.size - 1) it += i }
+        fun short(i: Int, end: RoadAhead.Pt) = at.getValue(end).let { arms -> if (arms.size < 3) 0f else arms.filter { it != i }.maxOfOrNull { ways[it].first.widthM / 2 } ?: 0f }
+        for ((i, w) in ways.withIndex()) {
+            if (w.second.lines.isEmpty()) continue
+            val from = short(i, w.first.points.first())
+            val l = cut(lines[i], from, length(lines[i]) - short(i, w.first.points.last())) ?: continue
+            for (s in w.second.lines) out.put((if (s.green) Ink.GREEN else Ink.LINE).ordinal, s.at + s.width / 2, s.at - s.width / 2, l, s.dash, s.gap, along = w.first.alongM + from)
         }
-        if (route != null) out.add(Ink.ROAD, lay.leftEdge, lay.rightEdge, route)
     }
 
-    /** What is on our own road: the queue ahead and the lane lines. */
-    private fun route(r: RoadAhead.Result, jam: JamAhead?, out: Records) {
+    private fun length(line: FloatArray) = (2 until line.size step 2).sumOf { kotlin.math.hypot(line[it] - line[it - 2], line[it + 1] - line[it - 1]).toDouble() }.toFloat()
+
+    /** Only the road we are on is known. */
+    private fun alone(r: RoadAhead.Result, out: Records) {
         val route = MapRoad.laneLine(r).takeIf { it.size >= 4 } ?: return
         val lay = MapRoad.layout(r)
-        if (jam != null && !jam.fromM.isNaN()) {
-            val ahead = MapRoad.aheadLine(r, MapRoad.Pose.NONE)
-            cut(FloatArray(ahead.size * 2) { i -> ahead[i / 2].let { if (i % 2 == 0) it.x else it.y } }, maxOf(jam.fromM, 0f), jam.toM)
-                ?.let { out.add(if (jam.kind == Jam.SLOW) Ink.JAM_SLOW else Ink.JAM, lay.mineLeft, lay.rightEdge, it) }
-        }
+        out.add(Ink.EDGE, lay.leftEdge + MapRoad.AROUND_EDGE_M, lay.rightEdge - MapRoad.AROUND_EDGE_M, route)
+        for (s in r.marks.shoulder) out.lane(Ink.ROAD, s)
+        out.add(Ink.ROAD, lay.leftEdge, lay.rightEdge, route)
         // Counted from the car.
         var behind = 0f
         for (i in 1..minOf(r.carIndex, route.size / 2 - 1)) behind += kotlin.math.hypot(route[2 * i] - route[2 * i - 2], route[2 * i + 1] - route[2 * i - 1])
         for (l in lay.lines) out.line(Ink.LINE.ordinal + MOVES, l.offset, route, l.dashed, -behind)
+    }
+
+    /** The queue ahead, over our own half of the road. */
+    private fun queue(r: RoadAhead.Result, jam: JamAhead?, out: Records) {
+        if (jam == null || jam.fromM.isNaN()) return
+        val lay = MapRoad.layout(r)
+        val ahead = MapRoad.aheadLine(r, MapRoad.Pose.NONE)
+        cut(FloatArray(ahead.size * 2) { i -> ahead[i / 2].let { if (i % 2 == 0) it.x else it.y } }, maxOf(jam.fromM, 0f), jam.toM)
+            ?.let { out.add(if (jam.kind == Jam.SLOW) Ink.JAM_SLOW else Ink.JAM, lay.mineLeft, lay.rightEdge, it) }
     }
 
     /** The piece of [line] from [from] to [to] metres along it, or null. */

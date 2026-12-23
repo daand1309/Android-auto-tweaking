@@ -18,17 +18,41 @@ class ScenePictureTest {
         return out
     }
 
-    @Test fun theRouteLiesOverTheOtherRoadsWithItsLinesOnTop() {
-        val other = RoadAhead.Ring(listOf(RoadAhead.Pt(-40f, -20f), RoadAhead.Pt(40f, -20f)), 6f, 2, 1, false)
-        val r = RoadAhead.Result((0..20).map { RoadAhead.Pt(1.75f, 50f - it * 10f) }, 5, 3, false, false, false, false, false,
-            2, 1, 3.5f, 7f, 1.75f, 80, 0.0, emptyList(), network = listOf(other))
-        val s = read(ScenePicture.of(r))
-        val colours = s.map { it.h[0].toInt() }
-        assertEquals("the outlines of ours and the other; the other's tarmac and faint line; our tarmac and middle line",
-            listOf(Ink.EDGE.ordinal, Ink.EDGE.ordinal, Ink.ROAD.ordinal, Ink.FAINT_LINE.ordinal, Ink.ROAD.ordinal, Ink.LINE.ordinal + 64), colours)
+    private fun road(network: List<RoadAhead.Ring>) = RoadAhead.Result((0..20).map { RoadAhead.Pt(1.75f, 50f - it * 10f) }, 5, 3, false, false, false, false, false,
+        2, 1, 3.5f, 7f, 1.75f, 80, 0.0, emptyList(), network = network)
+    private fun piece(fromY: Float, toY: Float, x: Float, width: Float, oneway: Boolean, limit: Int = 50) =
+        RoadAhead.Ring(listOf(RoadAhead.Pt(x, fromY), RoadAhead.Pt(x, toY)), width, if (oneway) 1 else 2, 1, oneway, cls = 4, maxSpeedKmh = limit, alongM = 7f)
+
+    /** Owner, 23 Dec 2026: a road that splits round an island before a roundabout was drawn as two roads of two lanes each. */
+    @Test fun whereARoadSplitsEachHalfIsDrawnAsWhatItIs() {
+        val s = read(ScenePicture.of(road(listOf(piece(50f, -40f, 1.75f, 7f, false), piece(-40f, -90f, 0f, 4.5f, true), piece(-90f, -40f, 6f, 4.5f, true)))))
+        val lines = s.filter { it.h[0].toInt() == Ink.LINE.ordinal }
+        assertEquals("one middle line, only on the undivided part", listOf(listOf(50f, -40f)), lines.map { listOf(it.pts[1], it.pts[3]) })
+        assertEquals("its dashes counted along its way", 7f, lines[0].h[6], 0f)
+        assertTrue("no road of our own over them all", s.filter { it.h[0].toInt() == Ink.ROAD.ordinal }.all { it.h[7] == 2f })
+        val half = s.filter { it.h[0].toInt() == Ink.ROAD.ordinal && it.pts[0] == 0f }
+        assertTrue(half.isNotEmpty() && half.all { it.h[1] == 2.25f && it.h[2] == -2.25f })
+    }
+
+    @Test fun theMiddleLineStopsWhereItsRoadEndsOnAnother() {
+        val through = RoadAhead.Ring(listOf(RoadAhead.Pt(-30f, 0f), RoadAhead.Pt(0f, 0f), RoadAhead.Pt(30f, 0f)), 8f, 2, 1, false, cls = 4, maxSpeedKmh = 50)
+        val s = read(ScenePicture.of(road(listOf(through, piece(40f, 0f, 0f, 7f, false))))).filter { it.h[0].toInt() == Ink.LINE.ordinal }
+        assertEquals("ours to the other's edge, the other's right through", listOf(listOf(-30f, 0f, 0f, 0f, 30f, 0f), listOf(0f, 40f, 0f, 4f)), s.map { it.pts.toList() })
+    }
+
+    @Test fun aCountryRoadsEdgeLinesDoNotCrossASideRoad() {
+        val order = read(ScenePicture.of(road(listOf(piece(50f, -90f, 1.75f, 7f, false, limit = 80), piece(-20f, -21f, 30f, 5f, false))))).map { Ink.entries[it.h[0].toInt()] }
+        val edge = order.indexOf(Ink.LINE)
+        assertEquals("tarmac again over the edge lines, the side road's too", listOf(Ink.ROAD, Ink.ROAD), order.subList(edge + 1, edge + 3))
+        assertEquals("then the double middle line", listOf(Ink.LINE, Ink.LINE), order.drop(edge + 3))
+    }
+
+    @Test fun ourOwnRoadAloneWhenNoOtherIsKnown() {
+        val s = read(ScenePicture.of(road(emptyList())))
+        assertEquals("its outline, tarmac and middle line", listOf(Ink.EDGE.ordinal, Ink.ROAD.ordinal, Ink.LINE.ordinal + 64), s.map { it.h[0].toInt() })
         // In the car's own lane, 1.75 m of road to the right of the car and 5.25 m to the left.
-        assertEquals(5.25f, s[4].h[1], 1e-3f); assertEquals(-1.75f, s[4].h[2], 1e-3f)
-        assertTrue(s[4].pts.filterIndexed { i, _ -> i % 2 == 0 }.all { Math.abs(it) < 1e-3f })
+        assertEquals(5.25f, s[1].h[1], 1e-3f); assertEquals(-1.75f, s[1].h[2], 1e-3f)
+        assertTrue(s[1].pts.filterIndexed { i, _ -> i % 2 == 0 }.all { Math.abs(it) < 1e-3f })
         val middle = s.last().h
         assertEquals(1.75f, (middle[1] + middle[2]) / 2, 1e-3f)
         assertTrue("dashed", middle[3] > 0f)
@@ -42,9 +66,9 @@ class ScenePictureTest {
             land = com.daand.drivemusic.roads.LandAround(listOf(square), emptyList(), emptyList()),
             marks = com.daand.drivemusic.roads.MarksAround(white = listOf(square), sidewalk = listOf(square)))
         val s = read(ScenePicture.of(r, com.daand.drivemusic.traffic.JamAhead(20f, 30, 60, com.daand.drivemusic.traffic.Jam.SLOW, 20f, 50f)))
-        assertEquals(listOf(Ink.WATER, Ink.WATER_EDGE, Ink.WALK, Ink.EDGE, Ink.ROAD, Ink.JAM_SLOW), s.take(6).map { Ink.entries[it.h[0].toInt()] })
+        assertEquals(listOf(Ink.WATER, Ink.WATER_EDGE, Ink.WALK, Ink.EDGE, Ink.ROAD), s.take(5).map { Ink.entries[it.h[0].toInt()] })
         assertEquals("the water's edge goes all the way round", 5, s[1].h[7].toInt())
-        val jam = s[5].pts
+        val jam = s.single { it.h[0].toInt() == Ink.JAM_SLOW.ordinal }.pts
         assertEquals("the queue from 20 to 50 m ahead", listOf(-20f, -50f), listOf(jam[1], jam.last()))
         val (paint, house, trees) = s.takeLast(3)
         assertEquals(Ink.PAINT.ordinal, paint.h[0].toInt())
