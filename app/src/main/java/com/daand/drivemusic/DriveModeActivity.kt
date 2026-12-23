@@ -100,7 +100,7 @@ class DriveModeActivity : Activity() {
     override fun onDestroy() {
         if (open?.get() === this) open = null
         stopFrameWatch()
-        if (demo && !isChangingConfigurations) stopDemo()
+        if (demo) { if (!isChangingConfigurations) stopDemo() } else carTab.logScene()
         UpdatePrompt.removeListener(promptChanged)
         radio.onDestroy()
         handler.removeCallbacksAndMessages(null)   // nothing scheduled may run on a closed screen
@@ -109,7 +109,7 @@ class DriveModeActivity : Activity() {
 
     private fun stopDemo() {
         if (!com.daand.drivemusic.drive.DemoDrive.active) return
-        carTab.fps?.let { DriveLog.log("DEMO: fps - ${it.summary()}") }
+        if (carTab.rustFps != null) carTab.logScene() else carTab.car3d?.fps?.let { DriveLog.log("DEMO: fps - ${it.summary()}") }
         com.daand.drivemusic.drive.DemoDrive.stop(); DriveLog.log("DEMO: ended")
     }
 
@@ -269,6 +269,8 @@ class DriveModeActivity : Activity() {
     val lastRoad get() = carTab.lastRoad
     /** How smoothly Rust draws the scene; null when it does not. */
     @androidx.annotation.VisibleForTesting internal fun rustFpsForTest() = carTab.rustFps
+    @androidx.annotation.VisibleForTesting internal fun failRustForTest() = carTab.rustFailed("a test")
+    @androidx.annotation.VisibleForTesting internal fun rustDrawsForTest() = carTab.car3d?.rustScene == true
     @androidx.annotation.VisibleForTesting internal fun pagerForTest() = pager
     @androidx.annotation.VisibleForTesting internal fun showMoreForTest() = music.showMore()
     @androidx.annotation.VisibleForTesting internal fun closeSheetForTest() = go.closeSheet()
@@ -328,6 +330,7 @@ class DriveModeActivity : Activity() {
             frameMs.copyOf(frameN).also { frameN = 0 }
         }
         val parts = carTab.car3d?.takePerf()
+        val heat = carTab.phoneHeat()
         if (times.size < 30) return
         times.sort()
         fun pct(p: Int) = times[((times.size - 1) * p / 100)] / 10f
@@ -340,8 +343,8 @@ class DriveModeActivity : Activity() {
                 p[0] / 1e6 / n, p[1] / 1e6 / n, p[2] / 1e6 / n)
         } ?: ""
         val rt = String.format(java.util.Locale.ROOT, "; render thread %.1f ms, GPU %.1f ms per frame", issue / 1e6 / times.size, gpu / 1e6 / times.size)
-        DriveLog.log(String.format(java.util.Locale.ROOT, "PERF: Drive Mode %d frames in the last minute at %d Hz - p50 %.1f ms, p90 %.1f ms, p99 %.1f ms, %d%% slow%s%s",
-            times.size, hz, pct(50), pct(90), pct(99), slow, draw, rt))
+        DriveLog.log(String.format(java.util.Locale.ROOT, "PERF: Drive Mode %d frames in the last minute at %d Hz - p50 %.1f ms, p90 %.1f ms, p99 %.1f ms, %d%% slow%s%s%s",
+            times.size, hz, pct(50), pct(90), pct(99), slow, draw, rt, heat))
     }
 
     /** Back (gesture or button) closes an open panel first, Drive Mode only after that. */

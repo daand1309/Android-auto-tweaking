@@ -188,12 +188,15 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
 - See the scene without a phone: `LookPreview` with `-Pmoment` writes `<name>.moment` + `<name>.car.png`, then
   `cargo run --release --example shot -- <moment> <car.png> out.png` draws it with Rust (needs Mesa's EGL:
   `apt-get install libegl1 libgles2 libegl-mesa0`). A name starting with "rain" has the wipers on.
-- Trial: `Prefs.rustScene` (off) -> in the demo `drive/RustSceneView` draws the whole world and the car on its own thread under
+- **The normal scene since 23 Dec 2026** (phone: 60 fps let go, new picture in 4 ms, GPU 6.8 ms): `Prefs.rustScene` (on; `rust_scene_3`) -> `drive/RustSceneView` draws the whole world and the car on its own thread under
   `DriveCar3DView`, which still takes the fingers and draws what belongs to the screen (chips, callouts, ink, bird's-eye, easter eggs).
   Kotlin's side: `ScenePicture` (a map picture as records; `Ink` = the colours in Rust's order), `SceneBoards` (signs, lights, names as
   drawings from `SceneArt`, which both scenes use), `CarMarks` (bay, road without a map, guides, chevrons), `LampsLayer.numbers` (what the
   car does, `lamps.rs` reads it in the same order). Only in Rust: shadows, lit windows, stars, lamplight that colours the road, a wet road
-  that mirrors the sky. "DEMO: fps" then says "on its own thread". Gate: 55 fps held and let go on the owner's phone.
+  that mirrors the sky. "DEMO: fps" / "PERF: fps" (a real drive, at its end) then says "on its own thread".
+  The old drawing stays as the way back: until Rust's first whole frame, when Rust fails (`CarTab.rustFailed`), at severe heat (checked with the minute's PERF line, which
+  also logs the battery's temperature), without OpenGL ES 3 and right after a crash (`rustCan`). It rests while nothing on it changes (`Now.differs`) and behind Go and Radio.
+  `RustSceneTest` (emulator) covers those; the cost tables of `RoadBench` pin the old drawing.
 - **Road engine in Rust** (stage 4, 22 Dec 2026): `rust/engine` = the port of `roads/` (`pack`, `matcher`, `net`, `ahead`, `marks`, `lanes`, `memory`,
   `events`, `tracker`; `wire.rs` writes the picture as bytes, `roads/RustRoads.kt` reads them back in the same order). `RoadsCompared` runs it beside
   Kotlin's on every fix; Kotlin's picture is still the one drawn. A change to a rule in `roads/` goes into both until Kotlin's is gone: `RustRoadsTest`

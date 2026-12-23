@@ -24,8 +24,6 @@ class DriveModePage(host: PageHost) : SettingsPage(host) {
         }
         text(if (prefs.greetingDutch) "Een nagemaakte ASX rijdt een rondje van 4,7 km door Noordwijk (zes rotondes, ongeveer 8 minuten) of 12 km door Leiden-Noord en Oegstgeest (drukke kruispunten en een stuk A44, ongeveer 17 minuten): Drive Mode laat zien wat het tijdens het rijden doet. Niets ervan wordt bewaard of geleerd."
              else "A mock ASX drives a 4.7 km loop through Noordwijk (six roundabouts, about 8 minutes) or 12 km through the north of Leiden and Oegstgeest (busy junctions and a stretch of A44, about 17 minutes): Drive Mode shows what it does on a drive. Nothing from it is kept or learned.")
-        if (RustEngine.version != null)
-            switch(if (prefs.greetingDutch) "Demorit met de nieuwe Rust-motor (proef)" else "Draw the demo with the new Rust engine (trial)", prefs.rustScene) { prefs.rustScene = it }
 
         header("When it opens")
         switch("Open automatically when the car connects", prefs.autoOpenDriveMode) { prefs.autoOpenDriveMode = it; host.refresh() }
@@ -179,6 +177,11 @@ class DriveModePage(host: PageHost) : SettingsPage(host) {
             if (dutch) "Download de gebouwenkaart" else "Download the buildings map", dutch)
         text(if (dutch) "Gebouwen uit OpenStreetMap, met hun hoogte waar die bekend is. De kaart is groter dan de wegenkaart: download hem via wifi."
              else "Buildings from OpenStreetMap, with their height where it is known. The map is bigger than the road map: download it on Wi-Fi.")
+        if (RustEngine.version != null) {
+            switch(if (dutch) "Nieuwe tekenmotor" else "New drawing engine", prefs.rustScene) { prefs.rustScene = it }
+            text(if (dutch) "Tekent de wereld in Drive Mode, met schaduwen, verlichte ramen en sterren. Uit = zoals het was, mocht er iets niet kloppen of de telefoon warm worden. Telt vanaf de volgende keer dat Drive Mode opent."
+                 else "Draws the world in Drive Mode, with shadows, lit windows and stars. Off = as it was, should something look wrong or the phone get warm. Counts from the next time Drive Mode opens.")
+        }
     }
 
     /**

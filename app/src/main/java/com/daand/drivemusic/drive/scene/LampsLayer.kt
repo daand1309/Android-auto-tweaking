@@ -79,6 +79,8 @@ class LampsLayer(v: DriveCar3DView) : SceneLayer(v) {
             (glow shr 16 and 255) / 255f, (glow shr 8 and 255) / 255f, (glow and 255) / 255f, on(glow != 0), v.wet)
     }
 
+    companion object { /** Where in [numbers] the engine's trembling is. */ const val TREMBLES = 11 }
+
     /** Draws them on the car's picture; true while something is still easing. */
     fun draw(canvas: Canvas, dst: RectF, pos: Float): Boolean {
         var settling = ease()

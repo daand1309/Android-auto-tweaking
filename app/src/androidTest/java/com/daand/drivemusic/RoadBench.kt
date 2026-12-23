@@ -97,8 +97,9 @@ class RoadBench {
         out.appendLine("Bijrijder road bench - demo drive through Noordwijk (${android.os.Build.MODEL}, API ${android.os.Build.VERSION.SDK_INT})")
         val p = Prefs(ctx)
         val before = listOf(p.realRoad, p.buildings3d, p.trafficLights, p.parking, p.roadMarkings, p.cyclePaths, p.roadSigns, p.landAreas, p.trees, p.sidewalks, p.places)
+        val scene = p.rustScene
         try {
-            p.autoOpenDriveMode = false
+            p.autoOpenDriveMode = false; p.rustScene = false   // the cost table leaves out layers of the old drawing
             p.realRoad = true; p.buildings3d = true; p.trafficLights = true; p.parking = true; p.roadMarkings = true
             p.cyclePaths = true; p.roadSigns = true; p.landAreas = true; p.trees = true; p.sidewalks = true; p.places = true
             fetchAll(out)
@@ -172,7 +173,7 @@ class RoadBench {
             SystemClock.sleep(1_500)
             assertTrue("the demo's road comes from the map (at $onMap of ${stations.size})", onMap >= stations.size / 2)
         } finally {
-            p.realRoad = before[0]; p.buildings3d = before[1]; p.trafficLights = before[2]; p.parking = before[3]; p.roadMarkings = before[4]; p.cyclePaths = before[5]; p.roadSigns = before[6]; p.landAreas = before[7]; p.trees = before[8]; p.sidewalks = before[9]; p.places = before[10]
+            p.realRoad = before[0]; p.buildings3d = before[1]; p.trafficLights = before[2]; p.parking = before[3]; p.roadMarkings = before[4]; p.cyclePaths = before[5]; p.roadSigns = before[6]; p.landAreas = before[7]; p.trees = before[8]; p.sidewalks = before[9]; p.places = before[10]; p.rustScene = scene
             val text = out.toString()
             println("----- road bench -----\n$text")
             runCatching {
@@ -233,8 +234,9 @@ class RoadBench {
         assertNotNull("the Leiden route reads", route)
         val p = Prefs(ctx)
         val before = listOf(p.realRoad, p.buildings3d, p.trafficLights, p.parking, p.roadMarkings, p.cyclePaths, p.roadSigns, p.landAreas, p.trees, p.sidewalks, p.places)
+        val scene = p.rustScene
         try {
-            p.autoOpenDriveMode = false
+            p.autoOpenDriveMode = false; p.rustScene = false   // the cost table leaves out layers of the old drawing
             p.realRoad = true; p.buildings3d = true; p.trafficLights = true; p.parking = true; p.roadMarkings = true
             p.cyclePaths = true; p.roadSigns = true; p.landAreas = true; p.trees = true; p.sidewalks = true; p.places = true
             fetchAll(out)
@@ -274,7 +276,7 @@ class RoadBench {
             assertTrue("Leiden's road comes from the map (at $onMap of $n)", onMap >= n / 2)
         } finally {
             DemoDrive.useRoute(null)
-            p.realRoad = before[0]; p.buildings3d = before[1]; p.trafficLights = before[2]; p.parking = before[3]; p.roadMarkings = before[4]; p.cyclePaths = before[5]; p.roadSigns = before[6]; p.landAreas = before[7]; p.trees = before[8]; p.sidewalks = before[9]; p.places = before[10]
+            p.realRoad = before[0]; p.buildings3d = before[1]; p.trafficLights = before[2]; p.parking = before[3]; p.roadMarkings = before[4]; p.cyclePaths = before[5]; p.roadSigns = before[6]; p.landAreas = before[7]; p.trees = before[8]; p.sidewalks = before[9]; p.places = before[10]; p.rustScene = scene
             val text = out.toString()
             println("----- Leiden bench -----\n$text")
             runCatching {
@@ -285,7 +287,7 @@ class RoadBench {
         }
     }
 
-    /** The trial (stage 2 of the rework): the demo drawn by Rust. It keeps drawing, and doesn't fall back to the old scene. */
+    /** The demo drawn by Rust. It keeps drawing, and doesn't fall back to the old scene. */
     @Test fun theDemoDrawnByRust() = drawnByRust(false, stations.filter { it.name.take(2) in setOf("01", "04", "08") })
 
     /** The extra route (owner, 22 Dec 2026) round Leiden: many lanes, 100 km/h on the A44, a five-lane junction. */
@@ -294,7 +296,7 @@ class RoadBench {
     private fun drawnByRust(leiden: Boolean, moments: List<Station>) {
         shell("mkdir -p /data/local/tmp/screens"); shell("settings put secure immersive_mode_confirmations confirmed")
         val p = Prefs(ctx)
-        val before = p.realRoad
+        val before = p.realRoad; val scene = p.rustScene
         try {
             p.autoOpenDriveMode = false; p.realRoad = true; p.rustScene = true
             fetchAll(StringBuilder())
@@ -314,7 +316,7 @@ class RoadBench {
             }
             instr.runOnMainSync { dm!!.finish() }
             SystemClock.sleep(1_500)
-        } finally { p.realRoad = before; p.rustScene = false }
+        } finally { p.realRoad = before; p.rustScene = scene }
     }
 
     /** How far (m) the drawn road's middle line passes from the car: near 0 when the road is under it. */

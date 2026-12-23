@@ -15,6 +15,7 @@ import com.daand.drivemusic.DriveCar
 import com.daand.drivemusic.DriveCar3DView
 import com.daand.drivemusic.RustEngine
 import com.daand.drivemusic.Style
+import com.daand.drivemusic.drive.scene.LampsLayer
 import com.daand.drivemusic.drive.scene.SceneBoards
 import com.daand.drivemusic.roads.RoadAhead
 import com.daand.drivemusic.traffic.JamAhead
@@ -26,8 +27,9 @@ import javax.microedition.khronos.egl.EGLDisplay
 import javax.microedition.khronos.opengles.GL10
 
 /**
- * Drive Mode's world and car drawn by Rust (rust/render) on a thread of its own, for now in the demo only. The main thread only says where the car is ([Now], when it gets to it); the drawing carries on at the screen's
- * pace in between. [car] lies over it, invisible: fingers and the camera's turns still go through it.
+ * Drive Mode's world and car drawn by Rust (rust/render) on a thread of its own. The main thread only says where the car is ([Now], when it gets to it); the drawing carries on at the screen's
+ * pace in between, and rests while nothing on it changes. [car] lies over it: fingers and the camera's turns still go through it. It draws the scene itself until the first
+ * whole frame of this one is there, and again when this one fails.
  */
 @SuppressLint("ViewConstructor")
 internal class RustSceneView(context: Context, private val car: DriveCar3DView, private val road: () -> Placed?,
@@ -35,7 +37,17 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
     /** A map picture and how it lies under the car now. */
     class Placed(val picture: RoadAhead.Result, val pose: MapRoad.Pose, val speedMs: Float, val jam: JamAhead? = null)
     private class Now(val placed: Placed?, val at: Double, val turn: Float, val place: RectF, val held: Boolean, val shown: Float, val light: Daylight,
-                      val doing: FloatArray, val marks: CarMarks, val doors: Map<String, Float>)
+                      val doing: FloatArray, val marks: CarMarks, val doors: Map<String, Float>) {
+        /** Would a frame of this look other than one of [o]? (A centimetre of road is not worth one.) */
+        fun differs(o: Now): Boolean {
+            val a = placed; val b = o.placed
+            return turn != o.turn || place != o.place || held != o.held || shown != o.shown || light !== o.light || doors != o.doors || !doing.contentEquals(o.doing) ||
+                !marks.data.contentEquals(o.marks.data) || !marks.colours.contentEquals(o.marks.colours) || a?.picture !== b?.picture ||
+                a != null && b != null && (Math.abs(a.pose.ox - b.pose.ox) + Math.abs(a.pose.oy - b.pose.oy) > 0.01f || Math.abs(a.pose.turn - b.pose.turn) > 0.001f)
+        }
+        /** The road goes by, or the engine trembles: every frame is another one, whether or not the main thread has news. */
+        val flows get() = (placed?.speedMs ?: 0f) > 0.5f || doing[LampsLayer.TREMBLES] != 0f
+    }
     /** [of] made ready by Rust ([RustEngine.pictureNew]): whoever takes it out of [ready] hands it on or frees it. */
     private class Ready(val of: RoadAhead.Result, val id: Long)
 
@@ -43,16 +55,37 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
     val fps = FpsMeter("its own thread")
     @Volatile private var now: Now? = null
     private var feeding = false
+    private var resumed = false
+    private var seen = false
+    /** What the last frame asked for was of, and until when (s) to go on drawing: Rust's own eases take a moment longer. */
+    private var asked = null as Now?
+    private var until = 0.0
+    /** A whole frame is on the screen: the car, and the map if there is one. */
+    @Volatile private var whole = false
     private val feed = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             if (!feeding) return
             val p = road()
             if (p != null && p.picture !== wanted) prepare(p)
             car.sceneStep()
-            now = Now(p, seconds(), car.position, RectF().also(car::scenePlace), car.held, car.worldShown, car.light, car.lamps.numbers(map = p != null), CarMarks(car), car.doorsLayer.shown())
+            val n = Now(p, seconds(), car.position, RectF().also(car::scenePlace), car.held, car.worldShown, car.light, car.lamps.numbers(map = p != null), CarMarks(car), car.doorsLayer.shown())
+            now = n
+            if (asked?.let(n::differs) != false || decoded.isNotEmpty() || boards.changes.isNotEmpty()) { asked = n; until = n.at + EASE_S }
+            val mode = if (n.flows) RENDERMODE_CONTINUOUSLY else RENDERMODE_WHEN_DIRTY
+            if (renderMode != mode) renderMode = mode
+            if (n.at < until) requestRender()
+            // (Not while the screen still fades in: a surface doesn't fade with it.)
+            if (whole && !car.rustScene && (parent as? android.view.View)?.alpha == 1f) car.rustScene = true
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
+    private fun feedIfSeen() {
+        if (feeding == (resumed && seen)) return
+        feeding = !feeding
+        if (feeding) { asked = null; Choreographer.getInstance().postFrameCallback(feed) } else renderMode = RENDERMODE_WHEN_DIRTY
+    }
+    /** (The Go and Radio tabs have the sky behind them.) */
+    override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); seen = isVisible; feedIfSeen() }
 
     // A new map picture is made ready on a thread of its own: neither the main thread nor the drawing waits for it.
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "rust-scene-picture").apply { isDaemon = true } }
@@ -89,7 +122,7 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
     private var lit: Daylight? = null
     @Volatile private var broken = false
     private var query = 0
-    private var asked = false
+    private var timing = false
     private val decoded = ConcurrentLinkedQueue<Pair<Int, Bitmap>>()
     @Volatile private var loading = 0   // which round of decoding is wanted; an older one stops
 
@@ -101,8 +134,8 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO   // the car view over it speaks for both
     }
 
-    override fun onResume() { super.onResume(); if (!feeding) { feeding = true; Choreographer.getInstance().postFrameCallback(feed) } }
-    override fun onPause() { feeding = false; super.onPause() }
+    override fun onResume() { super.onResume(); resumed = true; feedIfSeen() }
+    override fun onPause() { resumed = false; feedIfSeen(); super.onPause() }
 
     override fun onDetachedFromWindow() {
         feeding = false
@@ -124,17 +157,18 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         textures.fill(0); sprites.clear(); drawings.clear(); worker.execute(boards::forget); drawn = null; decoded.clear(); has = null; lit = null; wanted = null
         scene = RustEngine.sceneNew(car.camera!!.of(0)!!)
         RustEngine.sceneSpots(scene, car.sceneSpots())
-        val first = car.decode(DriveCar.CHASE_FRAME)!!
-        asked = false
+        // The car as it stands first, then outwards: most drives open parked, seen from the front.
+        val from = Car3D.frameAt(car.position, Car3D.FRAMES)
+        val first = car.decode(from)!!
+        timing = false
         query = if ("GL_EXT_disjoint_timer_query" in GLES30.glGetString(GLES30.GL_EXTENSIONS).orEmpty())
             IntArray(1).also { GLES30.glGenQueries(1, it, 0) }[0] else 0
-        textures[DriveCar.CHASE_FRAME] = upload(first); first.recycle()
+        textures[from] = upload(first); first.recycle()
         val round = ++loading
         kotlin.concurrent.thread(name = "rust-scene-car", isDaemon = true) {
-            for (d in 1..Car3D.FRAMES / 2) for (k in setOf(DriveCar.CHASE_FRAME + d, DriveCar.CHASE_FRAME - d)) {
+            for (d in 1..Car3D.FRAMES / 2) for (f in setOf(Math.floorMod(from + d, Car3D.FRAMES), Math.floorMod(from - d, Car3D.FRAMES))) {
                 if (round != loading) return@thread
-                val f = Math.floorMod(k, Car3D.FRAMES)
-                if (d < Car3D.FRAMES / 2 || k > 0) car.decode(f)?.let { decoded += f to it }
+                car.decode(f)?.let { decoded += f to it }
             }
         }
     }
@@ -169,6 +203,7 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         ids[0] = textures[f]; places[2] = 1f; places[3] = 1f; places[4] = 1f
         doors.forEachIndexed { i, p -> ids[i + 1] = p.first; p.second.box.copyInto(places, 5 * i + 5); places[5 * i + 9] = p.second.alpha }
         timed { RustEngine.sceneDraw(scene, ids, places) }
+        if (n != null && (p == null || has === p.picture)) whole = true
         fps.cost(android.os.Debug.threadCpuTimeNanos() - t0)
     }
 
@@ -176,7 +211,7 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
     private inline fun timed(draw: () -> Unit) {
         if (query == 0) return draw()
         val out = IntArray(1)
-        if (asked) {
+        if (timing) {
             GLES30.glGetQueryObjectuiv(query, GLES30.GL_QUERY_RESULT_AVAILABLE, out, 0)
             if (out[0] == 0) return draw()
             GLES30.glGetQueryObjectuiv(query, GLES30.GL_QUERY_RESULT, out, 0)
@@ -185,7 +220,7 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         GLES30.glBeginQuery(TIME_ELAPSED, query)
         draw()
         GLES30.glEndQuery(TIME_ELAPSED)
-        asked = true
+        timing = true
     }
 
     private fun change(c: SceneBoards.Drawing) {
@@ -241,5 +276,8 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         throw IllegalArgumentException("no config")
     }
 
-    private companion object { const val TIME_ELAPSED = 0x88BF   /* GL_TIME_ELAPSED_EXT */ }
+    private companion object {
+        const val TIME_ELAPSED = 0x88BF   /* GL_TIME_ELAPSED_EXT */
+        const val EASE_S = 0.6
+    }
 }

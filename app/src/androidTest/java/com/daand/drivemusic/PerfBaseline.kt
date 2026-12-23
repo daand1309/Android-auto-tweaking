@@ -26,6 +26,7 @@ class PerfBaseline {
 
     private class Phase(val name: String) {
         var draws = 0
+        var rust = 0f
         var gfx = ""
         var heapKb = 0L; var nativeKb = 0L
     }
@@ -66,6 +67,7 @@ class PerfBaseline {
             SystemClock.sleep(250)
         }
         current = null
+        p.rust = driveMode()?.rustFpsForTest()?.fps(SystemClock.uptimeMillis()) ?: 0f
         p.gfx = runCatching { gfxinfo() }.getOrDefault("")
         val rt = Runtime.getRuntime()
         p.heapKb = (rt.totalMemory() - rt.freeMemory()) / 1024
@@ -74,8 +76,8 @@ class PerfBaseline {
     }
 
     private fun summary(p: Phase, seconds: Int): String =
-        "%-8s draws %5d (%5.1f/s)  heap %6d KB  native %6d KB\n         gfxinfo: %s".format(java.util.Locale.ROOT,
-            p.name, p.draws, p.draws / seconds.toDouble(), p.heapKb, p.nativeKb, p.gfx.ifEmpty { "-" })
+        "%-8s draws %5d (%5.1f/s)  Rust %2.0f fps at its end  heap %6d KB  native %6d KB\n         gfxinfo: %s".format(java.util.Locale.ROOT,
+            p.name, p.draws, p.draws / seconds.toDouble(), p.rust, p.heapKb, p.nativeKb, p.gfx.ifEmpty { "-" })
 
     private fun write(text: String) {
         println("----- perf -----\n$text")

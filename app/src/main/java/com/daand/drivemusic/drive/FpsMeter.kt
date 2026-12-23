@@ -55,6 +55,8 @@ class FpsMeter(private val drawnOn: String = "the main thread") {
         "$name ${"%.0f".format(frames * 1000f / ms)} fps over ${ms / 1000} s (worst gap $worstGapMs ms, $slow frames over $SLOW_MS ms; drawing ${"%.1f".format(costNs / 1e6f / frames)} ms each on $drawnOn, worst ${worstCostNs / 1_000_000} ms" +
         (if (gpus > 0) "; GPU ${"%.1f".format(gpuNs / 1e6f / gpus)} ms" else "") + (if (ticks > 0) "; screen refreshed ${"%.0f".format(ticks * 1000f / tickMs)}x a second" else "") + ")"
 
+    val drew get() = held.frames + free.frames > 0
+
     /** For the drive log: both states, whichever had frames. */
     fun summary(): String = listOfNotNull(held.text("driving, finger on the car"), free.text("driving, let go")).joinToString("; ").ifEmpty { "no frames drawn" } +
         synchronized(this) { if (pictures > 0) "; a new map picture ready in ${pictureMs / pictures} ms, worst $worstPictureMs ms" else "" }
