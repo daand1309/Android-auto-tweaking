@@ -64,6 +64,68 @@ class HealthTrendTest {
         assertTrue(kinds(normal + drive(ltft = 15.0) + List(3) { drive() }).isEmpty())
     }
 
+    /**
+     * Every "health this drive" line of the car's drive log, 8-22 December 2026 (null: not measured that drive).
+     * Idle isn't here: the log only has the old way of measuring it, not the readings themselves.
+     */
+    @Test fun theRealCarsDrivesGiveNoWarning() {
+        fun drive(trim: Double?, volts: Double?, warm: Double?, road: Double?) =
+            HealthSample(ltft = trim, chargeV = volts, warmupMin = warm, cruiseCoolant = road)
+        val all = listOf(
+            drive(-1.6, 13.62, 7.8, 92.0),      // 08 Dec 18:46
+            drive(0.8, 13.62, null, 92.0),      // 08 Dec 21:17
+            drive(null, 13.84, null, null),     // 09 Dec 09:57
+            drive(null, 13.62, 8.6, null),      // 09 Dec 18:22
+            drive(5.9, 13.7, null, 89.0),       // 09 Dec 18:34
+            drive(null, 13.7, null, null),      // 11 Dec 09:51
+            drive(null, 13.62, null, null),     // 11 Dec 18:14
+            drive(0.8, 13.62, 6.8, 92.0),       // 15 Dec 18:45
+            drive(0.8, 13.84, 12.4, null),      // 17 Dec 18:23
+            drive(0.0, 13.7, null, 91.0),       // 17 Dec 18:37
+            drive(null, 13.62, null, null),     // 18 Dec 09:56
+            drive(null, 13.7, null, null),      // 18 Dec 18:08
+            drive(7.0, 13.7, null, 82.0),       // 18 Dec 18:28
+            drive(6.3, 13.62, 5.6, 91.0),       // 19 Dec 09:47
+            drive(2.3, 13.62, 8.4, 91.0),       // 19 Dec 20:27
+            drive(0.8, 13.7, 4.5, 91.0),        // 20 Dec 12:53
+            drive(0.8, 13.62, 7.1, 91.0),       // 20 Dec 19:32
+            drive(3.1, 13.62, 6.5, 92.0),       // 22 Dec 18:47
+        )
+        for (n in 1..all.size) assertTrue("after drive $n", CarTrends.findings(all.take(n)).isEmpty())
+        val trips = all.mapIndexed { i, h -> TripRecord(i * 86_400_000L, 20, 15.0, 1.0, 80, 90, health = h) }
+        assertNull(CarTrends.trimWeeks(trips))
+    }
+
+    @Test fun aSlowDriftIsSeenThoughTheUsualDriftsAlong() {
+        // 0.1% a drive: the drives just before the last five are never more than 1% better.
+        val drift = List(70) { HealthSample(ltft = 0.5 + it * 0.1) }
+        val found = CarTrends.findings(drift).single()
+        assertEquals(Kind.LEAN, found.kind)
+        assertTrue("compared with how it began: ${found.usual}", found.usual!! < 2)
+        fun charging(perDrive: Double) = CarTrends.findings(List(150) { HealthSample(chargeV = 14.2 - it * perDrive) }).map { it.kind }
+        assertEquals("sinking to a clearly low value", listOf(Kind.CHARGING), charging(0.01))
+        assertTrue("from winter to summer is not wear", charging(0.0035).isEmpty())
+        val trips = List(40) { TripRecord(it * 86_400_000L, 20, 15.0, 1.0, 80, 90, health = HealthSample(ltft = 1.0 + it * 0.12)) }
+        val (kind, weeks) = CarTrends.trimWeeks(trips)!!
+        assertEquals(Kind.LEAN, kind)
+        assertTrue("$weeks weeks", weeks in 7..10)
+    }
+
+    /** The likely cause of 18 December 2026's "early warning ROUGH_IDLE (now 55, usually 21)"; these revs are made up. */
+    @Test fun rollingToAStopAndPullingAwayAreNotAShakyIdle() {
+        val h = HealthStats(); var at = 0L
+        fun add(speed: Int, rpm: Int) { h.add(CarSnapshot(at, coolantC = 88, rpm = rpm, speedKmh = speed), 2.0); at += 2_000 }
+        repeat(25) {
+            add(12, 1250)
+            for (r in listOf(1150, 960, 840)) add(0, r)                 // the revs still coming down
+            for (r in listOf(752, 748, 750, 755)) add(0, r)             // the idle itself
+            add(0, 990); add(0, 1200)                                   // the foot on it again
+        }
+        val s = h.sample()
+        assertTrue("wobble ${s.idleSpread}", s.idleSpread!! <= 8)
+        assertEquals(750.0, s.idleRpm!!, 6.0)
+    }
+
     @Test fun slowerWarmUpInMuchColderWeatherIsNotAFault() {
         val summer = List(10) { drive().copy(ambient = 18) }
         val winter = List(4) { drive(warmupSteps = 200).copy(ambient = 2) }

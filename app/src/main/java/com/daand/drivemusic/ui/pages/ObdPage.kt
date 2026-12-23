@@ -82,7 +82,7 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
             val history = com.daand.drivemusic.obd.TripHistory.load(ctx).mapNotNull { it.health }
             val dutch = prefs.greetingDutch
             val findings = com.daand.drivemusic.obd.CarTrends.findings(history)
-            findings.forEach { f -> warnCard(com.daand.drivemusic.obd.CarTrends.message(f, dutch, false)) }
+            findings.forEach { f -> warnCard(com.daand.drivemusic.obd.CarTrends.message(f, dutch, false), "What can it be?") { host.go(Page.ISSUES) } }
             val rows = com.daand.drivemusic.obd.CarTrends.overview(history, dutch)
             if (rows.isEmpty()) text("After a few drives with the adapter, the app learns what's normal for your car and " +
                 "warns you when something slowly changes - before a fault code or warning light appears.")

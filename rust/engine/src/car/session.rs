@@ -389,9 +389,9 @@ impl Session {
             && let Some((light, count)) = elm::status(&d)
         {
             r.check_engine = Some(light);
-            r.code_count = Some(count);
+            let another = r.code_count.replace(count) != Some(count);
             r.readiness = elm::readiness(&d);
-            if read_codes || (count > 0 && r.codes.is_empty()) {
+            if read_codes || (count > 0 && (r.codes.is_empty() || another)) {
                 if let Some(codes) = self.codes(link, "03", 0x43)? {
                     r.codes = codes;
                     r.stored_read_at = Some(r.at);
@@ -424,7 +424,7 @@ fn read_freeze(link: &mut impl Link) -> Result<Option<FreezeFrame>, Gone> {
     const TOTAL_MS: i64 = 6000;
     /// How much longer than its timeout a link may take.
     const GRACE_MS: i64 = 2000;
-    const VALUES: [u8; 7] = [0x0D, 0x0C, 0x05, 0x04, 0x11, 0x0B, 0x0F];
+    const VALUES: [u8; 10] = [0x0D, 0x0C, 0x05, 0x04, 0x11, 0x0B, 0x0F, 0x06, 0x07, 0x03];
     let started = link.now();
     // (A failed question is fine, there is just no freeze frame; a stop is not.)
     let within = |link: &mut _, cmd: &str, most: i64| {

@@ -8,7 +8,9 @@ use super::reading::Reading;
 
 const WARM_C: i32 = 80;
 const COLD_START_C: i32 = 35;
-const MIN_IDLE: usize = 12;
+const MIN_IDLE: usize = 8;
+const IDLE_SETTLE_MS: i64 = 5000;
+const MAX_IDLE_RPM: i32 = 1000;
 const LTFT_GAP_MS: i64 = 20_000;
 
 #[derive(Clone, Default)]
@@ -20,6 +22,9 @@ pub struct Health {
     idle_revs: Vec<f64>,
     /// When, and the revs.
     last_idle: Option<(i64, i32)>,
+    idle_since: Option<i64>,
+    /// Counted once the next one shows the car was not just moving off.
+    newest_idle: Option<(i64, i32)>,
     cruise: Vec<f64>,
     ambient: Option<i32>,
     prev_coolant: Option<i32>,
@@ -62,7 +67,7 @@ impl Health {
         self.prev_coolant = c.or(self.prev_coolant);
         self.ambient = self.ambient.or(s.ambient);
         if !s.running() {
-            self.last_idle = None;
+            self.not_idling();
             return;
         }
         let rpm = s.rpm.unwrap_or(0);
@@ -93,17 +98,21 @@ impl Health {
         {
             self.charge.push(v);
         }
-        if warm.is_some() && s.speed == Some(0) && (500..=1300).contains(&rpm) {
-            self.idle_revs.push(rpm.into());
-            if let Some((_, before)) = self
-                .last_idle
-                .filter(|l| (1..=15_000).contains(&(s.at - l.0)))
-            {
-                self.idle_steps.push((rpm - before).abs().into());
+        if warm.is_some() && s.speed == Some(0) && (500..=MAX_IDLE_RPM).contains(&rpm) {
+            if let Some((at, rpm)) = self.newest_idle {
+                self.idle_revs.push(rpm.into());
+                if let Some((_, before)) = self
+                    .last_idle
+                    .filter(|l| (1..=15_000).contains(&(at - l.0)))
+                {
+                    self.idle_steps.push((rpm - before).abs().into());
+                }
+                self.last_idle = Some((at, rpm));
             }
-            self.last_idle = Some((s.at, rpm));
+            let since = *self.idle_since.get_or_insert(s.at);
+            self.newest_idle = (s.at - since >= IDLE_SETTLE_MS).then_some((s.at, rpm));
         } else {
-            self.last_idle = None;
+            self.not_idling();
         }
         if let Some(c) = warm.filter(|_| s.speed.is_some_and(|v| v >= 60)) {
             self.cruise.push(c.into());
@@ -117,6 +126,12 @@ impl Health {
                 self.warmup_min = Some(self.warm_run_s / 60.0).filter(|m| (2.0..=60.0).contains(m));
             }
         }
+    }
+
+    fn not_idling(&mut self) {
+        self.last_idle = None;
+        self.idle_since = None;
+        self.newest_idle = None;
     }
 
     pub fn sample(&self) -> Sample {

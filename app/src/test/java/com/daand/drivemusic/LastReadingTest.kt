@@ -18,7 +18,7 @@ class LastReadingTest {
     private val snap = CarSnapshot(
         at = 1_700_000_000_000L, coolantC = 84, rpm = 0, speedKmh = 0, fuelPct = 43, volts = 12.46, ambientC = 4,
         checkEngine = false, codes = emptyList(), pendingCodes = listOf("P0420"), readiness = 5 to 6,
-        storedReadAt = 1_699_999_990_000L, codesReadAt = 1_699_999_990_000L,
+        storedReadAt = 1_699_999_990_000L, codesReadAt = 1_699_999_990_000L, codeCount = 0,
         extra = mapOf(0x05 to 84.0, 0x0C to 0.0, 0x42 to 12.46, 0x2F to 43.1),
     )
 

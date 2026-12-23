@@ -143,7 +143,7 @@ object Wttr {
     }
 }
 
-private object EuropeHttp {
+internal object EuropeHttp {
     fun get(url: String, userAgent: String): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 4000

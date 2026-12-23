@@ -41,7 +41,7 @@ object LastReading {
             put("at", s.at)
             s.coolantC?.let { put("coolant", it) }; s.rpm?.let { put("rpm", it) }; s.speedKmh?.let { put("speed", it) }
             s.fuelPct?.let { put("fuel", it) }; s.volts?.let { put("volts", it) }; s.ambientC?.let { put("ambient", it) }
-            s.checkEngine?.let { put("mil", it) }; s.runtimeS?.let { put("runtime", it) }
+            s.checkEngine?.let { put("mil", it) }; s.codeCount?.let { put("count", it) }; s.runtimeS?.let { put("runtime", it) }
             s.litresPerHour?.let { put("lph", it) }; saved.rangeKm?.let { put("range", it) }
             if (saved.changes.isNotEmpty()) put("changes", JSONArray(saved.changes))
             saved.changesSince?.let { put("changesSince", it) }
@@ -65,7 +65,7 @@ object LastReading {
             readiness = o.optJSONArray("ready")?.let { it.getInt(0) to it.getInt(1) },
             litresPerHour = if (o.has("lph")) o.getDouble("lph") else null,
             storedReadAt = if (o.has("storedReadAt")) o.getLong("storedReadAt") else null,
-            codesReadAt = if (o.has("codesReadAt")) o.getLong("codesReadAt") else null,
+            codesReadAt = if (o.has("codesReadAt")) o.getLong("codesReadAt") else null, codeCount = int("count"),
         ), int("range"), list("changes"), if (o.has("changesSince")) o.getLong("changesSince") else null)
     }.getOrNull()
 

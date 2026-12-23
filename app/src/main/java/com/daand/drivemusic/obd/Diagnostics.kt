@@ -132,7 +132,7 @@ object Diagnostics {
 
     fun trimCheck(id: String, title: String, total: Double, lt: Double?): Check {
         val t = "%+.0f%%".format(Locale.US, total) + (lt?.let { " (long-term %+.0f%%)".format(Locale.US, it) } ?: "")
-        val side = if (total > 0) "adding fuel: running lean (air leak, weak fuel pump, dirty air flow sensor)" else "taking fuel away: running rich"
+        val side = if (total > 0) "adding fuel: running lean (air leak or weak fuel pump)" else "taking fuel away: running rich"
         return when {
             abs(total) <= 10 -> Check(id, title, Verdict.OK, "$t - the mixture is right")
             abs(total) <= 20 -> Check(id, title, Verdict.WARN, "$t - $side")
@@ -246,7 +246,7 @@ object Diagnostics {
             }
             if (warm) idle.values(0x10).medianOrNull()?.let { maf ->
                 out += if (maf in 1.5..4.5) Check("maf", "Air flow at idle", Verdict.OK, "%.1f g/s".format(Locale.US, maf))
-                else Check("maf", "Air flow at idle", Verdict.WARN, "%.1f g/s - expected 1.5-4.5 for a 1.6 (dirty or faulty air flow sensor, or an air leak)".format(Locale.US, maf))
+                else Check("maf", "Air flow at idle", Verdict.WARN, "%.1f g/s - expected 1.5-4.5 for a 1.6 (an air leak, or the intake pressure sensor)".format(Locale.US, maf))
             }
             loadCheck(load.volts, idle.volts)?.let { out += it }
             snapCheck(snap.rpms, idle.rpms.medianOrNull())?.let { out += it }

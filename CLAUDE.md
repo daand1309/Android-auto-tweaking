@@ -233,6 +233,13 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   `ReadOnly` stays the gate, and an OpenGL ES 3 check before `RustSceneView` is made.
 - **Traffic in Rust** (23 Dec 2026): `rust/engine/src/traffic` = NDW's queues, the jam ahead, a garage's answer and which garage is shown; `RustTraffic.beside` compares
   ("ENGINE: traffic compared, N lists and M looks, 0 differ"). Downloading stays in Kotlin.
+- **Faults and predictor overhauled (23 Dec 2026)**: `core/obd/FaultCauses` = causes + first check per code this engine can store (codes: workshop
+  manual; causes: partly general workshop knowledge; also `together()` for several at once), `core/obd/Forecast` = weeks to a limit, only for a clear climb (Mann-Kendall), `obd/FaultSearch` =
+  Bing's result feed + Stack Exchange on a tap (code first in the query, spaces as %20, results that don't name the code dropped; rare codes have no pages there).
+  `CarTrends` compares with the drives before *and* the oldest kept (`normal`; charging and warm-up not: they follow the season), trim warns at 9% (the car's own limit is 12.5). Idle wobble was measured from
+  the first moment of a stop to the pull-away, most likely the cause of 18 Dec's ROUGH_IDLE (not proven: the log has no raw idle): now settled idle only, stored as "idle2"
+  (older values are ignored, so its history starts again; the limits 35 / 60 are from the old measurement: check them against the next logs).
+  `WatchList` GONE = the car counts 0 codes again. `HealthStats` and the reading are in Rust too.
 - **Second demo, Leiden** (owner, 22 Dec 2026): `assets/demo/leiden-north.txt` (`plan_route.py ... leiden-north`, 12.3 km, ~17 min: five-lane
   junctions, slip roads, 100 km/h on the A44), its own button and `EXTRA_DEMO_LEIDEN`; `DemoFilmTest.theWorldStaysSteadyThroughLeiden`,
   `RoadBench.leidenDrawnByRust`. The bench's older `androidTest/assets/demo/leiden.txt` (ring + centre) stays.

@@ -28,6 +28,7 @@ class LookPreview {
     /** The owner's phone, or ("small...") the CI emulator's little screen. */
     private fun size(name: String, way: String) = when {
         name.startsWith("small") -> if (way == "land") "w640dp-h320dp-land-xhdpi" else "w320dp-h640dp-port-xhdpi"
+        name.startsWith("tall") -> "w411dp-h1900dp-port-420dpi"
         way == "land" -> "w891dp-h411dp-land-420dpi"
         else -> "w411dp-h891dp-port-420dpi"
     }
@@ -110,6 +111,16 @@ class LookPreview {
         File(out, "$name.car.png").outputStream().use { car.decode(Car3D.frameAt(car.position, Car3D.FRAMES))!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** One of everything on "Possible issues". */
+    private fun faults(ctx: android.content.Context, p: Prefs, open: Boolean) {
+        val now = System.currentTimeMillis()
+        fun seen(vararg c: String) = com.daand.drivemusic.obd.CodeTracker().apply { repeat(4) { update(now - (4 - it) * 600_000L, c.toList()) } }.save()
+        p.storedCodeLog = seen("P0171"); p.pendingCodeLog = seen("P0302")
+        p.freezeFrame = com.daand.drivemusic.obd.FreezeFrame("P0171", mapOf(0x0D to 52.0, 0x0C to 2150.0, 0x05 to 88.0, 0x06 to 5.5, 0x07 to 12.5, 0x03 to 2.0)).encode()
+        p.catalystLog = (0..14).joinToString(";") { "${now - (14 - it) * 2 * 86_400_000L}:${0.6 + it * 0.02}" }
+        if (!open) p.batteryLog = (0 until 20).map { now - (20 - it) * 86_400_000L to 12.6 - it * 0.07 }
+    }
+
     /** The phone app's own pages: shots "name hour port|land PAGE", with a made-up month of drives. Run with `--tests '*LookPreview.pages'`. */
     @Test fun pages() {
         val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
@@ -131,12 +142,21 @@ class LookPreview {
             com.daand.drivemusic.obd.TripHistory.clear(ctx)
             for (i in 20 downTo 0) com.daand.drivemusic.obd.TripHistory.add(ctx, com.daand.drivemusic.obd.TripRecord(System.currentTimeMillis() - i * 86_400_000L, 35, 31.6 - i % 3, 2.4, 98 - i % 5, 95, price = 2.1,
                 speeds = (0..300).map { t -> val a = Math.abs(Math.sin(t / 9.0)); if (t in 130..190) (90 + 27 * a).toInt() else (50 * Math.sqrt(a)).toInt() }))
+            if (page == "ISSUES") faults(ctx, p, open = name.contains("open"))
             val c = Robolectric.buildActivity(MainActivity::class.java, Intent(ctx, MainActivity::class.java)).setup()
             val root = c.get().window.decorView
             while (root.width == 0) ShadowLooper.idleMainLooper(33, TimeUnit.MILLISECONDS)
             val b = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
             fun run(frames: Int) = repeat(frames) { ShadowLooper.idleMainLooper(33, TimeUnit.MILLISECONDS); Thread.sleep(8); root.draw(Canvas(b)) }
             run(30); c.get().openPageForTest(page); run(60)
+            if (page == "ISSUES" && name.contains("open")) {
+                fun tap(v: android.view.View, s: String): Boolean = if (v is android.widget.TextView && v.text.contains(s)) {
+                    var t: android.view.View? = v; while (t != null && !t.hasOnClickListeners()) t = t.parent as? android.view.View
+                    t?.performClick() ?: false
+                } else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).any { tap(g.getChildAt(it), s) } } ?: false
+                tap(root, "P0171:"); run(10)
+                if (name.contains("web")) { tap(root, "Search the web"); repeat(20) { Thread.sleep(500); run(2) } }
+            }
             File(out!!, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
             println("PREVIEW $name ${b.width}x${b.height}")
             c.pause().stop().destroy()

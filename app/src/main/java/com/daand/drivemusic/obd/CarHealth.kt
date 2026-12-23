@@ -69,8 +69,8 @@ object TroubleCodes {
         "P0123" to t("throttle position sensor signal high", "signaal gasklepsensor te hoog", Severity.CAREFUL),
         "P0125" to t("engine takes too long to warm up", "de motor wordt te langzaam warm"),
         "P0128" to t("the thermostat may be stuck open (engine stays too cold)", "de thermostaat blijft mogelijk open (motor blijft te koud)"),
-        "P0171" to t("engine running too lean (air leak, dirty air flow sensor or weak fuel pump)", "het mengsel is te arm (luchtlek, vuile luchtmassameter of zwakke benzinepomp)"),
-        "P0172" to t("engine running too rich (leaking injector or air flow sensor)", "het mengsel is te rijk (lekkende injector of luchtmassameter)"),
+        "P0171" to t("engine running too lean (often an air leak or a weak fuel pump)", "het mengsel is te arm (vaak een luchtlek of zwakke benzinepomp)"),
+        "P0172" to t("engine running too rich (often a leaking injector or a sensor)", "het mengsel is te rijk (vaak een lekkende injector of een sensor)"),
         "P0300" to t("random misfires", "willekeurige overslagen", Severity.CAREFUL),
         "P0325" to t("knock sensor fault", "storing in de klopsensor"),
         "P0335" to t("crankshaft position sensor fault (the engine may cut out)", "storing in de krukassensor (de motor kan afslaan)", Severity.CAREFUL),
@@ -78,7 +78,8 @@ object TroubleCodes {
         "P0400" to t("exhaust gas recirculation fault", "storing in de uitlaatgasrecirculatie"),
         "P0401" to t("exhaust gas recirculation flow too low", "te weinig uitlaatgasrecirculatie"),
         "P0420" to t("the catalytic converter is underperforming", "de katalysator werkt niet goed genoeg"),
-        "P0421" to t("the catalytic converter is slow to warm up", "de katalysator wordt te langzaam warm"),
+        // The one the ASX stores where most cars store P0420.
+        "P0421" to t("the catalytic converter is underperforming", "de katalysator werkt niet goed genoeg"),
         "P0440" to t("fuel vapour system fault", "storing in het brandstofdampsysteem"),
         "P0441" to t("fuel vapour system flow problem", "probleem met de doorstroming in het dampsysteem"),
         "P0442" to t("small leak in the fuel vapour system", "klein lek in het brandstofdampsysteem"),
@@ -97,15 +98,38 @@ object TroubleCodes {
         "P0600" to t("engine computer communication fault", "communicatiestoring in de motorcomputer", Severity.CAREFUL),
         "P0601" to t("engine computer memory error", "geheugenfout in de motorcomputer", Severity.CAREFUL),
         "P0606" to t("engine computer processor fault", "processorfout in de motorcomputer", Severity.CAREFUL),
-        "P0700" to t("the gearbox computer has a fault stored", "de versnellingsbakcomputer heeft een storing opgeslagen", Severity.CAREFUL),
-        "P0705" to t("gear selector sensor fault", "storing in de sensor van de keuzehendel", Severity.CAREFUL),
-        "P0715" to t("gearbox input speed sensor fault", "storing in de ingaande toerentalsensor van de bak", Severity.CAREFUL),
-        "P0720" to t("gearbox output speed sensor fault", "storing in de uitgaande toerentalsensor van de bak", Severity.CAREFUL),
-        "P0740" to t("torque converter clutch fault", "storing in de koppelomvormer", Severity.CAREFUL),
-        "P0841" to t("gearbox fluid pressure sensor fault", "storing in de oliedruksensor van de bak", Severity.CAREFUL),
         "P2135" to t("the two throttle sensors disagree (limp mode possible)", "de twee gasklepsensoren zijn het oneens (noodloop mogelijk)", Severity.CAREFUL),
         "P2138" to t("the two accelerator pedal sensors disagree", "de twee gaspedaalsensoren zijn het oneens", Severity.CAREFUL),
-        // ---- Common on the ASX 1.6 MIVEC (4A92): variable valve timing, sensors, throttle, CVT
+        // ---- The ASX 1.6 MIVEC (4A92): the rest of what its engine computer can store (workshop manual, group 13A)
+        "P0221" to t("throttle position sensor 2 reading is implausible", "gasklepsensor 2 geeft een onlogische waarde", Severity.CAREFUL),
+        "P0515" to t("battery temperature sensor fault", "storing in de temperatuursensor van de accu", Severity.INFO),
+        "P0602" to t("the engine computer isn't set up for this car", "de motorcomputer is niet op deze auto ingesteld", Severity.CAREFUL),
+        "P0604" to t("engine computer memory fault", "geheugenfout in de motorcomputer", Severity.CAREFUL),
+        "P060B" to t("engine computer can't read the accelerator pedal properly", "de motorcomputer leest het gaspedaal niet goed", Severity.CAREFUL),
+        "P060D" to t("the accelerator pedal reading failed its check", "de meting van het gaspedaal klopt niet", Severity.CAREFUL),
+        "P061A" to t("the engine gives more or less power than asked (throttle or air leak)", "de motor geeft meer of minder kracht dan gevraagd (gasklep of luchtlek)", Severity.CAREFUL),
+        "P061C" to t("engine computer counts the engine speed wrongly", "de motorcomputer telt het toerental verkeerd", Severity.CAREFUL),
+        "P061F" to t("the throttle motor can't be switched off", "de gasklepmotor kan niet worden uitgeschakeld", Severity.CAREFUL),
+        "P0620" to t("the alternator doesn't reach the voltage asked (belt, battery or alternator)", "de dynamo haalt de gevraagde spanning niet (V-snaar, accu of dynamo)", Severity.CAREFUL),
+        "P0622" to t("alternator control circuit fault", "storing in de aansturing van de dynamo", Severity.CAREFUL),
+        "P062F" to t("the engine computer couldn't save its settings", "de motorcomputer kon zijn instellingen niet bewaren", Severity.INFO),
+        "P0630" to t("the engine computer has no chassis number", "de motorcomputer heeft geen chassisnummer"),
+        "P0642" to t("supply voltage of the throttle sensors is too low", "voedingsspanning van de gasklepsensoren is te laag", Severity.CAREFUL),
+        "P1231" to t("odd signal from the stability control", "vreemd signaal van de stabiliteitsregeling"),
+        "P1238" to t("intake pressure doesn't fit what the engine is doing (sensor or air leak)", "de inlaatdruk past niet bij wat de motor doet (sensor of luchtlek)"),
+        "P1240" to t("odd ignition request from the stability control", "vreemd ontstekingsverzoek van de stabiliteitsregeling"),
+        "P1242" to t("engine speed higher than the engine computer expects", "toerental hoger dan de motorcomputer verwacht", Severity.CAREFUL),
+        "P1243" to t("the engine computer failed its own check", "de motorcomputer kwam niet door zijn eigen controle", Severity.CAREFUL),
+        "P1608" to t("battery current sensor fault (Stop & Go stays off)", "storing in de stroomsensor van de accu (Stop & Go blijft uit)", Severity.INFO),
+        "P1609" to t("battery worn out, or its current sensor stuck", "accu versleten, of zijn stroomsensor hangt"),
+        "P2100" to t("electronic throttle motor circuit open (limp mode possible)", "gasklepmotor: onderbroken circuit (noodloop mogelijk)", Severity.CAREFUL),
+        "P2252" to t("oxygen sensor reference voltage too low", "referentiespanning van de lambdasondes te laag"),
+        "P2253" to t("oxygen sensor reference voltage too high", "referentiespanning van de lambdasondes te hoog"),
+        "P2530" to t("ignition switch signals don't agree", "signalen van het contactslot kloppen niet met elkaar", Severity.CAREFUL),
+        "U0131" to t("lost communication with the power steering", "geen communicatie met de stuurbekrachtiging", Severity.CAREFUL),
+        "U0167" to t("lost communication with the immobiliser", "geen communicatie met de startonderbreker", Severity.CAREFUL),
+        "U0415" to t("odd data from the ABS / stability control", "vreemde gegevens van het ABS / de stabiliteitsregeling", Severity.CAREFUL),
+        "U1004" to t("lost communication with the Stop & Go computer", "geen communicatie met de Stop & Go-computer", Severity.INFO),
         "P0012" to t("camshaft timing too far retarded (often low or old oil)", "nokkenas-timing te ver verlaat (vaak te weinig of oude olie)"),
         "P0014" to t("exhaust camshaft timing over-advanced", "uitlaatnokkenas-timing te ver vervroegd"),
         "P0031" to t("front oxygen sensor heater circuit low", "verwarming voorste lambdasonde: signaal te laag"),
@@ -134,12 +158,6 @@ object TroubleCodes {
         "P0627" to t("fuel pump relay circuit fault", "storing in het relais van de benzinepomp", Severity.CAREFUL),
         "P0638" to t("electronic throttle actuator problem (limp mode possible)", "probleem met de elektronische gasklep (noodloop mogelijk)", Severity.CAREFUL),
         "P0657" to t("actuator power supply fault", "storing in de voeding van de actuatoren", Severity.CAREFUL),
-        "P0776" to t("CVT pressure control solenoid performance problem", "drukregelklep van de CVT werkt niet goed", Severity.CAREFUL),
-        "P0841" to t("gearbox fluid pressure sensor fault", "storing in de oliedruksensor van de bak", Severity.CAREFUL),
-        "P0846" to t("gearbox fluid pressure sensor 2 fault", "storing in oliedruksensor 2 van de bak", Severity.CAREFUL),
-        "P0868" to t("gearbox fluid pressure too low", "oliedruk in de bak te laag", Severity.CAREFUL),
-        "P0882" to t("gearbox computer supply voltage low", "voedingsspanning versnellingsbakcomputer te laag", Severity.CAREFUL),
-        "P0883" to t("gearbox computer supply voltage high", "voedingsspanning versnellingsbakcomputer te hoog", Severity.CAREFUL),
         "P2101" to t("electronic throttle motor circuit problem (limp mode possible)", "storing in de gasklepmotor (noodloop mogelijk)", Severity.CAREFUL),
         "P2122" to t("accelerator pedal sensor 1 signal low", "signaal gaspedaalsensor 1 te laag", Severity.CAREFUL),
         "P2123" to t("accelerator pedal sensor 1 signal high", "signaal gaspedaalsensor 1 te hoog", Severity.CAREFUL),
@@ -156,7 +174,6 @@ object TroubleCodes {
         "P1530" to t("air conditioning switch / control circuit", "aircoschakelaar / regelcircuit", Severity.INFO),
         "P1603" to t("engine computer battery backup circuit (often after the battery was disconnected)", "back-upvoeding van de motorcomputer (vaak na loskoppelen van de accu)", Severity.INFO),
         "P1610" to t("immobiliser system fault", "storing in de startonderbreker", Severity.CAREFUL),
-        "P1751" to t("automatic gearbox (CVT) control relay fault", "storing in het regelrelais van de automaat (CVT)", Severity.CAREFUL),
         "U0073" to t("the car's network (CAN bus) is down", "het netwerk van de auto (CAN-bus) ligt eruit", Severity.CAREFUL),
         "U0141" to t("lost communication with the body computer", "geen communicatie met de carrosseriecomputer", Severity.CHECK_SOON),
         "U0155" to t("lost communication with the instrument cluster", "geen communicatie met het dashboard", Severity.CHECK_SOON),
@@ -232,7 +249,7 @@ object TroubleCodes {
     fun explain(code: String, dutch: Boolean): String = explanation(code, dutch).what
 
     fun advice(sev: Severity, dutch: Boolean): String = when (sev) {
-        Severity.INFO -> if (dutch) "Niet urgent. Vaak een kleinigheid (bijvoorbeeld de tankdop)." else "Not urgent. Often something small (like the fuel cap)."
+        Severity.INFO -> if (dutch) "Niet urgent. Vaak een kleinigheid." else "Not urgent. Often something small."
         Severity.CHECK_SOON -> if (dutch) "Je kunt doorrijden; laat het binnenkort nakijken." else "Safe to keep driving; have it checked soon."
         Severity.CAREFUL -> if (dutch) "Rij rustig, vermijd vol gas, en laat het snel nakijken." else "Drive gently, avoid hard acceleration, and get it checked soon."
         Severity.STOP -> if (dutch) "Stop zodra het veilig kan." else "Stop as soon as it's safe."
@@ -711,6 +728,9 @@ class CodeTracker(saved: String = "") {
     }
 
     fun hits(code: String) = entries[code]?.hits ?: 0
+
+    /** When the car last reported it. */
+    fun lastSeen(code: String): Long? = entries[code]?.lastAt
 
     /** Every code being tracked, most often seen first (for the "Possible issues" page). */
     fun codes(): List<String> = entries.entries.sortedWith(

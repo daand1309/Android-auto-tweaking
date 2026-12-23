@@ -29,6 +29,9 @@ class FreezeBudgetTest {
         "021100" to "42110064\r\r",        // 100 % throttle
         "020B00" to "420B0064\r\r",        // manifold pressure
         "020F00" to "420F0000\r\r",        // intake air 0 °C
+        "020600" to "42060080\r\r",        // short trim 0 %
+        "020700" to "42070090\r\r",        // long trim +12.5 %
+        "020300" to "4203000200\r\r",      // closed loop
     )
 
     private fun session(link: ObdLink, log: MutableList<String> = mutableListOf(), now: (() -> Long)? = null) =
@@ -64,7 +67,8 @@ class FreezeBudgetTest {
         val f = s.freeze
         assertNotNull("the freeze frame came back", f)
         assertEquals("P0420", f!!.code)
-        assertEquals("and all seven values with it", 7, f.values.size)
+        assertEquals("and every value with it", 10, f.values.size)
+        assertEquals("the fuel correction of that moment", 12.5, f.values.getValue(0x07), 0.01)
         assertTrue("nothing was said about a missing budget", logs.none { it.contains("budget") })
     }
 

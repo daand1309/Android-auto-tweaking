@@ -117,7 +117,7 @@ class ObdSession(
     }
 
     /** The values worth knowing from the moment a fault code was stored. */
-    private val FREEZE_PIDS = listOf(0x0D, 0x0C, 0x05, 0x04, 0x11, 0x0B, 0x0F)
+    private val FREEZE_PIDS = listOf(0x0D, 0x0C, 0x05, 0x04, 0x11, 0x0B, 0x0F, 0x06, 0x07, 0x03)
 
     /**
      * Once per connection, after a stored code was found and announced: what the car saved at that
@@ -288,7 +288,8 @@ class ObdSession(
                 status = st?.first
                 codeCount = st?.second
                 readiness = Elm327.readiness(d)
-                if (readCodes || (st != null && st.second > 0 && codes.isEmpty())) {
+                // The car counts one more (or fewer) than last time: don't wait for the ten-minute round.
+                if (readCodes || (st != null && st.second > 0 && (codes.isEmpty() || st.second != previous?.codeCount))) {
                     codes("03", 0x43)?.let { codes = it; storedReadAt = now }
                     // A stored code: once per connection, ask what the car saved at that moment.
                     if (codes.isNotEmpty() && !freezeTried) { freezeTried = true; freezeDue = true }

@@ -268,7 +268,8 @@ Go - tap them for the Car tab.
   Besides the live values the app reads, once per connection: the **fuel type** the car reports (sets
   Euro 95 / diesel / LPG for prices unless you picked one), the **catalytic converter's own self-test**
   (mode 06: how close it is to its limit - shown in *Possible issues* from 85%, with its trend over drives),
-  and, when a fault code is stored, the **freeze frame** (mode 02: speed, rpm, temperature… at that moment).
+  and, when a fault code is stored, the **freeze frame** (mode 02: speed, rpm, temperature, fuel correction… at that moment).
+  Codes are read every ten minutes, and at once when the car's own count of them changes.
   All read-only.
   *⛽ Find fuel* (Go tab): the nearest station with a good price (at most 5 cents a litre
   above the cheapest) and the cheapest within 15 km, for your fuel type - motorway stations (often 20+
@@ -406,8 +407,19 @@ and open recalls; reminded in the greeting from 30 days before. Only the plate i
 **Early warnings.** The app learns what's normal for your car and warns when something slowly changes,
 before a warning light: fuel mixture drifting (air leak, sensors), charging voltage sagging
 (alternator), idle getting shaky (plugs, coils), slower warm-up (thermostat), running hotter on the
-road (cooling). Also *pending* fault codes – ones the car noticed but hasn't confirmed yet. It needs
-about 8 drives to judge. Told once after parking and in the next greeting; then at most every 2 weeks.
+road (cooling). The last five drives are compared with the fifteen before them *and* with the oldest ones kept, so that
+wear too slow to notice from month to month still shows (not the charging voltage: that is always higher in winter). Also *pending* fault codes – ones the car noticed but hasn't
+confirmed yet. It needs about 8 drives to judge. Told once after parking and in the next greeting; then at most every 2 weeks.
+Idle counts only once the revs have settled (5 s into a stop) and with nobody on the pedal.
+
+**Possible issues** (the Fault box on Home, or *Car data*): everything being watched in one list - faults, codes seen but not
+confirmed, early codes, slow changes, the battery, and for 30 days what is over again ("the car no longer reports it").
+Tap one and it opens: what to look at first, what may be behind it (the codes come from Mitsubishi's workshop manual for
+this engine; the causes from that manual and general workshop knowledge, in our own order: cheap and common first), what the
+car saved at that moment, and *Search the web*. When several things point the same way, that is said on top.
+When the fuel mixture or the catalytic converter's own test clearly heads for the car's limit, it says in about how many weeks
+at this pace; nothing clear within half a year: no guess. *Search the web* asks Bing and Mechanics Stack Exchange, only when
+you tap it; the pages are shown as they are and never spoken.
 
 **Service reminder.** Type in what the car's dashboard says (km and time left) and the app counts down
 with your drives, so both remind you together. Or set the last service date and interval.
@@ -435,6 +447,8 @@ with your drives, so both remind you together. Or set the last service date and 
   - fuel prices: ANWB's station database, a box of about 15 km around a position rounded to ~1 km;
   - news, if on: Dutch newsrooms; Google News is searched for your town name only;
   - traffic jams: NDW's list, the same file for everyone;
+  - *Search the web* on Possible issues, when you tap it: the fault code and "Mitsubishi ASX 1.6" go to Bing, the code
+    to Mechanics Stack Exchange;
   - garages near you, if on: the RDW is asked for up to three by number, which tells it the town;
   - internet radio: the station you play; radio-browser.info gets the words you type, or a position rounded to ~10 km for
     stations near you;

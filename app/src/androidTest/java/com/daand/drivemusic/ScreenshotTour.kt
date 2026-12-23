@@ -67,7 +67,7 @@ class ScreenshotTour {
         val trip = Trip()
         for (i in 0..250) trip.add(CarSnapshot(i * 5_000L, rpm = 2300, speedKmh = 72, litresPerHour = 4.6))
         ObdManager.setLiveForTest(CarSnapshot(System.currentTimeMillis(), coolantC = 88, rpm = 2350, speedKmh = 72, fuelPct = 41,
-            volts = 14.1, ambientC = 6, checkEngine = true, codes = listOf("P0420"), pendingCodes = listOf("P0141"),
+            volts = 14.1, ambientC = 6, checkEngine = true, codes = listOf("P0420"), codeCount = 1, pendingCodes = listOf("P0141"),
             readiness = 7 to 8, litresPerHour = 4.4,
             extra = mapOf(0x04 to 34.0, 0x05 to 88.0, 0x0C to 2350.0, 0x0D to 72.0, 0x11 to 16.0, 0x0B to 48.0, 0x0F to 14.0,
                 0x10 to 7.9, 0x06 to -1.6, 0x07 to 2.3, 0x0E to 18.5, 0x14 to 0.62, 0x15 to 0.71, 0x2F to 41.0, 0x33 to 101.0,

@@ -291,6 +291,11 @@ Source: the 2013 Europe ASX service manual mirror at mitsubishi.automotive-manua
   targets by coolant: -20 C 1400-1600, 0 C 1200-1400, 20 C 950-1150, 40 C 850-1050, 80 C 650-850 rpm), 21 EPS
   current, 74 stop lamp switch, 76 A/C switch, 79 cranking signal, 89 brake switch, 90 oil pressure switch,
   93 A/C relay, 97 fuel pump relay, 102 starter relay; 164 **starter counter includes auto starts**.
+- **Fault codes it can store** (2012 edition, index `M113115100606400`, one page per code): the list is in `FaultCausesTest`, the
+  causes in `obd/FaultCauses.kt` (partly the manual's, partly general workshop knowledge; order and first checks are ours). Worth knowing: a worn catalyst is **P0421** (P0420 only in Russia); there is
+  **no air flow sensor** (none of the pages names one, the mixture codes blame the pressure sensor), no fuel tank leak code and
+  no EGR code; P0171 / P0172 come at **12.5% long-term trim**, up or down (or 7-25% short-term, depending on how it was started)
+  with the coolant above 79 C; P0421 when the rear oxygen sensor switches more than 0.8 times as often as the front one.
 - **Battery current sensor:** on the battery's negative terminal, 3 wires to the engine-ECU (5 V supply,
   earth, output), with a **battery temperature sensor** built in (DTC P0515). Output below 3.5 V =
   discharging, above = charging. DTC P1608 (circuit), P1609 (output doesn't change with the engine running).

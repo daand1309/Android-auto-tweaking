@@ -92,6 +92,32 @@ class WatchListTest {
         assertEquals("the car's own matching count does", 6, faults(6))
     }
 
+    @Test fun aRepairedCodeIsNoLongerAFault() {
+        val stored = tracker(listOf("P0171"), listOf("P0171"), listOf("P0171"), listOf("P0171"))
+        fun list(count: Int?, permanent: List<String> = emptyList(), light: Boolean = false) = WatchList.build(stored, CodeTracker(), emptyList(), carCount = count,
+            trends = emptyList(), dutch = false, permanent = permanent, lightOn = light)
+        assertEquals("the car hasn't said", WatchList.Level.FAULT, list(null).single().level)
+        assertEquals(WatchList.Level.GONE, list(0).single().level)
+        assertEquals("not while the warning light is on", WatchList.Level.FAULT, list(0, light = true).single().level)
+        assertTrue(list(0).single().detail.contains("Last seen 1 Jan"))
+        assertTrue(list(0, listOf("P0171")).single().detail.contains("until its own test has passed"))
+        val junk = tracker(*Array(60) { if (it % 20 == 0) listOf("P2F3A") else emptyList() })
+        assertTrue("garbled three times in sixty reads", WatchList.build(junk, CodeTracker(), emptyList(), carCount = 0, trends = emptyList(), dutch = false).isEmpty())
+        assertTrue("a permanent code never seen as stored is one garbled answer", WatchList.build(CodeTracker(), CodeTracker(), emptyList(),
+            carCount = 0, trends = emptyList(), dutch = false, permanent = listOf("P0999")).isEmpty())
+    }
+
+    @Test fun everythingListedHasSomethingToSayAboutIt() {
+        val list = WatchList.build(CodeTracker(), CodeTracker(), listOf("P0171"), carCount = 1, dutch = true, batteryWeak = true, catalystWeeks = 1,
+            trends = CarTrends.Kind.entries.map { CarTrends.Finding(it, 10.0, 1.0) }, trimWeeks = CarTrends.Kind.LEAN to 6)
+        assertEquals(1 + 1 + CarTrends.Kind.entries.size + 1, list.size)
+        for (i in list) assertTrue(i.title, com.daand.drivemusic.obd.FaultCauses.of(i.topic!!, true) != null)
+        assertTrue(list.any { it.detail.contains("over ongeveer 6 weken") } && list.any { it.detail.contains("over ongeveer 1 week ") })
+        val soon = WatchList.build(CodeTracker(), CodeTracker(), emptyList(), carCount = 0, trends = emptyList(), dutch = false,
+            trimWeeks = CarTrends.Kind.RICH to 9).single()
+        assertTrue(soon.title, soon.title.contains("takes away") && soon.detail.contains("9 weeks"))
+    }
+
     @Test fun theCatalystsOwnTestNearItsLimitIsAnEarlyWarning() {
         fun issues(c: com.daand.drivemusic.obd.OnBoardTests.Catalyst?) = WatchList.build(CodeTracker(), CodeTracker(), emptyList(),
             carCount = null, trends = emptyList(), dutch = false, catalyst = c)
