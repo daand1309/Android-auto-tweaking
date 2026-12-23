@@ -356,7 +356,7 @@ open class Car3DView(context: Context) : CarStage(context) {
     companion object {
         const val GLIDE_AFTER_TOUCH_MS = 8_000L
         /** One background thread decodes frames for every car on screen, in the order asked. */
-        private val LOADER: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        internal val LOADER: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
             Thread(r, "car3d-frames").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 }
         }
         fun frameNames(context: Context): List<String> =

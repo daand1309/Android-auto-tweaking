@@ -33,10 +33,16 @@ class LayerRedrawTest {
         rustScene = true
     }
 
+    /** Long enough for everything to have come to rest, also the car's pictures: each asks for a redraw when the loader has it ready, however late that is. */
+    private fun DriveCar3DView.settle(picture: Any) {
+        repeat(200) { sceneStep(picture); frame() }
+        Car3DView.LOADER.submit {}.get(); frame()
+    }
+
     /** The speed limit, the street and the jam come with the map's picture; the body computer may be silent. */
     @Test fun aNewMapPictureIsShownWithoutAWordFromTheCar() {
         val v = overRust(); val first = Any()
-        repeat(200) { v.sceneStep(first); v.frame() }
+        v.settle(first)
         v.sceneStep(first)
         assertEquals("nothing new, so it rests", false, v.frame())
         v.sceneStep(Any())
@@ -50,7 +56,7 @@ class LayerRedrawTest {
     @org.robolectric.annotation.Config(qualifiers = "w800dp-h360dp-land")
     @Test fun theDarkBehindTheMusicComesWithTheTab() {
         val v = overRust(); val map = Any()
-        repeat(200) { v.sceneStep(map); v.frame() }
+        v.settle(map)
         v.behindMusic = 1f
         assertTrue(v.frame())
     }
