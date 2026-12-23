@@ -205,8 +205,9 @@ open class PageKit(open val host: KitHost) {
             setOnClickListener { act(); host.refresh() }
             Feel.press(this, 0.9f)
         }
+        val narrow = ctx.resources.configuration.run { screenWidthDp / fontScale < 350 }   // beside it the name would break in the middle of a word
         val end = LinearLayout(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), 0, 0, 0)
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(if (narrow) 0 else 10), 0, 0, 0)
             addView(round(LineIcon.Kind.MINUS, "Less", minus))
             addView(Roll(ctx).apply {
                 text = value; textSize = 18f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT); gravity = Gravity.CENTER
@@ -214,7 +215,7 @@ open class PageKit(open val host: KitHost) {
             })
             addView(round(LineIcon.Kind.PLUS, "More", plus))
         }
-        add(line(label, icon = icon, end = end, under = cramped).apply { setPadding(paddingLeft, dp(8), dp(12), dp(8)) }, icon != null)
+        add(line(label, icon = icon, end = end, under = narrow).apply { setPadding(paddingLeft, dp(8), dp(12), dp(8)) }, icon != null)
     }
 
     /** One step of the setup: a tick once it's done, otherwise what to do about it. */
