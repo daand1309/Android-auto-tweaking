@@ -208,6 +208,13 @@ class LookPreview {
                 step == "back" -> @Suppress("DEPRECATION") c.get().onBackPressed()
                 step.startsWith("f") -> { run(step.drop(1).toInt()); settle = false }
                 step == "wait" -> run(60)
+                step.startsWith("type:") -> { fun field(v: android.view.View): android.widget.EditText? = v as? android.widget.EditText ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { field(g.getChildAt(it)) } }
+                    field(root)!!.setText(step.drop(5)); run(20) }
+                step == "voices" -> {
+                    for (v in listOf("en-gb-x-rjs-network", "en-gb-x-gba-local", "en-gb-x-gbd-local", "en-us-x-iol-local", "en-au-x-aub-local"))
+                        org.robolectric.shadows.ShadowTextToSpeech.addVoice(android.speech.tts.Voice(v, java.util.Locale.forLanguageTag(v.take(5)), 400, 200, v.endsWith("network"), emptySet()))
+                    org.robolectric.Shadows.shadowOf(org.robolectric.shadows.ShadowTextToSpeech.getLastTextToSpeechInstance()).onInitListener.onInit(0); run(30)
+                }
             }
             if (settle) run(60)
             if (page == "ISSUES" && name.contains("open")) {

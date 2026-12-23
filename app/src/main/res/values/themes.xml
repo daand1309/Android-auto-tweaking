@@ -18,6 +18,7 @@
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:colorAccent">#FFF2F4F6</item>
         <item name="android:fontFamily">@font/hanken</item>
     </style>
 </resources>

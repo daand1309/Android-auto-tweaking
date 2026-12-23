@@ -103,7 +103,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
                 }
                 NeedsYou.Kind.FULL_SCREEN -> card.addView(LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
-                    addView(line(item.text) { host.setupPage.openFullScreenSetting() }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(line(item.text, onClick = { host.setupPage.openFullScreenSetting() }), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                     addView(TextView(ctx).apply {
                         text = "Not now"; textSize = 14f; setTextColor(Style.QUIET); minHeight = dp(56); minWidth = dp(76)
                         gravity = android.view.Gravity.CENTER
@@ -459,7 +459,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         // Drive Mode without the 3D car (switched off, or a photo instead): a row to open it.
         if (homeStage !is DriveCar3DView || !prefs.showTurntable || top !is DriveCar3DView)
             row(LineIcon.Kind.CAR, "Drive Mode", "Big buttons and live car data for the drive", accent = true) { openDriveMode() }
-        if (prefs.obdEnabled) row(LineIcon.Kind.CHART, "Car stats", when {
+        if (prefs.obdEnabled) row(LineIcon.Kind.CAR, "Car stats", when {
             car != null && com.daand.drivemusic.obd.LastReading.worthKeeping(car) -> "Live" + CarScreen.volts(car.volts).let { if (it == "–") "" else " · $it" }
             saved != null -> com.daand.drivemusic.obd.LastReading.glance(saved).take(2).joinToString(" · ") { it.second.substringBefore(" (") } +
                 " · " + com.daand.drivemusic.obd.LastReading.ago(System.currentTimeMillis() - saved.snapshot.at)

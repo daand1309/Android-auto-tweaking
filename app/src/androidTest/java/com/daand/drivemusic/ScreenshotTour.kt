@@ -120,6 +120,13 @@ class ScreenshotTour {
                 if (tall) { sc.onActivity { it.scrollForTest(true) }; snap("${prefix}main_${p.lowercase()}_2bottom") }
             }
         }
+        // A question you type an answer to: field and OK have to stand clear of the keyboard, and only a real Android has one.
+        shell("settings put secure show_ime_with_hard_keyboard 1")
+        ActivityScenario.launch(MainActivity::class.java).use { sc ->
+            sc.onActivity { it.askText("How should the voice call you?", "e.g. Mr. Smith", "") {} }
+            SystemClock.sleep(2_500); snap("${prefix}sheet_typing")
+        }
+        shell("settings put secure show_ime_with_hard_keyboard 0")
         // The Logs page is its own activity, outside the pages above - photograph it too (its theme once
         // came out light, with a white strip behind the status bar, and no screenshot showed it).
         DriveLog.log("!!! PAUSE #1 while driving. Clues: screenshot tour")

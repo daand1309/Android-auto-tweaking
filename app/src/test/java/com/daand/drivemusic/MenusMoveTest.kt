@@ -144,6 +144,12 @@ class MenusMoveTest {
             val at = IntArray(2).also { heading.getLocationInWindow(it) }[1]
             val end = !a.view.scroll.canScrollVertically(1)
             assertTrue("$w: \"$section\" at $at", at in 1 until 700 || end && at < a.view.height)
+            // The line under the page's name is gone under the bar, also once the page has come in and when the line changes.
+            val state = a.view.rest.last() as TextView
+            assertTrue("scrolled: ${a.view.scroll.scrollY}", a.view.scroll.scrollY > 200)
+            assertEquals(0f, state.alpha * state.transitionAlpha, 0f)
+            Motion.swapText(state, "Another line"); pass(600)
+            assertEquals(0f, state.alpha * state.transitionAlpha, 0f)
         }
     }
 

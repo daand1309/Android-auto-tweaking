@@ -110,13 +110,14 @@ class ServicePage(host: PageHost) : SettingsPage(host) {
     }
 
     fun pickServiceDate() {
-        val c = java.util.Calendar.getInstance().apply { if (prefs.serviceDate > 0) timeInMillis = prefs.serviceDate }
-        val picker = android.widget.DatePicker(ctx).apply {
-            maxDate = System.currentTimeMillis()
-            updateDate(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH))
+        val now = System.currentTimeMillis()
+        val day = java.util.Calendar.getInstance().apply { timeInMillis = if (prefs.serviceDate > 0) minOf(prefs.serviceDate, now) else now }
+        val calendar = android.widget.CalendarView(ctx).apply {
+            maxDate = now; date = day.timeInMillis
+            setOnDateChangeListener { _, y, m, d -> day.set(y, m, d) }
         }
-        Sheet(ctx, "Last service").view(picker).button("Set") {
-            prefs.serviceDate = java.util.Calendar.getInstance().apply { set(picker.year, picker.month, picker.dayOfMonth, 12, 0) }.timeInMillis
+        Sheet(ctx, "Last service").view(calendar).button("Set") {
+            prefs.serviceDate = day.apply { set(java.util.Calendar.HOUR_OF_DAY, 12) }.timeInMillis
             prefs.lastServiceReminder = 0L
             host.refresh()
         }.button("Cancel").show()

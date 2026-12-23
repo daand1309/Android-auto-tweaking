@@ -172,7 +172,7 @@ class PageView(ctx: Context) : FrameLayout(ctx) {
         put(name, n, nameX, nameY); put(icon, i, icon.left.toFloat(), icon.top + icon.height / 2f)
         icon.alpha = seen
         state.translationY = -s * dp(34f)
-        if (flight == null) state.alpha = (1 - s * 2).coerceAtLeast(0f)
+        state.transitionAlpha = (1 - s * 2).coerceAtLeast(0f)   // its alpha belongs to coming in and to another line
     }
 
     private class BarDrawable(private val color: Int) : android.graphics.drawable.Drawable() {

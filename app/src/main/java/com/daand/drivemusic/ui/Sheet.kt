@@ -24,6 +24,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isEmpty
+import androidx.core.view.isNotEmpty
 import com.daand.drivemusic.Feel
 import com.daand.drivemusic.LineIcon
 import com.daand.drivemusic.Motion
@@ -113,7 +114,8 @@ class Sheet(private val a: Activity, title: String) {
 
     /** A button at the bottom, the first one the main one; null = just close. */
     fun button(label: String, danger: Boolean = false, onClick: (() -> Unit)? = null) = apply {
-        val all = buttons ?: LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(6)); buttons = this; panel.addView(this) }
+        val wide = a.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE   // little height: beside each other
+        val all = buttons ?: LinearLayout(a).apply { orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(6)); buttons = this; panel.addView(this) }
         all.addView(Button(a).apply {
             text = label; textSize = 16.5f
             val main = all.isEmpty() && !danger
@@ -121,7 +123,7 @@ class Sheet(private val a: Activity, title: String) {
             background = Style.button(if (main) Ui.MAIN_BG else 0x1CFFFFFF, dp(18).toFloat())
             minHeight = dp(56); minimumHeight = dp(56); Feel.press(this, 0.97f)
             setOnClickListener { close(); onClick?.invoke() }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }, (if (wide) LinearLayout.LayoutParams(0, -2, 1f).apply { if (all.isNotEmpty()) marginStart = dp(10) } else LinearLayout.LayoutParams(-1, -2)).apply { topMargin = dp(8) })
     }
 
     /** A line to type on: the keyboard is there straight away, what is in it selected, and its Done key answers [ok]. */
