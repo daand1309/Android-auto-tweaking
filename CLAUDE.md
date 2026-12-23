@@ -313,7 +313,7 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   The ignition off takes the car's sound with it within 7 to 9 s (logs), so arriving and "lights left on" are said by the phone (`DriveMonitorService.goodbye`). "How are we doing?" = `ObdManager.howAreWe`.
 - **Being heard on Android 17 (measured 23 Dec 2026)**: it silences an app that makes sound with no screen of its own in view and no foreground service, without an error
   (developer.android.com, "Background audio hardening"). Not ours: notification access keeps the monitor bound, which counts as a foreground service. Tried on an Android 17 image,
-  outside the test framework: refused without notification access, given with it, Drive Mode closed. So no foreground service is needed. "SOUND:" in the log = refused after all.
+  outside the test framework: refused without notification access, given with it (and the battery unrestricted, as on the owner's phone), Drive Mode closed. So no foreground service is needed. "SOUND:" in the log = refused after all.
 - **The car was drawn too far on (found 23 Dec 2026, up to 1.539)**: `MapRoad.Glide` lined a new picture up with the old one *as it is now* but took the new one
   as if made this instant, so a fix's age counted twice, and `keepAlong` (since 19 Dec) kept 80% of it at every fix: with fixes used 0.3 s late the drawn car was 11 m
   off (middle; 23 m worst 1%), now 2 m (5 m). `carry(..., newPose)`; `MapGlideTest.aFixThatIsHandledLate...`. Every simulation before had fixes that arrive at once:

@@ -881,6 +881,7 @@ class DriveMonitorService : NotificationListenerService() {
             // which also used to show up in the log as a "notification sound" pause clue.
             // Channel sound can't be changed once created, hence the new channel id.
             nm.deleteNotificationChannel("drivemode")
+            nm.deleteNotificationChannel("on_the_road") // 1.558 only
             nm.createNotificationChannel(
                 NotificationChannel(DRIVE_MODE_CHANNEL, "Drive Mode", NotificationManager.IMPORTANCE_HIGH).apply {
                     setSound(null, null)
