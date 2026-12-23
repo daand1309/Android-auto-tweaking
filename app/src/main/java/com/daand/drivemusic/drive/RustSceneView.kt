@@ -67,7 +67,7 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
             if (!feeding) return
             val p = road()
             if (p != null && p.picture !== wanted) prepare(p)
-            car.sceneStep()
+            car.sceneStep(p?.picture)
             val n = Now(p, seconds(), car.position, RectF().also(car::scenePlace), car.held, car.worldShown, car.light, car.lamps.numbers(map = p != null), CarMarks(car), car.doorsLayer.shown())
             now = n
             if (asked?.let(n::differs) != false || decoded.isNotEmpty() || boards.changes.isNotEmpty()) { asked = n; until = n.at + EASE_S }

@@ -241,6 +241,8 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   phone's processor only (arm64); Android hands the monitor no notification at all (`disabled_filter_types` 15; it remembers that, taking the line out does not undo it);
   the doors are only blamed for a silent engine computer on the move (standing still it was the ignition, 21 of 21 times). Measured and left alone: the layer over the Rust scene
   redraws ~25x a second because the revs roll to each reading (parked: December's snow, first minute only), the 72 car pictures are 49 MB, `Ground::new` 0.3 ms and `steer` 0.003 ms.
+  Then found by comparing CI's pictures: the layer over the Rust scene only draws when asked, so **whatever changes on it must call `invalidate()`** (`LayerRedrawTest`): the
+  Music tab's dark on its side and a new map picture (`sceneStep(picture)`: limit, street, jam) didn't; `SongProgressView` started an extra timer at every redraw (60 a second, now 10).
 - **Traffic in Rust** (23 Dec 2026): `rust/engine/src/traffic` = NDW's queues, the jam ahead, a garage's answer and which garage is shown; `RustTraffic.beside` compares
   ("ENGINE: traffic compared, N lists and M looks, 0 differ"). Downloading stays in Kotlin.
 - **Faults and predictor overhauled (23 Dec 2026)**: `core/obd/FaultCauses` = causes + first check per code this engine can store (codes: workshop

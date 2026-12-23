@@ -76,6 +76,8 @@ class SongProgressView(context: Context) : View(context) {
         times.textAlign = Paint.Align.LEFT; canvas.drawText(done, 0f, height - times.descent(), times)
         times.textAlign = Paint.Align.RIGHT; canvas.drawText(SongProgress.clock(progress!!.durationMs), width.toFloat(), height - times.descent(), times)
         // Moving: about ten times a second is smooth for a line this slow; settling after a jump, every frame.
-        if (shown != f) postInvalidateOnAnimation() else if (progress?.playing == true && isShown) postInvalidateDelayed(100)
+        if (shown != f) postInvalidateOnAnimation() else if (progress?.playing == true && isShown) { removeCallbacks(again); postDelayed(again, 100) }
     }
+    /** One at a time: a redraw from elsewhere started another ten a second beside it, up to every frame. */
+    private val again = Runnable { invalidate() }
 }

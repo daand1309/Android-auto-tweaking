@@ -32,7 +32,7 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     internal var roadShown = 0f
     /** Which tab the scene stands behind: 0 = Car, 1 = Music (the car higher, the dark below it taller), between them in a swipe. */
     var behindMusic = 0f
-        set(v) { if (field != v) { field = v; frame() } }
+        set(v) { if (field != v) { field = v; frame(); invalidate() } }   // on its side the car stays put: frame() alone asks for nothing
     /** The dark under Music's words, in the song's own colour. */
     var musicInk = 0xFF220D30.toInt()
         set(v) { field = v; invalidate() }
@@ -80,8 +80,13 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         set(v) { field = v; invalidate() }
     /** Where the car's picture belongs now (for [rustScene]). */
     internal fun scenePlace(out: RectF) = pictureRect(out)
-    /** One frame on, for [rustScene]. */
-    internal fun sceneStep() { light = com.daand.drivemusic.drive.Outside.light(); step(android.os.SystemClock.uptimeMillis()); lamps.ease(); doorsLayer.step(Car3D.frameAt(pos, frameCount)); if (birdsAmount > 0.01f) invalidate() }
+    /** The map picture the chips were last drawn with: a new one brings the speed limit, the street, the jam. */
+    private var stepped: Any? = null
+    /** One frame on, for [rustScene], with the map's [picture] (null = none). */
+    internal fun sceneStep(picture: Any?) {
+        if (picture !== stepped) { stepped = picture; invalidate() }
+        light = com.daand.drivemusic.drive.Outside.light(); step(android.os.SystemClock.uptimeMillis()); lamps.ease(); doorsLayer.step(Car3D.frameAt(pos, frameCount)); if (birdsAmount > 0.01f) invalidate()
+    }
     /** Where the lamps are in every picture, as Rust takes it. */
     internal fun sceneSpots() = DriveCar.LAMPS.flatMap { anchors[it].orEmpty() }.flatMap { listOf(it.x, it.y, if (it.seen) 1f else 0f, it.facing) }.toFloatArray()
     private val place = RectF()
