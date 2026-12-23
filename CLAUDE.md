@@ -257,6 +257,12 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   December, so the icy warning stayed silent); no "ready to start" with revs unknown; the bounce replay waits for voices;
   no lift-off for a bend while accelerating hard.
 
+- **The car was drawn too far on (found 23 Dec 2026, up to 1.539)**: `MapRoad.Glide` lined a new picture up with the old one *as it is now* but took the new one
+  as if made this instant, so a fix's age counted twice, and `keepAlong` (since 19 Dec) kept 80% of it at every fix: with fixes used 0.3 s late the drawn car was 11 m
+  off (middle; 23 m worst 1%), now 2 m (5 m). `carry(..., newPose)`; `MapGlideTest.aFixThatIsHandledLate...`. Every simulation before had fixes that arrive at once:
+  **simulate late ones too**. The MAP line says how late they are, the DEMO line how long the Rust scene needs for a new picture (it turns on with the last turn
+  meanwhile: 9 degrees off at 500 ms; if the phone needs over ~150 ms, move the old picture on by `Glide.step`).
+
 ## Work after 1.388 (not yet tested in the car)
 
 - **3D buildings** along the real road: `tools/roads/build_buildings.py` → `buildings-nl.bin` (DMRB v1, OSM footprints +

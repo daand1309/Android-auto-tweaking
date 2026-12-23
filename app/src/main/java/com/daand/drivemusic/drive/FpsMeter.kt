@@ -40,6 +40,10 @@ class FpsMeter(private val drawnOn: String = "the main thread") {
     /** What the graphics chip needed for a draw a few frames back (ns): it answers late. */
     fun gpu(ns: Long) { cur?.let { it.gpus++; it.gpuNs += ns } }
 
+    /** How long a new map picture took before it could be drawn (ms); from any thread. */
+    fun picture(ms: Long) { synchronized(this) { pictures++; pictureMs += ms; worstPictureMs = maxOf(worstPictureMs, ms) } }
+    private var pictures = 0; private var pictureMs = 0L; private var worstPictureMs = 0L
+
     /** Draws in the last second. */
     fun fps(nowMs: Long): Float {
         var c = 0
@@ -52,7 +56,8 @@ class FpsMeter(private val drawnOn: String = "the main thread") {
         (if (gpus > 0) "; GPU ${"%.1f".format(gpuNs / 1e6f / gpus)} ms" else "") + (if (ticks > 0) "; screen refreshed ${"%.0f".format(ticks * 1000f / tickMs)}x a second" else "") + ")"
 
     /** For the drive log: both states, whichever had frames. */
-    fun summary(): String = listOfNotNull(held.text("driving, finger on the car"), free.text("driving, let go")).joinToString("; ").ifEmpty { "no frames drawn" }
+    fun summary(): String = listOfNotNull(held.text("driving, finger on the car"), free.text("driving, let go")).joinToString("; ").ifEmpty { "no frames drawn" } +
+        synchronized(this) { if (pictures > 0) "; a new map picture ready in ${pictureMs / pictures} ms, worst $worstPictureMs ms" else "" }
 
     companion object { const val RING = 128; const val IDLE_MS = 1000L; const val SLOW_MS = 50L }
 }

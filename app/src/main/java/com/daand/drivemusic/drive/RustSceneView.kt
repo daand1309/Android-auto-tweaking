@@ -64,9 +64,11 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
 
     private fun prepare(p: Placed) {
         wanted = p.picture
+        val asked = SystemClock.uptimeMillis()
         worker.execute {
             guarded("a map picture") {
                 swap(Ready(p.picture, RustEngine.pictureNew(ScenePicture.of(p.picture, p.jam) + boards.of(p.picture), p.picture.headingDeg)))
+                fps.picture(SystemClock.uptimeMillis() - asked)
                 if (closed) swap(null)
             }
         }

@@ -77,6 +77,18 @@ class MapGlideTest {
         assertEquals(2.4f, kotlin.math.abs(own.oy - later.oy), 0.2f)
     }
 
+    @Test fun aFixThatIsHandledLateDoesNotPutTheCarAhead() {
+        // Every fix is used 0.3 s after it was measured. That time was counted twice, and 80% of it kept at each fix:
+        // at 36 km/h the car was drawn 15 m too far on (23 Dec 2026).
+        val g = MapRoad.Glide()
+        val fixes = (0..12).map { at(-300.0 + 10 * it) }
+        for (t in 300L..12_000L step 33L) {
+            val n = ((t - 300) / 1000).toInt()
+            val p = g.shown(fixes[n], n * 1000L, 10f, t, 90.0)
+            assertEquals("ahead at $t ms", 10f * t / 1000f, 10f * n - p.oy, 0.3f)
+        }
+    }
+
     private fun settles() {
         val g = MapRoad.Glide()
         val old = at(-300.0); val new = at(-287.0)

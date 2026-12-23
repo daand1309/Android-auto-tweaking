@@ -55,12 +55,13 @@ object MapRoad {
     }
 
     /**
-     * The hand-over from the picture on screen ([old] moved on by [oldPose]) to a newly arrived one ([new], not
-     * yet moved on): the pose that puts the new picture exactly where the old one was drawn. Shrunk away over a
+     * The hand-over from the picture on screen ([old] moved on by [oldPose]) to a newly arrived one ([new], moved on
+     * by [newPose] since its own fix, which is always a moment old): what to do after [newPose] to put the new picture
+     * exactly where the old one was drawn. Shrunk away over a
      * moment ([Pose.scaled]), the map glides onto the new GPS fix instead of jumping by its few metres of error.
      * Null when it can't be worked out or the two disagree too much to glide (a wrong match: just jump).
      */
-    fun carry(old: RoadAhead.Result, oldPose: Pose, new: RoadAhead.Result): Pose? {
+    fun carry(old: RoadAhead.Result, oldPose: Pose, new: RoadAhead.Result, newPose: Pose = Pose.NONE): Pose? {
         if (old.originLat.isNaN() || new.originLat.isNaN()) return null
         val frame = com.daand.drivemusic.roads.LocalFrame(old.originLat, old.originLon)
         val de = frame.east(new.originLon); val dn = frame.north(new.originLat)
@@ -75,8 +76,8 @@ object MapRoad {
         val turn = kotlin.math.atan2(-(b[0] - a[0]), -(b[1] - a[1])).let { -it }   // the angle that takes -y to (b - a)
         // C(p) = R(turn) (p - o) with C(0, 0) = a: o = -R(-turn) a.
         val c = kotlin.math.cos(-turn); val s = kotlin.math.sin(-turn)
-        val pose = Pose(-(a[0] * c - a[1] * s), -(a[0] * s + a[1] * c), turn)
-        return pose.takeIf { kotlin.math.hypot(a[0], a[1]) < CARRY_MAX_M && kotlin.math.abs(turn) < CARRY_MAX_RAD }
+        val pose = delta(newPose, Pose(-(a[0] * c - a[1] * s), -(a[0] * s + a[1] * c), turn))
+        return pose.takeIf { kotlin.math.hypot(it.ox, it.oy) < CARRY_MAX_M && kotlin.math.abs(it.turn) < CARRY_MAX_RAD }
     }
     /**
      * Glides the map from one GPS fix's picture to the next ([carry], shrunk away by [SHARE_PER_100MS]): ask it
@@ -113,11 +114,12 @@ object MapRoad {
             var oldNow: Pose? = null
             if (prev != null && prev !== map) {
                 // Where the old picture would be drawn right now (as if no new fix had come): the new one starts there.
-                val o = withCarry(own(prev, lastAt, speedMs, nowMs, headingDeg), nowMs)
-                oldNow = o
-                carry = carry(prev, o, map); carryAt = nowMs
+                oldNow = withCarry(own(prev, lastAt, speedMs, nowMs, headingDeg), nowMs)
             }
             if (prev !== map) startDr(map, fixAtMs, speedMs, nowMs, headingDeg)
+            if (prev != null && oldNow != null) {
+                carry = carry(prev, oldNow, map, own(map, fixAtMs, speedMs, nowMs, headingDeg)); carryAt = nowMs
+            }
             last = map; lastAt = fixAtMs
             val now = withCarry(own(map, fixAtMs, speedMs, nowMs, headingDeg), nowMs)
             val b = before
@@ -519,6 +521,8 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     @Volatile private var lightsAhead = 0
     @Volatile private var jamsAhead = 0
     @Volatile private var garagesNear = 0
+    /** How old the fixes were when used, together (ms): what [Glide] has to make up for. */
+    @Volatile private var lateMs = 0L
     private var hadRing = false; private var hadLight = false; private var hadJam = false; private var hadGarage = false
 
     private val listener = LocationFeed.Listener { lat, lon, bearing, speed, accuracy, atMs ->
@@ -587,6 +591,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             latest = r?.let { if (was != null && was.result === it) Fixed(it, was.atMs, was.speedMs, jam, garage)
                 else Fixed(it, if (atMs > 0) atMs else SystemClock.elapsedRealtime(), speed, jam, garage) }
             fixes++
+            if (atMs > 0) lateMs += (SystemClock.elapsedRealtime() - atMs).coerceIn(0L, MapRoad.Glide.MAX_AGE_MS)
             if (r != null) onMap++
             else if ((speed ?: 0f) >= OFF_MAP_MOVING_MS) offMapMoving++   // not parked in a car park: a road missing or lost
             if (fixes == 1) com.daand.drivemusic.DriveLog.log("MAP: first GPS fix after ${(SystemClock.elapsedRealtime() - startedAt) / 1000} s - " +
@@ -644,7 +649,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         if (garages != null) com.daand.drivemusic.traffic.GarageFeed.start()
         val ex = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "road-map") }.also { exec = it }
         scope = CoroutineScope(SupervisorJob() + ex.asCoroutineDispatcher())
-        startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; offMapMoving = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0
+        startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; offMapMoving = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0; lateMs = 0
         garagesNear = 0; hadRing = false; hadLight = false; hadJam = false; hadGarage = false
         feed.addListener(listener)
         val noGps = feed.start()
@@ -661,7 +666,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
 
     fun stop() {
         TraceRecorder.end()
-        if (scope != null && fixes > 0) com.daand.drivemusic.DriveLog.log("MAP: $fixes GPS fixes, ${onMap * 100 / fixes}% on the map" +
+        if (scope != null && fixes > 0) com.daand.drivemusic.DriveLog.log("MAP: $fixes GPS fixes (used ${lateMs / fixes} ms after they were measured), ${onMap * 100 / fixes}% on the map" +
             (if (fixes > onMap) " (off it while driving: ${offMapMoving}x)" else "") + "; " +
             "roundabouts ahead ${ringsAhead}x, traffic lights ahead ${lightsAhead}x, jams ahead ${jamsAhead}x" +
             (if (garages != null) ", garage spaces shown ${garagesNear}x" else "") +
