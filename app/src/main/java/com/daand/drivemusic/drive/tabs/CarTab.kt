@@ -131,9 +131,10 @@ internal class CarTab(private val a: DriveModeActivity) {
 
     fun build(): View {
         carWarning = TextView(a).apply {
-            setTextColor(Color.WHITE); textSize = 16f; typeface = Ui.MEDIUM
-            // On its side the column is short: a smaller, capped size, so a long warning keeps its last line.
-            if (kit.wide) setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, minOf(14f * resources.configuration.fontScale, 15f))
+            setTextColor(Color.WHITE); typeface = Ui.MEDIUM
+            // Grows with the phone's text size only so far: a long warning at the largest size filled half the screen.
+            // On its side the column is short, so smaller still.
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, minOf((if (kit.wide) 14f else 16f) * resources.configuration.fontScale, if (kit.wide) 15f else 19f))
             background = Style.rounded(Style.DANGER, kit.dp(Style.R_BIG).toFloat()); setPadding(kit.dp(16), kit.dp(10), kit.dp(16), kit.dp(10))
             visibility = View.GONE
             if (kit.wide) setPadding(paddingLeft, kit.dp(6), paddingRight, kit.dp(6))
@@ -214,23 +215,39 @@ internal class CarTab(private val a: DriveModeActivity) {
     /** Engine, fuel now and range; a tap shows the other four, another tap these again. */
     private fun numbers(): View {
         val dutch = Prefs(a).greetingDutch
-        // On its side: name and value on one line, but not on a small screen (the name was cut to two letters there).
+        // On its side: name and value on one line, but not on a small screen (the name was cut to two letters there):
+        // there it stands above the value, four of them two by two.
         val beside = kit.wide && a.resources.configuration.screenWidthDp >= 720
-        fun set(vararg of: Pair<String, String>) = LinearLayout(a).apply {
-            orientation = if (kit.wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            of.forEachIndexed { i, (key, label) ->
-                val small = !kit.wide && (of.size > 3 || kit.tight)
-                val value = numberWithUnit(if (small) 20f else 24f, if (small) 13f else 15f)
+        // Little room across: text still grows with the phone's setting, but only so far, so no number is cut off.
+        val small = kit.tight || kit.wide && !beside
+        fun TextView.upTo(sp: Float, mostDp: Float) {
+            if (small) setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, minOf(sp * resources.configuration.fontScale, mostDp)) else textSize = sp
+        }
+        fun set(vararg of: Pair<String, String>): LinearLayout {
+            val four = of.size > 3
+            val items = of.map { (key, label) ->
+                val less = !kit.wide && (four || kit.tight)
+                val value = numberWithUnit(20f, 13f)
+                (value.getChildAt(0) as TextView).upTo(if (less) 20f else 24f, 22f)
+                (value.getChildAt(1) as TextView).upTo(if (less) 13f else 15f, 14f)
                 carValues[key] = value.getChildAt(0) as TextView; carUnits[key] = value.getChildAt(1) as TextView
-                val name = TextView(a).apply { text = label; textSize = 14f; setTextColor(Style.SOFT); maxLines = 1 }.also { carLabels[key] = it }
-                addView(LinearLayout(a).apply {
+                val name = TextView(a).apply { text = label; upTo(14f, 15f); setTextColor(Style.SOFT); maxLines = 1 }.also { carLabels[key] = it }
+                LinearLayout(a).apply {
                     if (beside) {
                         gravity = Gravity.CENTER_VERTICAL
                         addView(name, LinearLayout.LayoutParams(0, -2, 1f)); addView(value)
                     } else { orientation = LinearLayout.VERTICAL; addView(name, LinearLayout.LayoutParams(-2, -2)); addView(value, LinearLayout.LayoutParams(-2, -2).apply { topMargin = kit.dp(2) }) }
-                }, if (kit.wide) LinearLayout.LayoutParams(-1, if (beside) kit.dp(if (of.size > 3) 34 else 42) else -2)
-                    // Equal parts, so nothing shifts when a number grows; on a tight screen each gets what it needs first.
-                    else if (i < of.size - 1) LinearLayout.LayoutParams(if (kit.tight) -2 else 0, -2, 1f) else LinearLayout.LayoutParams(-2, -2))
+                }
+            }
+            return LinearLayout(a).apply {
+                orientation = if (kit.wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+                if (kit.wide && !beside && four) items.chunked(2).forEach { two ->
+                    addView(LinearLayout(a).apply { two.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) } }, LinearLayout.LayoutParams(-1, -2))
+                } else items.forEachIndexed { i, item ->
+                    addView(item, if (kit.wide) LinearLayout.LayoutParams(-1, if (beside) kit.dp(if (four) 34 else 42) else -2)
+                        // Equal parts, so nothing shifts when a number grows; on a tight screen each gets what it needs first.
+                        else if (i < of.size - 1) LinearLayout.LayoutParams(if (kit.tight) -2 else 0, -2, 1f) else LinearLayout.LayoutParams(-2, -2))
+                }
             }
         }
         val sets = listOf(

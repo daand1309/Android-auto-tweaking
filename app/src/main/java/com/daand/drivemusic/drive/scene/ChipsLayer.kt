@@ -18,7 +18,6 @@ class ChipsLayer(v: DriveCar3DView) : SceneLayer(v) {
     private var streetLabel = ""
     private val streetText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Style.TEXT; textAlign = Paint.Align.CENTER; typeface = Ui.MEDIUM
-        setShadowLayer(6f * resources.displayMetrics.density, 0f, 0f, 0xB0000000.toInt())
     }
 
     /**
@@ -33,14 +32,18 @@ class ChipsLayer(v: DriveCar3DView) : SceneLayer(v) {
             else { if (name != null) streetLabel = name; if (name != null) 1f else 0f }
         if (streetShown != target || (name != null && name != streetLabel)) invalidate()
         if (streetShown <= 0.01f || streetLabel.isEmpty()) return
-        streetText.textSize = 14f * resources.displayMetrics.scaledDensity
+        streetText.textSize = minOf(14f * resources.displayMetrics.scaledDensity, 18f * d)   // capped: very large text ran into the warning beside it
         // Above the warning when one stands under the car.
         val under = minOf(dst.bottom + 26f * d, height - 78f * d)
         val y = under + (minOf(under, v.bannerTop - 8f * d) - under) * (1f - v.behindMusic)
         // On its side, on a short screen, or with a tall song, the song stands there.
         val taken = wide || height < 720f * d || (v.songTop > 0f && under + 8f * d > v.songTop)
         val car = if (!wide && v.noRoomUnder(dst)) v.behindMusic else 1f
-        streetText.alpha = (streetShown * 255 * car * if (taken) 1f - v.behindMusic else 1f).toInt()
+        val seen = streetShown * car * if (taken) 1f - v.behindMusic else 1f
+        if (seen <= 0.01f) return
+        // (The shadow fades with the words: it has its own strength and stayed behind as a smudge.)
+        streetText.setShadowLayer(6f * d, 0f, 0f, (0xB0 * seen).toInt() shl 24)
+        streetText.alpha = (255 * seen).toInt()
         val maxW = dst.width() * 0.8f
         if (streetFitFor != streetLabel || streetFitW != maxW) {
             streetFit = android.text.TextUtils.ellipsize(streetLabel, android.text.TextPaint(streetText), maxW,

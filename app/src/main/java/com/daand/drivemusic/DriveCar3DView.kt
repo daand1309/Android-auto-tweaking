@@ -58,6 +58,8 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
     private var songShown = 0f
     private var bannerShown = 0f
     private var framedZoom = 0f
+    /** (On the way from or to Home the picture's size is between the two: worked out again when it is there.) */
+    private var framedFlown = 0f
     private val pictureNow = RectF()
     /** The share of the height kept below the car: at least [least], more when what starts at [top] needs it. */
     private fun roomFor(least: Float, top: Float): Float {
@@ -285,9 +287,9 @@ class DriveCar3DView(context: Context) : Car3DView(context) {
         }
         if (easePinch(fk(0.12f), roadNow?.fromMap == true)) again()
         val banner = if (bannerTop == Float.MAX_VALUE) height.toFloat() else bannerTop
-        if (songShown != songTop || bannerShown != banner || framedZoom != zoomNow) {
+        if (songShown != songTop || bannerShown != banner || framedZoom != zoomNow || framedFlown != flown) {
             if (songShown != songTop || bannerShown != banner) again()
-            songShown = eased(songShown, songTop); bannerShown = eased(bannerShown, banner); framedZoom = zoomNow
+            songShown = eased(songShown, songTop); bannerShown = eased(bannerShown, banner); framedZoom = zoomNow; framedFlown = flown
             frame()
         }
         if (ground == null || !showRoad) return

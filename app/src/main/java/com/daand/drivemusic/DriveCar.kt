@@ -167,14 +167,16 @@ object DriveCar {
     /** How far the far end of the bay's tarmac is faded once it slides, and in how many steps. */
     const val BAY_SOFT = 1.5f
     const val BAY_STEPS = 10
+    /** The same for the painted lines along the bay (shorter than [BAY_SOFT]: they are only 5 m long). */
+    const val BAY_LINE_SOFT = 1f
 
     /**
      * The far end of the bay's tarmac, [offset] driven out: sliding under the car it lies across the real road, and a
      * sharp end showed there as a line over the whole screen. [strip] gets each step (distance from the end, share of
      * the tarmac's strength); returns where the full tarmac begins. Parked: no steps, the edge of a real bay.
      */
-    inline fun baySoftEnd(offset: Float, strip: (Float, Float, Float) -> Unit): Float {
-        val soft = minOf(offset.coerceAtLeast(0f), BAY_SOFT)
+    inline fun baySoftEnd(offset: Float, most: Float = BAY_SOFT, strip: (Float, Float, Float) -> Unit): Float {
+        val soft = minOf(offset.coerceAtLeast(0f), most)
         if (soft > 0f) for (i in 0 until BAY_STEPS) strip(soft * i / BAY_STEPS, soft * (i + 1) / BAY_STEPS, (i + 1f) / (BAY_STEPS + 1))
         return soft
     }

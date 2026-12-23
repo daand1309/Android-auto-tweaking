@@ -53,8 +53,16 @@ internal class CarMarks(v: DriveCar3DView, nowMs: Long = System.currentTimeMilli
             out.put(tint(v.light[Tint.PARKING], v.bayNow * share), 0f, 0f, floatArrayOf(-side, y0, side, y0, side, y1, -side, y1), kind = ScenePicture.AREA)
         val soft = DriveCar.baySoftEnd(off) { a, b, share -> tarmac(front + a * U, front + b * U, share) }
         tarmac(front + soft * U, back, 1f)
-        val line = tint(v.eggs.rainbowNow() ?: v.light[Tint.LINE], v.bayNow)
-        for (l in DriveCar.bayLines(off)) wide(line, DriveCar.BAY_LINE / 2 * U, metres(l))
+        val c = v.eggs.rainbowNow() ?: v.light[Tint.LINE]
+        val line = tint(c, v.bayNow)
+        for (l in DriveCar.bayLines(off)) {
+            if (l[0] != l[2]) { wide(line, DriveCar.BAY_LINE / 2 * U, metres(l)); continue }
+            // A line along the bay fades at its far end like the tarmac, or it stops dead across the real road.
+            val soft = DriveCar.baySoftEnd(off, DriveCar.BAY_LINE_SOFT) { a, b, share ->
+                wide(tint(c, v.bayNow * share), DriveCar.BAY_LINE / 2 * U, metres(floatArrayOf(l[0], l[1] + a, l[0], l[1] + b)))
+            }
+            wide(line, DriveCar.BAY_LINE / 2 * U, metres(floatArrayOf(l[0], l[1] + soft, l[0], l[3])))
+        }
     }
 
     private fun guides(v: DriveCar3DView) {

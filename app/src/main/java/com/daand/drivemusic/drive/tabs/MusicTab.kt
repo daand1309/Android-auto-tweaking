@@ -171,6 +171,9 @@ internal class MusicTab(private val a: DriveModeActivity) {
             val was = songBar.song
             if (prog?.positionMs != was?.positionMs || prog?.playing != was?.playing || prog?.durationMs != was?.durationMs) songBar.song = prog
         }
+        // Between the song's two times only when there are times: else a longer line was cut off on a narrow phone.
+        val room = if (::songBar.isInitialized && songBar.isVisible) kit.dp(52) else 0
+        (status.layoutParams as android.widget.FrameLayout.LayoutParams).let { if (it.leftMargin != room) { it.leftMargin = room; it.rightMargin = room; status.layoutParams = it } }
         val key = "$songText2|$artistText|$statusText2|$playing|${RadioPlayer.lastStation(a).name}|$resumeOn|$speaking|${System.identityHashCode(art)}"
         if (key == lastShown) return
         lastShown = key
@@ -192,9 +195,6 @@ internal class MusicTab(private val a: DriveModeActivity) {
             tint(shownArt)
         }
         status.text = statusText2
-        // Between the song's two times only when there are times: else a longer line was cut off on a narrow phone.
-        val room = if (::songBar.isInitialized && songBar.isVisible) kit.dp(52) else 0
-        (status.layoutParams as android.widget.FrameLayout.LayoutParams).let { if (it.leftMargin != room) { it.leftMargin = room; it.rightMargin = room; status.layoutParams = it } }
         val icon = if (playing) R.drawable.ic_pause else R.drawable.ic_play
         if (playBtn.tag != icon) { if (playBtn.tag != null) Motion.pop(playBtn); playBtn.tag = icon }
         playBtn.setImageResource(icon)
