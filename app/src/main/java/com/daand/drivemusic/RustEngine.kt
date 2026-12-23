@@ -38,7 +38,10 @@ object RustEngine {
     @JvmStatic external fun sceneDraw(scene: Long, textures: IntArray, places: FloatArray)
 
     /** [data] ([com.daand.drivemusic.drive.ScenePicture]) made ready to draw, on any thread; its "ahead" points to [headingDeg]. */
-    @JvmStatic external fun pictureNew(data: FloatArray, headingDeg: Double): Long
+    @JvmStatic external fun pictureNew(data: FloatArray, headingDeg: Double, surfaces: Long, lat: Double, lon: Double, shiftM: Float): Long
+    /** The road surfaces map, for one thread at a time; 0 when the file isn't one. */
+    @JvmStatic external fun surfacesNew(path: String): Long
+    @JvmStatic external fun surfacesFree(surfaces: Long)
     /** For a picture the scene never got. */
     @JvmStatic external fun pictureFree(picture: Long)
 

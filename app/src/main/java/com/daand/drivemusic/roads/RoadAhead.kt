@@ -243,7 +243,9 @@ object RoadAhead {
                val lanesTotal: Int = 0, val lanesPerDirection: Int = 0, val oneway: Boolean = false,
                /** What kind of road it is, and how far along its way it starts (its dashes stay put from one picture to the next). */
                val cls: Int = RoadWay.CLASS_RESIDENTIAL, val link: Boolean = false, val roundabout: Boolean = false,
-               val maxSpeedKmh: Int = 0, val alongM: Float = 0f)
+               val maxSpeedKmh: Int = 0, val alongM: Float = 0f,
+               /** 1 on a bridge, -1 in a tunnel. */
+               val level: Int = 0)
 
     /** Lane/width figures for a road: from its tags where known, from [Defaults] where not. */
     class Profile(val lanesTotal: Int, val lanesPerDirection: Int, val laneWidthM: Double, val widthM: Double, val carOffsetM: Double)
@@ -551,7 +553,7 @@ object RoadAhead {
                 var run = ArrayList<Pt>(); var from = 0f; var along = 0.0
                 fun done() {
                     if (run.size >= 2) {
-                        network += Ring(run, width, prof.lanesTotal, prof.lanesPerDirection, way.isOneway, way.cls, way.link, way.roundabout, way.maxSpeedKmh, from)
+                        network += Ring(run, width, prof.lanesTotal, prof.lanesPerDirection, way.isOneway, way.cls, way.link, way.roundabout, way.maxSpeedKmh, from, if (way.tunnel) -1 else if (way.bridge) 1 else 0)
                         points += run.size
                     }
                     run = ArrayList()

@@ -149,7 +149,7 @@ mod tests {
     use crate::picture::Picture;
 
     fn mesh(data: &[f32]) -> (Vec<super::Vertex>, Vec<u32>) {
-        let p = Picture::read(data, 0.0);
+        let p = Picture::read(data, 0.0, None);
         (p.ground, p.order)
     }
 

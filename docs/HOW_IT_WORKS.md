@@ -318,12 +318,16 @@ whether they're red or green isn't public in the Netherlands), and live traffic 
 Around the road, as landmarks for a quick glance: water (canals, ditches, ponds) in dark blue, grass and parks
 in dark green, woods a shade darker, trees standing beside the road, and mapped sidewalks as pale strips - each from
 its own OpenStreetMap download, each with its own switch (*Water and green areas*, *Trees along the road*, *Sidewalks*).
+With *Roads as they really are* on (a big map, by itself over Wi-Fi), the outline of every road, pavement, parking bay and
+traffic island is the real one, from the Dutch large-scale base map (BGT), and the car stands in its own half of it. The
+lines on the road are the ones that belong to its speed limit in the Netherlands, not that road's own paint: nobody
+publishes that.
 
 **Drive modes and gear advice** (Car tab: the button under the speed; also on the app's car data page). Eco ·
 Normal · Performance change the *advice*, not the engine - the app never writes to the car. Each mode has a rev
 band for the 1.6 MIVEC: where to shift up (Eco ~2,500 rpm, Normal ~3,000, Performance 6,000 with the bar lighting
 up) and the fewest revs for the load - so it never sends you up into a gear that would labour (low revs under load
-cost fuel and strain the engine) and says "Down to 3" when the engine is labouring. With the real road on it looks
+cost fuel and strain the engine) and says "Down to 3" when the engine is labouring (one gear when that is enough). With the real road on it looks
 250 m ahead: a lower limit, a bend or turn, a roundabout (and in Eco, traffic lights) gets "Lift off · 50 zone in
 300 m · stay in gear" (in gear the engine uses no fuel), and it won't say "shift up" just before you'll slow down.
 The app keeps the fuel used per mode, so you can see what Eco saves. Advice is on screen only, never spoken; the

@@ -154,6 +154,11 @@ pub struct Turn {
 }
 
 impl Turn {
+    /// A car heading `degrees` from north, the road's middle `shift` metres to its left.
+    pub fn new(degrees: f64, shift: f64) -> Turn {
+        let (sn, cs) = degrees.to_radians().sin_cos();
+        Turn { sn, cs, shift }
+    }
     pub fn pt(&self, p: P) -> Pt {
         let d = self.turned(p);
         [(d[0] + self.shift) as f32, d[1] as f32]
@@ -185,6 +190,8 @@ pub struct Road {
     pub speed: i32,
     /// How far along its way it starts: its dashes stay put from one picture to the next.
     pub along: f32,
+    /// 1 on a bridge, -1 in a tunnel.
+    pub level: i32,
 }
 
 pub struct SideRoad {
@@ -461,6 +468,7 @@ fn rings(net: &Net, visited: &[usize], car: &Turn) -> Vec<Road> {
             roundabout: false,
             speed: 0,
             along: 0.0,
+            level: 0,
         })
         .filter(|r| r.points.iter().any(|p| p[0].hypot(p[1]) < RING_DRAW_M))
         .collect()
@@ -503,6 +511,7 @@ fn network(net: &Net, car: &Turn) -> Vec<Road> {
                     .windows(2)
                     .map(|s| (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1]))
                     .sum::<f64>() as f32,
+                level: i32::from(way.bridge && !way.tunnel) - i32::from(way.tunnel),
             });
         }
     }

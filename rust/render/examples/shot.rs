@@ -3,6 +3,8 @@
 //! `-Pmoment`: all numbers of 4 bytes, little-endian, in the order they are read here.
 #![allow(unsafe_code)]
 
+use engine::pack::SurfacePack;
+use engine::surface::Ground;
 use glow::HasContext;
 use render::camera::{FRAMES, Place, View};
 use render::lamps::{Car, LAMPS, Spots};
@@ -49,6 +51,8 @@ fn main() {
         .collect();
     let pose = Rigid::from_pose(num(), num(), num());
     let heading = num();
+    let at = [(); 2].map(|_| f64::from(num().to_bits() as i32) / 1e7);
+    let shift = f64::from(num());
     let data: Vec<f32> = all.map(f32::from_bits).collect();
     let (w, h) = (view.w as i32, view.h as i32);
 
@@ -166,7 +170,11 @@ fn main() {
         }
         s.eye.to(turn, place, false);
         let t = std::time::Instant::now();
-        let picture = Picture::read(&data, heading);
+        // With a fourth argument: the real surfaces from that map.
+        let map = a.get(4).and_then(|p| SurfacePack::open(p.as_ref()));
+        let degrees = f64::from(heading).to_degrees();
+        let real = map.and_then(|m| Ground::new(&m, at, degrees, shift));
+        let picture = Picture::read(&data, heading, real);
         println!(
             "{} corners on the ground, {} houses, {} trees, made ready in {:?}",
             picture.ground.len(),

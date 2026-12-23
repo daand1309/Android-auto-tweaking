@@ -11,17 +11,18 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)   // MapRoad
 class ScenePictureTest {
     private class Stroke(val h: FloatArray, val pts: FloatArray)
-    private fun read(a: FloatArray): List<Stroke> {
+    private val SURFACES = 7f
+    private fun read(a: FloatArray, surfaces: Boolean = false): List<Stroke> {
         val out = ArrayList<Stroke>(); var i = 0
         while (i < a.size) { val n = a[i + 7].toInt(); out += Stroke(a.copyOfRange(i, i + 8), a.copyOfRange(i + 8, i + 8 + 2 * n)); i += 8 + 2 * n }
         assertEquals("nothing left over", a.size, i)
-        return out
+        return out.filter { it.h[5] != SURFACES || surfaces }
     }
 
     private fun road(network: List<RoadAhead.Ring>) = RoadAhead.Result((0..20).map { RoadAhead.Pt(1.75f, 50f - it * 10f) }, 5, 3, false, false, false, false, false,
         2, 1, 3.5f, 7f, 1.75f, 80, 0.0, emptyList(), network = network)
-    private fun piece(fromY: Float, toY: Float, x: Float, width: Float, oneway: Boolean, limit: Int = 50) =
-        RoadAhead.Ring(listOf(RoadAhead.Pt(x, fromY), RoadAhead.Pt(x, toY)), width, if (oneway) 1 else 2, 1, oneway, cls = 4, maxSpeedKmh = limit, alongM = 7f)
+    private fun piece(fromY: Float, toY: Float, x: Float, width: Float, oneway: Boolean, limit: Int = 50, level: Int = 0) =
+        RoadAhead.Ring(listOf(RoadAhead.Pt(x, fromY), RoadAhead.Pt(x, toY)), width, if (oneway) 1 else 2, 1, oneway, cls = 4, maxSpeedKmh = limit, alongM = 7f, level = level)
 
     /** Owner, 23 Dec 2026: a road that splits round an island before a roundabout was drawn as two roads of two lanes each. */
     @Test fun whereARoadSplitsEachHalfIsDrawnAsWhatItIs() {
@@ -47,6 +48,28 @@ class ScenePictureTest {
         assertEquals("then the double middle line", listOf(Ink.LINE, Ink.LINE), order.drop(edge + 3))
     }
 
+    @Test fun whatGoesOverOurRoadLiesUnderItLinesAndAll() {
+        val over = RoadAhead.Ring(listOf(RoadAhead.Pt(-30f, -20f), RoadAhead.Pt(30f, -20f)), 7f, 2, 1, false, cls = 4, maxSpeedKmh = 80, level = 1)
+        val s = read(ScenePicture.of(road(listOf(piece(50f, -90f, 1.75f, 7f, false), over))))
+        val (theirs, ours) = s.withIndex().partition { it.value.pts[0] == -30f }
+        val last = theirs.last { it.value.h[0].toInt() == Ink.LINE.ordinal }.index
+        assertEquals("our tarmac again, then our line", listOf(Ink.ROAD.ordinal, Ink.LINE.ordinal), ours.filter { it.index > last }.map { it.value.h[0].toInt() }.distinct())
+        assertTrue(theirs.all { it.index <= last })
+    }
+
+    /** `SURFACES` in rust/render/src/picture.rs: what goes over or under us, the real roads instead of ours, then our lines, then what lies beside the roads. */
+    @Test fun theRealSurfacesTakeThePlaceOfTheRoadsButNotOfTheirMiddleLines() {
+        val r = road(listOf(piece(50f, -90f, 1.75f, 7f, false, limit = 80), piece(0f, -9f, 30f, 5f, false)))
+        val s = read(ScenePicture.of(r), surfaces = true)
+        val (others, roads, rest) = s.filter { it.h[5] == SURFACES }
+        assertEquals(listOf(0f, 1f, 2f), listOf(others.h[0], roads.h[0], rest.h[0]))
+        assertTrue("all of ours in between is left out", s[others.h[1].toInt() + 1] === roads)
+        assertEquals("ten colours, the road's and the lines' in their places", listOf(20f / 4, Ink.ROAD.ordinal.toFloat(), Ink.LINE.ordinal.toFloat()), listOf(roads.h[7], roads.pts[1], roads.pts[9]))
+        val at = s.indexOf(roads); val after = s.drop(at + 1 + roads.h[1].toInt())
+        assertEquals("only the middle lines stay", listOf(Ink.LINE.ordinal, Ink.LINE.ordinal), after.takeWhile { it !== rest }.map { it.h[0].toInt() })
+        assertEquals("nothing is left out with the second", 0f, rest.h[1], 0f)
+    }
+
     @Test fun ourOwnRoadAloneWhenNoOtherIsKnown() {
         val s = read(ScenePicture.of(road(emptyList())))
         assertEquals("its outline, tarmac and middle line", listOf(Ink.EDGE.ordinal, Ink.ROAD.ordinal, Ink.LINE.ordinal + 64), s.map { it.h[0].toInt() })
@@ -70,8 +93,8 @@ class ScenePictureTest {
         assertEquals("the water's edge goes all the way round", 5, s[1].h[7].toInt())
         val jam = s.single { it.h[0].toInt() == Ink.JAM_SLOW.ordinal }.pts
         assertEquals("the queue from 20 to 50 m ahead", listOf(-20f, -50f), listOf(jam[1], jam.last()))
-        val (paint, house, trees) = s.takeLast(3)
-        assertEquals(Ink.PAINT.ordinal, paint.h[0].toInt())
+        val (paint, queue, house, trees) = s.takeLast(4)
+        assertEquals("a tint over the lines", listOf(Ink.PAINT, Ink.JAM_SLOW), listOf(paint, queue).map { Ink.entries[it.h[0].toInt()] })
         assertEquals(listOf(3f, 9f), listOf(house.h[5], house.h[1])); assertEquals(listOf(4f, 2f), listOf(trees.h[5], trees.h[7]))
     }
 

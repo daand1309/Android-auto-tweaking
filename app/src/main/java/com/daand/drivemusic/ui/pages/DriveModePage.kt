@@ -90,6 +90,17 @@ class DriveModePage(host: PageHost) : SettingsPage(host) {
                  else "From OpenStreetMap: arrows in the lanes before junctions, red cycle lanes, bus lanes, hard shoulders, " +
                     "zebra crossings and shark's teeth (also at every roundabout). Only where the map knows them - solid or dashed lines aren't in it.")
         }
+        if (prefs.rustScene) {
+            switch(if (dutch) "Wegen zoals ze echt liggen" else "Roads as they really are", prefs.roadSurfaces) { prefs.roadSurfaces = it; host.refresh() }
+            if (prefs.roadSurfaces) {
+                mapPackRows(com.daand.drivemusic.roads.SurfacePackStore, if (dutch) "Wegvlakkenkaart" else "Road surfaces map",
+                    if (dutch) "Download de wegvlakkenkaart" else "Download the road surfaces map", dutch)
+                text(if (dutch) "De echte omtrek van elke weg, stoep, parkeerplaats en verkeersheuvel, uit de Basisregistratie Grootschalige Topografie (BGT, Kadaster). " +
+                        "Een grote kaart: hij komt vanzelf via wifi. Zonder die kaart worden de wegen op hun breedte getekend."
+                     else "The real outline of every road, pavement, parking bay and traffic island, from the Dutch large-scale base map (BGT, Kadaster). " +
+                        "A big map: it comes by itself on Wi-Fi. Without it the roads are drawn by their width.")
+            }
+        }
         switch(if (dutch) "Fietspaden" else "Cycle paths", prefs.cyclePaths) { prefs.cyclePaths = it; host.refresh() }
         if (prefs.cyclePaths) {
             mapPackRows(com.daand.drivemusic.roads.CyclePackStore, if (dutch) "Fietspadenkaart" else "Cycle-path map",

@@ -104,7 +104,8 @@ class LookPreview {
             val m = c.bitmap!!; val px = IntArray(m.width * m.height).also { m.getPixels(it, 0, m.width, 0, 0, m.width, m.height) }
             b.putInt(c.key); b.putInt(m.width); b.putInt(m.height); px.forEach { b.putInt(it) }
         }
-        f(p.pose.ox, p.pose.oy, p.pose.turn, Math.toRadians(p.picture.headingDeg).toFloat()); f(*data); f(*boardData)
+        f(p.pose.ox, p.pose.oy, p.pose.turn, Math.toRadians(p.picture.headingDeg).toFloat())
+        b.putInt(Math.round(p.picture.originLat * 1e7).toInt()); b.putInt(Math.round(p.picture.originLon * 1e7).toInt()); f(p.picture.carOffsetM); f(*data); f(*boardData)
         File(out!!, "$name.moment").writeBytes(b.array().copyOf(b.position()))
         File(out, "$name.car.png").outputStream().use { car.decode(Car3D.frameAt(car.position, Car3D.FRAMES))!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }

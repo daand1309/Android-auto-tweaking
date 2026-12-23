@@ -56,7 +56,7 @@ abstract class MapPackStore<T : Any>(
 
     companion object {
         const val URL_BASE = "https://github.com/${Updater.REPO}/releases/download/roads/"
-        private const val MAX_BYTES = 300L * 1024 * 1024
+        private const val MAX_BYTES = 700L * 1024 * 1024
         private const val CHECK_EVERY_MS = 30L * 24 * 3600 * 1000
         /** A first fetch that failed (not published yet, offline, server) is tried again after this long. */
         const val RETRY_MS = 10L * 60 * 1000
@@ -328,6 +328,19 @@ object SidewalkPackStore : MapPackStore<RoadPack>("sidewalks-nl.bin", "sidewalk 
     override fun wanted(p: Prefs) = p.realRoad && p.sidewalks
     override fun checkedAt(p: Prefs) = p.sidewalksCheckedAt
     override fun setCheckedAt(p: Prefs, at: Long) { p.sidewalksCheckedAt = at }
+    override val autoInstall = true
+}
+
+/** The road surfaces map (`surfaces-nl.bin`, "DMSF"): the real outline of what is paved. Only the Rust scene reads it (rust/engine/src/surface.rs). */
+object SurfacePackStore : MapPackStore<File>("surfaces-nl.bin", "road surfaces map") {
+    override fun peek(f: File): Pair<Int, Long>? = try {
+        val b = java.nio.ByteBuffer.wrap(ByteArray(12).also { head -> java.io.RandomAccessFile(f, "r").use { it.readFully(head) } }).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        if (b.getInt(0) == 0x46534D44 && b.getInt(4) == 1) b.getInt(8) to f.length() else null   // "DMSF" version 1
+    } catch (e: Exception) { null }
+    override fun openPack(f: File) = f.takeIf { peek(it) != null }
+    override fun wanted(p: Prefs) = p.realRoad && p.roadSurfaces && p.rustScene
+    override fun checkedAt(p: Prefs) = p.surfacesCheckedAt
+    override fun setCheckedAt(p: Prefs, at: Long) { p.surfacesCheckedAt = at }
     override val autoInstall = true
 }
 

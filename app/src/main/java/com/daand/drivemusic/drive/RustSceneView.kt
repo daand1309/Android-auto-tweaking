@@ -95,12 +95,22 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
     /** Signs, traffic lights and names (that thread's own, but for the drawings it hands over). */
     private val boards = SceneBoards(resources.displayMetrics.density)
 
+    private val prefs = com.daand.drivemusic.Prefs(context)
+    /** The real road surfaces (that thread's own); 0 without that map: the roads are drawn by their width then. */
+    private var surfaces = 0L
+    init {
+        worker.execute {
+            guarded("the road surfaces") { if (prefs.roadSurfaces) com.daand.drivemusic.roads.SurfacePackStore.open(context)?.let { surfaces = RustEngine.surfacesNew(it.path) } }
+        }
+    }
+
     private fun prepare(p: Placed) {
         wanted = p.picture
         val asked = SystemClock.uptimeMillis()
         worker.execute {
             guarded("a map picture") {
-                swap(Ready(p.picture, RustEngine.pictureNew(ScenePicture.of(p.picture, p.jam) + boards.of(p.picture), p.picture.headingDeg)))
+                val r = p.picture
+                swap(Ready(r, RustEngine.pictureNew(ScenePicture.of(r, p.jam, prefs) + boards.of(r), r.headingDeg, surfaces, r.originLat, r.originLon, r.carOffsetM)))
                 fps.picture(SystemClock.uptimeMillis() - asked)
                 if (closed) swap(null)
             }
@@ -141,7 +151,7 @@ internal class RustSceneView(context: Context, private val car: DriveCar3DView, 
         feeding = false
         super.onDetachedFromWindow()   // waits for the drawing thread to end
         loading++
-        closed = true; worker.shutdown(); swap(null)
+        closed = true; worker.execute { RustEngine.surfacesFree(surfaces); surfaces = 0L }; worker.shutdown(); swap(null)
         if (scene != 0L) { RustEngine.sceneFree(scene); scene = 0L }
     }
 

@@ -9,6 +9,8 @@ use std::num::NonZeroU32;
 
 use engine::matcher::Fix;
 use engine::memory::Memory;
+use engine::pack::SurfacePack;
+use engine::surface::Ground;
 use engine::tracker::{Car as CarNow, Tracker};
 use engine::{Maps, Moved, wire};
 use jni::errors::ThrowRuntimeExAndDefault;
@@ -237,12 +239,45 @@ pub extern "system" fn Java_com_daand_drivemusic_RustEngine_pictureNew<'local>(
     _class: JClass<'local>,
     data: JFloatArray<'local>,
     heading: jdouble,
+    surfaces: jlong,
+    lat: jdouble,
+    lon: jdouble,
+    shift: jfloat,
 ) -> jlong {
     env.with_env(|env| -> Result<jlong, Failed> {
-        let picture = Picture::read(&floats(env, &data)?, heading.to_radians() as f32);
+        // SAFETY: 0, or from `surfacesNew` and used by the one thread that makes the pictures.
+        let map = unsafe { (surfaces as *const SurfacePack).as_ref() }.filter(|_| lat.is_finite());
+        let real = map.and_then(|m| Ground::new(m, [lat, lon], heading, shift.into()));
+        let data = floats(env, &data)?;
+        let picture = Picture::read(&data, heading.to_radians() as f32, real);
         Ok(Box::into_raw(Box::new(picture)) as jlong)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_daand_drivemusic_RustEngine_surfacesNew<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    path: JString<'local>,
+) -> jlong {
+    env.with_env(|env| -> Result<jlong, Failed> {
+        let path = path.try_to_string(env)?;
+        Ok(SurfacePack::open(path.as_ref()).map_or(0, |m| Box::into_raw(Box::new(m)) as jlong))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_daand_drivemusic_RustEngine_surfacesFree(
+    _env: EnvUnowned,
+    _class: JClass,
+    surfaces: jlong,
+) {
+    if surfaces != 0 {
+        // SAFETY: it came from `surfacesNew`; Kotlin forgets the number.
+        drop(unsafe { Box::from_raw(surfaces as *mut SurfacePack) });
+    }
 }
 
 #[unsafe(no_mangle)]

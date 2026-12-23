@@ -145,6 +145,11 @@ impl Motion {
         self.travelled + (self.speed * self.since(now)) as f64
     }
 
+    /// m/s
+    pub fn speed(&self) -> f32 {
+        self.speed
+    }
+
     pub fn known(&self) -> bool {
         self.known
     }

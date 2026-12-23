@@ -17,6 +17,7 @@ use std::collections::HashMap;
 
 use boards::Boards;
 use camera::{Eye, HORIZON, Place, View};
+use engine::surface::Ground;
 use glow::HasContext;
 use houses::{CarBox, House};
 use lamps::{Car, Spots};
@@ -55,6 +56,9 @@ pub struct Scene {
     view: View,
     pub eye: Eye,
     pub motion: Motion,
+    /// The real ground of the picture, and how far to its left the car drives on it ([`Ground::steer`]).
+    real: Option<Ground>,
+    aside: f32,
     clock: FrameClock,
     /// What the car had driven when the picture came (m): the dashes' phase.
     driven: f64,
@@ -222,6 +226,8 @@ impl Scene {
                 view: View::default(),
                 eye: Eye::default(),
                 motion: Motion::default(),
+                real: None,
+                aside: 0.0,
                 clock: FrameClock::default(),
                 driven: 0.0,
                 houses: Vec::new(),
@@ -251,10 +257,9 @@ impl Scene {
 
     /// A new picture, lying at `pose` at `now` (s) with the car doing `speed` m/s.
     pub fn picture(&mut self, p: Picture, pose: Rigid, now: f64, speed: f32) {
-        let before = self.motion.shown(self.now);
+        let before = self.lies();
         self.motion.new_picture(pose, now, speed);
-        self.boards
-            .replace(p.boards, before, self.motion.shown(self.now));
+        self.boards.replace(p.boards, before, self.lies());
         self.driven = self.motion.travelled(now);
         // Eight corners a tree.
         let crowns: Vec<[f32; 2]> = p.trees.iter().flat_map(|&t| [t; 8]).collect();
@@ -276,12 +281,27 @@ impl Scene {
         self.houses = p.houses.all;
         self.trees = p.trees;
         self.heading = p.heading;
+        let first = self.real.is_none();
+        self.real = p.real;
+        let place = pose.inverse();
+        if let (true, Some(real)) = (first, &self.real) {
+            self.aside = real.aside(0.0, |x, y| place.apply(x, y)).unwrap_or(0.0);
+        }
+    }
+
+    /// Where the picture lies under the car in this frame.
+    fn lies(&self) -> Rigid {
+        let p = self.motion.shown(self.now);
+        Rigid {
+            x: p.x - self.aside,
+            ..p
+        }
     }
 
     /// What lies on the ground round the car itself (the road without a map, the parking bay, the indicator's hint): records
     /// as a picture's, in the car's own frame, in these colours (ARGB).
     pub fn marks(&mut self, data: &[f32], colours: &[u32]) {
-        let p = Picture::read(data, 0.0);
+        let p = Picture::read(data, 0.0, None);
         self.marked = Light::new(colours, &[150.0; COLOURS], 0, [0.0; 2]);
         // SAFETY: as in `picture`.
         unsafe {
@@ -296,6 +316,13 @@ impl Scene {
         let before = self.now;
         self.now = self.clock.tick(now);
         self.dt = (self.now - before).clamp(0.0, 1.0) as f32;
+        // Never sideways while it stands still.
+        let most = (self.motion.speed() * 0.2).min(1.0) * self.dt;
+        let place = self.motion.shown(self.now).inverse();
+        self.aside = match &self.real {
+            Some(real) => real.steer(self.aside, most, self.dt, |x, y| place.apply(x, y)),
+            None => self.aside - self.aside.clamp(-most, most),
+        };
         self.stands = self.eye.at(self.now);
         (self.stands.0.round() as i64).rem_euclid(camera::FRAMES as i64) as usize
     }
@@ -305,7 +332,7 @@ impl Scene {
     pub fn draw(&mut self, car: &[(glow::Texture, [f32; 5])]) {
         let (turn, place) = self.stands;
         let camera = camera::matrix(&self.camera, turn, place, &self.view);
-        let ground = camera::moved(&camera, self.motion.shown(self.now));
+        let ground = camera::moved(&camera, self.lies());
         let horizon = [self.view.h - (place.y + HORIZON * place.h), place.h];
         // SAFETY: as in `new`.
         unsafe {
@@ -450,7 +477,7 @@ impl Scene {
 
     /// The boards: behind the houses that hide them, names over everything. SAFETY: a context is current.
     unsafe fn upright(&mut self, camera: &[f32; 16], place: Place) {
-        let at = self.motion.shown(self.now);
+        let at = self.lies();
         let seen = self.boards.step(camera, at, &self.view, self.dt);
         let (gl, p, v) = (&self.gl, &self.board, &self.view);
         let lit = |away: f32| {

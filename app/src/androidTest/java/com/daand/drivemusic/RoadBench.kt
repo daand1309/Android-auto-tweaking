@@ -67,7 +67,8 @@ class RoadBench {
     private fun fetchAll(out: StringBuilder) {
         for ((what, store) in listOf("road map" to RoadPackStore, "traffic lights" to SignalPackStore, "buildings" to BuildingPackStore, "car parks" to ParkingPackStore,
                 "road markings" to MarkingPackStore, "cycle paths" to CyclePackStore, "traffic signs" to SignPackStore, "water and green" to LandPackStore,
-                "trees" to TreePackStore, "places" to PlacePackStore, "sidewalks" to SidewalkPackStore))
+                "trees" to TreePackStore, "places" to PlacePackStore, "sidewalks" to SidewalkPackStore,
+                "road surfaces" to com.daand.drivemusic.roads.SurfacePackStore))
             out.appendLine("$what: ${fetch(store)}")
         assertTrue("the road map downloaded ($out)", RoadPackStore.installed(ctx) != null)
     }

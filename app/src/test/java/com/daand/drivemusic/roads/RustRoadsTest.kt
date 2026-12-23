@@ -1,5 +1,6 @@
 package com.daand.drivemusic.roads
 
+import com.daand.drivemusic.RustEngine
 import com.daand.drivemusic.drive.DemoDrive
 import com.daand.drivemusic.drive.DemoRoute
 import org.junit.Assert.assertEquals
@@ -27,6 +28,18 @@ class RustRoadsTest {
         private val fixtures = File("../core/src/test/resources")
         /** The published maps, when they are here. */
         private val published = File(System.getProperty("demo.maps") ?: "/tmp/claude-0/s/644402674415/scratchpad/maps3")
+    }
+
+    @Test fun theRealSurfacesAreOpenedAndDrawnThroughTheBridge() {
+        val map = RustEngine.surfacesNew(File(fixtures, "surfaces-test.bin").path)
+        assertTrue(map != 0L)
+        assertEquals("another map", 0L, RustEngine.surfacesNew(File(fixtures, "roads-test.bin").path))
+        val data = floatArrayOf(0f, 0f, 0f, 0f, 0f, 7f, 0f, 5f) + FloatArray(10) { it.toFloat() }
+        for (lat in listOf(52.005, Double.NaN)) for (m in listOf(map, 0L)) {
+            val p = RustEngine.pictureNew(data, 90.0, m, lat, 5.0042, 1.75f)
+            assertTrue(p != 0L); RustEngine.pictureFree(p)
+        }
+        RustEngine.surfacesFree(map); RustEngine.surfacesFree(0L)
     }
 
     /** Both engines on the same maps, each learning into a memory of its own. */

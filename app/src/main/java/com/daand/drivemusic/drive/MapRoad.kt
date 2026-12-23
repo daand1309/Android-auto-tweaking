@@ -647,6 +647,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         }
         garages = map(prefs.parking, com.daand.drivemusic.roads.GaragePackStore)
         if (garages != null) com.daand.drivemusic.traffic.GarageFeed.start()
+        map(prefs.roadSurfaces, com.daand.drivemusic.roads.SurfacePackStore)   // fetched here; RustSceneView opens it
         val ex = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "road-map") }.also { exec = it }
         scope = CoroutineScope(SupervisorJob() + ex.asCoroutineDispatcher())
         startedAt = SystemClock.elapsedRealtime(); fixes = 0; onMap = 0; offMapMoving = 0; ringsAhead = 0; lightsAhead = 0; jamsAhead = 0; lateMs = 0

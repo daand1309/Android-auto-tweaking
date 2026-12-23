@@ -404,6 +404,99 @@ fn blocks(tile: &[u8], step: i32, corner: [i32; 2]) -> Option<Vec<Arc<Block>>> {
         .collect()
 }
 
+/// A piece of the ground as it really lies there (the BGT's outlines): a road, a pavement, an island ...
+pub struct Surface {
+    /// [`ROAD`] ..= [`ISLAND`].
+    pub kind: u8,
+    /// -1 below the ground, 0 on it, 1 above.
+    pub level: i8,
+    /// Latitude, longitude, 1e-6 degrees; anticlockwise, not closed.
+    pub points: Vec<[i32; 2]>,
+    /// Roads: what runs along the sides, as (sides, edge) from the first point on.
+    pub edges: Vec<(u32, u8)>,
+}
+
+pub const ROAD: u8 = 1;
+pub const BRICK: u8 = 2;
+pub const CYCLE: u8 = 3;
+pub const ISLAND: u8 = 7;
+
+pub struct SurfacePack(Tiles<Arc<Surface>>);
+
+impl SurfacePack {
+    pub fn open(path: &Path) -> Option<SurfacePack> {
+        Tiles::open(path, "DMSF", 1, 12).map(SurfacePack)
+    }
+
+    /// Those that come within `radius` metres (a square, near enough: they are pieces of 130 m at most).
+    pub fn near(&self, lat: f64, lon: f64, radius: f64) -> Vec<Arc<Surface>> {
+        let [la0, la1, lo0, lo1] = square(lat, lon, radius).map(|x| x as i32);
+        if la0 < 0 || lo0 < 0 {
+            return vec![];
+        }
+        let t = &self.0;
+        let mut out = vec![];
+        for row in la0 / t.lat..=la1 / t.lat {
+            for col in lo0 / t.lon..=lo1 / t.lon {
+                let corner = [row.wrapping_mul(t.lat), col.wrapping_mul(t.lon)];
+                for s in t.tile(row, col, |b| surfaces(b, corner)).iter() {
+                    let within = |k: usize, from: i32, to: i32| {
+                        s.points.iter().any(|p| p[k] >= from) && s.points.iter().any(|p| p[k] <= to)
+                    };
+                    if within(0, la0, la1) && within(1, lo0, lo1) {
+                        out.push(s.clone());
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+fn surfaces(tile: &[u8], corner: [i32; 2]) -> Option<Vec<Arc<Surface>>> {
+    let raw = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(tile, 16 << 20).ok()?;
+    let mut r = Reader(&raw);
+    let mut first = corner;
+    (0..r.count(0..=1_000_000)?)
+        .map(|_| {
+            let head = r.u8()?;
+            let kind = head & 15;
+            let level = match head >> 4 {
+                0 => 0,
+                1 => 1,
+                2 => -1,
+                _ => return None,
+            };
+            let n = r.count(3..=100_000)?;
+            let mut at = first;
+            let mut points = Vec::with_capacity(n);
+            for i in 0..n {
+                at[0] = at[0].wrapping_add(r.zigzag()?);
+                at[1] = at[1].wrapping_add(r.zigzag()?);
+                if i == 0 {
+                    first = at;
+                }
+                points.push(at);
+            }
+            let mut edges = vec![];
+            let mut sides = 0;
+            while kind <= BRICK && sides < n as u32 {
+                let run = r.count(8..=8 * n as i32 + 7)? as u32;
+                sides += run >> 3;
+                edges.push((run >> 3, (run & 7) as u8));
+            }
+            (sides <= n as u32 && (ROAD..=ISLAND).contains(&kind)).then(|| {
+                Arc::new(Surface {
+                    kind,
+                    level,
+                    points,
+                    edges,
+                })
+            })
+        })
+        .collect()
+}
+
 /// Points sorted by latitude, `N` bytes each: latitude, longitude, then what they are. Some with names after them.
 struct Points<const N: usize> {
     bytes: Bytes,

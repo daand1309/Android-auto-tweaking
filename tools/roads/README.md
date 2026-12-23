@@ -182,6 +182,19 @@ its width when mapped. The app draws them as pale strips (1.8 m without a width)
 python3 tools/roads/build_roads.py netherlands-latest.osm.pbf sidewalks-nl.bin --verify --sidewalks
 ```
 
+## Road surfaces (`surfaces-nl.bin`, "DMSF" v1)
+
+The real outline of every road, brick street, cycle path, pavement, parking bay, driveway and traffic island, from the BGT
+(Basisregistratie Grootschalige Topografie, Kadaster / PDOK, CC-0), with what runs along each side of a road: a kerb, or
+the line that belongs to its speed limit. `build_surfaces.py` describes the format. Only the Rust scene reads it
+(`rust/engine/src/pack.rs`, `surface.rs`), setting "Roads as they really are"; where it has nothing the roads are drawn by
+their width. A job of its own in `roads.yml`: the download is 7 GB.
+
+```
+tools/roads/fetch_bgt.sh bgt.zip ["POLYGON((x y, ...))" in RD metres, for a part of the country]
+python3 tools/roads/build_surfaces.py bgt.zip surfaces-nl.bin --roads roads-nl.bin --verify
+```
+
 ## Car parks (`parking-nl.bin`, the buildings pack's "DMRB" v1)
 
 `build_buildings.py --parking` keeps the outlines of `amenity=parking` areas at ground level (not

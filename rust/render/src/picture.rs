@@ -4,16 +4,21 @@
 use crate::boards::Board;
 use crate::houses::Houses;
 use crate::strokes::{self, Vertex};
+use engine::surface::Ground;
 
 /// What a record is (its sixth number): a stroke with cut (0) or round (1) ends, or one of these.
 const AREA: f32 = 2.0;
 const HOUSE: f32 = 3.0;
 const TREES: f32 = 4.0;
-/// An area along a road (a cycle lane): its bends rounded as the road's are.
+/// An area along a road (a cycle lane): its bends rounded as the road's are. Its left edge above 0: only where no real
+/// cycle path is ([`Ground::is_cycle_path`]).
 const LANE: f32 = 5.0;
 /// Something upright ([`Board::read`]): on a pole or not, the middle's height, a name or not; its points: where it stands,
 /// half its size, its drawing and how far it shows, pixels a metre at least and at most.
 const BOARD: f32 = 6.0;
+/// "This part (its first number) of the real surfaces goes here", in place of the next so many records (its second); its
+/// third is the level the car is on, its points are the colours ([`Ground::records`]).
+const SURFACES: f32 = 7.0;
 const HEADER: usize = 8;
 
 #[derive(Default)]
@@ -25,6 +30,8 @@ pub struct Picture {
     pub boards: Vec<Board>,
     /// Which way its "ahead" (-y) points: radians clockwise from north.
     pub heading: f32,
+    /// The real surfaces it is made of, where a map has them.
+    pub real: Option<Ground>,
 }
 
 impl Picture {
@@ -32,11 +39,20 @@ impl Picture {
     /// gap, kind, metres along at the first point, number of points, then the points as x, y (metres round the car: x to
     /// its left, y to the back). An area's points are its outline; so are a house's, whose left edge is its height; each
     /// point of a trees record is a tree. A damaged record ends the list; nothing panics.
-    pub fn read(data: &[f32], heading: f32) -> Picture {
+    /// `real`: the real surfaces round the same place, where a map has them.
+    pub fn read(data: &[f32], heading: f32, real: Option<Ground>) -> Picture {
         let mut p = Picture {
             heading,
             ..Picture::default()
         };
+        p.add(data, real.as_ref());
+        p.real = real;
+        p
+    }
+
+    fn add(&mut self, data: &[f32], real: Option<&Ground>) {
+        let p = self;
+        let mut skip = 0.0;
         let mut rest = data;
         while rest.len() >= HEADER {
             let (h, tail) = rest.split_at(HEADER);
@@ -50,19 +66,36 @@ impl Picture {
             }
             let (pts, next) = tail.split_at(2 * n);
             rest = next;
+            if skip > 0.0 {
+                skip -= 1.0;
+                continue;
+            }
             if pts.iter().any(|x| !x.is_finite()) {
                 continue;
             }
             match h[5] {
+                SURFACES => {
+                    if let Some(real) = real {
+                        p.add(&real.records(h[0], h[2], pts), None);
+                        skip = h[1];
+                    }
+                }
                 AREA => p.area(h[0], outline(pts)),
+                LANE if h[1] > 0.0 && real.is_some_and(|r| r.is_cycle_path(pts)) => {}
                 LANE => p.area(h[0], bends_rounded(&outline(pts))),
                 HOUSE => p.houses.add(outline(pts), h[1]),
-                BOARD => p.boards.extend(Board::read(h[0], h[1], h[2], pts)),
+                BOARD => {
+                    if let Some(mut b) = Board::read(h[0], h[1], h[2], pts) {
+                        if let (true, Some(real)) = (b.pole, real) {
+                            b.at = real.beside(b.at);
+                        }
+                        p.boards.push(b);
+                    }
+                }
                 TREES => p.trees.extend(pts.chunks_exact(2).map(|c| [c[0], c[1]])),
                 _ => strokes::stroke(h, pts, &mut p.ground, &mut p.order),
             }
         }
-        p
     }
 
     /// A filled outline: vertices that are far inside a very wide stroke, so the same shader paints it whole.
@@ -249,7 +282,7 @@ mod tests {
         lane.extend(side(1.0).iter().rev());
         let mut r = vec![5.0, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 3.0];
         r.extend(road);
-        let on_road = Picture::read(&r, 0.0);
+        let on_road = Picture::read(&r, 0.0, None);
         let lane = bends_rounded(&outline(&lane.concat()));
         assert!(lane.len() > 10);
         // Every point of it lies on an edge of the same strip of the road.
@@ -295,7 +328,7 @@ mod tests {
         all.extend(record(4.0, 0.0, &[f32::NAN, 2.0]));
         let mut cut = all.clone();
         cut.extend([5.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, 500.0, 1.0]);
-        let p = Picture::read(&cut, 1.5);
+        let p = Picture::read(&cut, 1.5, None);
         assert!(p.ground.iter().all(|v| v.colour == 5.0 && v.side == 0.0));
         assert_eq!((p.houses.all.len(), p.houses.all[0].height), (1, 7.5));
         assert_eq!(p.trees, [[1.0, 2.0], [3.0, 4.0]]);

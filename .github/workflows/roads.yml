@@ -71,6 +71,10 @@ jobs:
           python tools/roads/build_signs.py tools/roads/test/signs-test.json tools/roads/test/gemeenten-test.json \
             core/src/test/resources/roads-test.bin "$RUNNER_TEMP/signs-test.bin" --date 20261209 --verify
           cmp "$RUNNER_TEMP/signs-test.bin" core/src/test/resources/signs-test.bin
+          python tools/roads/test/make_surfaces_test.py "$RUNNER_TEMP/surfaces-test.zip"
+          python tools/roads/build_surfaces.py "$RUNNER_TEMP/surfaces-test.zip" "$RUNNER_TEMP/surfaces-test.bin" \
+            --roads core/src/test/resources/roads-test.bin --date 20261223 --verify
+          cmp "$RUNNER_TEMP/surfaces-test.bin" core/src/test/resources/surfaces-test.bin
           python tools/roads/build_garages.py --self-test
           python tools/roads/test/test_wkd.py
 
@@ -242,7 +246,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           DATE=$(date -u +%Y-%m-%d)
-          NOTES="Offline road, cycle-path, road-marking, sidewalk, traffic-light, building, car park, water, green, tree and places map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL; speed limits, road widths and lanes where OSM has none from Rijkswaterstaat's Wegkenmerkendatabase, CC-0; the garages with live free spaces from the RDW's open parking data; traffic signs from NDW's traffic-sign database, CC-BY 4.0; municipality borders from PDOK / Kadaster Bestuurlijke Gebieden, CC-BY 4.0). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, cycleways-nl.bin, signals-nl.bin, markings-nl.bin, buildings-nl.bin, parking-nl.bin, land-nl.bin, trees-nl.bin, places-nl.bin, sidewalks-nl.bin, signs-nl.bin and garages-nl.txt from here by itself."
+          NOTES="Offline road, cycle-path, road-marking, sidewalk, traffic-light, building, car park, water, green, tree and places map of the Netherlands for Drive Mode (OpenStreetMap data, (c) OpenStreetMap contributors, ODbL; speed limits, road widths and lanes where OSM has none from Rijkswaterstaat's Wegkenmerkendatabase, CC-0; the garages with live free spaces from the RDW's open parking data; traffic signs from NDW's traffic-sign database, CC-BY 4.0; municipality borders from PDOK / Kadaster Bestuurlijke Gebieden, CC-BY 4.0; the road surfaces from the Basisregistratie Grootschalige Topografie, Kadaster / PDOK, CC-0). Built ${DATE}. Not an app release: the app downloads roads-nl.bin, cycleways-nl.bin, signals-nl.bin, markings-nl.bin, buildings-nl.bin, parking-nl.bin, land-nl.bin, trees-nl.bin, places-nl.bin, sidewalks-nl.bin, signs-nl.bin, surfaces-nl.bin and garages-nl.txt from here by itself."
           FILES=(dist/roads-nl.bin dist/roads-nl.bin.sha256 dist/signals-nl.bin dist/signals-nl.bin.sha256 dist/markings-nl.bin dist/markings-nl.bin.sha256 dist/cycleways-nl.bin dist/cycleways-nl.bin.sha256 dist/buildings-nl.bin dist/buildings-nl.bin.sha256 dist/parking-nl.bin dist/parking-nl.bin.sha256)
           [ -s dist/garages-nl.txt ] && FILES+=(dist/garages-nl.txt dist/garages-nl.txt.sha256)
           [ -s dist/land-nl.bin ] && FILES+=(dist/land-nl.bin dist/land-nl.bin.sha256)
@@ -258,3 +262,50 @@ jobs:
             gh release upload roads "${FILES[@]}" --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit roads --repo "$GITHUB_REPOSITORY" --prerelease --notes "$NOTES"
           fi
+
+  # surfaces-nl.bin: the real outline of every road, pavement, parking bay and traffic island (the BGT, Kadaster / PDOK,
+  # CC-0). On a machine of its own: PDOK needs half an hour to make the 7 GB, and building takes over an hour.
+  surfaces:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install osmium numpy scipy shapely==2.2.0
+
+      - name: Get the published road map (it says how fast one drives where)
+        run: gh release download roads --repo "$GITHUB_REPOSITORY" --pattern roads-nl.bin --dir "$RUNNER_TEMP"
+
+      # The download (7 GB) and its sorted pieces (3 GB) stand beside each other.
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+
+      - name: Get the BGT's roads
+        run: tools/roads/fetch_bgt.sh "$RUNNER_TEMP/bgt.zip" && ls -l "$RUNNER_TEMP/bgt.zip" && df -h "$RUNNER_TEMP"
+
+      - name: Build surfaces-nl.bin
+        run: |
+          mkdir -p dist
+          TMPDIR="$RUNNER_TEMP" python tools/roads/build_surfaces.py "$RUNNER_TEMP/bgt.zip" dist/surfaces-nl.bin \
+            --roads "$RUNNER_TEMP/roads-nl.bin" --verify
+          (cd dist && sha256sum surfaces-nl.bin > surfaces-nl.bin.sha256 && cat surfaces-nl.bin.sha256 && ls -l surfaces-nl.bin)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: surfaces-nl
+          path: dist/
+          retention-days: 30
+
+      # Never one that is much smaller than the published map (see above).
+      - name: Publish to the roads release
+        if: github.ref_name == github.event.repository.default_branch
+        run: |
+          size=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/roads" --jq '[.assets[] | select(.name == "surfaces-nl.bin") | .size] | first // 0')
+          now=$(stat -c%s dist/surfaces-nl.bin)
+          if [ $((now * 10)) -lt $((size * 6)) ]; then echo "::error::surfaces-nl.bin is $now bytes, the published one $size"; exit 1; fi
+          gh release upload roads dist/surfaces-nl.bin dist/surfaces-nl.bin.sha256 --repo "$GITHUB_REPOSITORY" --clobber

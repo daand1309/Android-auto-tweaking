@@ -54,6 +54,7 @@ impl Out {
         self.yes(r.roundabout);
         self.int(r.speed);
         self.float(r.along);
+        self.int(r.level);
     }
     fn slow(&mut self, s: &Slow) {
         self.float(s.ahead);

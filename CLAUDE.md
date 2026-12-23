@@ -186,7 +186,7 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   `buildRust` runs `cargo ndk`; the versions are pinned in `rust-toolchain.toml`, `.github/actions/rust`, `app/build.gradle.kts`.
   Check: `cd rust && cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`.
 - See the scene without a phone: `LookPreview` with `-Pmoment` writes `<name>.moment` + `<name>.car.png`, then
-  `cargo run --release --example shot -- <moment> <car.png> out.png` draws it with Rust (needs Mesa's EGL:
+  `cargo run --release --example shot -- <moment> <car.png> out.png [surfaces.bin]` draws it with Rust (needs Mesa's EGL:
   `apt-get install libegl1 libgles2 libegl-mesa0`). A name starting with "rain" has the wipers on.
 - **The normal scene since 23 Dec 2026** (phone: 60 fps let go, new picture in 4 ms, GPU 6.8 ms): `Prefs.rustScene` (on; `rust_scene_3`) -> `drive/RustSceneView` draws the whole world and the car on its own thread under
   `DriveCar3DView`, which still takes the fingers and draws what belongs to the screen (chips, callouts, ink, bird's-eye, easter eggs).
@@ -197,6 +197,15 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   The old drawing stays as the way back: until Rust's first whole frame, when Rust fails (`CarTab.rustFailed`), at severe heat (checked with the minute's PERF line, which
   also logs the battery's temperature), without OpenGL ES 3 and right after a crash (`rustCan`). It rests while nothing on it changes (`Now.differs`) and behind Go and Radio.
   `RustSceneTest` (emulator) covers those; the cost tables of `RoadBench` pin the old drawing.
+- **How roads are drawn (overhauled 23 Dec 2026)**; owner: "the roads to a roundabout were a double road". Two causes: the whole route was painted with the
+  lanes of the piece the car is on, and a one-way half round an island got the whole road's width. Now each piece of road has its own `drive/RoadPaint` (core:
+  width, edge, lines by class and limit: motorway with hard shoulder, 100 green between two lines, 80 two lines + broken edges, 60 broken edges only, 30 nothing),
+  drawn in layers by `ScenePicture.roads`; middle lines stop at junctions. One-way single halves are 4.7 m at most.
+  **Real outlines** where `surfaces-nl.bin` is on the phone (BGT, CC-0; `tools/roads/build_surfaces.py`, its own job in `roads.yml`, `SurfacePackStore`, setting "Roads as
+  they really are"): Kotlin writes "the real surfaces go here" (`Records.instead`) before the records they replace, and Rust fills them in
+  (`rust/engine/src/surface.rs` `Ground`: records, `steer` = the car stands on the road there (OSM's lines lie up to a metre or so beside it: off the real road 0.6-3.8% of three drives instead of 3.8-8.8%), at 1 m/s at most and never while standing, `beside` = poles step off the road).
+  Order: all that goes over or under our road, whole (`Ring.level`), then the roads of our own level, lane lines and paint, then its pavements, islands and
+  kerbs. Known: where the two maps lie over 2 m apart the car can stand on an island (Leiden demo, 356 s), and lane lines are OSM's, so they can be half a lane off. Only the Rust scene has them. See them here: give `shot` such a map.
 - **Road engine in Rust** (stage 4, 22 Dec 2026): `rust/engine` = the port of `roads/` (`pack`, `matcher`, `net`, `ahead`, `marks`, `lanes`, `memory`,
   `events`, `tracker`; `wire.rs` writes the picture as bytes, `roads/RustRoads.kt` reads them back in the same order). `RoadsCompared` runs it beside
   Kotlin's on every fix; Kotlin's picture is still the one drawn. A change to a rule in `roads/` goes into both until Kotlin's is gone: `RustRoadsTest`
@@ -260,6 +269,9 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   December, so the icy warning stayed silent); no "ready to start" with revs unknown; the bounce replay waits for voices;
   no lift-off for a bend while accelerating hard.
 
+- **First real drive with the comparisons (23 Dec 2026, 1.540, 7 min, 2.6 km)**: roads 431 fixes, car 2328 questions, brain 109 events, traffic 861 looks: 0 differ;
+  stage 9 asks for more such drives (a longer one, with traffic). Fixes used 27 ms after they were measured. The old scene on that drive: up to 45% slow frames, GPU 14 ms. Gear advice: "Down to 2" from 4th at 38 km/h (3rd was
+  above the floor but under the +200 it asked for) and "stay in gear" flickering at 1500 rpm - both fixed, in Kotlin and Rust.
 - **The car was drawn too far on (found 23 Dec 2026, up to 1.539)**: `MapRoad.Glide` lined a new picture up with the old one *as it is now* but took the new one
   as if made this instant, so a fix's age counted twice, and `keepAlong` (since 19 Dec) kept 80% of it at every fix: with fixes used 0.3 s late the drawn car was 11 m
   off (middle; 23 m worst 1%), now 2 m (5 m). `carry(..., newPose)`; `MapGlideTest.aFixThatIsHandledLate...`. Every simulation before had fixes that arrive at once:
