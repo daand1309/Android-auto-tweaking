@@ -593,6 +593,8 @@ object RadioPlayer {
         releasePlayer(); abandonFocus()
         state = State.OFF; problem = ""; nowPlaying = null
         changed()
+        // Your pause stays a pause: YouTube Music doesn't come on instead (the watchdog, Android Auto coming back).
+        if (why.startsWith("you pressed")) DriveMonitorService.instance?.radioPausedByYou()
     }
 
     private fun releasePlayer() {

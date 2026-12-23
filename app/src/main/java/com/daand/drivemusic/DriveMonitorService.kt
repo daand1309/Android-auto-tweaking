@@ -827,6 +827,9 @@ class DriveMonitorService : NotificationListenerService() {
         DriveLog.log("$where: pause (you asked - won't auto-resume)")
     }
 
+    fun radioPausedByYou() = dispatch(Event.UserPause)
+    @androidx.annotation.VisibleForTesting fun pausedByYouForTest() = userPausedViaUi
+
     /** Play pressed on a car screen. */
     fun playByUser(where: String) {
         dispatch(Event.UserPlay)

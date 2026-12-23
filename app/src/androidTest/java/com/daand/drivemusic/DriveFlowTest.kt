@@ -274,6 +274,7 @@ class DriveFlowTest {
         onMain { RadioPlayer.pretendPlayingForTest(Radio.Station("Test FM", "https://example.org/test.mp3")) }
         onMain { service().playPause() }
         assertFalse("pause stops the radio", RadioPlayer.on)
+        assertTrue("and counts as yours: YouTube Music doesn't come on instead", service().pausedByYouForTest())
     }
 
     @Test

@@ -18,7 +18,8 @@ class UpdaterTest {
           {"sha":"a1","commit":{"message":"Radio: the ignition going off stops the radio too (Luna #22)\n\nignitionOff() paused YT Music and then ended the drive, but never stopped the radio."}},
           {"sha":"a2","commit":{"message":"Greeting: a cancelled greeting never starts\n\n#19 - the greeting prepares its text on a background thread."}},
           {"sha":"a3","commit":{"message":"\n\n   Chore: the subject arrives after blank lines"}},
-          {"sha":"a4","commit":{"message":"Radio: the ignition going off stops the radio too (Luna #22)"}}
+          {"sha":"a4","commit":{"message":"Radio: the ignition going off stops the radio too (Luna #22)"}},
+          {"sha":"a5","parents":[{"sha":"a3"},{"sha":"a4"}],"commit":{"message":"Merge branch 'other'"}}
         ]}
     """.trimIndent()
 
@@ -28,7 +29,7 @@ class UpdaterTest {
                 "Radio: the ignition going off stops the radio too (Luna #22)", // body dropped
                 "Greeting: a cancelled greeting never starts",                   // body dropped
                 "Chore: the subject arrives after blank lines",                  // first non-blank line, trimmed
-                // a4 is the same subject again: shown once
+                // a4 is the same subject again: shown once; a5 is a merge: left out
             ),
             Updater.parseChangelog(compare)
         )

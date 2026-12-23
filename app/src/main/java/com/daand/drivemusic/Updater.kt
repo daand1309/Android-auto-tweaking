@@ -92,6 +92,7 @@ object Updater {
         val out = LinkedHashSet<String>()
         if (commits != null) {
             for (i in 0 until commits.length()) {
+                if ((commits.optJSONObject(i)?.optJSONArray("parents")?.length() ?: 0) > 1) continue   // a merge changes nothing itself
                 val message = commits.optJSONObject(i)?.optJSONObject("commit")?.optString("message").orEmpty()
                 val subject = message.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
                 if (subject.isEmpty()) continue
