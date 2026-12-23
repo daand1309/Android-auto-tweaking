@@ -37,7 +37,7 @@ object DriveUpdates {
         fun say(nl: String, en: String) { out += if (dutch) nl else en }
         if (butler) return butlerChanges(old, new, dutch) + forecastLines(old, new, dutch, butler = true)
         when {
-            icy(new) && !icy(old) -> say("Er valt nu ijzel. Rij heel voorzichtig, de weg kan spiegelglad zijn.",
+            icy(new) && !icy(old) -> say("Er valt nu ijzel. Rij voorzichtig. De weg kan spiegelglad zijn.",
                 "Freezing rain has started. Please take great care, the roads may be like glass.")
             snowing(new) && !snowing(old) -> say("Het is gaan sneeuwen. Houd extra afstand.",
                 "It has started to snow. Do keep a little extra distance.")
@@ -108,7 +108,7 @@ object DriveUpdates {
         }
         if (foggy(new) && !foggy(old)) say("Er hangt mist. Mistlampen aan, als het zicht slecht wordt.",
             "Fog has rolled in. Fog lights on, should visibility suffer.")
-        else if (foggy(old) && !foggy(new)) say("De mist is opgetrokken. Eindelijk kunnen we weer zien waar we heen gaan.",
+        else if (foggy(old) && !foggy(new)) say("De mist is opgetrokken. Eindelijk zien we weer waar we rijden.",
             "The fog has lifted. We can see where we are going again. A rare luxury.")
         if (new.gustsKmh >= 60 && old.gustsKmh < 60) {
             val g = SpeechText.number(Math.round(new.gustsKmh).toInt(), dutch)
@@ -132,7 +132,7 @@ object DriveUpdates {
 
     /** After the red button. */
     fun declinedLine(dutch: Boolean, butler: Boolean): String = when {
-        butler && dutch -> "Uiteraard, meneer. Ik zwijg als het graf. Al was het best interessant."
+        butler && dutch -> "Uiteraard, meneer. Ik zwijg als het graf. Het was wel interessant."
         butler -> "Very good, sir. I shall say no more. Though it was rather interesting."
         dutch -> "Prima, dan houd ik het voor me."
         else -> "Fine, I'll keep it to myself."

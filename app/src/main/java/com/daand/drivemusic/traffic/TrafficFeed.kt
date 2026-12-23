@@ -32,7 +32,10 @@ object TrafficFeed {
     private var logged = false
 
     /** The queues now (empty when the feed is off, not fetched yet, or too old). */
-    fun current(): List<Jam> = if (SystemClock.elapsedRealtime() - fetchedAt < STALE_MS) jams else emptyList()
+    fun current(): List<Jam> = if (fresh()) jams else emptyList()
+
+    /** The country's jams are known right now (an empty list then really means none). */
+    fun fresh() = fetchedAt > 0 && SystemClock.elapsedRealtime() - fetchedAt < STALE_MS
 
     @Synchronized fun start() {
         if (scope != null) return

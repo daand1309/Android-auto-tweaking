@@ -19,7 +19,7 @@ object HomeFeatures {
             "music app", "youtube", "auto-start", "start", "auto-resume", "resume", "pause", "volume", "equalizer",
             "sound", "muziek", "hervatten", "volume", "geluid")),
         Feature("greeting", FeatureGroup.MUSIC, "Greeting", LineIcon.Kind.MIC, listOf(
-            "welcome", "name", "birthday", "weather", "news", "updates", "rain", "follow", "welkom", "naam",
+            "welcome", "name", "birthday", "weather", "news", "updates", "rain", "follow", "mention", "break", "arrived", "lights", "pauze", "lichten", "welkom", "naam",
             "verjaardag", "weer", "nieuws", "begroeting")),
         Feature("voice", FeatureGroup.MUSIC, "Voice", LineIcon.Kind.HAT, listOf(
             "butler", "sassy", "pitch", "speed", "accent", "premium", "azure", "natural", "george", "daan", "pronunciation", "stem", "natuurlijk",

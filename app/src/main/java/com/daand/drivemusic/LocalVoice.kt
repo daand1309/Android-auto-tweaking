@@ -71,8 +71,7 @@ object LocalVoice {
         }
         val t0 = SystemClock.elapsedRealtime()
         var pcm = make(ctx, st, sentence, p.speechRate)
-        // A rushed line is made again slower; should that fail, the first one is still better than none.
-        SpokenAudio.rushed(pcm, sentence, p.speechRate)?.let { runCatching { make(ctx, st, sentence, p.speechRate * it) }.onSuccess { slower -> pcm = slower } }
+        SpokenAudio.rushed(pcm, sentence, p.speechRate)?.let { pcm = SpokenAudio.slower(pcm, it) }
         // How fast this phone is, never what was said.
         DriveLog.log("VOICE: ${st.voice} made %.1f s of speech in %.1f s".format(java.util.Locale.ROOT, SpokenAudio.seconds(pcm), (SystemClock.elapsedRealtime() - t0) / 1000.0))
         val b = ByteBuffer.allocate(pcm.size * 2).order(ByteOrder.LITTLE_ENDIAN); b.asShortBuffer().put(pcm)

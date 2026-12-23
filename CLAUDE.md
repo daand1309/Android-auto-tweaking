@@ -304,10 +304,16 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   (Kokoro `bm_george`, English) and Daan (Pocket TTS, Dutch) on the phone through MediaPipe `tasks-audio`; files from Hugging Face at a pinned revision and SHA-256
   (`GeorgeStore`, `DaanStore`, fetched after the first greeting). `Greeter.speakNaturally` says it sentence by sentence: one is made while the one before plays, kept in
   `cacheDir/spoken`, and the greeting's lines are made ahead (`prepare`). Late (9 s), failed or twice crashed: the phone's own voice says the rest. Daan can't read digits:
-  `DutchWords` writes every number out; `SpokenAudio` trims, levels and refuses a sound that can't be right, and has a rushed line made again slower.
+  `DutchWords` writes every number out; `SpokenAudio` trims, levels and refuses a sound that can't be right, and slows a rushed line down (same pitch, not made twice: making is the slow part, loading 0.4 s).
   **A new or changed spoken line goes into `SpokenLinesTest`** (it lists them all with `-Pspeech=`), and is listened to before it ships.
   MediaPipe reports its use to Google with no switch for it: its Java reporter is left out in Gradle, and `res/xml/network_security.xml` trusts nobody at `play.googleapis.com`,
   for the native one. Keep both when the library goes up (`NaturalVoiceTest.theEngineCannotReportToGoogle`).
+- **More to say (owner, 23 Dec 2026: "give it more things to say, this way it's useful"; picked A to H, not the speed limit)**: `drive/Remarks` = when (pure, asked after every reading in
+  `ObdPoller.remark`), `Remark` = the words; they go to the brain as an `Event.Alert` beside `CarAlerts.Alert` (own type: `CarAlerts` is compared with Rust). The cheapest fuel is `Alert.more`.
+  The ignition off takes the car's sound with it within 7 to 9 s (logs), so arriving and "lights left on" are said by the phone (`DriveMonitorService.goodbye`). "How are we doing?" = `ObdManager.howAreWe`.
+- **Being heard on Android 17 (23 Dec 2026)**: it silences any app that makes sound without its own screen in view or a foreground service, without an error (developer.android.com,
+  "Background audio hardening"). The phone's own voice plays from Google's app, George, Daan, the radio and the chime from ours: `RoadService` runs from a drive's start until its last
+  word. "SOUND:" in the log = Android refused. Not proven on an Android 17 yet: the test phone runs 14, and Android probably counts an app under test as in front, so look at the owner's log after a drive.
 - **The car was drawn too far on (found 23 Dec 2026, up to 1.539)**: `MapRoad.Glide` lined a new picture up with the old one *as it is now* but took the new one
   as if made this instant, so a fix's age counted twice, and `keepAlong` (since 19 Dec) kept 80% of it at every fix: with fixes used 0.3 s late the drawn car was 11 m
   off (middle; 23 m worst 1%), now 2 m (5 m). `carry(..., newPose)`; `MapGlideTest.aFixThatIsHandledLate...`. Every simulation before had fixes that arrive at once:

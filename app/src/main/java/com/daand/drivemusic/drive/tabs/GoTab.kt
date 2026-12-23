@@ -64,14 +64,24 @@ internal class GoTab(private val a: DriveModeActivity) {
         }
         val four = listOf(fuelTile, placeTile(LineIcon.Kind.HOME, if (dutch) "Naar huis" else "Home", p.placeHome),
             placeTile(LineIcon.Kind.WORK, if (dutch) "Naar werk" else "Work", p.placeWork), callTile)
-        // Portrait: 2 x 2. Landscape: one row of four, so the tiles are tall enough for their text.
-        val rows = four.chunked(if (kit.wide) 4 else 2)
+        val how = if (dutch) "Hoe staan we ervoor?" else "How are we doing?"
+        // Portrait: 2 x 2 and the question under it. Landscape: one row, so the tiles are tall enough for their text.
+        val rows = if (kit.wide) listOf(four + kit.tile(LineIcon.Kind.SPEAKER, how, "") { tellHowWeAre(how) }) else four.chunked(2)
         for (row in rows) {
             val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
             for (t in row) r.addView(t, kit.hLp(1f))
             goList.addView(r, LinearLayout.LayoutParams(-1, 0, 1f))
         }
+        if (!kit.wide) goList.addView(LinearLayout(a).apply { addView(kit.goRow(LineIcon.Kind.SPEAKER, how, if (dutch) "Motor, brandstof en files" else "Engine, fuel and traffic") { tellHowWeAre(how) }, kit.hLp(1f).apply { height = -2 }) })
         rise.goOn()
+    }
+
+    /** Says it over the music, or just says it when there is no drive. */
+    private fun tellHowWeAre(title: String) {
+        if (Voice.speaking) { Voice.stop("tapped again"); return }
+        val p = Prefs(a); val text = com.daand.drivemusic.obd.ObdManager.howAreWe(p)
+        val s = DriveMonitorService.instance
+        if (s?.inDrive == true) s.sayOverMusic(text, title, "how are we doing") else Greeter(a).speak(text, p.greetingDutch) {}
     }
 
     // ---------------------------------------------------------------- the pop-up panel (⋯, Call, Near you, All stations)

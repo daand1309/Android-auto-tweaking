@@ -64,11 +64,11 @@ class LocalVoiceTest {
     }
 
     @Test
-    fun aRushedLineIsMadeAgainSlower() {
+    fun aRushedLineIsSlowedDownWithoutMakingItTwice() {
         Prefs(ctx).speechRate = 0.8f
-        seconds = { it.length / if (made == 1) 24.0 else 11.0 }
+        seconds = { it.length / 24.0 }
         val log = say("Ik laat u weer verder genieten.", dutch = true)
-        assertEquals(listOf("Ik laat u weer verder genieten.", "Ik laat u weer verder genieten."), asked.filter { "at" !in it.split(" ") })
+        assertEquals(listOf("Ik laat u weer verder genieten."), asked.filter { "at" !in it.split(" ") })
         assertTrue(log, "spoken" in log)
     }
 

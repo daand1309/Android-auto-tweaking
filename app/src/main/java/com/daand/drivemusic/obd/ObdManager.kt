@@ -41,6 +41,10 @@ object ObdManager {
     var carScreenLostAt: Long
         get() = ObdConnection.carScreenLostAt
         set(v) { ObdConnection.carScreenLostAt = v }
+    /** Something the co-driver mentions by itself (see drive/Remarks), from the reading thread. */
+    @Volatile var onRemark: ((com.daand.drivemusic.drive.Remark) -> Unit)? = null
+    /** The car said, just after the ignition went off, that its lights are still on. */
+    val lightsOnAfterOff: Boolean get() = ObdPoller.lightsOnAfterOff
     var onLinked: (() -> Unit)?
         get() = ObdConnection.onLinked
         set(v) { ObdConnection.onLinked = v }
@@ -59,6 +63,9 @@ object ObdManager {
     fun live(): CarSnapshot? = CarState.live()
     fun body(): Body? = CarState.body()
     fun wantBody() = CarState.wantBody()
+    /** "How are we doing?", answered from what is known now. */
+    fun howAreWe(p: com.daand.drivemusic.Prefs) = CarStatusText.spoken(live(), p.greetingDutch, p.butler, rangeKm(live()),
+        com.daand.drivemusic.drive.MapRoadFeed.let { if (it.looking) it.jamNow != null else null })
     fun wantSteering() = CarState.wantSteering()
     fun steeringDeg(): Float? = CarState.steeringDeg()
     fun reloadLearned() = CarState.reloadLearned()
@@ -178,29 +185,45 @@ object CarStatusText {
         return sb.toString().trimEnd()
     }
 
-    /** Spoken summary ("Engine 90 degrees, battery 14.1 volts, ... no warning lights."). */
-    fun spoken(s: CarSnapshot?, dutch: Boolean, butler: Boolean, trip: Trip? = null): String {
+    /**
+     * "How are we doing?" (Drive Mode's Go tab, the car screen's media menu): what is wrong first, else that all is well, then the
+     * engine, how far the fuel goes and whether a jam is known ahead ([jamAhead]: null = nobody is looking).
+     */
+    fun spoken(s: CarSnapshot?, dutch: Boolean, butler: Boolean, rangeKm: Int? = null, jamAhead: Boolean? = null): String {
         if (s == null) return when {
             dutch -> "Ik heb nog geen gegevens van de auto. Is de OBD-adapter aangesloten?"
             butler -> "I have no word from the car yet, sir. Is the adapter plugged in?"
             else -> "No car data yet. Is the OBD adapter plugged in?"
         }
-        fun v(x: Double) = "%.1f".format(java.util.Locale.ROOT, x).replace(".", if (dutch) " komma " else " point ")
-        val parts = listOfNotNull(
-            s.coolantC?.let { if (dutch) "motor $it graden" else "engine $it degrees" },
-            s.volts?.let { if (dutch) "accu ${v(it)} volt" else "battery ${v(it)} volts" },
-            s.fuelPct?.let { if (dutch) "brandstof $it procent" else "fuel $it percent" },
-            trip?.avgPer100()?.let { if (dutch) "verbruik deze rit ${v(it)} liter per honderd kilometer" else "this trip ${v(it)} litres per hundred kilometres" },
-        )
-        val faults = when {
-            s.codes.isNotEmpty() -> if (dutch) "Er staan storingscodes: ${s.codes.joinToString(", ") { TroubleCodes.spoken(it) }}." else "There are fault codes: ${s.codes.joinToString(", ") { TroubleCodes.spoken(it) }}."
-            s.checkEngine == true -> if (dutch) "Het motorstoringslampje is aan." else "The check-engine light is on."
-            s.checkEngine == false -> if (dutch) "Geen waarschuwingslampjes." else "No warning lights."
-            else -> ""
+        val sir = if (!butler) "" else if (dutch) ", meneer" else ", sir"
+        val codes = s.codes.joinToString(", ") { TroubleCodes.spoken(it) }
+        val hot = (s.coolantC ?: 0) >= CarAlerts.OVERHEAT_C
+        // One reading, so only what it says: the warnings (CarAlerts) wait to be sure.
+        val low = s.volts?.takeIf { it < (if (!s.engineRunning) CarAlerts.LOW_BATTERY_V else if (CarAlerts.chargingCounts(s)) CarAlerts.WEAK_CHARGE_V else 0.0) }
+            ?.let { "%.1f".format(java.util.Locale.ROOT, it).replace(".", if (dutch) " komma " else " point ") }
+        val head = when {
+            hot -> if (dutch) "De motor is te heet$sir, ${s.coolantC} graden. Zet de auto aan de kant zodra het veilig kan." else "The engine is too hot$sir, ${s.coolantC} degrees. Pull over as soon as it is safe."
+            codes.isNotEmpty() -> if (dutch) "Er staan storingscodes$sir: $codes." else "There are fault codes$sir: $codes."
+            s.checkEngine == true -> if (dutch) "Het motorstoringslampje is aan$sir." else "The check-engine light is on$sir."
+            s.pendingCodes.isNotEmpty() -> if (dutch) "De motorcomputer heeft iets gezien om in de gaten te houden$sir." else "The engine computer has noticed something worth keeping an eye on$sir."
+            // Not known (yet) whether a lamp is on: only the facts.
+            s.checkEngine == null || low != null -> null
+            else -> if (dutch) "Alles gaat goed$sir." else "All is well$sir."
         }
-        val head = when { dutch -> "De auto: "; butler -> "The car, sir: "; else -> "Car status: " }
-        return (head + parts.joinToString(", ") + ". " + faults).trim()
+        val rest = listOfNotNull(
+            low?.let { if (dutch) "de accu staat laag, op $it volt" else "the battery is low, at $it volts" },
+            s.coolantC?.takeIf { !hot }?.let {
+                if (it >= WARM_C) (if (dutch) "de motor is warm" else "the engine is warm")
+                else if (dutch) "de motor is nog aan het opwarmen, $it graden" else "the engine is still warming up, at $it degrees"
+            },
+            rangeKm?.let { if (dutch) "er is brandstof voor ${it / 10 * 10} kilometer" else "there is fuel for ${it / 10 * 10} kilometres" }
+                ?: s.fuelPct?.let { if (dutch) "er is nog $it procent brandstof" else "there is $it percent of fuel left" },
+            jamAhead?.let { if (it) (if (dutch) "er staat een file op je weg" else "there is a traffic jam ahead") else if (dutch) "er is geen file op je weg" else "there is no traffic jam ahead" },
+        )
+        // Short sentences: a voice takes a breath at each.
+        return (listOfNotNull(head) + rest.map { it.replaceFirstChar(Char::uppercase) + "." }).joinToString(" ")
     }
+    private const val WARM_C = 75
 }
 
 /** Resting battery voltage before a start. Pure, unit tested. */

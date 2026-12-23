@@ -278,7 +278,7 @@ class CarAlerts(
     enum class Kind { READY_TO_DRIVE, OVERHEAT, CHECK_ENGINE, EARLY_CODE, ICY_ROAD, LOW_BATTERY, WEAK_CHARGING, THERMOSTAT, ENGINE_WARM, LOW_FUEL, BATTERY_CHECK_READY, WEAK_CRANK }
     /** [timely] = only useful right now (say it as soon as possible, or not at all). */
     data class Alert(val kind: Kind, val urgent: Boolean, val value: Double? = null, val codes: List<String> = emptyList(),
-                     val timely: Boolean = false)
+                     val timely: Boolean = false, /** Said after it (the cheapest fuel nearby). */ val more: String = "")
 
 
     // Fuel level and outside temperature come with the slower full reads (every 9-30 s) and are kept in
@@ -562,7 +562,8 @@ class CarAlerts(
         }
 
         /** What the voice says for an alert. */
-        fun message(a: Alert, dutch: Boolean, butler: Boolean): String {
+        fun message(a: Alert, dutch: Boolean, butler: Boolean): String = said(a, dutch, butler) + a.more
+        private fun said(a: Alert, dutch: Boolean, butler: Boolean): String {
             fun n(v: Double?) = v?.let { Math.round(it).toString() } ?: ""
             fun volts(v: Double?) = v?.let { "%.1f".format(java.util.Locale.ROOT, it).replace(".", if (dutch) " komma " else " point ") } ?: ""
             return when (a.kind) {
@@ -618,13 +619,13 @@ class CarAlerts(
                         "${TroubleCodes.spoken(it)}: ${TroubleCodes.explain(it, dutch)}"
                     }
                     when {
-                        dutch -> "Een vroege waarschuwing: de motorcomputer heeft code $list één keer gezien. Het lampje is nog niet aan; gebeurt het opnieuw, dan gaat het aan. Houd het in de gaten."
-                        butler -> "An early word, sir: the engine computer has noticed code $list once. The warning light isn't on yet; should it happen again, it will be. Worth keeping an eye on."
-                        else -> "Early heads-up: the engine computer noticed code $list once. The warning light isn't on yet - if it happens again, it will be. Worth keeping an eye on."
+                        dutch -> "Een vroege waarschuwing: de motorcomputer heeft één keer iets gezien. Code $list. Het lampje is nog niet aan. Gebeurt het opnieuw, dan gaat het aan. Houd het in de gaten."
+                        butler -> "An early word, sir: the engine computer has noticed something once. Code $list. The warning light isn't on yet. Should it happen again, it will be. Worth keeping an eye on."
+                        else -> "Early heads-up: the engine computer noticed something once. Code $list. The warning light isn't on yet - if it happens again, it will be. Worth keeping an eye on."
                     }
                 }
                 Kind.THERMOSTAT -> when {
-                    dutch -> "De motor blijft na een kwartier rijden maar ${n(a.value)} graden. Mogelijk blijft de thermostaat open staan. Laat het binnenkort nakijken."
+                    dutch -> "De motor blijft na een kwartier rijden maar ${n(a.value)} graden. Mogelijk blijft de thermostaat open staan. Laat de garage er binnenkort naar kijken."
                     butler -> "Sir, after a quarter of an hour the engine is only at ${n(a.value)} degrees. The thermostat may be stuck open. Worth having it looked at."
                     else -> "After 15 minutes the engine's only at ${n(a.value)} degrees. The thermostat may be stuck open - worth getting it checked."
                 }

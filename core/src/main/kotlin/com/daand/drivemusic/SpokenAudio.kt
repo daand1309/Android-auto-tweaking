@@ -30,13 +30,43 @@ object SpokenAudio {
     }
 
     /**
-     * How much slower a line has to be said again, or null if it isn't rushed. Daan says one line in twenty at up to 20 letters a
+     * How much slower a line has to be ([slower]), or null if it isn't rushed. Daan says one line in twenty at up to 20 letters a
      * second where 13 is his usual (at speed 0.9); [rate] is the speed the owner chose, so choosing a faster one still works.
      */
     fun rushed(pcm: ShortArray, text: String, rate: Float): Float? {
         val pace = text.count { it.isLetterOrDigit() } / (seconds(pcm) - 0.1f)
         val most = 16.5f * rate
         return if (pace > most) (13.5f * rate / pace).coerceAtLeast(0.6f) else null
+    }
+
+    private const val FRAME = 1024            // 43 ms: a few swings of a man's voice
+    private const val REACH = 256
+    private val hann = FloatArray(FRAME) { (0.5 - 0.5 * kotlin.math.cos(2 * Math.PI * it / FRAME)).toFloat() }
+
+    /**
+     * The same words at [by] (0.6 = 40% slower) of their speed and the same pitch: pieces laid half over each other, each taken where it
+     * fits best on the one before (WSOLA). What the engine's own speed setting does too, without making the line a second time.
+     */
+    fun slower(pcm: ShortArray, by: Float): ShortArray {
+        val half = FRAME / 2; val end = pcm.size - FRAME
+        if (end < 0) return pcm
+        val out = FloatArray((pcm.size / by).toInt() + 2 * FRAME)
+        var from = 0; var at = 0
+        while (at + FRAME <= out.size) {
+            for (i in 0 until FRAME) out[at + i] += pcm[from + i] * hann[i]
+            at += half
+            val next = from + half
+            val middle = (at * by).toInt()
+            if (next > end || middle > end) break
+            var best = Float.NEGATIVE_INFINITY
+            for (k in (middle - REACH).coerceAtLeast(0)..(middle + REACH).coerceAtMost(end)) {
+                var fit = 0f; var power = 1f
+                for (i in 0 until FRAME step 2) { val v = pcm[k + i].toFloat(); fit += v * pcm[next + i]; power += v * v }
+                fit /= sqrt(power)
+                if (fit > best) { best = fit; from = k }
+            }
+        }
+        return ShortArray(at + half) { out[it].toInt().coerceIn(-32767, 32767).toShort() }
     }
 
     fun seconds(pcm: ShortArray) = pcm.size / HZ.toFloat()

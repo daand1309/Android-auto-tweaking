@@ -314,7 +314,7 @@ object GreetingText {
             } else if (dutch) "het is mistig" else "it's foggy"
         }
         if (w.precipMm >= 4.0 || w.code in setOf(65, 82)) {
-            issues += if (dutch) "het regent hard, pas op voor plassen op de weg" else "it's raining hard, so watch out for aquaplaning"
+            issues += if (dutch) "het regent hard. Pas op voor plassen op de weg" else "it's raining hard, so watch out for aquaplaning"
         } else if (wet && issues.isEmpty()) {
             issues += if (dutch) "de wegen zijn nat" else "the roads are wet"
         }
@@ -1200,7 +1200,10 @@ class Greeter(context: Context) {
 
     private fun askFocus(pauseOthers: Boolean) {
         focus = AudioFocusRequest.Builder(if (pauseOthers) AudioManager.AUDIOFOCUS_GAIN_TRANSIENT else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-            .setAudioAttributes(speech).build().also { context.getSystemService(AudioManager::class.java).requestAudioFocus(it) }
+            .setAudioAttributes(speech).build().also {
+                if (context.getSystemService(AudioManager::class.java).requestAudioFocus(it) == AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+                    DriveLog.log("SOUND: Android didn't give the app the sound - this may not have been heard (drive's service ${if (RoadService.running) "running" else "not running"})")
+            }
         if (done) dropFocus()       // cut short just then
     }
 

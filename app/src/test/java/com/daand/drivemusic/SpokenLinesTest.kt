@@ -1,6 +1,8 @@
 package com.daand.drivemusic
 
 import com.daand.drivemusic.GreetingText.WeatherNow
+import com.daand.drivemusic.drive.Remark
+import com.daand.drivemusic.obd.Body
 import com.daand.drivemusic.obd.CarAlerts
 import com.daand.drivemusic.obd.CarAlerts.Kind
 import com.daand.drivemusic.obd.CarSnapshot
@@ -42,7 +44,15 @@ class SpokenLinesTest {
             out += GreetingText.weatherQuestion(nl, b); out += DriveUpdates.askLine(nl, b); out += DriveUpdates.askLine(nl, b, true); out += DriveUpdates.declinedLine(nl, b)
             DriveUpdates.compose(emptyList(), null, nl, b, "", followed = News.Item(if (nl) "Kabinet trekt 1,2 miljard euro uit voor de A4" else "Dutch cabinet spends 1.2 billion euros on roads", "", 0L, source = "NOS"), source = "NOS")?.let { out += it }
             for (short in listOf(true, false)) out += GreetingText.signOff(nl, b, short)
-            out += CarStatusText.spoken(CarSnapshot(0, coolantC = 90, volts = 14.1, fuelPct = 48, checkEngine = false), nl, b); out += CarStatusText.spoken(null, nl, b)
+            val ok = CarSnapshot(0, coolantC = 90, volts = 14.1, fuelPct = 48, checkEngine = false)
+            out += CarStatusText.spoken(ok, nl, b, 312, false); out += CarStatusText.spoken(null, nl, b)
+            out += CarStatusText.spoken(ok.copy(coolantC = 45, checkEngine = true), nl, b, null, true); out += CarStatusText.spoken(ok.copy(codes = listOf("P0420")), nl, b)
+            out += CarStatusText.spoken(ok.copy(coolantC = 114), nl, b); out += CarStatusText.spoken(ok.copy(rpm = 0, speedKmh = 0, volts = 11.2), nl, b); out += CarStatusText.spoken(ok.copy(pendingCodes = listOf("P0171")), nl, b)
+            val open = Body(driverOpen = true, tailgateOpen = true)
+            for (r in listOf(Remark.JamOnRoad(0, 2100f, 660), Remark.JamOnRoad(0, 800f, 0), Remark.JamOnRoad(0, 5200f, 1500), Remark.Open(0, open), Remark.NoLights(0), Remark.LightsLeftOn(0),
+                Remark.Break(0, 2), Remark.Break(0, 4), Remark.Arrived(0, 18.2, 2.40), Remark.Arrived(0, 112.0, 14.05), Remark.Arrived(0, 3.0, 0.0)) +
+                listOf(Body(tailgateOpen = true), Body(bonnetOpen = true), Body(driverOpen = true), Body(passengerOpen = true), Body(rearLeftOpen = true), Body(rearRightOpen = true)).map { Remark.Open(0, it) }) out += r.text(nl, b)
+            out += Remark.cheapest(2.089, 3.2, nl); out += Remark.cheapest(1.995, 0.6, nl)
         }
         songs.forEach { out += GreetingText.songSentence(it, nl, true); out += GreetingText.songSentence(it, nl, false) }
         for (hour in listOf(9, 14, 20, 2)) out += GreetingText.timeGreeting(hour, nl) + "."

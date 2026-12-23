@@ -13,6 +13,7 @@ import com.daand.drivemusic.obd.CarState.BODY_WANTED_MS
 import com.daand.drivemusic.obd.CarState.STEER_BURST_MIN_MS
 import com.daand.drivemusic.obd.CarState.STEER_WANTED_MS
 import com.daand.drivemusic.obd.CarState.bodyWantedAt
+import com.daand.drivemusic.drive.Remarks
 import com.daand.drivemusic.obd.CarState.gotBody
 import com.daand.drivemusic.obd.CarState.gotCluster
 import com.daand.drivemusic.obd.CarState.gotSteering
@@ -289,8 +290,17 @@ object ObdPoller {
                 // Speed only: idling counted too, so every normal switch-off (park, idle, key off) looked like a
                 // stuck adapter "while driving" and got a pointless reset (20 Nov 10:02).
                 movingAtLastAnswer = (snap.speedKmh ?: 0) > 5
+                lightsOnAfterOff = false
             } else {
                 silent++
+                // Just switched off: are the lights still on? The body computer may stay awake a little longer (a read, as always).
+                if (silent <= 2 && !movingAtLastAnswer && bodyOk && lastEcuAnswerAt > 0 && remarksOn()) {
+                    val b = quietly("asking about the lights") { Body.decode(session.readBody(), System.currentTimeMillis()) }
+                    // No answer (it is asleep by now) says nothing new: what it said the first time stands.
+                    val on = if (b?.sideLights == null && b?.lowBeam == null) null else b.sideLights == true || b.lowBeam == true
+                    if (on != null) lightsOnAfterOff = on
+                    DriveLog.log("BODY: after switching off - " + when (on) { null -> "no answer"; true -> "the lights are on"; false -> "the lights are off" })
+                }
                 // Silent right after driving or a running engine: the ignition isn't off that fast - the
                 // adapter is stuck (18 Nov 18:17: silent for a minute mid-drive). Reset it, at most every 2 min.
                 val now = System.currentTimeMillis()
@@ -322,6 +332,7 @@ object ObdPoller {
                 }
             }
             trip.add(snap)
+            if (answered && remarksOn()) remark(snap)
             stopGo.feed(snap)?.let { DriveLog.log(it) }
             // Fuel per drive mode (what does Eco really save?).
             if (answered) {
@@ -438,6 +449,18 @@ object ObdPoller {
                 nap((waitUntil - System.currentTimeMillis()).coerceAtLeast(if (burst || quick) 50L else 200L))
             }
         }
+    }
+
+    private val remarks = Remarks()
+    @Volatile internal var lightsOnAfterOff = false
+    private fun remarksOn() = appCtx?.let { Prefs(it).remarks } == true && !com.daand.drivemusic.drive.DemoDrive.active
+
+    /** Is there something to mention? The doors and lamps are asked for when that takes them. */
+    private fun remark(snap: CarSnapshot) {
+        val dark = com.daand.drivemusic.drive.Daylight.at(snap.at).elevation < Remarks.DARK_BELOW
+        val said = remarks.look(snap.at, snap.speedKmh, CarState.body(), dark, com.daand.drivemusic.drive.MapRoadFeed.jamNow)
+        if (remarks.wantsBody(snap.at, dark)) CarState.wantBody()
+        for (r in said) ObdManager.onRemark?.invoke(r)
     }
 
     @Volatile internal var quickCount = 0

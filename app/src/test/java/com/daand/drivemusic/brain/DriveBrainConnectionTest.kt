@@ -214,6 +214,17 @@ class DriveBrainConnectionTest {
         assertTrue(h.log.any { it.startsWith("=== CAR: drive ended (ignition is off) after ") })
     }
 
+    @Test fun whatIsSaidAsTheDriveEndsIsNotCutOff() {
+        val h = harness { obdUp = true }
+        h.car(true); h.car(false)
+        h.w.ecuSilent = DriveHold.IGNITION_OFF_AFTER_MS
+        h.advance(3_000)
+        val end = h.cmds.indexOfFirst { it is Command.WrapUp }
+        assertTrue(end > 0)
+        h.advance(60_000); h.car(false)
+        assertTrue("the voice is stopped before the goodbye, never after it", h.cmds.drop(end).none { it is Command.VoiceStop })
+    }
+
     @Test fun androidAutoBackWithinTheHoldIsTheSameDriveWithNoNewGreeting() {
         val h = harness()
         h.car(true); h.advance(3_000); h.clear()

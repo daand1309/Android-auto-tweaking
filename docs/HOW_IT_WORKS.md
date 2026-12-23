@@ -239,6 +239,7 @@ Go - tap them for the Car tab.
 - **Go tab:** big buttons for *Find fuel* (searched as soon as you open the tab), *Home*, *Work* (Waze
   on the car screen) and your up to 3 favourite contacts (one tap calls, hands-free through the car).
   Home, Work and favourites are set on the app's *Car screen* page.
+  Under them *How are we doing?*: tap it and the co-driver tells you, about the car, the fuel and the traffic.
 - **Radio tab:** internet radio - a Dutch set to start with (NPO Radio 1/2, 3FM, Qmusic, 538, Sky,
   Radio 10, Veronica, 100% NL, SLAM!, NPO Klassiek, FunX, BNR). Tap a station to tune in, tap again to
   stop. Switching is seamless: YouTube Music keeps playing until the station actually sounds, then waits
@@ -380,6 +381,14 @@ anything – that's enforced at the lowest level, before anything is sent.
   (drive gently / get it checked soon / stop when safe). About 120 codes are explained, including the
   ASX/4A92-specific ones; unknown codes are explained by their area.
 - **Weak battery or charging**, **thermostat stuck open**.
+- **What matters on the way** (*Greeting → Mention what matters on the way*, each said once): a traffic jam on your road with its
+  delay (while Drive Mode shows the real road), a door, the boot or the bonnet still open as you drive off, dark and no lights on
+  (needs the AUTO lights taught once), the cheapest fuel nearby after the low fuel warning, a break every two hours, and after
+  you switch off the drive in one line: distance and fuel cost, plus your lights if the car says they are still on. That last
+  one comes from the phone itself, because the car's sound is gone by then; a phone on silent stays silent.
+  During a drive a quiet notification ("Your co-driver is with you") shows: without it Android 17 would silence the co-driver
+  whenever another app is in front.
+- **"How are we doing?"** (Drive Mode's Go tab, or the car screen's media menu): the car, the fuel and the road ahead, when you ask.
 
 A faulty reading can't trigger a warning: values must make physical sense and hold for a while, and
 fault codes must agree with the car's own count or keep coming back over several reads.

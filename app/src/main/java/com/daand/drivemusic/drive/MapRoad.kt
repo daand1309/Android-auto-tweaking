@@ -596,6 +596,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
                 if (r != null) "on the map" else "not on a mapped road (yet)")
             val ring = r != null && r.rings.isNotEmpty(); if (ring && !hadRing) ringsAhead++; hadRing = ring
             val light = r != null && r.signals.isNotEmpty(); if (light && !hadLight) lightsAhead++; hadLight = light
+            jamNow = jam; looking = jams && r != null && com.daand.drivemusic.traffic.TrafficFeed.fresh()
             val j = jam != null; if (j && !hadJam) jamsAhead++; hadJam = j
             val gn = garage != null; if (gn && !hadGarage) garagesNear++; hadGarage = gn
         }
@@ -675,6 +676,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         compared?.line()?.let { com.daand.drivemusic.DriveLog.log(it) }
         com.daand.drivemusic.traffic.RustTraffic.beside.line()?.let { com.daand.drivemusic.DriveLog.log(it) }
         generation++
+        jamNow = null; looking = false
         tracker = null
         // What was learned this drive: written on the worker thread, after the fix it may be in the middle of. ATOMIC: it
         // still runs when the cancel below comes first; fixes still queued are dropped (cancelled before they start).
@@ -696,6 +698,10 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     fun fresh(): Fixed? = latest?.takeIf { SystemClock.elapsedRealtime() - it.atMs < FRESH_MS }
 
     companion object {
+        /** The jam ahead of the car at the last fix, while the map is on (for the co-driver, [Remarks]). */
+        @Volatile var jamNow: com.daand.drivemusic.traffic.JamAhead? = null; private set
+        /** Whether there is a jam ahead is known: the map has a fix, the setting is on and the traffic data is fresh. */
+        @Volatile var looking = false; private set
         const val FRESH_MS = 3_000L
         /** Garages this near (their car entrance) are asked for their free spaces. */
         const val GARAGE_NEAR_M = 1500.0

@@ -239,8 +239,16 @@ class ObdTest {
         assertTrue(CarAlerts.message(code, dutch = true, butler = false).contains("de katalysator werkt niet goed genoeg"))
         assertTrue(CarAlerts.message(CarAlerts.Alert(CarAlerts.Kind.LOW_BATTERY, false, 11.7), false, false).contains("11 point 7 volts"))
         assertEquals("a Mitsubishi-specific code: a fault in air and fuel metering", TroubleCodes.explain("P1234", false))
-        val status = CarStatusText.spoken(CarSnapshot(0, coolantC = 90, volts = 14.1, fuelPct = 40, checkEngine = false), false, true)
-        assertEquals("The car, sir: engine 90 degrees, battery 14 point 1 volts, fuel 40 percent. No warning lights.", status)
+        val ok = CarSnapshot(0, coolantC = 90, volts = 14.1, fuelPct = 40, checkEngine = false)
+        assertEquals("All is well, sir. The engine is warm. There is fuel for 310 kilometres. There is no traffic jam ahead.", CarStatusText.spoken(ok, false, true, 314, false))
+        assertEquals("Alles gaat goed. De motor is nog aan het opwarmen, 45 graden. Er is nog 40 procent brandstof.", CarStatusText.spoken(ok.copy(coolantC = 45), true, false))
+        assertEquals("nobody asked for the lamp yet", "The engine is warm. There is 40 percent of fuel left.", CarStatusText.spoken(ok.copy(checkEngine = null), false, true))
+        assertEquals("The engine is too hot, sir, 114 degrees. Pull over as soon as it is safe. There is 40 percent of fuel left.", CarStatusText.spoken(ok.copy(coolantC = 114), false, true))
+        val driving = ok.copy(rpm = 2000, speedKmh = 60)
+        assertEquals("The battery is low, at 12 point 3 volts. The engine is warm. There is 40 percent of fuel left.", CarStatusText.spoken(driving.copy(volts = 12.3), false, true))
+        assertTrue("the same voltage with the engine off is fine", CarStatusText.spoken(ok.copy(rpm = 0, speedKmh = 0, volts = 12.3), false, true).startsWith("All is well"))
+        assertFalse(CarStatusText.spoken(ok.copy(pendingCodes = listOf("P0171")), false, true).contains("well"))
+        assertTrue(CarStatusText.spoken(ok.copy(codes = listOf("P0420")), false, true, 314, true).startsWith("There are fault codes, sir: P 0 4 2 0. The engine is warm."))
         assertNotNull(CarStatusText.spoken(null, true, false))
     }
 

@@ -32,6 +32,19 @@ class SpokenAudioTest {
     }
 
     @Test
+    fun slowerIsLongerAtTheSamePitchAndLoudness() {
+        // A voice of 120 Hz with an overtone, saying "words" of a quarter of a second.
+        val pcm = ShortArray(48_000) { i -> val t = i / 24_000.0
+            ((kotlin.math.sin(2 * Math.PI * 120 * t) + 0.5 * kotlin.math.sin(2 * Math.PI * 240 * t)) * 6_000 * (if ((t * 4).toInt() % 2 == 0) 1.0 else 0.2)).toInt().toShort() }
+        fun swings(s: ShortArray) = (1 until s.size).count { s[it - 1] < 0 && s[it] >= 0 } / SpokenAudio.seconds(s)
+        val slow = SpokenAudio.slower(pcm, 0.7f)
+        assertEquals(2.0 / 0.7, SpokenAudio.seconds(slow).toDouble(), 0.1)
+        assertEquals("the same pitch", swings(pcm), swings(slow), 4f)
+        assertEquals("as loud", SpokenAudio.decibels(pcm), SpokenAudio.decibels(slow), 0.7)
+        assertEquals("too short to stretch", 500, SpokenAudio.slower(ShortArray(500), 0.7f).size)
+    }
+
+    @Test
     fun whatCannotBeTheSentenceIsRefused() {
         assertNotNull(SpokenAudio.ready(clip(1.5, 0.1f), said))
         assertNull("silence", SpokenAudio.ready(FloatArray(48_000), said))

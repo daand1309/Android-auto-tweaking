@@ -277,6 +277,19 @@ class DriveFlowTest {
         assertTrue("and counts as yours: YouTube Music doesn't come on instead", service().pausedByYouForTest())
     }
 
+    /** Android 17 silences an app without a screen in view or such a service (RoadService). */
+    @Test
+    fun theDrivesServiceRunsFromTheStartToTheEnd() {
+        prefs.greetingEnabled = false
+        connectCar()
+        waitFor("the drive's service", 5_000) { RoadService.running }
+        onMain { service().simulateCarStateForTest(CarConnection.CONNECTION_TYPE_NOT_CONNECTED) }
+        assertTrue("a drop may be a stall", RoadService.running)
+        onMain { service().simulateIgnitionOffForTest() }
+        waitFor("the service to stop after the drive", 5_000) { !RoadService.running }
+        assertTrue(log(), !log().contains("SOUND: Android refused"))
+    }
+
     @Test
     fun leavingTheCarSilencesTheVoice() {
         prefs.greetingEnabled = false       // this test brings the voice itself; the service must stop it

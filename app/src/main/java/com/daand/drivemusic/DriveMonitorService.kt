@@ -32,6 +32,7 @@ import com.daand.drivemusic.brain.DriveBrain
 import com.daand.drivemusic.brain.DriveBrain.Command
 import com.daand.drivemusic.brain.DriveBrain.Event
 import com.daand.drivemusic.brain.DriveBrain.Tm
+import com.daand.drivemusic.drive.Remark
 
 /**
  * Runs in the background as long as "Notification access" is granted.
@@ -129,11 +130,14 @@ class DriveMonitorService : NotificationListenerService() {
         override val playBounceMs: Long get() = DriveMonitorService.playBounceMs
         override fun resumeBlocker() = this@DriveMonitorService.resumeBlocker()
         override val askBeforeUpdates get() = prefs.askBeforeUpdates
-        override fun alertGate(alert: Any) = this@DriveMonitorService.alertGate(alert as com.daand.drivemusic.obd.CarAlerts.Alert)
-        override fun alertKind(alert: Any) = (alert as com.daand.drivemusic.obd.CarAlerts.Alert).kind.toString()
-        override fun alertTimely(alert: Any) = (alert as com.daand.drivemusic.obd.CarAlerts.Alert).timely
-        override fun alertUrgent(alert: Any) = (alert as com.daand.drivemusic.obd.CarAlerts.Alert).urgent
-        override fun alertText(alert: Any) = com.daand.drivemusic.obd.CarAlerts.message(alert as com.daand.drivemusic.obd.CarAlerts.Alert, prefs.greetingDutch, prefs.butler)
+        // An alert is something about the car (CarAlerts) or something the co-driver mentions (drive/Remarks).
+        override fun alertGate(alert: Any) = if (alert is Remark) (if (alert.stale(System.currentTimeMillis())) DriveBrain.AlertGate.Skip else DriveBrain.AlertGate.Go)
+            else this@DriveMonitorService.alertGate(alert as com.daand.drivemusic.obd.CarAlerts.Alert)
+        override fun alertKind(alert: Any) = (alert as? com.daand.drivemusic.obd.CarAlerts.Alert)?.kind?.toString() ?: alert.javaClass.simpleName
+        override fun alertTimely(alert: Any) = (alert as? com.daand.drivemusic.obd.CarAlerts.Alert)?.timely ?: false
+        override fun alertUrgent(alert: Any) = (alert as? com.daand.drivemusic.obd.CarAlerts.Alert)?.urgent ?: true   // tried again soon, and shown
+        override fun alertText(alert: Any) = (alert as? Remark)?.text(prefs.greetingDutch, prefs.butler)
+            ?: com.daand.drivemusic.obd.CarAlerts.message(alert as com.daand.drivemusic.obd.CarAlerts.Alert, prefs.greetingDutch, prefs.butler)
         override fun obdSpeedKmh() = com.daand.drivemusic.obd.ObdManager.live()?.speedKmh ?: 0
         override fun otherSpeaking() = WelcomeAnnouncer.isBusy || UpdatePrompt.question != null
         override fun diagnose(suppressed: Boolean) = this@DriveMonitorService.diagnose(suppressed)
@@ -271,10 +275,11 @@ class DriveMonitorService : NotificationListenerService() {
         // keeps saying "reconnecting").
         if (holdingSince > 0) dispatch(Event.EndDrive("monitor stopped"))
         instance = null
+        RoadService.stop(this)
         // The adapter belongs to the monitor. A rebind re-arms it with the new instance (ObdManager.start),
         // but a monitor that is really going away must not leave a polling thread behind - it would keep
         // waking the adapter with nobody listening.
-        com.daand.drivemusic.obd.ObdManager.onLinked = null
+        com.daand.drivemusic.obd.ObdManager.onLinked = null; com.daand.drivemusic.obd.ObdManager.onRemark = null
         com.daand.drivemusic.obd.ObdManager.stop()
         cancelStart()
         brain.startActive = false   // the brain's copy of "a start is running" (not via Command.CancelStart: that runs after BeginStart's flag is set)
@@ -393,7 +398,7 @@ class DriveMonitorService : NotificationListenerService() {
             Command.NewDriveUpdates -> DriveUpdates.newDrive()
             Command.MarkDataStart -> driveDataStart = appBytes()
             Command.ClearAdapterReminder -> com.daand.drivemusic.obd.AdapterReminder.clear(this)
-            Command.StartObd -> startObd()
+            Command.StartObd -> { RoadService.start(this); startObd() }
             Command.ApplyConnectVolume -> applyConnectVolume()
             Command.AskCarState -> carCheckExecutor.execute {
                 val type = queryCarState()
@@ -455,6 +460,7 @@ class DriveMonitorService : NotificationListenerService() {
             " - ${c.mins} min, ${c.pauses} pause(s), ${c.resumes} auto-resume(s)" +
             (if (c.lastPauseClue.isNotEmpty()) "\nLast pause: ${c.lastPauseClue}" else "") + tripLine
         Parking.captureAtDrop(this)
+        goodbye { if (!inDrive) RoadService.stop(this) }
         if (driveDataStart >= 0) {
             val used = appBytes() - driveDataStart
             if (used >= 0) DriveLog.log("Data used by Bijrijder this drive: ${used / 1024} KB")
@@ -472,7 +478,7 @@ class DriveMonitorService : NotificationListenerService() {
     }
 
     /** Called by [DriveModeActivity] when it comes to the front: you've seen it, so stop pushing it. */
-    fun noteDriveModeOnScreen() { dispatch(Event.DriveModeOnScreen) }
+    fun noteDriveModeOnScreen() { dispatch(Event.DriveModeOnScreen); if (inDrive) RoadService.start(this) }
 
     /** Mobile/Wi-Fi bytes this app sent + received (Android's own count), or -1 if unavailable. */
     private var driveDataStart = -1L
@@ -932,7 +938,32 @@ class DriveMonitorService : NotificationListenerService() {
         com.daand.drivemusic.obd.ObdManager.onLinked = {
             handler.post { DriveModeActivity.endDemo(); dispatch(Event.AdapterLinked) }
         }
-        com.daand.drivemusic.obd.ObdManager.start(this) { alert -> handler.post { dispatch(Event.Alert(alert, connectGen)) } }
+        com.daand.drivemusic.obd.ObdManager.onRemark = { r -> handler.post { dispatch(Event.Alert(r, connectGen)) } }
+        com.daand.drivemusic.obd.ObdManager.start(this) { alert ->
+            val say = { a: com.daand.drivemusic.obd.CarAlerts.Alert -> handler.post { dispatch(Event.Alert(a, connectGen)) }; Unit }
+            if (alert.kind != com.daand.drivemusic.obd.CarAlerts.Kind.LOW_FUEL || !prefs.obdFuel || !prefs.remarks) say(alert)
+            else Thread({ say(alert.copy(more = cheapestNearby())) }, "cheapest-fuel").start()
+        }
+    }
+
+    /** With the low-fuel warning: where it is cheapest around here ("" when that can't be found out). */
+    private fun cheapestNearby(): String = quietly("finding the cheapest fuel nearby") {
+        val here = Here.position(this) ?: return@quietly ""
+        val stop = FuelStops.choose(FuelPrices.stationsAround(here.first, here.second), here.first, here.second, FuelPrices.Fuel.of(prefs.fuelType))?.cheapest
+        stop?.let { " " + Remark.cheapest(it.price, it.km, prefs.greetingDutch) }
+    } ?: ""
+
+    /**
+     * The drive in one line, and the lights if they are still on. Android Auto goes a few seconds after the ignition, so this
+     * is the phone itself speaking: not when its sound is off, and only once the car really is switched off.
+     */
+    private fun goodbye(done: () -> Unit) {
+        val obd = com.daand.drivemusic.obd.ObdManager; val trip = obd.trip
+        val said = if (!prefs.remarks || resumeBlocker() != null || getSystemService(AudioManager::class.java).ringerMode != AudioManager.RINGER_MODE_NORMAL) emptyList()
+            else Remark.goodbye(System.currentTimeMillis(), trip.km, trip.litres * prefs.fuelPriceForCosts, obd.ecuSilentMs(), obd.movingAtLastAnswer, obd.lightsOnAfterOff)
+        if (said.isEmpty()) { done(); return }
+        DriveLog.log("ARRIVED: saying it on the phone" + if (said.size > 1) ", with the lights left on" else "")
+        safeSpeak(said.joinToString(" ") { it.text(prefs.greetingDutch, prefs.butler) }, done)
     }
 
     /** The adapter was chosen / OBD switched on while driving: connect now instead of next drive. */

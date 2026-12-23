@@ -67,6 +67,15 @@ class GreetingPage(host: PageHost) : SettingsPage(host) {
             (if (LocalVoice.ready(ctx, prefs, prefs.greetingDutch)) LocalVoice.store(prefs.greetingDutch).who else if (prefs.voiceName.isBlank()) "automatic voice" else "your chosen voice"), LineIcon.Kind.HAT) { host.go(Page.VOICE) }
 
         header("During the drive")
+        switch("Mention what matters on the way", prefs.remarks, LineIcon.Kind.MIC,
+            help = "Said once, short, never during a call:\n" +
+                "•  A traffic jam on your road (while Drive Mode shows the real road)\n" +
+                "•  A door, the boot or the bonnet still open as you drive off\n" +
+                "•  Dark and no lights on (needs the AUTO lights taught once: Diagnostics, Teach the car)\n" +
+                "•  The cheapest fuel nearby, with the low fuel warning\n" +
+                "•  A break after two hours at the wheel\n" +
+                "•  Arriving: how far and what the fuel cost, and your lights if they are still on. That one comes from the phone " +
+                "itself, as the car's sound is gone by then; not when the phone is on silent.") { prefs.remarks = it }
         switch("Tell me when the weather or roads change", prefs.updatesWeather, LineIcon.Kind.CLOUD) { prefs.updatesWeather = it }
         switch("Breaking news (only what matters)", prefs.updatesNews, LineIcon.Kind.BELL,
             help = "Checks every 10 minutes (first after ~8) and stays quiet unless something matters.\n" +
