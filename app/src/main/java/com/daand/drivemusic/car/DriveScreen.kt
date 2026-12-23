@@ -9,6 +9,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.daand.drivemusic.Briefing
 import com.daand.drivemusic.DriveMonitorService
+import com.daand.drivemusic.RadioPlayer
 import com.daand.drivemusic.Prefs
 import com.daand.drivemusic.ResumeToggle
 import com.daand.drivemusic.WelcomeAnnouncer

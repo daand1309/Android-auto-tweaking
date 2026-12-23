@@ -75,7 +75,7 @@ What happens, in order:
    - if the music stops by itself, it is put back on after the resume delay (default 8 s) – shown in the log as an auto-resume;
    - a pause you make yourself (in the car, on the steering wheel, in Drive Mode or in the music app) stays until you press play;
    - phone calls: music pauses for the call and comes back after it;
-   - from about 12 minutes in, every 15 minutes: weather/road changes and important news (see 5).
+   - from about 8 minutes in, every 10 minutes: weather/road changes and important news (see 5).
 6. **Stalling.** Restarting the engine can make the radio reboot and Android Auto drop out. The app
    waits for it to come back (up to 90 s, longer with the OBD adapter, which can tell whether the
    ignition is really on) and carries on with the same drive.
@@ -88,18 +88,19 @@ What happens, in order:
 
 **Home**, top to bottom:
 
-- **The car card**: your photo (long-press to change it; without one a same-size card asks for it) with
-  the car's name and status over it ("Parked · 6° light rain", green "Driving · 25 km so far"). Along the
-  bottom three numbers: *last drive*, *battery*, *fault* when parked; *speed*, *engine*, *battery* while
-  driving, plus the song with ⏮ ⏯ ⏭. Quick buttons: *Music* (start it now), *Greeting* (or *Stop*),
-  *Car* (where you parked). Tap the photo for Car data.
-- **Open Drive Mode.**
+- **The car**, on the sky as it is outside now: its name and status ("Parked · 6° light rain", green "Driving · 25 km so
+  far") above the 3D car. Tap the car = Drive Mode; long-press it for your own photo instead.
+- **Range and fuel** on one line, when the car shares them (tap = Car stats).
+- **The song** with ⏮ ⏯ ⏭ while driving (the station while the radio is on).
+- **Round buttons**: *Music* (start it now), *Greeting* (or *Stop*), *Find car* (where you parked), *Stats*.
+- **One line each** for Car stats, Last drive, Location, Faults and Service, each saying what it is now. Without the 3D
+  car also one for Drive Mode.
 - **Needs you** – only when something waits: music app missing, the adapter question, a fault code,
   setup steps, full-screen permission, an update. Each line is one tap to fix.
 - **Search settings** – type "pitch", "fuel price", "brandstof"…; the page opens at the right section.
 - **The icons**, in three groups, each with its state underneath and an orange dot when it needs you:
-  *Music*: Music & driving, Greeting, Voice, Drive Mode · *Car*: Car data, Trips & costs, Service,
-  Car screen · *App*: Themes, Setup, Updates, Backup, Logs, Help.
+  *Music*: Music & driving, Greeting, Voice, Drive Mode · *Car*: Car data, Car stats, Diagnostics, Trips & costs,
+  Service, Car screen · *App*: Themes, Setup, Updates, Backup, Logs, Help.
 
 Every page behind an icon looks the same way: its icon, name and state at the top, settings in one card
 per section, and long explanations folded to their first sentence ("More ›" opens them; never for
@@ -112,20 +113,23 @@ the same question CarConnection asks) every 20 s for 30 minutes, and a "connecte
 - 26 Nov 12:26 Android Auto (just updated to 18.1) reconnected after the engine start without announcing it,
 and the app sat out the whole drive.
 
-**Stop & Go watcher** (obd/StopGo): log lines only. A stop of 8 s+ with the engine running -> "STOPGO: ... Every drive where the engine ran ends with a STOPGO summary; without an 8 s stop it says so and gives the longest standstill.
+**Stop & Go watcher** (obd/StopGo): log lines only. A stop of 8 s+ with the engine running -> "STOPGO: ... kept running -
+blocked by" the car's own rules the app can read (outside <= 0 C, coolant < 60 C, < 3 min since start, never 5 km/h; ASX
+workshop manual), else what it can't see. Engine at 0 rpm while the car still answers = an auto stop (counted, restart
+timed) or a stall. Every drive where the engine ran ends with a STOPGO summary; without an 8 s stop it says so and gives
+the longest standstill.
 
-**Home header** (MainActivity.carCard), car-app style: the car's name, a fuel gauge (FuelBarView: amber under 25%, red under 12%) with the range, parked / driving, then the 3D car big - the same DriveCar3DView as Drive Mode without the labels, so its lamps light while the car is powered - kept across home redraws (homeStage) so it doesn't jump back to its start pose. Under it: round quick buttons (music, greeting, find car, stats) and one line each for Drive Mode, Car stats, Last drive, Location, Faults and Service, each saying what it is now. The old "Open Drive Mode" button is the first line. Opening it is one move (MainActivity.openDriveMode): the header, buttons and list slide down and fade while the car glides to the middle and grows (320 ms), then Drive Mode fades in over it settling from 106% (res/anim/drive_mode_enter); closing Drive Mode shrinks and fades it back into home (drive_mode_exit). Straight in/out with animations off.
+**Home and Drive Mode share the car** (ui/pages/HomePage.carCard): Home shows the same DriveCar3DView as Drive Mode without
+the labels, so its lamps light while the car is powered; it is kept across home redraws (homeStage). Opening Drive Mode is
+one move: everything round the car fades and the car glides from where it is to its place there (HomePage.openDriveMode,
+DriveModeActivity.arrive), and back again on closing. Straight in and out with animations off.
 
-**3D car in Drive Mode** (DriveCar3DView, DriveCar): on the Car tab, above the tiles (beside them in landscape), unless "Hide the turning car" is on. Live values are pinned to the car - engine temperature and battery on the bonnet (or "Stop & Go: engine resting"), outside temperature on the roof, fuel and range on the tailgate - at spots projected into every frame by tools/car3d/anchors.py (assets/car3d/anchors.json: where each spot lands, and whether the car hides it, so a label fades when its spot turns away). A glow under the car: blue turning green while the engine warms up (20 -> 60 °C), amber = get it checked, red = stop. While driving (and for 30 s after stopping) the car glides to the front three-quarter view and holds still - nothing moves on screen; parked a while, it turns by itself. A drag still turns it; it never glides against your finger. Lamps: while the car is powered (the adapter connected and the engine computer answering) the headlights and taillights glow - taillights first, then the headlights sweep on - each as bright as it points at you and dark when the car hides it (lamp spots and their facing in anchors.json). Slowing down by 5 km/h or more per second lights the brake lights and the high third brake light for 1.5 s. Turning (home card too): the car moves on with every screen refresh and the nearest frame is drawn, sharp (blending the two nearest left a ghost outline while turning, 3 Dec), with the lamps and labels on that same frame.
+**3D car in Drive Mode** (DriveCar3DView, DriveCar): on the Car tab, above the tiles (beside them in landscape), unless "Hide the turning car" is on. Live values are pinned to the car - engine temperature and battery on the bonnet (or "Stop & Go: engine resting"), outside temperature on the roof, fuel and range on the tailgate - at spots projected into every frame by tools/car3d/anchors.py (assets/car3d/anchors.json: where each spot lands, and whether the car hides it, so a label fades when its spot turns away). A glow under the car: blue turning green while the engine warms up (20 -> 60 °C), amber = get it checked, red = stop. Parked, the car stands with its front to you in its bay; while driving the view swings round behind it and follows it (DriveCar.chase), also at a red light: back to the front when the engine is off, the driver's door opens, or after 5 minutes standing still. It never turns by itself. A drag still turns it; it never glides against your finger. Lamps: while the car is powered (the adapter connected and the engine computer answering) the headlights and taillights glow - taillights first, then the headlights sweep on - each as bright as it points at you and dark when the car hides it (lamp spots and their facing in anchors.json). Slowing down by 5 km/h or more per second lights the brake lights and the high third brake light for 1.5 s. Turning (home card too): the car moves on with every screen refresh and the nearest frame is drawn, sharp (blending the two nearest left a ghost outline while turning, 3 Dec), with the lamps and labels on that same frame.
 
 **Car stats page** (obd/LastReading, home grid "Car stats"): the last reading the car answered is written to `last_reading.json` in the app's storage every 30 s while driving and once more when the drive ends (car values only: no VIN, no position). The page shows it live while the car answers, otherwise with how long ago it was read: battery (engine off or charging), fuel and range, engine and outside temperature, check-engine light and codes, then every value the car shared. At the end of each drive it compares this drive's last reading with the drive before's and logs `STATS: since the drive before (14 h earlier): battery 12.46 → 12.31 V (engine off), fuel 43 → 40%, ...` (battery, fuel/fill-up, warning light, fault/pending/permanent codes, emissions self-tests, outside temperature; small wobbles left out). The same list is on the page; a new code or the light coming on counts as a problem in the log viewer.
-kept running - blocked by" the car's own rules the app can read (outside <= 0 C, coolant < 60 C, < 3 min since
-start, never 5 km/h; ASX workshop manual), else what it can't see. Engine at 0 rpm while the car still answers
-= an auto stop (counted, restart timed) or a stall. One summary line at the end of the drive.
-
 **3D car:** when assets/car3d has its frames, the car screen shows Car3DView instead of the photos: 72 frames
 5 degrees apart rendered from a 3D model of the 2010-2012 ASX tuned to the owner's car (titanium grey, no roof
-rails) - drag to spin, flick to keep it turning, slow auto spin until touched. On the home card the 3D car comes first, even when an own photo was added earlier; long-press it for "Show my
+rails) - drag to spin, flick to keep it turning; on the Car data page it turns slowly until touched. On the home card the 3D car comes first, even when an own photo was added earlier; long-press it for "Show my
 own photo" (and long-press the photo for "Show the 3D car"). How the frames are made (and
 how to re-render them): tools/car3d/README.md.
 
@@ -158,13 +162,13 @@ on the brake) first read the car set up like that, and read it again once everyt
 thing itself is found. Every instruction is one plain action; any step can be redone if it went wrong. The bits that changed are kept for that
 step; any that didn't go back are marked and not trusted; anything else that moved meanwhile joins the noisy set.
 Any step can be skipped; a later run keeps earlier steps it skipped. Saved on the phone (not in backups), logged as
-TEACH: lines and shown as a shareable report (bits only). Stops by itself after 10 minutes without a reading, below
+TEACH: lines and shown as a shareable report (bits only). Stops by itself when the car moves, after 10 minutes without a reading (or of recording), below
 11.5 V, or when the adapter goes; the normal set-up is put back afterwards (resetAdapter). The taught bits are in
 docs/ASX_CAR_RESEARCH.md.
 
 **Doors and lamps on the 3D car** (obd/Body): while a 3D car is on screen (home or Drive Mode) and the car answers,
-the poll loop reads 4 blocks of the body computer between its normal rounds - every 2 s standing, every 5 s
-moving: header 620, ATCRA504 (hear only the body computer), 21 7E / 7A / 73 / 71, then ATAR + ATSH7DF + ATH0
+the poll loop reads 3 blocks of the body computer (and the taught ones) between its normal rounds - every 2 s standing, every 3 s
+moving: header 620, ATCRA504 (hear only the body computer), 21 7E / 7A / 73, then ATAR + ATSH7DF + ATH0
 put the normal set-up back. If the engine computer is quiet in the round straight after, or the body computer
 doesn't answer 3 times, it stops for that connection (logged as BODY:). The car then shows: side lights (head
 and tail lamps; without a body reading they still light while the car answers), brake lights from the pedal
@@ -226,8 +230,8 @@ With the OBD adapter, **live numbers** (speed, range, engine, battery) sit above
 Go - tap them for the Car tab.
 
 - **Music tab:** the song with 👍 / 👎 (like it in YouTube Music / dislike and skip), huge previous /
-  play-pause / next buttons, and *Welcome* (hear the greeting again), *Resume on/off* (auto-resume for
-  this drive) and *Close*.
+  play-pause / next buttons; behind ⋯: *Welcome* (hear the greeting again), *Auto-resume* on/off for
+  this drive, and *Close Drive Mode*.
 - **Go tab:** big buttons for *Find fuel* (searched as soon as you open the tab), *Home*, *Work* (Waze
   on the car screen) and your up to 3 favourite contacts (one tap calls, hands-free through the car).
   Home, Work and favourites are set on the app's *Car screen* page.
@@ -419,14 +423,24 @@ with your drives, so both remind you together. Or set the last service date and 
 
 ## 8. Privacy and safety
 
-- Internet is used only for: update checks (GitHub), weather (Open-Meteo, location rounded to ~10 km;
-  in NL/BE also the Buienradar rain radar at ~5 km, and its national feed - no position - when Open-Meteo is down;
-  then MET Norway (told the app's name and GitHub page, as its terms require) and wttr.in, both at ~10 km),
-  and – if on – news (Dutch newsrooms; Google News is searched for your town name only); with *Real road*: the map
-  files from the app's GitHub page and NDW's traffic feed (the same file for everyone - nothing about you or the
-  car is sent).
-- GPS only while Drive Mode shows the real road; positions are never stored, logged or sent. *Learn my usual routes*
-  keeps which way you go at junctions on the phone only (*Forget learned routes* wipes it).
+- Internet is used only for:
+  - update checks (GitHub), and the map files from the app's GitHub page;
+  - weather: Open-Meteo, location rounded to ~10 km; in NL/BE also the Buienradar rain radar at ~5 km, and its national
+    feed - no position - when Open-Meteo is down; then MET Norway (told the app's name and GitHub page, as its terms
+    require) and wttr.in, both at ~10 km. A town you type is looked up at Open-Meteo;
+  - fuel prices: ANWB's station database, a box of about 15 km around a position rounded to ~1 km;
+  - news, if on: Dutch newsrooms; Google News is searched for your town name only;
+  - traffic jams: NDW's list, the same file for everyone;
+  - garages near you, if on: the RDW is asked for up to three by number, which tells it the town;
+  - internet radio: the station you play; radio-browser.info gets the words you type, or a position rounded to ~10 km for
+    stations near you;
+  - APK and recalls, if you enter your plate: the plate goes to the RDW, weekly;
+  - the premium voice, if you set it up: the spoken text goes to Microsoft, your name in the greeting included;
+  - a Home or Work address you type is looked up by Android's own geocoder (Google).
+- GPS: while Drive Mode shows the real road; and a single position for the weather, fuel prices, radio near you and, if on,
+  the parking spot. Positions are never logged. Two things keep places, on the phone only: *Learn my usual routes* (which
+  way you go at junctions; *Forget learned routes* wipes it) and, if you switch it on, *Record my drives (GPS)* (the last
+  three; you share one yourself, with its start and end cut off).
 - Logs, trips, photos and your parking spot stay on the phone unless you share them.
 - No ads, no tracking, no accessibility or overlay permissions, no access to contacts or SMS.
 - Towards the car: read-only, always.

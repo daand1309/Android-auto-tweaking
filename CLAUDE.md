@@ -212,6 +212,15 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   the weather's town (`Prefs.hideInLog`), hardware addresses and local stations' addresses; a cut-off map download is tried again after a day; `roads.yml`
   publishes from the default branch only and never a file under 60% of the published one's size. **Open, owner's decision**: the number plate is stored and sent
   to the RDW (APK and recalls), your name goes to Azure with the premium voice, a typed Home/Work address to Google's geocoder - all against "Privacy" above.
+- **Audit, part 2 (23 Dec 2026)**, every screen and setting against what it promises: the monitor's buttons (`skipNext`, `skipPrevious`, `playPause`: Home, car screen)
+  work the radio while it is on; a teach or an exploration ends when the car moves (`ObdSession.drivingOff`, every 10 s) and a recording after 10 minutes; switching the
+  adapter off or choosing another works mid-drive; car screen row titles are constant (Android Auto counts a changed title as a new screen, five allowed while driving);
+  id 600 is never asked by the explorer; `TraceRecorder` keeps only recordings that went further than twice the cut. Known: the car screen and most of the Music tab stay English.
+- **Audit of the Rust half (23 Dec 2026)**: 254,769 mangled maps, 26,754 drives over them and 300,000 random adapter answers, 0 panics. Before Rust's answers are the ones
+  used: a fallback for a failure that throws the half-updated Rust object away (roads, car), one that keeps the drive's state (brain), a `Line` over the real `ObdLink` so
+  `ReadOnly` stays the gate, and an OpenGL ES 3 check before `RustSceneView` is made.
+- **Traffic in Rust** (23 Dec 2026): `rust/engine/src/traffic` = NDW's queues, the jam ahead, a garage's answer and which garage is shown; `RustTraffic.beside` compares
+  ("ENGINE: traffic compared, N lists and M looks, 0 differ"). Downloading stays in Kotlin.
 - **Second demo, Leiden** (owner, 22 Dec 2026): `assets/demo/leiden-north.txt` (`plan_route.py ... leiden-north`, 12.3 km, ~17 min: five-lane
   junctions, slip roads, 100 km/h on the A44), its own button and `EXTRA_DEMO_LEIDEN`; `DemoFilmTest.theWorldStaysSteadyThroughLeiden`,
   `RoadBench.leidenDrawnByRust`. The bench's older `androidTest/assets/demo/leiden.txt` (ring + centre) stays.

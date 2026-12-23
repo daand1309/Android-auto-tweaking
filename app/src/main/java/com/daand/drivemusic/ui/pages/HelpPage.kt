@@ -22,18 +22,20 @@ class HelpPage(host: PageHost) : SettingsPage(host) {
         navRow("Car screen setup", "Show Bijrijder in Android Auto") { host.go(Page.CAR) }
 
         header("Privacy")
-        text("• Internet only for update checks (GitHub), weather (Open-Meteo, location rounded to ~10 km; in NL/BE also the Buienradar rain radar, rounded to ~5 km; MET Norway and wttr.in as backups, ~10 km - MET Norway is told the app's name and GitHub page), fuel prices " +
+        text("• Internet only for update checks and map files (GitHub), weather (Open-Meteo, location rounded to ~10 km; in NL/BE also the Buienradar rain radar, rounded to ~5 km; MET Norway and wttr.in as backups, ~10 km - MET Norway is told the app's name and GitHub page), fuel prices " +
             "(ANWB's station database: a box of about 15 km around a position rounded to ~1 km) and, if on, " +
-            "internet radio (the station you play; adding one searches radio-browser.info with the words you type), " +
+            "internet radio (the station you play; adding one searches radio-browser.info with the words you type, or for stations near you a position rounded to ~10 km), " +
             "drive news (NU.nl, NOS, NL Times and regional newsrooms; Google News is searched for your town name).\n" +
             "• Notifications are never read. Logs stay on the phone unless you share them.\n" +
             "• Where's my car (optional): your parked spot is saved on the phone only, never sent anywhere.\n" +
-            "• The premium voice (if you set it up) sends the spoken text to Microsoft, and nothing else.\n" +
+            "• The premium voice (if you set it up) sends the spoken text to Microsoft (with your name, if the greeting uses it), and nothing else.\n" +
             "• APK & recalls (if you enter your plate): the plate is sent to the RDW's open data, weekly - never logged.\n" +
             "• FM tip: worked out on the phone from a built-in list of Dutch FM transmitters (frequencies: radios.nl; " +
             "places: © OpenStreetMap contributors) - nothing is sent.\n" +
             "• Traffic jams (Drive Mode, real road, if on): NDW's list for the whole country, every 2 minutes - your position is never sent.\n" +
-            "• Car screen shortcuts: Home / Work and up to 3 favourite contacts you pick yourself - stored on the phone only, never logged.\n" +
+            "• Garages near you (Drive Mode, real road, if on): asked at the RDW by number, which tells it the town.\n" +
+            "• Record my drives (GPS), only if you switch it on: the last three, on the phone only - you share one yourself.\n" +
+            "• Car screen shortcuts: Home / Work and up to 3 favourite contacts you pick yourself - stored on the phone only, never logged. An address you type is looked up by Android (Google).\n" +
             "• No overlay, accessibility, SMS or storage access, and no access to your contact list (only a contact you pick).")
 
         header("Still stuck?")
