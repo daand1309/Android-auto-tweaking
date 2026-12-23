@@ -181,7 +181,7 @@ class RustRoadsTest {
         fun drive(c: RoadsCompared, fixes: Int, memory: RouteMemory? = null) {
             val t = RoadTracker(RoadPack.open(File(maps[0]!!))!!, marks = true, memory = memory)
             for (n in 0 until fixes) {
-                val fix = TestScene.fix(-100.0 + 10 * n, 0.0, 90.0); val now = 1000L * n
+                val fix = TestScene.fix(-320.0 + 10 * n, 0.0, 90.0); val now = 1000L * n
                 assertNotNull(c.both(t, { t.onFix(fix, nowMs = now) }) { it.onFix(fix, nowMs = now) })
             }
         }
@@ -189,7 +189,7 @@ class RustRoadsTest {
         RoadsCompared { RustRoads.open(maps, marks = true, memory = null)!!.also { it.close() } }.use { drive(it, 3); assertTrue("a broken engine", "not compared" in it.line()!!) }
         RoadsCompared { null }.use { assertNull("not driven", it.line()); drive(it, 3); assertTrue("no engine", "not compared" in it.line()!!) }
         // Kotlin learns the way at a junction and Rust, without a memory, doesn't: seen, though the pictures are the same.
-        RoadsCompared { RustRoads.open(maps, marks = true, memory = null) }.use { drive(it, 40, RouteMemory(null)); assertTrue(it.line(), "usual ways" in it.line()!!) }
+        RoadsCompared { RustRoads.open(maps, marks = true, memory = null) }.use { drive(it, 30, RouteMemory(null)); assertTrue(it.line(), "usual ways" in it.line()!!) }
     }
 
     /** A map that is cut off or damaged gives no road or less of it, never a crash. */

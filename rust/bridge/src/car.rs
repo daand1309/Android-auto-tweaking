@@ -18,6 +18,8 @@ struct Line<'a, 'l> {
     line: &'a JObject<'l>,
     /// The last thing it threw. Java may not be called on with that still in the air, so it waits here.
     thrown: Option<JThrowable<'l>>,
+    /// The last one for each `Gone::stop`: what ended a question is not what was thrown at the tidying up after it.
+    gone: [Option<JThrowable<'l>>; 2],
 }
 
 impl Line<'_, '_> {
@@ -54,6 +56,7 @@ impl Link for Line<'_, '_> {
                 .thrown
                 .as_ref()
                 .is_some_and(|t| self.env.is_instance_of(t, interrupted).unwrap_or(false));
+            self.gone[usize::from(stop)] = self.thrown.take();
             Gone { stop }
         })
     }
@@ -146,14 +149,18 @@ pub extern "system" fn Java_com_daand_drivemusic_RustEngine_carAsk<'l>(
             env,
             line: &line,
             thrown: None,
+            gone: [None, None],
         };
         let answer = wire::ask(car, &mut link, what, &question);
-        match (answer, link.thrown) {
-            (Ok(answer), _) => Ok(env.byte_array_from_slice(&answer)?),
-            (Err(_), Some(thrown)) => Err(env
-                .throw(thrown)
-                .map_or_else(Failed::from, |()| Failed("the line threw".into()))),
-            (Err(_), None) => Err(Failed("not a question for the car".into())),
+        let mut gone = link.gone;
+        match answer {
+            Ok(answer) => Ok(env.byte_array_from_slice(&answer)?),
+            Err(Gone { stop }) => Err(match gone[usize::from(stop)].take() {
+                Some(thrown) => env
+                    .throw(thrown)
+                    .map_or_else(Failed::from, |()| Failed("the line threw".into())),
+                None => Failed("not a question for the car".into()),
+            }),
         }
     })
     .resolve::<ThrowRuntimeExAndDefault>()
