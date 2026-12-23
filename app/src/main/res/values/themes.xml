@@ -12,4 +12,12 @@
         <item name="android:windowBackground">@color/app_bg</item>
         <item name="android:fontFamily">@font/hanken</item>
     </style>
+    <!-- The app's own pop-up (ui/Sheet), which draws and moves everything itself. -->
+    <style name="Sheet" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:fontFamily">@font/hanken</item>
+    </style>
 </resources>

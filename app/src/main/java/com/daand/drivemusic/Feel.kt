@@ -12,6 +12,9 @@ import android.view.View
 object Feel {
     private const val PRESSED = 0.95f
 
+    /** Something clicked into another state. */
+    fun tick(v: View) { v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+
     @SuppressLint("ClickableViewAccessibility")  // returns false: the normal click (and accessibility) still happens
     fun press(v: View, scale: Float = PRESSED): View {
         v.isHapticFeedbackEnabled = true

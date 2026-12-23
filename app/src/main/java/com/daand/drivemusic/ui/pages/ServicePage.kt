@@ -4,8 +4,9 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import com.daand.drivemusic.*
+import com.daand.drivemusic.ui.Sheet
 
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
+@SuppressLint("SetTextI18n")
 class ServicePage(host: PageHost) : SettingsPage(host) {
 
     /** Service has its own page: the reminder works by date without the adapter too. */
@@ -20,7 +21,7 @@ class ServicePage(host: PageHost) : SettingsPage(host) {
     fun rdwSection() {
         header("APK & recalls (RDW)")
         val plate = Rdw.plate(prefs.plate)
-        stepperLike("Number plate: " + (plate?.let { "set" } ?: "not set"), if (plate == null) "Set" else "Change") {
+        setting("Number plate", if (plate == null) "not set" else "set", if (plate == null) "Set" else "Change", LineIcon.Kind.CAR) {
             host.askText("Number plate", "e.g. AB-123-C", prefs.plate) { v ->
                 if (v.isBlank()) { prefs.plate = ""; prefs.apkDate = ""; prefs.recalls = ""; host.refresh(); return@askText }
                 val p = Rdw.plate(v)
@@ -42,46 +43,46 @@ class ServicePage(host: PageHost) : SettingsPage(host) {
             val days = java.time.temporal.ChronoUnit.DAYS.between(today, it)
             "%d %s %d".format(it.dayOfMonth, it.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()), it.year) +
                 if (days < 0) " - expired!" else " ($days days)"
-        } ?: if (prefs.rdwCheckedAt == 0L) "checking…" else "unknown")
+        } ?: if (prefs.rdwCheckedAt == 0L) "checking…" else "unknown", LineIcon.Kind.CALENDAR)
         val recalls = Rdw.decode(prefs.recalls)
-        if (recalls.isEmpty()) statRow("Open recalls", if (prefs.rdwCheckedAt == 0L) "checking…" else "none")
+        if (recalls.isEmpty()) statRow("Open recalls", if (prefs.rdwCheckedAt == 0L) "checking…" else "none", LineIcon.Kind.SHIELD)
         else recalls.forEach { warnCard("Open recall ${it.ref}: ${it.what}. The dealer fixes it free of charge.", action = "Details") {
             try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.rdw.nl/terugroepacties"))) } catch (e: Exception) { }
         } }
         if (prefs.rdwCheckedAt > 0) text("Checked " + java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(prefs.rdwCheckedAt)) +
             " - again weekly after a drive. Reminder in the greeting from 30 days before the APK date.")
-        button("Check now") { Rdw.checkIfDue(ctx, force = true) { host.refresh(); host.toast("Checked with the RDW") } }
+        button("Check now", icon = LineIcon.Kind.REFRESH) { Rdw.checkIfDue(ctx, force = true) { host.refresh(); host.toast("Checked with the RDW") } }
     }
 
     /** [heading]: on Car data it needs one; on its own page the page title already says "Service". */
     fun serviceSection(heading: Boolean = true) {
         if (heading) header("Service")
-        switch("Remind me in the greeting when it's due", prefs.serviceReminderOn) { prefs.serviceReminderOn = it; host.refresh() }
+        switch("Remind me in the greeting when it's due", prefs.serviceReminderOn, LineIcon.Kind.BELL,
+            help = "The ASX keeps its own service reminder in the instrument cluster, which an OBD adapter can't read " +
+                "(and the app never writes to the car). Type in what the dashboard shows and the app counts down " +
+                "with your drives, so both remind you at the same time. After a service, sync again.") { prefs.serviceReminderOn = it; host.refresh() }
         if (prefs.serviceReminderOn) {
             val trips = com.daand.drivemusic.obd.TripHistory.load(ctx)
             val synced = prefs.serviceSyncAt > 0 && prefs.serviceSyncAt >= prefs.serviceDate
             val left = if (synced) com.daand.drivemusic.obd.CarAlerts.serviceLeft(prefs.serviceSyncAt, prefs.serviceSyncKm, prefs.serviceSyncDays,
                 com.daand.drivemusic.obd.TripHistory.kmSince(trips, prefs.serviceSyncAt), System.currentTimeMillis()) else null
-            stepperLike("Same as the car's dashboard: " + when {
+            setting("Same as the car's dashboard", when {
                 left == null -> "not synced"
                 left.first <= 0 || left.second <= 0 -> "service due now"
                 else -> "≈ %,d km · %d days left".format(java.util.Locale.ROOT, left.first, left.second)
-            }, "Sync") { syncServiceWithCar() }
+            }, "Sync", LineIcon.Kind.GAUGE) { syncServiceWithCar() }
             com.daand.drivemusic.obd.TripHistory.odometer(trips, prefs.odoKm, prefs.odoAt)?.let { odo ->
-                statRow("Odometer now", "≈ %,d km".format(java.util.Locale.ROOT, odo))
+                statRow("Odometer now", "≈ %,d km".format(java.util.Locale.ROOT, odo), LineIcon.Kind.CAR)
                 // Odometer now + km left now: right even when the two were typed in on different days.
-                left?.let { statRow("Next service at", "≈ %,d km".format(java.util.Locale.ROOT, odo + maxOf(0, it.first))) }
+                left?.let { statRow("Next service at", "≈ %,d km".format(java.util.Locale.ROOT, odo + maxOf(0, it.first)), LineIcon.Kind.WRENCH) }
             }
-            text("The ASX keeps its own service reminder in the instrument cluster, which an OBD adapter can't read " +
-                "(and the app never writes to the car). Type in what the dashboard shows and the app counts down " +
-                "with your drives, so both remind you at the same time. After a service, sync again.")
             val svc = if (prefs.serviceDate > 0) java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(prefs.serviceDate)) else "not set"
-            stepperLike("Or by date - last service: $svc", "Change") { pickServiceDate() }
+            setting("Or by date - last service", svc, icon = LineIcon.Kind.CALENDAR) { pickServiceDate() }
             if (prefs.serviceDate > 0 && !synced) {
                 val km = com.daand.drivemusic.obd.TripHistory.kmSince(trips, prefs.serviceDate)
                 stepper("Service every", "%,d km".format(java.util.Locale.ROOT, prefs.serviceKm),
                     { prefs.serviceKm = (prefs.serviceKm - 1000).coerceAtLeast(1000) },
-                    { prefs.serviceKm = (prefs.serviceKm + 1000).coerceAtMost(60000) })
+                    { prefs.serviceKm = (prefs.serviceKm + 1000).coerceAtMost(60000) }, LineIcon.Kind.REPEAT)
                 text("Driven since: %,d km (counted from your drives with the adapter).".format(java.util.Locale.ROOT, Math.round(km)))
             }
         }
@@ -110,15 +111,14 @@ class ServicePage(host: PageHost) : SettingsPage(host) {
 
     fun pickServiceDate() {
         val c = java.util.Calendar.getInstance().apply { if (prefs.serviceDate > 0) timeInMillis = prefs.serviceDate }
-        android.app.DatePickerDialog(ctx, { _, y, m, d ->
-            prefs.serviceDate = java.util.Calendar.getInstance().apply { set(y, m, d, 12, 0) }.timeInMillis
+        val picker = android.widget.DatePicker(ctx).apply {
+            maxDate = System.currentTimeMillis()
+            updateDate(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH))
+        }
+        Sheet(ctx, "Last service").view(picker).button("Set") {
+            prefs.serviceDate = java.util.Calendar.getInstance().apply { set(picker.year, picker.month, picker.dayOfMonth, 12, 0) }.timeInMillis
             prefs.lastServiceReminder = 0L
             host.refresh()
-        }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).apply {
-            datePicker.maxDate = System.currentTimeMillis()
-        }.show()
+        }.button("Cancel").show()
     }
-
-    // ---------------------------------------------------------------- trips & costs
-
 }

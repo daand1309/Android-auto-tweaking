@@ -9,11 +9,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.app.NotificationManagerCompat
 import com.daand.drivemusic.*
+import com.daand.drivemusic.ui.Morph
+import com.daand.drivemusic.ui.Ring
 
 /** What the app needs from the phone: the checklist (also counted on Home). */
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
+@SuppressLint("SetTextI18n")
 class SetupPage(host: PageHost) : SettingsPage(host) {
 
     class SetupItem(val label: String, val help: String, val ok: Boolean, val action: String, val onClick: () -> Unit)
@@ -22,18 +26,26 @@ class SetupPage(host: PageHost) : SettingsPage(host) {
         pageHeader()
         val items = setupItems()
         val left = items.count { !it.ok && !it.label.contains("optional") }
-        if (left == 0) {
-            text("Everything the app needs is in place — the checks below are here if something stops working.")
-        } else {
-            text(if (left == 1) "One step left. The app works best when all of these are done."
-                else "$left steps left. The app works best when all of these are done.")
-        }
+        val todo = items.count { !it.label.contains("optional") }
+        addRow(LinearLayout(ctx).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(16), dp(18), dp(16)); Morph.key(this, "progress")
+            addView(Ring(ctx, (todo - left) / todo.toFloat()), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(18) })
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(ctx).apply { text = "${todo - left} of $todo done"; Ui.title(this, 20f) })
+                addView(TextView(ctx).apply {
+                    text = if (left == 0) "Everything the app needs is in place. The checks below are here if something stops working."
+                        else "The app works best when all of these are done."
+                    textSize = 14f; setTextColor(Style.QUIET); setPadding(0, dp(3), 0, 0)
+                })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        })
         header("Checklist")
         items.forEach { check(it.label, it.help, it.ok, it.action, it.onClick) }
         if (!hasNotificationAccess()) {
             header("Switch greyed out?")
             text("Android hides 'Notification access' for sideloaded apps until you allow restricted settings for Bijrijder.")
-            button("Open app info") { host.openAppSettings(ctx.packageName) }
+            button("Open app info", icon = LineIcon.Kind.INFO) { host.openAppSettings(ctx.packageName) }
         }
     }
 

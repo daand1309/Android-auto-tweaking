@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.Interpolator
 import android.view.animation.OvershootInterpolator
+import android.widget.ImageView
 import android.widget.TextView
 
 /**
@@ -18,6 +19,22 @@ import android.widget.TextView
  */
 object Motion {
     private val ease = DecelerateInterpolator(2f)
+    /** How the menus move: off at once, a soft landing. */
+    val OUT: Interpolator = Bezier(0.2f, 0.8f, 0.2f, 1f)
+    /** The same with a touch too far and back: thumbs, frames, what you let go of. */
+    val SPRING: Interpolator = Bezier(0.3f, 1.25f, 0.4f, 1f)
+
+    /** A curve as CSS has them, from (0,0) to (1,1), worked out here: Android's own needs its native graphics (not in the unit tests). */
+    class Bezier(private val x1: Float, private val y1: Float, private val x2: Float, private val y2: Float) : Interpolator {
+        private fun at(a: Float, b: Float, t: Float) = ((1 + 3 * a - 3 * b) * t + 3 * b - 6 * a) * t * t + 3 * a * t
+        override fun getInterpolation(x: Float): Float {
+            if (x <= 0f) return 0f
+            if (x >= 1f) return 1f
+            var lo = 0f; var hi = 1f
+            repeat(18) { val m = (lo + hi) / 2; if (at(x1, x2, m) < x) lo = m else hi = m }
+            return at(y1, y2, (lo + hi) / 2)
+        }
+    }
 
     /** The app's own setting (on by default); off = everything jumps straight to its end. */
     @Volatile var enabled = true
@@ -30,14 +47,16 @@ object Motion {
         private var startNs = 0L
         @Volatile var cancelled = false; private set
         internal fun start() {
-            if (!enabled) { update(1f); end(); return }
-            startNs = System.nanoTime() + delayMs * 1_000_000
+            if (!enabled) { update(1f); over = true; end(); return }
+            startNs = (android.os.SystemClock.uptimeMillis() + delayMs) * 1_000_000   // the clock the frames are stamped with
+            // Where it is now: at its start while it waits, and part of the way when it began before this ([delayMs] < 0).
             if (delayMs > 0) update(0f)
+            else if (delayMs < 0) (-delayMs / durationMs.toFloat()).coerceAtMost(1f).let { update(interp?.getInterpolation(it) ?: it) }
             Choreographer.getInstance().postFrameCallback(this)
         }
         override fun doFrame(frameTimeNanos: Long) {
             if (cancelled) return
-            val now = System.nanoTime()
+            val now = frameTimeNanos   // when this picture is shown, so every step is as long as the screen's
             if (now < startNs) { Choreographer.getInstance().postFrameCallback(this); return }
             val raw = ((now - startNs) / 1_000_000.0 / durationMs).toFloat()
             if (repeat) {
@@ -47,9 +66,12 @@ object Motion {
             }
             val t = raw.coerceIn(0f, 1f)
             update(interp?.getInterpolation(t) ?: t)
-            if (t < 1f) Choreographer.getInstance().postFrameCallback(this) else end()
+            if (t < 1f) Choreographer.getInstance().postFrameCallback(this) else { over = true; end() }
         }
         fun cancel() { cancelled = true; Choreographer.getInstance().removeFrameCallback(this) }
+        private var over = false
+        /** Straight to where it was going. */
+        fun finish() { if (cancelled || over) return; cancel(); update(1f); over = true; end() }
     }
 
     /** Runs [update] with 0..1 (eased) every frame for [durationMs], then [end]. Main thread. */
@@ -57,24 +79,37 @@ object Motion {
         Handle(durationMs, delayMs, interp, false, update, end).also { it.start() }
 
     /** One animation per view and [slot]: a new one replaces (cancels) the old one in that slot. */
-    private fun slot(v: View, slot: Int, h: Handle?) {
+    internal fun slot(v: View, slot: Int, h: Handle?) {
         (v.getTag(slot) as? Handle)?.cancel()
         v.setTag(slot, h)
     }
 
     /**
-     * A page appears: its blocks glide up and fade in one after another. Only the first [MAX_STAGGER]
-     * are staggered, so long pages are complete in about half a second.
+     * A page appears: its blocks rise one after another and the line icons draw themselves. [gone] = how long ago that began,
+     * for a page built again halfway. Only the first few wait their turn, so a long page is there as soon as a short one.
      */
-    fun enter(root: ViewGroup, fromDp: Float = 18f) {
-        val d = root.resources.displayMetrics.density
+    fun enter(root: ViewGroup, gone: Long = 0) {
+        val up = 30 * root.resources.displayMetrics.density
         for (i in 0 until root.childCount) {
             val v = root.getChildAt(i)
-            v.alpha = 0f; v.translationY = fromDp * d
-            slot(v, R.id.motion_enter, play(320, minOf(i, MAX_STAGGER) * STAGGER_MS, update = { f ->
-                v.alpha = f; v.translationY = (1 - f) * fromDp * d
-            }))
+            v.alpha = 0f; v.translationY = up
+            slot(v, R.id.motion_enter, play(RISE_MS, FIRST_MS + minOf(i, MAX_STAGGER) * STAGGER_MS - gone, OUT, update = { f -> v.alpha = f; v.translationY = (1 - f) * up }))
         }
+        var n = 0
+        icons(root) { if ((it.drawable as LineIcon).kind != LineIcon.Kind.CHEVRON) drawIn(it, 150 + minOf(n++, 12) * 45 - gone) }
+    }
+    /** How long [enter] takes, all in all. */
+    const val ENTER_MS = 1_300L
+
+    private fun icons(v: View, each: (ImageView) -> Unit) {
+        if (v is ImageView && v.drawable is LineIcon) each(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) icons(v.getChildAt(i), each)
+    }
+
+    /** A line icon draws itself, as with a pen. */
+    fun drawIn(v: ImageView, delayMs: Long = 0, durationMs: Long = 620) {
+        val icon = v.drawable as? LineIcon ?: return
+        slot(v, R.id.motion_draw, play(durationMs, delayMs, update = { icon.drawn = it }))
     }
 
     /** Going back: a quick, plain fade (no stagger - you've seen this page already). */
@@ -83,14 +118,24 @@ object Motion {
         slot(root, R.id.motion_enter, play(180, update = { root.alpha = it }))
     }
 
-    /** A gentle, endless pulse (the "Driving" dot). Stops by itself when the view leaves the screen. */
-    fun pulse(v: View) {
-        fun start() {
-            if (!enabled) return
-            slot(v, R.id.motion_loop, Handle(1800, 0, null, true, { f ->
-                v.alpha = 0.72f + 0.28f * Math.cos(f * 2 * Math.PI).toFloat()
-            }, {}).also { it.start() })
-        }
+    /** [v] turns to [degrees] from how it stands now. */
+    fun turn(v: View, degrees: Float) {
+        val from = v.rotation
+        slot(v, R.id.motion_scale, play(300, interp = OUT, update = { v.rotation = from + (degrees - from) * it }))
+    }
+
+    /** To another strength, from the one it has. */
+    fun fadeTo(v: View, alpha: Float) {
+        val from = v.alpha
+        slot(v, R.id.motion_enter, play(300, update = { v.alpha = from + (alpha - from) * it }))
+    }
+
+    /** A gentle, endless pulse (the "Driving" dot). */
+    fun pulse(v: View) = loop(v, 1800) { f -> v.alpha = 0.72f + 0.28f * Math.cos(f * 2 * Math.PI).toFloat() }
+
+    /** [update] gets 0..1 over and over, every [periodMs], for as long as the view is on a screen. */
+    fun loop(v: View, periodMs: Long, update: (Float) -> Unit) {
+        fun start() { if (enabled) slot(v, R.id.motion_loop, Handle(periodMs, 0, null, true, update) {}.also { it.start() }) }
         v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) = start()
             override fun onViewDetachedFromWindow(view: View) { slot(view, R.id.motion_loop, null); view.alpha = 1f }
@@ -212,6 +257,8 @@ object Motion {
     }
 
     private val NUMBER = Regex("""\d+(\.\d+)?""")
-    private const val MAX_STAGGER = 8
-    private const val STAGGER_MS = 35L
+    private const val MAX_STAGGER = 7
+    private const val STAGGER_MS = 55L
+    private const val FIRST_MS = 70L
+    private const val RISE_MS = 520L
 }

@@ -9,4 +9,12 @@
     <item name="motion_fade" type="id" />
     <item name="motion_show" type="id" />
     <item name="motion_loop" type="id" />
+    <item name="motion_draw" type="id" />
+    <item name="motion_fold" type="id" />
+    <item name="motion_page" type="id" />
+    <!-- Stack: how much of this part shows (0..1), that it is on its way out, that no line goes over it. Morph: which row it is. -->
+    <item name="part" type="id" />
+    <item name="leaving" type="id" />
+    <item name="no_line" type="id" />
+    <item name="row_key" type="id" />
 </resources>

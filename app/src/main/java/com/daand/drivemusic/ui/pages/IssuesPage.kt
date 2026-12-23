@@ -22,6 +22,7 @@ import com.daand.drivemusic.obd.OnBoardTests
 import com.daand.drivemusic.obd.Pids
 import com.daand.drivemusic.obd.TripHistory
 import com.daand.drivemusic.obd.WatchList
+import com.daand.drivemusic.ui.Morph
 
 @SuppressLint("SetTextI18n")
 class IssuesPage(host: PageHost) : SettingsPage(host) {
@@ -77,38 +78,26 @@ class IssuesPage(host: PageHost) : SettingsPage(host) {
         }
         if (issues.isNotEmpty()) text("Codes are only read, never cleared - clearing hides a problem instead of fixing it. " +
             "Live values and the full diagnostics are on Car data.")
-        if (prefs.obdEnabled) button("Open Car data") { host.go(Page.OBD) }
+        if (prefs.obdEnabled) button("Open Car data", icon = LineIcon.Kind.CHART) { host.go(Page.OBD) }
     }
 
     /** One issue; a tap folds open what may be behind it, what the car saved, and what the web says. */
     private fun issueRow(i: WatchList.Issue) {
         val isOpen = key(i) in open
-        addRow(LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Style.button(android.graphics.Color.TRANSPARENT, 0f)
-            setPadding(dp(16), dp(12), dp(14), dp(12)); minimumHeight = dp(56)
-            addView(LinearLayout(ctx).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(TextView(ctx).apply {
-                    text = i.title; textSize = 15f; typeface = Ui.MEDIUM
-                    setTextColor(if (i.level == WatchList.Level.FAULT) Style.AMBER else Style.TEXT)
-                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                addView(Ui.icon(ctx, LineIcon.Kind.CHEVRON, 16).apply { alpha = 0.6f; rotation = if (isOpen) 270f else 90f },
-                    LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginStart = dp(10) })
-            })
-            note(i.detail, 3)
-            if (isOpen) opened(i)
-            setOnClickListener { if (!open.add(key(i))) open.remove(key(i)); host.refresh() }
-            Feel.press(this, 0.98f)
+        addRow(line(i.title, i.detail, color = if (i.level == WatchList.Level.FAULT) Style.AMBER else Style.TEXT,
+            end = chevron().apply { rotation = if (isOpen) 270f else 90f }) { if (!open.add(key(i))) open.remove(key(i)); host.refresh() }.also { Morph.key(it, key(i)) })
+        if (isOpen && i.topic != null) addRow(LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), dp(16)); setTag(R.id.no_line, true); Morph.key(this, "about ${key(i)}")
+            opened(i)
         })
     }
 
     private fun LinearLayout.note(s: String, top: Int = 6) = addView(TextView(ctx).apply {
-        text = s; textSize = 13f; setTextColor(Style.TEXT2); setLineSpacing(dp(2).toFloat(), 1f); setPadding(0, dp(top), 0, 0)
+        text = s; textSize = 14f; setTextColor(Style.QUIET); setLineSpacing(dp(2).toFloat(), 1f); setPadding(0, dp(top), 0, 0)
     })
 
     private fun LinearLayout.heading(s: String) = addView(TextView(ctx).apply {
-        text = s; textSize = 13f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT); setPadding(0, dp(14), 0, 0)
+        text = s; textSize = 14f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT); setPadding(0, dp(14), 0, 0)
     })
 
     private fun LinearLayout.opened(i: WatchList.Issue) {
@@ -140,9 +129,9 @@ class IssuesPage(host: PageHost) : SettingsPage(host) {
 
     private fun LinearLayout.link(title: String, about: String? = null, onClick: () -> Unit) = addView(LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56)
-        background = Style.button(Style.SURFACE2, dp(14).toFloat())
+        background = Style.button(0x1CFFFFFF, dp(16).toFloat())
         setPadding(dp(14), dp(10), dp(14), dp(10))
-        addView(TextView(ctx).apply { text = title; textSize = 14f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT) })
+        addView(TextView(ctx).apply { text = title; textSize = 15f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT) })
         about?.let { note(it, 2) }
         setOnClickListener { onClick() }
         Feel.press(this, 0.98f)

@@ -4,8 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import com.daand.drivemusic.*
 
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
+@SuppressLint("SetTextI18n")
 class HelpPage(host: PageHost) : SettingsPage(host) {
+
+    /** This page is there to be read. */
+    override val folds get() = false
 
     override fun render() {
         pageHeader()
@@ -16,10 +19,10 @@ class HelpPage(host: PageHost) : SettingsPage(host) {
             "• Logs show GOOGLE ASSISTANT before pauses? Lower 'Hey Google' sensitivity.\n" +
             "• Wired Android Auto dropping? Try a short, good USB cable.\n" +
             "• Music doesn't start at all? Music & driving → check which app it plays from.")
-        button("Open the drive logs") { ctx.startActivity(Intent(ctx, LogActivity::class.java)) }
+        button("Open the drive logs", icon = LineIcon.Kind.LIST) { ctx.startActivity(Intent(ctx, LogActivity::class.java)) }
 
         header("The car screen")
-        navRow("Car screen setup", "Show Bijrijder in Android Auto") { host.go(Page.CAR) }
+        navRow("Car screen setup", "Show Bijrijder in Android Auto", LineIcon.Kind.SCREEN) { host.go(Page.CAR) }
 
         header("Privacy")
         text("• Internet only for update checks and map files (GitHub), weather (Open-Meteo, location rounded to ~10 km; in NL/BE also the Buienradar rain radar, rounded to ~5 km; MET Norway and wttr.in as backups, ~10 km - MET Norway is told the app's name and GitHub page), fuel prices " +

@@ -2,16 +2,17 @@ package com.daand.drivemusic.ui.pages
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.daand.drivemusic.*
+import com.daand.drivemusic.ui.Morph
+import com.daand.drivemusic.ui.Sheet
 
 /** Car data: the adapter, live numbers, drive mode, service, battery. */
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
+@SuppressLint("SetTextI18n")
 class ObdPage(host: PageHost) : SettingsPage(host) {
 
     override fun render() {
@@ -21,7 +22,7 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
         val carOffMs = com.daand.drivemusic.obd.ObdManager.carOffForMs()
         if (carOffMs > 0) text(com.daand.drivemusic.obd.Ignition.text(carOffMs, prefs.greetingDutch) +
             if (prefs.greetingDutch) " · de auto antwoordt niet meer (contact uit)" else " · the car's computer has stopped answering (ignition off)")
-        switch("Read the car through an OBD adapter", prefs.obdEnabled) {
+        switch("Read the car through an OBD adapter", prefs.obdEnabled, LineIcon.Kind.CAR) {
             prefs.obdEnabled = it
             DriveLog.log("Setting changed: OBD = $it")
             if (!it) com.daand.drivemusic.obd.ObdManager.stop()
@@ -36,7 +37,7 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
             return
         }
         carScreen()
-        button("Diagnostics - quick check or full test") { ctx.startActivity(Intent(ctx, DiagnosticsActivity::class.java)) }
+        button("Diagnostics - quick check or full test", icon = LineIcon.Kind.PULSE) { ctx.startActivity(Intent(ctx, DiagnosticsActivity::class.java)) }
         // The live block first: this page is opened while driving, so the numbers are what you came for.
         header("Right now")
         val obd = com.daand.drivemusic.obd.ObdManager
@@ -47,27 +48,27 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
         } else text("Status: ${obd.status}. Values appear here while you drive.")
 
         header("Adapter")
-        stepperLike("Adapter: ${prefs.obdDeviceName.ifBlank { "not chosen" }}", "Choose") { chooseObdDevice() }
+        setting("Adapter", prefs.obdDeviceName.ifBlank { "not chosen" }, "Choose", LineIcon.Kind.BOLT) { chooseObdDevice() }
         text("First time: plug it in, ignition on, then in your phone's Bluetooth settings pair \"Android-Vlink\" " +
             "(PIN 1234). Then choose it above.")
-        button("Open Bluetooth settings") {
+        button("Open Bluetooth settings", icon = LineIcon.Kind.GEAR) {
             try { ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } catch (e: Exception) { host.toast("Settings → Connections → Bluetooth") }
         }
         if (prefs.obdDevice.isNotBlank()) {
-            if (obdTestRunning) button("Connecting to the adapter…", enabled = false) { }
-            else button("Test connection (ignition on)", accent = true) { testObd() }
-        }
-
-        stepperLike("Engine size: %.1f L".format(java.util.Locale.ROOT, prefs.obdEngineLitres), "Change") {
-            val sizes = listOf(1.6, 1.8, 2.0, 2.2, 1.0, 1.2, 1.4, 1.5, 2.4, 3.0)
-            AlertDialog.Builder(ctx).setTitle("Engine size (for fuel use)")
-                .setItems(sizes.map { "%.1f L".format(java.util.Locale.ROOT, it) + if (it == 1.6) "  (ASX 1.6 MIVEC)" else if (it == 1.8) "  (ASX 1.8 MIVEC)" else "" }.toTypedArray()) { _, i ->
-                    prefs.obdEngineLitres = sizes[i]; host.refresh()
-                }.show()
+            button(if (obdTestRunning) "Connecting to the adapter…" else "Test connection (ignition on)", accent = true, enabled = !obdTestRunning, busy = obdTestRunning) { testObd() }
         }
 
         header("Your car")
-        stepperLike("Fuel tank: ${Math.round(prefs.tankLitres)} L", "Change") {
+        setting("Engine size", "%.1f L".format(java.util.Locale.ROOT, prefs.obdEngineLitres), icon = LineIcon.Kind.GAUGE) {
+            Sheet(ctx, "Engine size (for fuel use)").apply {
+                listOf(1.6, 1.8, 2.0, 2.2, 1.0, 1.2, 1.4, 1.5, 2.4, 3.0).forEach { l ->
+                    item("%.1f L".format(java.util.Locale.ROOT, l), if (l == 1.6 || l == 1.8) "ASX %.1f MIVEC".format(java.util.Locale.ROOT, l) else null, chosen = Math.abs(l - prefs.obdEngineLitres) < 0.05) {
+                        prefs.obdEngineLitres = l; host.refresh()
+                    }
+                }
+            }.show()
+        }
+        setting("Fuel tank", "${Math.round(prefs.tankLitres)} L", icon = LineIcon.Kind.FUEL) {
             host.askNumber("Fuel tank size (litres)", "The 2011 ASX 1.6 has 63 L", prefs.tankLitres) {
                 // Empty or a typo: keep the old size rather than silently jumping to the minimum.
                 if (it >= 20 && it <= 150) prefs.tankLitres = it else host.toast("Enter a size between 20 and 150 litres")
@@ -97,25 +98,25 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
         driveModesBlock()
 
         header("What the voice tells you")
-        switch("Remind me to take the adapter out after each drive", prefs.obdUnplugReminder) {
+        switch("Remind me to take the adapter out after each drive", prefs.obdUnplugReminder, LineIcon.Kind.BELL) {
             prefs.obdUnplugReminder = it
             // Turning the reminder off also drops a question that's still open (it's in the app too).
             if (!it) com.daand.drivemusic.obd.AdapterReminder.clear(ctx)
             DriveLog.log("Setting changed: adapter reminder = $it"); host.refresh()
         }
-        text("Always: overheating, the check-engine light (with the fault code explained), a weak battery or charging.")
-        switch("When the engine is ready to drive (after a cold start)", prefs.obdReadySeconds > 0) {
+        switch("When the engine is ready to drive (after a cold start)", prefs.obdReadySeconds > 0, LineIcon.Kind.CLOCK,
+            help = "Longer automatically in the cold: at least 45 s near freezing, 60 s below -5 °C. " +
+                "Skipped after a short stop (warm engine) or if you're already driving.") {
             prefs.obdReadySeconds = if (it) 30 else 0; host.refresh()
         }
         if (prefs.obdReadySeconds > 0) {
             stepper("Idle first for", "${prefs.obdReadySeconds} s",
                 { prefs.obdReadySeconds = (prefs.obdReadySeconds - 5).coerceAtLeast(10) },
-                { prefs.obdReadySeconds = (prefs.obdReadySeconds + 5).coerceAtMost(120) })
-            text("Longer automatically in the cold: at least 45 s near freezing, 60 s below -5 °C. " +
-                "Skipped after a short stop (warm engine) or if you're already driving.")
+                { prefs.obdReadySeconds = (prefs.obdReadySeconds + 5).coerceAtMost(120) }, LineIcon.Kind.CLOCK)
         }
-        switch("When the engine has warmed up", prefs.obdWarmup) { prefs.obdWarmup = it }
-        switch("When fuel gets low", prefs.obdFuel) { prefs.obdFuel = it }
+        switch("When the engine has warmed up", prefs.obdWarmup, LineIcon.Kind.THERMO) { prefs.obdWarmup = it }
+        switch("When fuel gets low", prefs.obdFuel, LineIcon.Kind.FUEL) { prefs.obdFuel = it }
+        text("Always: overheating, the check-engine light (with the fault code explained), a weak battery or charging.")
         text("Fault codes are only read, never cleared - clearing hides a problem instead of fixing it.")
     }
 
@@ -131,21 +132,20 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
         if (bonded.isEmpty()) { host.toast("No paired devices - pair \"Android-Vlink\" (PIN 1234) in Bluetooth settings first"); return }
         // Likely OBD adapters first.
         val sorted = bonded.sortedByDescending { com.daand.drivemusic.obd.BluetoothObd.looksLikeObd(it.name) }
-        val labels = sorted.map { d ->
-            val n = try { d.name } catch (e: SecurityException) { null } ?: d.address
-            (if (com.daand.drivemusic.obd.BluetoothObd.looksLikeObd(n)) "🔧  " else "") + n
-        }
-        AlertDialog.Builder(ctx).setTitle("Which device is the OBD adapter?")
-            .setItems(labels.toTypedArray()) { _, i ->
-                val d = sorted[i]
+        val sheet = Sheet(ctx, "Which device is the OBD adapter?")
+        sorted.forEach { d ->
+            val name = (try { d.name } catch (e: SecurityException) { null }) ?: d.address
+            sheet.item(name, icon = if (com.daand.drivemusic.obd.BluetoothObd.looksLikeObd(name)) LineIcon.Kind.WRENCH else LineIcon.Kind.PHONE, chosen = d.address == prefs.obdDevice) {
                 if (prefs.obdDevice != d.address) com.daand.drivemusic.obd.ObdManager.stop()   // or it keeps trying the old one
                 prefs.obdDevice = d.address
-                prefs.obdDeviceName = (try { d.name } catch (e: SecurityException) { null }) ?: d.address
+                prefs.obdDeviceName = name
                 DriveLog.log("Setting changed: OBD adapter = ${prefs.obdDeviceName}")
                 // Chosen while driving (as on the first drive with the adapter): connect now, not next drive.
                 if (prefs.obdEnabled) DriveMonitorService.instance?.startObdIfDriving()
                 host.refresh()
-            }.setNegativeButton("Cancel", null).show()
+            }
+        }
+        sheet.show()
     }
 
     private fun testObd() {
@@ -164,7 +164,7 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
                 // Worked during a drive: keep it connected for the rest of the drive.
                 if (result.startsWith("Adapter ✓  Car ✓")) DriveMonitorService.instance?.startObdIfDriving()
                 if (!ctx.isDestroyed && host.page == Page.OBD) host.refresh()
-                if (!ctx.isDestroyed) AlertDialog.Builder(ctx).setTitle("OBD test").setMessage(result).setPositiveButton("OK", null).show()
+                if (!ctx.isDestroyed) Sheet(ctx, "OBD test").text(result).button("OK").show()
             }
         }.start()
     }
@@ -203,7 +203,6 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
         if (com.daand.drivemusic.obd.CarAlerts.batteryTrendWeak(prefs.batteryLog)) warnCard("The battery is getting weaker over the last days.")
     }
 
-    /** The Fault box: the first confirmed code, else how many things are being watched. */
     /**
      * The car screen (Tesla-app style): the car to turn around, and what the app knows about it - live while
      * driving, the last values while parked. Tiles open the page behind them.
@@ -212,8 +211,8 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
         val car = com.daand.drivemusic.obd.ObdManager.live()
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = Style.rounded(Style.SURFACE, dp(Style.R_BIG).toFloat())
-            setPadding(0, dp(6), 0, dp(10))
+            background = Style.glass(dp(Style.R_GLASS).toFloat()); Morph.key(this, "the car")
+            setPadding(0, dp(6), 0, dp(12))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(8) }
         }
@@ -235,7 +234,7 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
                 row.forEach { (label, value, action) ->
                     addView(LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER
-                        background = Style.button(Style.SURFACE2, dp(Style.R_CARD).toFloat())
+                        background = Style.button(0x1CFFFFFF, dp(16).toFloat())
                         setPadding(dp(6), dp(8), dp(6), dp(8)); minimumHeight = dp(56)
                         contentDescription = "$label: $value"
                         addView(TextView(ctx).apply {
@@ -243,7 +242,7 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
                             // Shrinks to fit ("2 to watch" was cut off at a fixed size), never below 11 sp.
                             setAutoSizeTextTypeUniformWithConfiguration(11, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(26)))
-                        addView(TextView(ctx).apply { text = label; textSize = 12f; setTextColor(Style.TEXT2); gravity = android.view.Gravity.CENTER; maxLines = 1 })
+                        addView(TextView(ctx).apply { text = label; textSize = 13f; setTextColor(Style.QUIET); gravity = android.view.Gravity.CENTER; maxLines = 1 })
                         if (action != null) { setOnClickListener { action() }; Feel.press(this, 0.97f) }
                     }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
                 }
@@ -282,10 +281,12 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
         val dutch = prefs.greetingDutch
         val styles = com.daand.drivemusic.obd.DriveStyle.values()
         header(if (dutch) "Rijmodus" else "Drive mode")
-        stepperLike((if (dutch) "Rijmodus: " else "Drive mode: ") + prefs.driveStyle.label(dutch), if (dutch) "Wissel" else "Change") {
-            prefs.driveStyle = styles[(prefs.driveStyle.ordinal + 1) % styles.size]
-            DriveLog.log("Setting changed: drive mode = ${prefs.driveStyle.key}"); host.refresh()
-        }
+        choices("drive mode", 3, prefs.driveStyle.ordinal, styles.map { st ->
+            tile(st.label(dutch), null, st == prefs.driveStyle) {
+                prefs.driveStyle = st
+                DriveLog.log("Setting changed: drive mode = ${prefs.driveStyle.key}"); host.refresh()
+            }
+        })
         text(when (prefs.driveStyle) {
             com.daand.drivemusic.obd.DriveStyle.ECO -> if (dutch) "Vroeg opschakelen (rond 2.500 tpm), maar nooit zo laag dat de motor zwoegt. " +
                 "Gas los zodra er iets langzamers aankomt: een lagere snelheid, bocht, rotonde of stoplicht - in de versnelling, dan verbruikt hij niets."
@@ -298,16 +299,16 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
                 else "Keeps the engine where it pulls: shift at 6,000 rpm (the bar lights up), down when under ~3,000 rpm with your " +
                 "foot down. No lift-off hints."
         })
-        switch(if (dutch) "Schakeladvies in Drive Mode" else "Gear advice in Drive Mode", prefs.gearAdvice) { prefs.gearAdvice = it; host.refresh() }
         val learned = com.daand.drivemusic.obd.GearCoach(prefs.gearLearned).gears()
-        text((if (dutch) "Alleen op het scherm, nooit gesproken. " else "On screen only, never spoken. ") +
-            if (learned.size == 5) (if (dutch) "Je versnellingen zijn geleerd." else "Your gears are learned.")
+        val advice = (if (dutch) "Alleen op het scherm, nooit gesproken. " else "On screen only, never spoken. ") +
+            (if (learned.size == 5) (if (dutch) "Je versnellingen zijn geleerd." else "Your gears are learned.")
             else (if (dutch) "Tot je eigen versnellingen geleerd zijn (een paar ritten) gebruikt hij die van de ASX 1.6."
-                  else "Until your own gears are learned (a few drives) it uses the ASX 1.6's."))
-        text(if (dutch) "Kijkt vooruit op de echte weg (als die aan staat): lagere maximumsnelheid, bochten, rotondes. " +
-            "De motor zelf blijft hetzelfde - de app leest de auto alleen."
+                  else "Until your own gears are learned (a few drives) it uses the ASX 1.6's.")) + "\n" +
+            if (dutch) "Kijkt vooruit op de echte weg (als die aan staat): lagere maximumsnelheid, bochten, rotondes. " +
+                "De motor zelf blijft hetzelfde - de app leest de auto alleen."
             else "Looks ahead on the real road (when that's on): lower limits, bends, roundabouts. The engine itself stays " +
-            "the same - the app only reads the car.")
+                "the same - the app only reads the car."
+        switch(if (dutch) "Schakeladvies in Drive Mode" else "Gear advice in Drive Mode", prefs.gearAdvice, LineIcon.Kind.GAUGE, help = advice) { prefs.gearAdvice = it; host.refresh() }
         val fuel = com.daand.drivemusic.obd.ModeFuel(prefs.modeFuel)
         val rows = styles.mapNotNull { st -> fuel.per100(st)?.let { st to it } }
         if (rows.isNotEmpty()) {

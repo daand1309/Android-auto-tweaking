@@ -2,12 +2,14 @@ package com.daand.drivemusic.ui.pages
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.content.Intent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.daand.drivemusic.*
+import com.daand.drivemusic.ui.Morph
+import com.daand.drivemusic.ui.Sheet
+import com.daand.drivemusic.ui.Stack
 
 /**
  * Home: your car (photo card or the 3D car), the big Drive Mode button, what needs you, then every feature as a
@@ -52,12 +54,11 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         carCard()
         val needs = NeedsYou.items(needsState())
         if (needs.isNotEmpty()) needsCard(needs)
-        val grid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        val results = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val grid = Stack(ctx); val results = Stack(ctx)
         searchBox(grid, results)
         root.addView(results)
         root.addView(grid)
-        featureGrid(grid, NeedsYou.dotted(needs))
+        into(grid) { featureGrid(NeedsYou.dotted(needs)) }
         showSearch(grid, results)
         carOffLine()
     }
@@ -76,29 +77,22 @@ class HomePage(host: PageHost) : SettingsPage(host) {
 
     /** One card for everything waiting for you; each line is one tap to fix it. */
     private fun needsCard(items: List<NeedsYou.Item>) {
-        val card = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Style.rounded(Style.WARN_BG, dp(Style.R_CARD).toFloat())
-            setPadding(dp(14), dp(10), dp(14), dp(6))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(10) }
+        val card = Stack(ctx, lines = true).apply {
+            background = Style.glass(dp(Style.R_GLASS).toFloat(), Style.WARN_BG); clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
             addView(TextView(ctx).apply {
-                text = "Needs you"; textSize = 13f; typeface = Ui.MEDIUM; setTextColor(Style.AMBER)
+                text = "Needs you"; textSize = 14f; typeface = Ui.MEDIUM; setTextColor(Style.AMBER); setPadding(dp(16), dp(12), dp(16), dp(2))
             })
         }
-        fun line(text: String, action: () -> Unit) = TextView(ctx).apply {
-            this.text = "$text  ›"; textSize = 15f; setTextColor(Style.TEXT)
-            minHeight = dp(56); gravity = android.view.Gravity.CENTER_VERTICAL
-            isClickable = true; setOnClickListener { action() }; Feel.press(this, 0.98f)
-        }
+        fun line(text: String, action: () -> Unit) = line(text, end = chevron(), onClick = action).also { if (card.childCount == 1) it.setTag(R.id.no_line, true) }
         items.forEach { item ->
             when (item.kind) {
                 NeedsYou.Kind.ADAPTER -> {
                     card.addView(TextView(ctx).apply {
-                        text = item.text; textSize = 15f; setTextColor(Style.TEXT); setPadding(0, dp(10), 0, dp(2))
+                        text = item.text; textSize = 16f; setTextColor(Style.TEXT); setPadding(dp(16), dp(8), dp(16), dp(2)); setTag(R.id.no_line, true)
                     })
                     card.addView(LinearLayout(ctx).apply {
-                        orientation = LinearLayout.HORIZONTAL
+                        orientation = LinearLayout.HORIZONTAL; setPadding(dp(16), 0, dp(10), dp(12)); setTag(R.id.no_line, true)
                         addView(quickBtn(if (prefs.greetingDutch) "Eruit gehaald" else "Taken out") {
                             com.daand.drivemusic.obd.AdapterReminder.answered(ctx, true); host.refresh()
                         })
@@ -111,7 +105,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
                     orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
                     addView(line(item.text) { host.setupPage.openFullScreenSetting() }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                     addView(TextView(ctx).apply {
-                        text = "Not now"; textSize = 13f; setTextColor(Style.TEXT2); minHeight = dp(56); minWidth = dp(64)
+                        text = "Not now"; textSize = 14f; setTextColor(Style.QUIET); minHeight = dp(56); minWidth = dp(76)
                         gravity = android.view.Gravity.CENTER
                         setOnClickListener { prefs.fullScreenNagDismissed = true; host.refresh() }
                     })
@@ -136,16 +130,17 @@ class HomePage(host: PageHost) : SettingsPage(host) {
      */
     private val searchToTop = Runnable {
         val f = searchField ?: return@Runnable
-        if (host.page == Page.HOME && f.isAttachedToWindow) scroll.smoothScrollTo(0, (f.top - dp(8)).coerceAtLeast(0))
+        if (host.page == Page.HOME && f.isAttachedToWindow) scroll.smoothScrollTo(0, host.view.under(f))
     }
 
     /** The search box above the grid: typing swaps the grid for the matching pages. */
-    private fun searchBox(grid: LinearLayout, results: LinearLayout) {
+    private fun searchBox(grid: View, results: Stack) {
         root.addView(android.widget.EditText(ctx).apply {
-            hint = "Search settings…"; setSingleLine(); textSize = 15f
-            setTextColor(Style.TEXT); setHintTextColor(Style.TEXT2)
-            background = Style.rounded(Style.GLASS, dp(28).toFloat())
-            setPadding(dp(20), dp(12), dp(20), dp(12)); minHeight = dp(56)
+            hint = "Search settings…"; setSingleLine(); textSize = 16f
+            setTextColor(Style.TEXT); setHintTextColor(Style.QUIET)
+            background = Style.glass(dp(28).toFloat())
+            setCompoundDrawablesRelative(LineIcon(LineIcon.Kind.SEARCH, Style.SOFT).apply { setBounds(0, 0, dp(22), dp(22)) }, null, null, null); compoundDrawablePadding = dp(12)
+            setPadding(dp(18), dp(12), dp(20), dp(12)); minHeight = dp(56)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(12) }
@@ -167,57 +162,26 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         })
     }
 
-    private fun showSearch(grid: LinearLayout, results: LinearLayout) {
+    private fun showSearch(grid: View, results: Stack) {
         results.removeAllViews()
-        if (query.isBlank()) { grid.visibility = View.VISIBLE; results.visibility = View.GONE; return }
-        grid.visibility = View.GONE; results.visibility = View.VISIBLE
+        grid.visibility = if (query.isBlank()) View.VISIBLE else View.GONE
+        results.visibility = if (query.isBlank()) View.GONE else View.VISIBLE
+        if (query.isBlank()) return
         val found = HomeFeatures.search(query)
-        if (found.isEmpty()) results.addView(TextView(ctx).apply {
-            text = "Nothing found for \u201C${query.trim()}\u201D"; textSize = 14f; setTextColor(Style.TEXT2)
-            setPadding(dp(4), dp(14), dp(4), dp(8))
-        })
-        found.forEach { f ->
-            results.addView(LinearLayout(ctx).apply {
-                addFeatureRow(this, f, false)
-            })
+        into(results) {
+            if (found.isEmpty()) text("Nothing found for \u201C${query.trim()}\u201D")
+            found.forEach { featureRow(it, false) }
         }
     }
 
-    /**
-     * Every feature as a list, a quiet heading per group - the rows of a car maker's app (line icon, title,
-     * what it says now, ›) rather than a grid of emoji tiles.
-     */
-    private fun featureGrid(into: LinearLayout, dots: Set<String>) {
-        HomeFeatures.byGroup().forEach { (group, list) ->
-            into.addView(TextView(ctx).apply {
-                text = group.en; textSize = 15f; typeface = Ui.MEDIUM
-                setTextColor(Style.TEXT2); setPadding(dp(8), dp(22), 0, dp(2))
-            })
-            list.forEach { f -> into.addView(LinearLayout(ctx).apply { addFeatureRow(this, f, f.id in dots) }) }
-        }
+    /** Every feature as a list, a card per group: its icon, its name, what it says now. */
+    private fun featureGrid(dots: Set<String>) = HomeFeatures.byGroup().forEach { (group, list) ->
+        header(group.en)
+        list.forEach { featureRow(it, it.id in dots) }
     }
 
-    /** One feature row into [row] (a fresh LinearLayout): icon, title + state, an amber dot when it wants you, ›. */
-    private fun addFeatureRow(row: LinearLayout, f: Feature, dot: Boolean) = row.apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
-        background = Style.button(android.graphics.Color.TRANSPARENT, dp(Style.R_CARD).toFloat())
-        setPadding(dp(8), dp(10), dp(8), dp(10)); minimumHeight = dp(64)
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        isClickable = true; contentDescription = f.title; setOnClickListener { openFeature(f.id) }; Feel.press(this, 0.98f)
-        addView(Ui.icon(ctx, f.icon), LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
-        addView(LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(ctx).apply { text = f.title; Ui.title(this, 17f) })
-            featureState(f.id).takeIf { it.isNotBlank() }?.let { st ->
-                addView(TextView(ctx).apply { text = st; textSize = 14f; setTextColor(Style.SOFT); maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END })
-            }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        if (dot) addView(View(ctx).apply {
-            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Style.AMBER) }
-        }, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(10) })
-        addView(Ui.icon(ctx, LineIcon.Kind.CHEVRON, 16).apply { alpha = 0.6f }, LinearLayout.LayoutParams(dp(16), dp(16)))
-    }
+    /** [dot]: it wants you. */
+    private fun featureRow(f: Feature, dot: Boolean) = navRow(f.title, featureState(f.id), f.icon, key = "feature ${f.id}", dot = dot) { openFeature(f.id) }
 
     /** What a grid icon / search result opens. */
     private fun openFeature(id: String) {
@@ -343,14 +307,10 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         // The car, big.
         val photo = IntroImage.load(ctx, IntroImage.HERO)
         val photoMenu = {
-            AlertDialog.Builder(ctx).setTitle("Car photo")
-                .setItems(arrayOf("Show the 3D car", "Change photo", "Remove photo")) { _, i ->
-                    when (i) {
-                        0 -> { prefs.preferOwnPhoto = false; prefs.showTurntable = true; host.refresh() }
-                        1 -> host.carPage.pickCarPhoto()
-                        else -> { IntroImage.clear(ctx, IntroImage.HERO); host.refresh() }
-                    }
-                }.show()
+            Sheet(ctx, "Car photo")
+                .item("Show the 3D car", icon = LineIcon.Kind.CAR) { prefs.preferOwnPhoto = false; prefs.showTurntable = true; host.refresh() }
+                .item("Change photo", icon = LineIcon.Kind.REFRESH) { host.carPage.pickCarPhoto() }
+                .item("Remove photo", icon = LineIcon.Kind.TRASH) { IntroImage.clear(ctx, IntroImage.HERO); host.refresh() }.show()
         }
         val top: View = if (photo != null && CarScreen.showOwnPhoto(true, prefs.preferOwnPhoto, prefs.showTurntable)) CarPhotoView(ctx, photo).apply {
             if (host.entering) Motion.settle(this)
@@ -360,13 +320,11 @@ class HomePage(host: PageHost) : SettingsPage(host) {
             // Tap the car to drive: it carries straight on into Drive Mode (no separate button).
             stage.onTap = { openDriveMode() }
             stage.setOnLongClickListener {
-                val first = if (photo != null) "Show my own photo" else "Use a photo of my own car"
-                AlertDialog.Builder(ctx).setTitle("Car picture")
-                    .setItems(arrayOf(first, "Hide the turning car")) { _, i ->
-                        if (i == 1) { prefs.showTurntable = false; host.refresh() }
-                        else if (photo != null) { prefs.preferOwnPhoto = true; host.refresh() }
-                        else host.carPage.pickCarPhoto()
-                    }.show(); true
+                Sheet(ctx, "Car picture")
+                    .item(if (photo != null) "Show my own photo" else "Use a photo of my own car", icon = LineIcon.Kind.PERSON) {
+                        if (photo != null) { prefs.preferOwnPhoto = true; host.refresh() } else host.carPage.pickCarPhoto()
+                    }
+                    .item("Hide the turning car", icon = LineIcon.Kind.CLOSE) { prefs.showTurntable = false; host.refresh() }.show(); true
             }
             updateHomeCar()
         } else android.widget.FrameLayout(ctx).apply {
@@ -381,14 +339,14 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         }
         (top.parent as? android.view.ViewGroup)?.removeView(top)
         // Back from Drive Mode: the kept car is still where the opening move left it.
-        top.animate().cancel(); top.translationX = 0f; top.translationY = 0f; top.scaleX = 1f; top.scaleY = 1f; top.alpha = 1f
+        Motion.slot(top, R.id.motion_enter, null); top.translationX = 0f; top.translationY = 0f; top.scaleX = 1f; top.scaleY = 1f; top.alpha = 1f
         // Back from Drive Mode: the car carries on as it arrived (turned the same way, lamps as lit).
         val back = DriveCar3DView.toHome?.takeIf { it.fresh() }
         DriveCar3DView.toHome = null
         val hero = if (top is DriveCar3DView) android.widget.FrameLayout(ctx).apply {
             // The parked car in the world outside, up to the edges and behind the clock; the page begins at its foot.
             addView(top, -1, -1)
-            words.setPadding(dp(24), root.paddingTop + dp(12), dp(24), dp(56))
+            words.setPadding(dp(24), dp(12), dp(24), dp(56)); words.tag = UNDER_CLOCK
             // White words over the bright haze by day.
             words.background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x4D0E1A30, 0x590E1A30, 0x000E1A30))
             addView(words, -1, -2)
@@ -424,7 +382,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         val song = if (radio != null) GreetingText.Song(radio, "") else svc?.currentSong()
         if (driving) column.addView(LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = Style.rounded(Style.GLASS, dp(28).toFloat())
+            background = Style.glass(dp(Style.R_GLASS).toFloat())
             setPadding(dp(12), dp(12), dp(12), dp(2))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { setMargins(dp(8), dp(4), dp(8), dp(8)) }
@@ -469,13 +427,14 @@ class HomePage(host: PageHost) : SettingsPage(host) {
 
         // Round quick buttons, like a car app's: music, greeting, find the car, the car's numbers.
         column.addView(LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(dp(4), dp(6), dp(4), dp(12))
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(12))
+            (layoutParams ?: LinearLayout.LayoutParams(-1, -2)).let { layoutParams = (it as LinearLayout.LayoutParams).apply { setMargins(-dp(5), 0, -dp(5), 0) } }
             // Just the icon, no caption (TalkBack reads the name).
             fun round(icon: LineIcon.Kind, label: String, action: () -> Unit) = addView(android.widget.ImageView(ctx).apply {
                 setImageDrawable(LineIcon(icon, Style.TEXT, 1.6f)); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                setPadding(0, dp(16), 0, dp(16)); background = Style.button(Style.GLASS, dp(28).toFloat())
+                setPadding(0, dp(19), 0, dp(19)); background = Style.glass(dp(24).toFloat(), press = true)
                 isClickable = true; contentDescription = label; setOnClickListener { action() }; Feel.press(this, 0.94f)
-            }, LinearLayout.LayoutParams(0, dp(56), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+            }, LinearLayout.LayoutParams(0, dp(64), 1f).apply { setMargins(dp(5), 0, dp(5), 0) })
             round(LineIcon.Kind.PLAY, "Music") {
                 if (svc == null) host.toast("Allow notification access first (Setup)")
                 else { svc.startMusic("manual test button", requireCar = false); host.toast("Starting...") }
@@ -494,35 +453,9 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         })
 
         // One line per thing you check most, each with what it says right now.
-        val list = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            // Straight on the background, no card and no lines between the rows: the car app look.
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        }
-        fun row(icon: LineIcon.Kind, title: String, sub: String, accent: Boolean = false, warn: Boolean = false, action: () -> Unit) {
-            list.addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(dp(8), dp(12), dp(8), dp(12)); minimumHeight = dp(68)
-                isClickable = true; setOnClickListener { action() }; Feel.press(this, 0.98f)
-                background = Style.button(android.graphics.Color.TRANSPARENT, dp(Style.R_CARD).toFloat())
-                addView(android.widget.ImageView(ctx).apply {
-                    setImageDrawable(LineIcon(icon, when { warn -> Style.AMBER; accent -> Style.PRIMARY; else -> Style.TEXT }))
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
-                addView(LinearLayout(ctx).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(TextView(ctx).apply {
-                        text = title; textSize = 17f; typeface = Ui.MEDIUM
-                        setTextColor(if (accent) Style.PRIMARY else Style.TEXT)
-                    })
-                    if (sub.isNotBlank()) addView(TextView(ctx).apply {
-                        text = sub; textSize = 14f; setTextColor(if (warn) Style.AMBER else Style.SOFT); maxLines = 2
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                    })
-                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                addView(Ui.icon(ctx, LineIcon.Kind.CHEVRON, 16).apply { alpha = 0.6f }, LinearLayout.LayoutParams(dp(16), dp(16)))
-            })
-        }
+        fun row(icon: LineIcon.Kind, title: String, sub: String, accent: Boolean = false, warn: Boolean = false, action: () -> Unit) =
+            navRow(title, sub, icon, color = when { warn -> Style.AMBER; accent -> Style.PRIMARY; else -> Style.TEXT }, onClick = action)
+        root.addView(column)
         // Drive Mode without the 3D car (switched off, or a photo instead): a row to open it.
         if (homeStage !is DriveCar3DView || !prefs.showTurntable || top !is DriveCar3DView)
             row(LineIcon.Kind.CAR, "Drive Mode", "Big buttons and live car data for the drive", accent = true) { openDriveMode() }
@@ -542,13 +475,11 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         if (prefs.obdEnabled) row(LineIcon.Kind.WARN, "Faults", when (fault) { "None" -> "None"; "–" -> "Not read yet"; else -> fault },
             warn = fault != "None" && fault != "–") { host.go(Page.ISSUES) }
         row(LineIcon.Kind.WRENCH, "Service", serviceStateText()) { host.go(Page.SERVICE) }
-        column.addView(list)
-        root.addView(column)
         // Back from Drive Mode: the car is already in place; everything around it fades back in.
         if (returningFromDriveMode && Motion.enabled) {
             returningFromDriveMode = false
-            (listOfNotNull(hero) + column).flatMap { g -> (0 until g.childCount).map { g.getChildAt(it) } }.filter { it !== top }.forEach { v ->
-                v.alpha = 0f; v.animate().alpha(1f).setStartDelay(60).setDuration(320).start()
+            (listOfNotNull(hero, openGroup()) + column).flatMap { Morph.parts(it) }.filter { it !== top }.forEach { v ->
+                v.alpha = 0f; Motion.slot(v, R.id.motion_enter, Motion.play(320, 60, update = { v.alpha = it }))
             }
         }
     }
@@ -572,8 +503,9 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         openingDriveMode = true
         if (car.showRoad) Motion.play(180, update = { car.worldShown = 1f - it }, end = { car.worldShown = 0f })
         val column = car.parent as? android.view.ViewGroup
-        column?.let { c -> for (i in 0 until c.childCount) c.getChildAt(i).takeIf { it !== car }?.animate()?.alpha(0f)?.setDuration(180)?.start() }
-        for (i in 0 until root.childCount) root.getChildAt(i).takeIf { it !== column }?.animate()?.alpha(0f)?.setDuration(180)?.start()
+        (Morph.parts(root) + column?.let { Morph.parts(it) }.orEmpty()).filter { it !== car && it !== column }.forEach { v ->
+            Motion.slot(v, R.id.motion_enter, Motion.play(180, update = { v.alpha = 1 - it }))
+        }
         handler.postDelayed({
             openingDriveMode = false
             if (ctx.isFinishing || ctx.isDestroyed) return@postDelayed
@@ -586,6 +518,9 @@ class HomePage(host: PageHost) : SettingsPage(host) {
 
     /** The home screen's car, kept across redraws so it keeps turning where it was (and its lamps stay lit). */
     private var homeStage: CarStage? = null
+
+    /** Other colours: the car is made again. */
+    fun forgetCar() { homeStage = null }
 
     private fun homeCar(): CarStage = homeStage ?: (
         if (Car3DView.frameNames(ctx).size >= Car3D.MIN_FRAMES) DriveCar3DView(ctx).apply { atHome = true }
@@ -605,10 +540,10 @@ class HomePage(host: PageHost) : SettingsPage(host) {
     }
 
     private fun lastDriveDetails() {
-        AlertDialog.Builder(ctx).setTitle("Last drive")
-            .setMessage(prefs.lastDrive.replace(" - 0 min,", " - under a minute,").ifBlank { "No drives yet - connect to Android Auto and it shows up here." })
-            .setPositiveButton("Open logs") { _, _ -> ctx.startActivity(Intent(ctx, LogActivity::class.java)) }
-            .setNegativeButton("Close", null).show()
+        Sheet(ctx, "Last drive")
+            .text(prefs.lastDrive.replace(" - 0 min,", " - under a minute,").ifBlank { "No drives yet - connect to Android Auto and it shows up here." })
+            .button("Open logs") { ctx.startActivity(Intent(ctx, LogActivity::class.java)) }
+            .button("Close").show()
     }
 
     // ---------------------------------------------------------------- where's my car
@@ -617,32 +552,22 @@ class HomePage(host: PageHost) : SettingsPage(host) {
         val spot = Parking.spot(ctx)
         val tracker = Parking.trackerApp(ctx)
         val on = prefs.rememberParking && Parking.hasPermission(ctx) && Parking.hasBackgroundPermission(ctx)
-        val items = mutableListOf<Pair<String, () -> Unit>>()
-        if (spot != null) items += "Walk there in Maps" to {
-            try { ctx.startActivity(Parking.mapsIntent(spot)) } catch (e: Exception) { host.toast("No maps app found") }
-        }
-        if (tracker != null) items += "Open ${tracker.second} (tracker)" to { ctx.startActivity(tracker.first) }
-        items += (if (on) "Stop remembering where I park" else "Remember where I park") to {
-            if (on) { prefs.rememberParking = false; DriveLog.log("Setting changed: remember parking = off"); host.refresh() }
-            else enableParking()
-        }
         val msg = when {
             spot != null -> "Saved ${Parking.whenText(spot.time)} when Android Auto disconnected (±${spot.accuracyM.toInt()} m)."
             on -> "Your car's spot is saved the next time Android Auto disconnects."
             else -> "Turn this on and the app saves where you parked each time Android Auto disconnects. " +
                 "The spot stays on your phone."
         } + if (tracker == null) "" else "\n\nYour tracker's live position is only visible in ${tracker.second} - it doesn't share it with other apps."
-        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
-        val dialog = AlertDialog.Builder(ctx).setTitle("Where's my car?").setView(box)
-            .setNegativeButton("Close", null).create()
-        box.addView(TextView(ctx).apply { text = msg; textSize = 14f; setPadding(0, 0, 0, dp(8)) })
-        items.forEach { (label, action) ->
-            box.addView(TextView(ctx).apply {
-                text = label; textSize = 16f; Ui.link(this); setPadding(0, dp(12), 0, dp(12))
-                setOnClickListener { dialog.dismiss(); action() }
-            })
+        val sheet = Sheet(ctx, "Where's my car?").text(msg)
+        if (spot != null) sheet.item("Walk there in Maps", icon = LineIcon.Kind.NAV) {
+            try { ctx.startActivity(Parking.mapsIntent(spot)) } catch (e: Exception) { host.toast("No maps app found") }
         }
-        dialog.show()
+        if (tracker != null) sheet.item("Open ${tracker.second} (tracker)", icon = LineIcon.Kind.PIN) { ctx.startActivity(tracker.first) }
+        sheet.item(if (on) "Stop remembering where I park" else "Remember where I park", icon = if (on) LineIcon.Kind.CLOSE else LineIcon.Kind.STAR) {
+            if (on) { prefs.rememberParking = false; DriveLog.log("Setting changed: remember parking = off"); host.refresh() }
+            else enableParking()
+        }
+        sheet.show()
     }
 
     /** Fine location first, then "Allow all the time" (Android asks for those separately). */
@@ -651,12 +576,11 @@ class HomePage(host: PageHost) : SettingsPage(host) {
             !Parking.hasPermission(ctx) ->
                 ctx.requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), MainActivity.REQ_PARKING)
             !Parking.hasBackgroundPermission(ctx) ->
-                AlertDialog.Builder(ctx).setTitle("One more step")
-                    .setMessage("The car disconnects while the app is in the background, so on the next screen choose " +
+                Sheet(ctx, "One more step")
+                    .text("The car disconnects while the app is in the background, so on the next screen choose " +
                         "\"Allow all the time\". The location is only read at that moment, and it stays on your phone.")
-                    .setPositiveButton("Continue") { _, _ ->
-                        ctx.requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), MainActivity.REQ_PARKING)
-                    }.setNegativeButton("Cancel", null).show()
+                    .button("Continue") { ctx.requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), MainActivity.REQ_PARKING) }
+                    .button("Cancel").show()
             else -> {
                 prefs.rememberParking = true
                 DriveLog.log("Setting changed: remember parking = on")

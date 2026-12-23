@@ -1,10 +1,10 @@
 package com.daand.drivemusic.ui.pages
 
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.content.Intent
 import android.provider.Settings
 import com.daand.drivemusic.*
+import com.daand.drivemusic.ui.Sheet
 
 /** The music app, auto start and resume, radio stations, sound. */
 @SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
@@ -16,33 +16,33 @@ class MusicPage(host: PageHost) : SettingsPage(host) {
         val installed = MusicApps.isInstalled(ctx.packageManager, music)
 
         header("Music app")
-        stepperLike("Playing from: ${MusicApps.label(ctx, music)}", "Change") { pickMusicApp() }
+        setting("Playing from", MusicApps.label(ctx, music), icon = LineIcon.Kind.MUSIC) { pickMusicApp() }
         if (!installed) warnCard("That app isn't installed on this phone - pick the one that plays your music.",
             action = "Choose app") { pickMusicApp() }
 
         header("When the car connects")
-        switch("Start music automatically", prefs.autoStart) { prefs.autoStart = it; host.refresh() }
+        switch("Start music automatically", prefs.autoStart, LineIcon.Kind.PLAY) { prefs.autoStart = it; host.refresh() }
         if (prefs.autoStart) {
             stepper("Wait before pressing play", "${prefs.startDelaySec}s",
                 { prefs.startDelaySec = (prefs.startDelaySec - 1).coerceAtLeast(0) },
-                { prefs.startDelaySec = (prefs.startDelaySec + 1).coerceAtMost(30) })
+                { prefs.startDelaySec = (prefs.startDelaySec + 1).coerceAtMost(30) }, LineIcon.Kind.CLOCK)
         }
-        switch("Set the media volume", prefs.setVolumeOnConnect) { prefs.setVolumeOnConnect = it; host.refresh() }
+        switch("Set the media volume", prefs.setVolumeOnConnect, LineIcon.Kind.SPEAKER) { prefs.setVolumeOnConnect = it; host.refresh() }
         if (prefs.setVolumeOnConnect) {
             stepper("Volume", "${prefs.connectVolumePct}%",
                 { prefs.connectVolumePct = (prefs.connectVolumePct - 10).coerceAtLeast(10) },
-                { prefs.connectVolumePct = (prefs.connectVolumePct + 10).coerceAtMost(100) })
+                { prefs.connectVolumePct = (prefs.connectVolumePct + 10).coerceAtMost(100) }, LineIcon.Kind.SPEAKER)
         }
 
         header("When something interrupts it")
-        switch("Put the music back on by itself", prefs.autoResume) { prefs.autoResume = it; host.refresh() }
+        switch("Put the music back on by itself", prefs.autoResume, LineIcon.Kind.REPEAT,
+            help = "If you pause it yourself, it stays paused. Never during calls, the Assistant, or while another app is playing.") { prefs.autoResume = it; host.refresh() }
         if (prefs.autoResume) {
             stepper("Wait before resuming", "${prefs.resumeDelaySec}s",
                 { prefs.resumeDelaySec = (prefs.resumeDelaySec - 2).coerceAtLeast(2) },
-                { prefs.resumeDelaySec = (prefs.resumeDelaySec + 2).coerceAtMost(60) })
-            text("If you pause it yourself, it stays paused. Never during calls, the Assistant, or while another app is playing.")
+                { prefs.resumeDelaySec = (prefs.resumeDelaySec + 2).coerceAtMost(60) }, LineIcon.Kind.CLOCK)
         }
-        switch("Pause when you leave the car", prefs.pauseOnDisconnect) { prefs.pauseOnDisconnect = it }
+        switch("Pause when you leave the car", prefs.pauseOnDisconnect, LineIcon.Kind.PAUSE) { prefs.pauseOnDisconnect = it }
 
         // This used to be its own "Sound" page, whose only advice was to come here.
         header("Radio")
@@ -50,26 +50,24 @@ class MusicPage(host: PageHost) : SettingsPage(host) {
         text("Internet radio for Drive Mode's Radio tab. Starting a station pauses YouTube Music; pressing play " +
             "there brings it back. About 60 MB of data an hour.")
         stations.forEachIndexed { i, st ->
-            stepperLike(st.name, "Remove") {
-                if (stations.size == 1) { host.toast("The last station stays - add another one first"); return@stepperLike }
+            setting(st.name, "", "Remove", LineIcon.Kind.RADIO) {
+                if (stations.size == 1) { host.toast("The last station stays - add another one first"); return@setting }
                 prefs.radioStations = Radio.encode(stations.filterIndexed { j, _ -> j != i })
                 host.refresh()
             }
         }
-        if (stations.size < Radio.MAX_STATIONS) button("Add a station") { addRadioStation() }
-        if (prefs.radioStations.isNotBlank()) button("Back to the Dutch stations") {
+        if (stations.size < Radio.MAX_STATIONS) button("Add a station", icon = LineIcon.Kind.PLUS) { addRadioStation() }
+        if (prefs.radioStations.isNotBlank()) button("Back to the Dutch stations", icon = LineIcon.Kind.REFRESH) {
             // Wipes every station you added or removed: ask first.
-            AlertDialog.Builder(ctx).setTitle("Back to the Dutch stations?")
-                .setMessage("Your own list of stations is replaced by the standard Dutch ones.")
-                .setPositiveButton("Reset") { _, _ -> prefs.radioStations = ""; host.refresh() }
-                .setNegativeButton("Cancel", null).show()
+            Sheet(ctx, "Back to the Dutch stations?").text("Your own list of stations is replaced by the standard Dutch ones.")
+                .button("Reset", danger = true) { prefs.radioStations = ""; host.refresh() }.button("Cancel").show()
         }
-        switch("Radio on when I parked: start it again next drive", prefs.radioResume) { prefs.radioResume = it }
-        switch("YouTube Music won't start: play the radio instead", prefs.radioFallback) { prefs.radioFallback = it }
+        switch("Radio on when I parked: start it again next drive", prefs.radioResume, LineIcon.Kind.REPEAT) { prefs.radioResume = it }
+        switch("YouTube Music won't start: play the radio instead", prefs.radioFallback, LineIcon.Kind.SHIELD) { prefs.radioFallback = it }
 
         header("Sound")
-        button("Open the equalizer") { openEqualizer() }
-        button("Phone sound settings") {
+        button("Open the equalizer", icon = LineIcon.Kind.CHART) { openEqualizer() }
+        button("Phone sound settings", icon = LineIcon.Kind.PHONE) {
             try { ctx.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) } catch (e: Exception) { host.toast("Open Settings → Sounds") }
         }
         text("Music too quiet? Set the media volume above.\n" +
@@ -80,16 +78,15 @@ class MusicPage(host: PageHost) : SettingsPage(host) {
         val candidates = MusicApps.youtubeMusicCandidates(ctx)
         val others = MusicApps.launchableApps(ctx).filter { a -> candidates.none { it.pkg == a.pkg } }
         val all = candidates + others
-        val labels = all.map { (if (it in candidates) "★ " else "") + "${it.label}\n${it.pkg}" }.toTypedArray()
-        AlertDialog.Builder(ctx)
-            .setTitle("Which app plays your music?")
-            .setItems(labels) { _, i ->
-                prefs.musicPackage = all[i].pkg
-                DriveLog.log("Setting changed: music app = ${all[i].pkg}")
+        val sheet = Sheet(ctx, "Which app plays your music?")
+        all.forEach { app ->
+            sheet.item(app.label, app.pkg, if (app in candidates) LineIcon.Kind.MUSIC else LineIcon.Kind.SCREEN, app.pkg == prefs.musicPackage) {
+                prefs.musicPackage = app.pkg
+                DriveLog.log("Setting changed: music app = ${app.pkg}")
                 host.refresh()
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        }
+        sheet.show()
     }
 
     private fun openEqualizer() {
@@ -114,8 +111,7 @@ class MusicPage(host: PageHost) : SettingsPage(host) {
             ctx.runOnUiThread {
                 if (ctx.isDestroyed) return@runOnUiThread
                 if (found.isEmpty()) { host.toast("No station found for \"$q\" (or no signal)"); return@runOnUiThread }
-                AlertDialog.Builder(ctx).setTitle("Pick a station")
-                    .setItems(found.map { it.name }.toTypedArray()) { _, i -> addCheckedStation(found[i]) }.show()
+                Sheet(ctx, "Pick a station").apply { found.forEach { st -> item(st.name, icon = LineIcon.Kind.RADIO) { addCheckedStation(st) } } }.show()
             }
         }.start()
     }

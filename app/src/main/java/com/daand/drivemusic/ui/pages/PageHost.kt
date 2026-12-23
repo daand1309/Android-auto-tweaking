@@ -1,20 +1,13 @@
 package com.daand.drivemusic.ui.pages
 
-import android.app.Activity
 import android.content.Intent
-import android.widget.LinearLayout
-import com.daand.drivemusic.Prefs
+import com.daand.drivemusic.ui.PageView
 
 /** What every settings page may use; implemented by MainActivity. */
-interface PageHost {
-    val activity: Activity
-    val prefs: Prefs
-    /** The column the current page is built into. */
-    val root: LinearLayout
-    /** The page's scroll view. */
-    val scroll: android.widget.ScrollView
-    /** The section card the next row goes into (shared, so a helper called from another page continues the same card). */
-    var group: LinearLayout?
+interface PageHost : KitHost {
+    /** The page as it stands: its sky, its head, its scroll view. */
+    val view: PageView
+    val scroll: android.widget.ScrollView get() = view.scroll
     /** Pages other pages call into (made once, kept). */
     val setupPage: SetupPage
     val carPage: CarPage
@@ -30,8 +23,8 @@ interface PageHost {
     val entering: Boolean
     /** Navigate (a new page glides in). */
     fun go(page: Page, back: Boolean = false, section: String? = null)
-    /** Draw the current page again. */
-    fun refresh()
+    /** Another theme: the new colours melt over the page. */
+    fun recolour()
     fun toast(text: String)
     /** The one-line state under a feature's name (same line as on Home). */
     fun featureState(id: String): String

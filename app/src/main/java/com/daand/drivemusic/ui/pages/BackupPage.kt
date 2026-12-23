@@ -4,7 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import com.daand.drivemusic.*
 
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
+@SuppressLint("SetTextI18n")
 class BackupPage(host: PageHost) : SettingsPage(host) {
 
     override fun render() {
@@ -25,7 +25,7 @@ class BackupPage(host: PageHost) : SettingsPage(host) {
             }, MainActivity.REQ_EXPORT)
         }
         header("Restore")
-        button("Restore settings from a file") {
+        button("Restore settings from a file", icon = LineIcon.Kind.REFRESH) {
             @Suppress("DEPRECATION")
             host.pickDocument(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"

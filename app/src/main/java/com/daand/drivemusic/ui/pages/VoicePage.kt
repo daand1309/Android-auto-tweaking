@@ -1,15 +1,16 @@
 package com.daand.drivemusic.ui.pages
 
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.daand.drivemusic.*
+import com.daand.drivemusic.ui.Bars
+import com.daand.drivemusic.ui.Sheet
 
 /** The voice: style, premium voice, phone voices with samples, delivery, engine. Owns the live speech engine. */
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
+@SuppressLint("SetTextI18n")
 class VoicePage(host: PageHost) : SettingsPage(host) {
 
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -25,10 +26,10 @@ class VoicePage(host: PageHost) : SettingsPage(host) {
         val dutch = prefs.greetingDutch
 
         header("Style")
-        row(
-            styleCard("Sassy", "Cheeky one-liners", LineIcon.Kind.SPARK, !prefs.butler) { setStyle(butler = false) },
-            styleCard("Butler", if (dutch) "Refined, polite (u)" else "Refined, British", LineIcon.Kind.HAT, prefs.butler) { setStyle(butler = true) },
-        )
+        choices("style", 2, if (prefs.butler) 1 else 0, listOf(
+            tile("Sassy", "Cheeky one-liners", !prefs.butler, LineIcon.Kind.SPARK) { setStyle(butler = false) },
+            tile("Butler", if (dutch) "Refined, polite (u)" else "Refined, British", prefs.butler, LineIcon.Kind.HAT) { setStyle(butler = true) },
+        ))
         button(if (Voice.speaking) "Stop" else "Hear a full greeting", accent = true) { previewVoice() }
 
         premiumVoiceSection(dutch)
@@ -71,21 +72,21 @@ class VoicePage(host: PageHost) : SettingsPage(host) {
         header("Delivery")
         stepper("Speed", "%.2fx".format(prefs.speechRate),
             { prefs.speechRate = (prefs.speechRate - 0.05f).coerceAtLeast(0.6f); sampleSoon() },
-            { prefs.speechRate = (prefs.speechRate + 0.05f).coerceAtMost(1.4f); sampleSoon() })
+            { prefs.speechRate = (prefs.speechRate + 0.05f).coerceAtMost(1.4f); sampleSoon() }, LineIcon.Kind.GAUGE)
         stepper("Pitch", "%.2f".format(prefs.speechPitch),
             { prefs.speechPitch = (prefs.speechPitch - 0.05f).coerceAtLeast(0.6f); sampleSoon() },
-            { prefs.speechPitch = (prefs.speechPitch + 0.05f).coerceAtMost(1.4f); sampleSoon() })
-        stepperLike("Say my name as: ${prefs.namePronunciation.ifBlank { "as written" }}", "Change") { askPronunciation() }
+            { prefs.speechPitch = (prefs.speechPitch + 0.05f).coerceAtMost(1.4f); sampleSoon() }, LineIcon.Kind.PULSE)
+        setting("Say my name as", prefs.namePronunciation.ifBlank { "as written" }, icon = LineIcon.Kind.PERSON) { askPronunciation() }
 
         header("Engine & downloads")
-        if (voiceEngines.size > 1) stepperLike("Voice engine: ${voiceEngines.firstOrNull { it.name == prefs.ttsEngine }?.label ?: "automatic"}", "Change") { pickEngine(voiceEngines) }
+        if (voiceEngines.size > 1) setting("Voice engine", voiceEngines.firstOrNull { it.name == prefs.ttsEngine }?.label ?: "automatic", icon = LineIcon.Kind.GEAR) { pickEngine(voiceEngines) }
         if (!MusicApps.isInstalled(packageManager, VoicePicker.GOOGLE_TTS)) {
-            button("Get a better voice (Google)") {
+            button("Get a better voice (Google)", icon = LineIcon.Kind.STAR) {
                 try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${VoicePicker.GOOGLE_TTS}"))) }
                 catch (e: Exception) { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${VoicePicker.GOOGLE_TTS}"))) }
             }
         }
-        button("Download more voices") { openTtsSettings() }
+        button("Download more voices", icon = LineIcon.Kind.DOWNLOAD) { openTtsSettings() }
         text("Tip: voices marked \"works offline\" keep working without signal.")
     }
 
@@ -236,43 +237,23 @@ class VoicePage(host: PageHost) : SettingsPage(host) {
         playSample(null, automatic = prefs.voiceName.isBlank())
     }
 
-    private fun styleCard(title: String, subtitle: String, icon: LineIcon.Kind, selected: Boolean, onClick: () -> Unit) = LinearLayout(ctx).apply {
-        orientation = LinearLayout.VERTICAL
-        background = Style.button(if (selected) Style.HIGHLIGHT else Style.SURFACE, dp(Style.R_CARD).toFloat())
-        setPadding(dp(14), dp(14), dp(14), dp(14))
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0, dp(6), dp(6), 0) }
-        isClickable = true
-        setOnClickListener { onClick() }
-        addView(LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            addView(Ui.icon(ctx, icon, 24, Style.TEXT),
-                LinearLayout.LayoutParams(dp(24), dp(24)).apply { setMargins(0, 0, dp(10), 0) })
-            addView(TextView(ctx).apply {
-                text = title; textSize = 17f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT)
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            if (selected) addView(Ui.icon(ctx, LineIcon.Kind.CHECK, 20, Style.PRIMARY),
-                LinearLayout.LayoutParams(dp(20), dp(20)))
-        })
-        addView(TextView(ctx).apply { text = subtitle; textSize = 13f; setTextColor(Style.TEXT2) })
-    }
-
     private fun accentChips(accents: List<String>) {
         val bar = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         accents.forEach { acc ->
             val selected = accentFilter == acc
             bar.addView(TextView(ctx).apply {
                 text = if (acc.isEmpty()) "All" else VoicePicker.accentName(acc)
-                textSize = 14f; setTextColor(if (selected) Style.ON_PRIMARY else Style.TEXT)
-                background = Style.button(if (selected) Style.PRIMARY else Style.SURFACE2, dp(18).toFloat())
-                setPadding(dp(14), dp(8), dp(14), dp(8))
+                textSize = 15f; typeface = Ui.MEDIUM; setTextColor(if (selected) Style.ON_PRIMARY else Style.TEXT)
+                background = Style.glass(dp(24).toFloat(), if (selected) Style.PRIMARY else Style.CARD, press = true)
+                gravity = android.view.Gravity.CENTER; minHeight = dp(48); setPadding(dp(18), 0, dp(18), 0)
+                isSelected = selected; Feel.press(this)
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                     .apply { setMargins(0, 0, dp(8), 0) }
                 setOnClickListener { accentFilter = acc; host.refresh() }
             })
         }
-        root.addView(android.widget.HorizontalScrollView(ctx).apply {
-            isHorizontalScrollBarEnabled = false
+        addCard(android.widget.HorizontalScrollView(ctx).apply {
+            isHorizontalScrollBarEnabled = false; clipToPadding = false
             addView(bar)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(6) }
@@ -281,42 +262,17 @@ class VoicePage(host: PageHost) : SettingsPage(host) {
 
     /** A voice: tap the row to choose it, ▶ to just listen. */
     private fun voiceRow(title: String, details: String, selected: Boolean, playing: Boolean, onPlay: () -> Unit, onSelect: () -> Unit) =
-        root.addView(LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            background = Style.button(if (selected) Style.HIGHLIGHT else Style.SURFACE, dp(Style.R_CARD).toFloat())
-            setPadding(dp(16), dp(10), dp(10), dp(10))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(8) }
-            isClickable = true
-            setOnClickListener { onSelect() }
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                addView(LinearLayout(ctx).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = android.view.Gravity.CENTER_VERTICAL
-                    addView(TextView(ctx).apply {
-                        text = title; textSize = 16f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT)
-                    })
-                    if (selected) addView(Ui.icon(ctx, LineIcon.Kind.CHECK, 20, Style.PRIMARY),
-                        LinearLayout.LayoutParams(dp(20), dp(20)).apply { setMargins(dp(8), 0, 0, 0) })
-                })
-                if (details.isNotBlank()) addView(TextView(ctx).apply {
-                    text = details; textSize = 13f; setTextColor(Style.TEXT2); setPadding(0, dp(2), 0, 0)
-                })
-            })
-            // Play icon (not the ▶ character, which some phones draw as a coloured emoji). Its corners
-            // follow the card's: inner radius = outer radius - padding.
-            addView(android.widget.ImageButton(ctx).apply {
-                setImageResource(if (playing) R.drawable.ic_answer_no else R.drawable.ic_play); imageTintList = Style.tint(Style.TEXT)
-                contentDescription = if (playing) "Stop" else "Listen"
-                background = Style.button(Style.SURFACE2, dp(Style.R_CARD - 10).toFloat())
-                layoutParams = LinearLayout.LayoutParams(dp(64), dp(48))
-                setOnClickListener { onPlay() }
-                Feel.press(this, 0.9f)
-            })
-        })
+        add(line(title, details, end = if (selected) Ui.icon(ctx, LineIcon.Kind.CHECK, 22, Style.PRIMARY).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(8) }
+        } else null, onClick = onSelect).apply {
+            isSelected = selected; setPadding(dp(12), paddingTop, paddingRight, paddingBottom)
+            val play = if (playing) Bars(ctx) else Ui.icon(ctx, LineIcon.Kind.PLAY, 48, Style.TEXT).apply { dp(14).let { setPadding(it, it, it, it) } }
+            play.apply {
+                background = Style.button(0x1CFFFFFF, dp(24).toFloat()); importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                contentDescription = if (playing) "Stop" else "Listen to $title"; setOnClickListener { onPlay() }; Feel.press(this, 0.9f)
+            }
+            addView(play, 0, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(14) })
+        }, true).also { openGroup()?.lineFrom = dp(74) }
 
     fun askPronunciation() = host.askText(
         "How should the name sound?",
@@ -331,20 +287,17 @@ class VoicePage(host: PageHost) : SettingsPage(host) {
     /** The optional premium butler voice (Microsoft Azure, free tier). */
     private fun premiumVoiceSection(dutch: Boolean) {
         header("Premium voice (free)")
-        switch("Posh premium voice (Microsoft Azure)", prefs.cloudVoiceOn) {
+        switch("Posh premium voice (Microsoft Azure)", prefs.cloudVoiceOn, LineIcon.Kind.CLOUD,
+            help = "A much more natural voice from Microsoft - the spoken text (incl. your name and the weather) goes to " +
+                "Microsoft. Free: Microsoft's free allowance is 500,000 characters a month; a greeting is ~300. Needs a " +
+                "free Azure account and internet; without signal the phone voice speaks.") {
             prefs.cloudVoiceOn = it
             DriveLog.log("Setting changed: premium voice = ${if (it) "on" else "off"}")
             host.refresh()
         }
-        if (!prefs.cloudVoiceOn) {
-            // The privacy point comes first: long texts fold to their first sentence.
-            text("A much more natural voice from Microsoft - the spoken text (incl. your name and the weather) goes to " +
-                "Microsoft. Free: Microsoft's free allowance is 500,000 characters a month; a greeting is ~300. Needs a " +
-                "free Azure account and internet; without signal the phone voice speaks.")
-            return
-        }
+        if (!prefs.cloudVoiceOn) return
         val key = prefs.azureKey
-        stepperLike("Azure key: " + (if (key.isBlank()) "not set" else "••••" + key.takeLast(4)), if (key.isBlank()) "Paste" else "Change") {
+        setting("Azure key", if (key.isBlank()) "not set" else "••••" + key.takeLast(4), if (key.isBlank()) "Paste" else "Change", LineIcon.Kind.KEY) {
             host.askText("Azure Speech key", "Key 1 from your Speech resource", "") { input ->
                 val k = input.filter { it.isLetterOrDigit() }
                 if (k.length < 20) { host.toast("That doesn't look like a key"); return@askText }
@@ -353,22 +306,24 @@ class VoicePage(host: PageHost) : SettingsPage(host) {
                 host.refresh()
             }
         }
-        stepperLike("Region: ${prefs.azureRegion}", "Change") {
+        setting("Region", prefs.azureRegion, icon = LineIcon.Kind.PIN) {
             host.askText("Azure region", "As shown on your Speech resource, e.g. westeurope", prefs.azureRegion) { input ->
                 val r = CloudVoice.region(input)
                 if (r == null) host.toast("Type the region, e.g. westeurope") else { prefs.azureRegion = r; host.refresh() }
             }
         }
-        stepperLike("Voice: " + (if (dutch) "Maarten (Dutch)" else CloudVoice.BRITISH_VOICES[CloudVoice.voiceFor(prefs, false)]), if (dutch) "" else "Choose") {
-            if (dutch) return@stepperLike
-            val ids = CloudVoice.BRITISH_VOICES.keys.toList()
-            AlertDialog.Builder(ctx).setTitle("British voice")
-                .setItems(ids.map { CloudVoice.BRITISH_VOICES[it] }.toTypedArray()) { _, i ->
-                    prefs.azureVoice = ids[i]; host.refresh()
+        if (dutch) statRow("Voice", "Maarten (Dutch)", LineIcon.Kind.PERSON)
+        else setting("Voice", CloudVoice.BRITISH_VOICES[CloudVoice.voiceFor(prefs, false)].orEmpty(), "Choose", LineIcon.Kind.PERSON) {
+            val sheet = Sheet(ctx, "British voice")
+            CloudVoice.BRITISH_VOICES.forEach { (id, name) ->
+                sheet.item(name, chosen = id == CloudVoice.voiceFor(prefs, false)) {
+                    prefs.azureVoice = id; host.refresh()
                     Greeter(ctx).speak(sampleButlerLine(), false) {}
-                }.show()
+                }
+            }
+            sheet.show()
         }
-        button("Hear the premium voice") {
+        button("Hear the premium voice", icon = LineIcon.Kind.SPEAKER) {
             host.toast("Speaking... turn up the media volume")
             Greeter(ctx).speak(if (dutch) "Goedemiddag, meneer. Alles staat voor u klaar." else sampleButlerLine(), dutch) {}
         }
@@ -398,18 +353,17 @@ class VoicePage(host: PageHost) : SettingsPage(host) {
     }
 
     private fun pickEngine(engines: List<android.speech.tts.TextToSpeech.EngineInfo>) {
-        val labels = listOf("Automatic (Google if installed)") + engines.map { it.label }
-        AlertDialog.Builder(ctx)
-            .setTitle("Voice engine")
-            .setItems(labels.toTypedArray()) { _, i ->
-                prefs.ttsEngine = if (i == 0) "" else engines[i - 1].name
+        val sheet = Sheet(ctx, "Voice engine")
+        (listOf("" to "Automatic (Google if installed)") + engines.map { it.name to it.label }).forEach { (id, label) ->
+            sheet.item(label, chosen = prefs.ttsEngine == id) {
+                prefs.ttsEngine = id
                 prefs.voiceName = ""  // voices belong to an engine
                 DriveLog.log("Setting changed: voice engine = ${prefs.ttsEngine.ifBlank { "automatic" }}")
                 releaseVoiceEngine()  // reload the voice list from the new engine
                 host.refresh()
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        }
+        sheet.show()
     }
 
     companion object {

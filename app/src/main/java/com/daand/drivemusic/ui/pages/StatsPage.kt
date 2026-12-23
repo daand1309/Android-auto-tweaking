@@ -5,7 +5,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.daand.drivemusic.*
 
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
+@SuppressLint("SetTextI18n")
 class StatsPage(host: PageHost) : SettingsPage(host) {
 
     /**
@@ -27,7 +27,7 @@ class StatsPage(host: PageHost) : SettingsPage(host) {
             else if (prefs.obdEnabled) "No reading saved yet. After your next drive with the adapter, the car's last values " +
                 "(battery, fuel, engine temperature and everything else it shares) stay here between drives."
                 else "Needs a Bluetooth OBD adapter. Turn it on under Car data; after a drive the car's last values show here.")
-            button("Open Car data") { host.go(Page.OBD) }
+            button("Open Car data", icon = LineIcon.Kind.CHART) { host.go(Page.OBD) }
             return
         }
         val at = saved.snapshot.at

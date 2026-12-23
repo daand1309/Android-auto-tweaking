@@ -2,18 +2,18 @@ package com.daand.drivemusic.ui.pages
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.os.Build
 import com.daand.drivemusic.*
+import com.daand.drivemusic.ui.Sheet
 
 /** The welcome: switches, name, birthday, weather place, news and the follow-a-story question. */
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
+@SuppressLint("SetTextI18n")
 class GreetingPage(host: PageHost) : SettingsPage(host) {
 
     override fun render() {
         pageHeader()
-        switch("Welcome me when the car connects", prefs.greetingEnabled) { prefs.greetingEnabled = it; host.refresh() }
+        switch("Welcome me when the car connects", prefs.greetingEnabled, LineIcon.Kind.MIC) { prefs.greetingEnabled = it; host.refresh() }
         if (!prefs.greetingEnabled) {
             text("Off. When it's on, the car connecting is the cue: a short spoken welcome with the time of day, " +
                 "the weather, and anything the car wants to tell you.")
@@ -31,55 +31,54 @@ class GreetingPage(host: PageHost) : SettingsPage(host) {
             refreshIfOn(Page.GREETING)
         }
         header("What it says")
-        stepperLike("Your name: ${prefs.greetingName.ifBlank { "not set" }}", "Change") { askName() }
-        stepperLike("Birthday: ${prefs.birthday.ifBlank { "none" }}", "Change") { askBirthday() }
-        switch("Short greeting (about 20 seconds)", prefs.greetingShort) { prefs.greetingShort = it; host.refresh() }
-        switch("Say which song plays first", prefs.announceSong) { prefs.announceSong = it }
+        setting("Your name", prefs.greetingName.ifBlank { "not set" }, icon = LineIcon.Kind.PERSON) { askName() }
+        setting("Birthday", prefs.birthday.ifBlank { "none" }, icon = LineIcon.Kind.CALENDAR) { askBirthday() }
+        switch("Short greeting (about 20 seconds)", prefs.greetingShort, LineIcon.Kind.CLOCK) { prefs.greetingShort = it; host.refresh() }
+        switch("Say which song plays first", prefs.announceSong, LineIcon.Kind.MUSIC) { prefs.announceSong = it }
 
         header("Weather")
-        switch("Weather in the greeting", prefs.weatherEnabled) { prefs.weatherEnabled = it; host.refresh() }
-        if (prefs.weatherEnabled) switch("Ask before the forecast (green / red)", prefs.weatherAsk) { prefs.weatherAsk = it }
+        switch("Weather in the greeting", prefs.weatherEnabled, LineIcon.Kind.CLOUD) { prefs.weatherEnabled = it; host.refresh() }
+        if (prefs.weatherEnabled) switch("Ask before the forecast (green / red)", prefs.weatherAsk, LineIcon.Kind.HELP) { prefs.weatherAsk = it }
         if (prefs.weatherEnabled) {
-            switch("Road conditions too", prefs.roadConditionsEnabled) { prefs.roadConditionsEnabled = it }
+            switch("Road conditions too", prefs.roadConditionsEnabled, LineIcon.Kind.WARN) { prefs.roadConditionsEnabled = it }
             val place = when {
                 prefs.weatherPlace.isNotBlank() -> prefs.weatherPlace
                 !prefs.weatherLat.isNaN() -> "your location"
                 else -> "not set"
             }
-            stepperLike("Location: $place", "Change") {
-                AlertDialog.Builder(ctx).setTitle("Weather location")
-                    .setItems(arrayOf("Use my location", "Type a city")) { _, i -> if (i == 0) useMyLocation() else askCity() }
-                    .show()
+            setting("Location", place, icon = LineIcon.Kind.PIN) {
+                Sheet(ctx, "Weather location").item("Use my location", icon = LineIcon.Kind.PIN) { useMyLocation() }
+                    .item("Type a city", icon = LineIcon.Kind.SEARCH) { askCity() }.show()
             }
             if (needsTown()) warnCard("No town set and no location permission, so the weather would be silent.",
                 action = "Choose location") { useMyLocation() }
         }
 
         header("How it sounds")
-        switch("Speak Dutch (Nederlands)", prefs.greetingDutch) { prefs.greetingDutch = it; host.refresh() }
+        switch("Speak Dutch (Nederlands)", prefs.greetingDutch, LineIcon.Kind.SPEAKER) { prefs.greetingDutch = it; host.refresh() }
         navRow("Voice & style", (if (prefs.butler) "Butler" else "Sassy") + " · " +
-            (if (prefs.voiceName.isBlank()) "automatic voice" else "your chosen voice") + " · tap to listen") { host.go(Page.VOICE) }
+            (if (prefs.voiceName.isBlank()) "automatic voice" else "your chosen voice"), LineIcon.Kind.HAT) { host.go(Page.VOICE) }
 
         header("During the drive")
-        switch("Tell me when the weather or roads change", prefs.updatesWeather) { prefs.updatesWeather = it }
-        switch("Breaking news (only what matters)", prefs.updatesNews) { prefs.updatesNews = it }
-        switch("Ask first, with 🟢 / 🔴 buttons", prefs.askBeforeUpdates) { prefs.askBeforeUpdates = it; host.refresh() }
+        switch("Tell me when the weather or roads change", prefs.updatesWeather, LineIcon.Kind.CLOUD) { prefs.updatesWeather = it }
+        switch("Breaking news (only what matters)", prefs.updatesNews, LineIcon.Kind.BELL,
+            help = "Checks every 10 minutes (first after ~8) and stays quiet unless something matters.\n" +
+                "•  Weather: rain on its way (minutes ahead) or easing off, snow, ice, fog, strong gusts\n" +
+                "•  News: alerts, disasters, closed motorways, big political news\n" +
+                "•  Never: animals, sport, celebs - max 3 per drive, never during a call") { prefs.updatesNews = it }
+        switch("Ask first, with 🟢 / 🔴 buttons", prefs.askBeforeUpdates, LineIcon.Kind.HELP) { prefs.askBeforeUpdates = it; host.refresh() }
         if (prefs.followActive) {
             val until = java.text.SimpleDateFormat("EEE d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(prefs.followUntil))
-            stepperLike("Following: ${prefs.followTopic} (until $until)", "Change") { askFollowTopic() }
-            button("Stop following") {
+            setting("Following", "${prefs.followTopic} (until $until)", icon = LineIcon.Kind.STAR) { askFollowTopic() }
+            button("Stop following", icon = LineIcon.Kind.CLOSE) {
                 prefs.followTopic = ""; prefs.followUntil = 0L
                 DriveLog.log("Setting changed: stopped following a story"); host.refresh()
             }
         } else {
-            navRow("Follow a story", "New headlines about it from NU.nl and NOS during your drives (stops after 3 days)") { askFollowTopic() }
+            navRow("Follow a story", "New headlines about it from NU.nl and NOS during your drives (stops after 3 days)", LineIcon.Kind.STAR) { askFollowTopic() }
         }
-        text("Checks every 10 minutes (first after ~8) and stays quiet unless something matters.\n" +
-            "•  Weather: rain on its way (minutes ahead) or easing off, snow, ice, fog, strong gusts\n" +
-            "•  News: alerts, disasters, closed motorways, big political news\n" +
-            "•  Never: animals, sport, celebs - max 3 per drive, never during a call")
-        button(if (prefs.followActive) "Check for news now (incl. your story)" else "Check for news now") { testDriveUpdate() }
-        if (prefs.askBeforeUpdates) button("Try the question (🟢 / 🔴)") { tryUpdateQuestion() }
+        button(if (prefs.followActive) "Check for news now (incl. your story)" else "Check for news now", icon = LineIcon.Kind.REFRESH) { testDriveUpdate() }
+        if (prefs.askBeforeUpdates) button("Try the question (🟢 / 🔴)", icon = LineIcon.Kind.PLAY) { tryUpdateQuestion() }
     }
 
     private fun askFollowTopic() = host.askText(

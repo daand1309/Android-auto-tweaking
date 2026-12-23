@@ -1,7 +1,18 @@
 package com.daand.drivemusic
 
 import android.content.res.ColorStateList
+import android.content.res.Resources
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 
@@ -65,6 +76,12 @@ object Style {
     const val SOFT = 0xC7FFFFFF.toInt()
     /** What a button stands on there: a touch of white, no card. */
     const val GLASS = 0x1FFFFFFF
+    /** A card in the menus. */
+    const val CARD = 0x14FFFFFF
+    /** The line between two rows of a card. */
+    const val HAIRLINE = 0x14FFFFFF
+    /** Explanations and other small words in the menus. */
+    const val QUIET = 0xB0FFFFFF.toInt()
     const val GREEN = 0xFF32D74B.toInt()
     /** Dark text for bright fills (green/amber): white on them is hard to read. */
     const val ON_BRIGHT = 0xFF0A0A0B.toInt()
@@ -75,8 +92,10 @@ object Style {
     const val R_SMALL = 10
     const val R_CARD = 14
     const val R_BIG = 20
+    /** Cards of glass in the menus. */
+    const val R_GLASS = 22
     const val AMBER = 0xFFFFB020.toInt()
-    const val WARN_BG = 0xFF4A3510.toInt()
+    const val WARN_BG = 0x38FFB020
 
     init {
         apply(THEME_RED)
@@ -98,6 +117,30 @@ object Style {
         val content = rounded(color, radiusPx)
         val mask = rounded(Color.WHITE, radiusPx)
         return RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), content, mask)
+    }
+
+    /** See-through, with light on its upper edge: a card, or with [press] a button. */
+    fun glass(radiusPx: Float, color: Int = CARD, press: Boolean = false): Drawable =
+        Glass(color, radiusPx).let { if (press) RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), it, rounded(Color.WHITE, radiusPx)) else it }
+
+    private class Glass(private val color: Int, private val r: Float) : Drawable() {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val box = RectF()
+        private val line = Resources.getSystem().displayMetrics.density
+        private var light: Shader? = null
+        override fun onBoundsChange(b: Rect) { light = LinearGradient(0f, b.top.toFloat(), 0f, b.top + r, 0x2EFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP) }
+        override fun draw(c: Canvas) {
+            box.set(bounds)
+            p.style = Paint.Style.FILL; p.shader = null; p.color = color
+            c.drawRoundRect(box, r, r, p)
+            box.inset(line / 2, line / 2)
+            p.style = Paint.Style.STROKE; p.strokeWidth = line; p.color = Color.WHITE; p.shader = light
+            c.drawRoundRect(box, r, r, p)
+        }
+        override fun getOutline(o: Outline) = o.setRoundRect(bounds, r)
+        override fun setAlpha(a: Int) {}
+        override fun setColorFilter(f: ColorFilter?) {}
+        @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
     fun tint(color: Int) = ColorStateList.valueOf(color)

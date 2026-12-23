@@ -13,6 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
@@ -27,7 +28,7 @@ class RoadFlowsTest {
         ReflectionHelpers.callStaticMethod<Unit>(ValueAnimator::class.java, "setDurationScale", ClassParameter.from(Float::class.javaPrimitiveType, s))
 
     @Before fun removeAnimations() { animatorScale(0f); Motion.enabled = true }
-    @After fun back() { animatorScale(1f); Motion.enabled = true }
+    @After fun back() { animatorScale(1f); Motion.enabled = true; ShadowChoreographer.setPaused(false) }
 
     private fun drivingAt50() = shown(CarSnapshot(at = System.currentTimeMillis(), rpm = 2000, speedKmh = 50, coolantC = 85))
 
@@ -91,14 +92,12 @@ class RoadFlowsTest {
     }
 
     @Test fun theCameraSwingsBehindTheCarInsteadOfJumping() {
+        ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
         val v = drivingAt50()
-        // The app's animations run on real time (System.nanoTime), so a real moment of it, not the test's clock.
-        val main = shadowOf(android.os.Looper.getMainLooper())
-        val until = System.nanoTime() + DriveCar.SWING_MS * 1_000_000 / 2
-        while (System.nanoTime() < until) main.runOneTask()
+        v.frames((DriveCar.SWING_MS / 2 / 16).toInt())
         val part = Car3D.frameAt(v.position, Car3D.FRAMES)
         assertTrue("on its way: $part", part != DriveCar.PARKED_FRAME && part != DriveCar.CHASE_FRAME)
-        ShadowLooper.idleMainLooper()
+        v.frames((DriveCar.SWING_MS / 16).toInt())
         assertEquals(DriveCar.CHASE_FRAME, Car3D.frameAt(v.position, Car3D.FRAMES))
     }
 }

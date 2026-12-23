@@ -5,14 +5,16 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import com.daand.drivemusic.*
+import com.daand.drivemusic.ui.Morph
 
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
+@SuppressLint("SetTextI18n")
 class UpdatesPage(host: PageHost) : SettingsPage(host) {
 
     var availableUpdate: Updater.Release? = null
         private set
     private var updateBusy = false
     private var updateMessage = ""
+    private var failed = false
 
     override fun render() {
         pageHeader()
@@ -20,9 +22,10 @@ class UpdatesPage(host: PageHost) : SettingsPage(host) {
         val upd = availableUpdate
 
         header("This phone")
-        statRow("Installed version", version)
-        if (prefs.updateStatus.isNotEmpty() && updateMessage.isEmpty()) statRow("Last update", prefs.updateStatus)
-        if (updateMessage.isNotEmpty()) text(updateMessage)
+        statRow("Installed version", version, LineIcon.Kind.PHONE)
+        if (prefs.updateStatus.isNotEmpty() && updateMessage.isEmpty()) statRow("Last update", prefs.updateStatus, LineIcon.Kind.CLOCK)
+        // What a look or an install came to; while it runs, the button says it.
+        if (updateMessage.isNotEmpty() && !updateBusy) add(line(updateMessage, icon = if (failed) LineIcon.Kind.WARN else LineIcon.Kind.CHECK).also { Morph.key(it, "result") }, true)
 
         header("Update")
         if (upd == null) {
@@ -38,31 +41,32 @@ class UpdatesPage(host: PageHost) : SettingsPage(host) {
             } else if (upd.notes.isNotBlank()) {
                 text(upd.notes.take(400))
             }
-            button(if (updateBusy) "Downloading..." else "Install ${upd.versionName}", accent = true,
-                enabled = !updateBusy) { if (!updateBusy) installUpdate(upd) }
+            button(if (updateBusy) updateMessage else "Install ${upd.versionName}", accent = true, enabled = !updateBusy, busy = updateBusy) { installUpdate(upd) }
             text("Bijrijder checks the file's checksum and signature before handing it to Android, " +
                 "and Android always asks you to confirm.")
         }
-        button(if (updateBusy) "Working..." else "Check for updates now", enabled = !updateBusy) {
-            if (!updateBusy) checkForUpdate(silent = false)
-        }
-        switch("Check automatically (daily)", prefs.autoUpdateCheck) { prefs.autoUpdateCheck = it }
+        // With an update waiting, that is the page's main button; without one, looking for it is.
+        if (upd == null) button(if (updateBusy) "Checking..." else "Check for updates now", accent = true, enabled = !updateBusy, busy = updateBusy) { checkForUpdate(silent = false) }
+        else button("Check for updates now", enabled = !updateBusy, icon = LineIcon.Kind.REFRESH) { checkForUpdate(silent = false) }
+        switch("Check automatically (daily)", prefs.autoUpdateCheck, LineIcon.Kind.REPEAT) { prefs.autoUpdateCheck = it }
     }
 
     fun checkForUpdate(silent: Boolean) {
         updateBusy = true
         if (!silent) { updateMessage = "Checking..."; host.refresh() }
         Thread {
+            var wrong = false
             val (release, msg) = try {
                 val r = Updater.checkForUpdate(ctx)
                 r to (if (r == null) "You have the latest version" else "Version ${r.versionName} is available")
             } catch (e: Throwable) {
                 // Throwable: an Error here would leave updateBusy set and the button saying "Checking..."
                 // for the rest of the session.
+                wrong = true
                 null to "Couldn't check for updates (${e.message ?: "no internet?"})"
             }
             ctx.runOnUiThread {
-                updateBusy = false
+                updateBusy = false; failed = wrong
                 availableUpdate = release
                 updateMessage = if (!silent || release != null) msg else ""
                 if (!ctx.isFinishing && !ctx.isDestroyed) host.refresh()
@@ -99,7 +103,7 @@ class UpdatesPage(host: PageHost) : SettingsPage(host) {
                 if (DriveMonitorService.instance?.inDrive == true) prefs.updateMidDriveAt = System.currentTimeMillis()
                 Updater.install(ctx, apk)
                 ctx.runOnUiThread {
-                    updateBusy = false; updateMessage = "Verified - confirm the update on the next screen"
+                    updateBusy = false; failed = false; updateMessage = "Verified - confirm the update on the next screen"
                     if (!ctx.isFinishing && !ctx.isDestroyed) host.refresh()
                 }
             } catch (e: Throwable) {
@@ -107,13 +111,11 @@ class UpdatesPage(host: PageHost) : SettingsPage(host) {
                 // set, and the Updates page would say "Downloading..." until the app was restarted.
                 DriveLog.log("UPDATE: failed - ${e.javaClass.simpleName}: ${e.message}")
                 ctx.runOnUiThread {
-                    updateBusy = false; updateMessage = e.message ?: "something went wrong"
+                    updateBusy = false; failed = true; updateMessage = e.message ?: "something went wrong"
                     if (!ctx.isFinishing && !ctx.isDestroyed) host.refresh()
                 }
             }
         }.start()
     }
-
-    // ---------------------------------------------------------------- helpers
 
 }

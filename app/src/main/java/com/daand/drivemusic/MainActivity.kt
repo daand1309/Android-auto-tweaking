@@ -2,7 +2,6 @@ package com.daand.drivemusic
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,9 +12,14 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.view.View
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.daand.drivemusic.drive.SkyDrawable
+import com.daand.drivemusic.ui.Morph
+import com.daand.drivemusic.ui.PageStage
+import com.daand.drivemusic.ui.PageView
+import com.daand.drivemusic.ui.Sheet
+import com.daand.drivemusic.ui.Stack
 import com.daand.drivemusic.ui.pages.*
 
 /** Setup checklist, settings and test button. Everything is built in code to keep the project small. */
@@ -49,8 +53,9 @@ class MainActivity : Activity(), PageHost {
     override val setupPage by lazy { made(SetupPage(this)) }
 
     override lateinit var prefs: Prefs
-    override lateinit var root: LinearLayout
-    override lateinit var scroll: ScrollView
+    private lateinit var stage: PageStage
+    override val view: PageView get() = stage.page
+    override val root: LinearLayout get() = view.column
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Screen stays on while the app is open (it sits in a car holder); normal timeout again once you leave.
@@ -68,24 +73,13 @@ class MainActivity : Activity(), PageHost {
         }
         DriveLog.init(this)
         prefs = Prefs(this)
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(kit.dp(16), kit.dp(20), kit.dp(16), kit.dp(40))
-            clipToPadding = false
-        }
+        stage = PageStage(this)
+        // A fling carries on after the finger lifts: the live redraw waits for it to come to rest.
+        stage.onScroll = { scrolledAt = android.os.SystemClock.uptimeMillis() }
+        stage.next()
         // The home search box must not grab focus (and the keyboard, and scroll the page to it) on open.
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-        scroll = ScrollView(this).apply {
-            isFocusableInTouchMode = true
-            descendantFocusability = android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS
-            addView(root)
-            setBackgroundColor(Style.BG)
-            isFillViewport = true
-            // A fling carries on after the finger lifts: the live redraw waits for it to come to rest.
-            setOnScrollChangeListener { _, _, _, _, _ -> scrolledAt = android.os.SystemClock.uptimeMillis() }
-        }
-        setContentView(scroll)
-        animateNext = ENTER
+        setContentView(stage)
         Motion.enabled = prefs.animations
         // Android 12+: Android plays the launch animation (splash_icon.xml) - let it finish, then the logo grows a
         // little and fades while the home screen rises in under it.
@@ -95,12 +89,12 @@ class MainActivity : Activity(), PageHost {
             splashScreen.setOnExitAnimationListener { sv ->
                 val icon = sv.iconView
                 val rise = kit.dp(28).toFloat()
-                scroll.alpha = 0f; scroll.translationY = rise
+                stage.alpha = 0f; stage.translationY = rise
                 Motion.play(520, interp = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f), update = { f ->
                     sv.alpha = (1 - f * 1.6f).coerceAtLeast(0f)
                     icon?.let { it.scaleX = 1 + 0.12f * f; it.scaleY = it.scaleX }
-                    scroll.alpha = ((f - 0.15f) / 0.85f).coerceIn(0f, 1f); scroll.translationY = rise * (1 - f)
-                }, end = { sv.remove(); scroll.alpha = 1f; scroll.translationY = 0f })
+                    stage.alpha = ((f - 0.15f) / 0.85f).coerceIn(0f, 1f); stage.translationY = rise * (1 - f)
+                }, end = { sv.remove(); stage.alpha = 1f; stage.translationY = 0f })
             }
         }
         // With the phone's animations off Android shows no launch animation at all: play our own.
@@ -113,15 +107,14 @@ class MainActivity : Activity(), PageHost {
         }
         // Android 15+ draws apps edge-to-edge (behind the status/navigation bars): pad the content
         // by the real bar sizes so page titles don't slide under the clock/notch.
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll) { _, insets ->
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(stage) { _, insets ->
             val bars = insets.getInsets(
                 androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout()
             )
             // The keyboard too: without its height at the bottom the page can't scroll what's under it
             // into view (home search results sat hidden behind the keyboard).
             val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom
-            root.setPadding(kit.dp(16) + bars.left, kit.dp(16) + bars.top, kit.dp(16) + bars.right, kit.dp(40) + maxOf(bars.bottom, ime))
-            com.daand.drivemusic.ui.pages.PageKit.fitBleeds(root)
+            stage.margins(android.graphics.Rect(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime)))
             if (ime > 0) homePage.keyboardOpened()
             insets
         }
@@ -151,14 +144,27 @@ class MainActivity : Activity(), PageHost {
 
     // ---------------------------------------------------------------- pages
 
-    override var group: LinearLayout? = null
+    override var group: Stack? = null
+    override val open = mutableSetOf<String>()
+    override val rows = mutableMapOf<String, PageStage.Row>()
+    override var tapped: PageStage.Row? = null
     override var page = Page.HOME
         private set
+    /** Per page: the row it was opened from, and how far it was scrolled when you went on from it. */
+    private val openedFrom = mutableMapOf<Page, String?>()
+    private val scrolledTo = mutableMapOf<Page, Int>()
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
-    /** Test hook: open a page by name ("VOICE", "SETUP", ...). */
+    /** Test hook: open a page by name ("VOICE", "SETUP", ...), as it is once everything has come to rest. */
     @androidx.annotation.VisibleForTesting
-    internal fun openPageForTest(name: String) = go(Page.valueOf(name))
+    internal fun openPageForTest(name: String) {
+        val was = Motion.enabled
+        Motion.enabled = false
+        try { go(Page.valueOf(name)) } finally { Motion.enabled = was }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal val stageForTest get() = stage
 
     @androidx.annotation.VisibleForTesting
     internal fun pageNamesForTest(): List<String> = Page.values().map { it.name }
@@ -186,7 +192,7 @@ class MainActivity : Activity(), PageHost {
             }
             if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
-        walk(root)
+        walk(view)
         return out
     }
 
@@ -203,28 +209,47 @@ class MainActivity : Activity(), PageHost {
             }
             if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
-        walk(root)
+        walk(view)
         return out
     }
 
-    /** How the next render appears: glide in (a new page / app start), fade (going back), or not at all (a refresh). */
-    private var animateNext = 0
-    override val entering: Boolean get() = animateNext == ENTER
+    override var entering = true
+        private set
+    /** The first page has come in. */
+    private var started = false
 
     override fun go(page: Page, back: Boolean, section: String?) {
+        val from = this.page
+        val row = tapped
+        stage.settle()
+        scrolledTo[from] = scroll.scrollY
+        if (!back) openedFrom[page] = row?.key
+        open.clear()
         this.page = page
-        animateNext = if (back) BACK else ENTER
-        render()
-        if (section == null) { scroll.post { scroll.scrollTo(0, 0) }; return }
-        // A search result opens the page at its section: scroll to that heading once the new page is laid out.
-        root.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
-            override fun onGlobalLayout() {
-                root.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                val s = section.uppercase()
-                val target = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { (it as? TextView)?.text?.toString() == s }
-                scroll.scrollTo(0, target?.let { (it.top - kit.dp(8)).coerceAtLeast(0) } ?: 0)
-            }
-        })
+        stage.next(under = back)
+        entering = !back
+        build()
+        entering = false
+        started = true
+        // A search result opens the page at its section; going back, a page is where you left it.
+        fun place() {
+            val y = if (section != null) Morph.parts(root).firstOrNull { (it as? TextView)?.text?.toString().equals(section, ignoreCase = true) }?.let { view.under(it) } ?: 0
+                else if (back) scrolledTo[page] ?: 0 else 0
+            scroll.scrollTo(0, y)
+        }
+        if (stage.ready()) place() else scroll.post { place() }
+        if (back) stage.back(openedFrom[from]?.let { rows[it] }) else stage.open(row)
+    }
+
+    override fun recolour() {
+        val y = scroll.scrollY; val old = root
+        homePage.forgetCar()
+        window.navigationBarColor = Style.BG
+        stage.next()
+        build()
+        Morph.run(Morph.parts(old), root, fold = false)
+        if (stage.ready()) scroll.scrollTo(0, y)
+        stage.melt()
     }
 
     private fun handleBack() {
@@ -240,12 +265,23 @@ class MainActivity : Activity(), PageHost {
 
     override fun refresh() = render()
 
+    /** The page again as the settings are now, in one movement ([Morph]). */
     private fun render() {
-        if (page != Page.VOICE) voicePage.releaseVoiceEngine()
+        if (!started) { build(); entering = false; started = true; stage.open(null); return }
         val y = scroll.scrollY  // keep scroll position when re-drawing after a button tap
+        val old = Morph.parts(root)
+        build()
+        Morph.run(old, root, fold = page != Page.HOME)
+        stage.goOn()
+        scroll.post { scroll.scrollTo(0, y) }
+    }
+
+    private fun build() {
+        if (page != Page.VOICE) voicePage.releaseVoiceEngine()
         root.removeAllViews()
-        root.background = com.daand.drivemusic.drive.SkyDrawable(Style.BG, kit.dp(when (page) { Page.HOME -> 330; Page.TRIPS -> 470; else -> 260 }), haze = page == Page.HOME || page == Page.TRIPS)
-        if (page != Page.HOME) homePage.leaveHome()
+        group = null; rows.clear()
+        // Home brings the world outside with it; behind the others the sky stays where it is.
+        if (page == Page.HOME) root.background = SkyDrawable(Style.BG, kit.dp(330)) else { homePage.leaveHome(); view.setSky(SkyDrawable(Style.BG, haze = page == Page.TRIPS)) }
         when (page) {
             Page.HOME -> { lastHomeSignature = homePage.signature(); homePage.render() }
             Page.SETUP -> setupPage.render()
@@ -264,9 +300,6 @@ class MainActivity : Activity(), PageHost {
             Page.SERVICE -> servicePage.render()
             Page.ISSUES -> issuesPage.render()
         }
-        when (animateNext) { ENTER -> Motion.enter(root); BACK -> Motion.fadeIn(root) }
-        animateNext = 0
-        scroll.post { scroll.scrollTo(0, y) }
     }
 
 
@@ -320,7 +353,7 @@ class MainActivity : Activity(), PageHost {
     private val homeTick = object : Runnable {
         override fun run() {
             // Try again just after the finger lifts, or the page stops sliding (a redraw would stop a fling dead).
-            if (touching || android.os.SystemClock.uptimeMillis() - scrolledAt < SCROLL_REST_MS) { handler.postDelayed(this, 1000); return }
+            if (touching || stage.moving || android.os.SystemClock.uptimeMillis() - scrolledAt < SCROLL_REST_MS) { handler.postDelayed(this, 1000); return }
             if (page == Page.HOME && homePage.query.isBlank()) {   // never redraw under someone typing a search
                 homePage.updateHomeCar()
                 val sig = homePage.signature()
@@ -384,27 +417,7 @@ class MainActivity : Activity(), PageHost {
 
     /** A one-line question: the keyboard is up straight away, the text selected, and its Done key answers OK. */
     override fun askText(title: String, hint: String, initial: String, numeric: Boolean, onOk: (String) -> Unit) {
-        val input = android.widget.EditText(this).apply {
-            setText(initial); this.hint = hint; setSingleLine()
-            if (numeric) inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-            setSelectAllOnFocus(true)
-            setPadding(kit.dp(16), kit.dp(12), kit.dp(16), kit.dp(12))
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(input)
-            .setPositiveButton("OK") { _, _ -> onOk(input.text.toString().trim()) }
-            .setNegativeButton("Cancel", null)
-            .create()
-        input.setOnEditorActionListener { _, action, _ ->
-            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.performClick(); true
-            } else false
-        }
-        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-        dialog.show()
-        input.requestFocus()
+        Sheet(this, title).input(hint, initial, numeric, onOk = onOk).show()
     }
 
     /**
@@ -436,11 +449,11 @@ class MainActivity : Activity(), PageHost {
         content.addView(intro, android.view.ViewGroup.LayoutParams(-1, -1))
         val rise = kit.dp(28).toFloat()
         fun out() {
-            scroll.alpha = 0f; scroll.translationY = rise
+            stage.alpha = 0f; stage.translationY = rise
             Motion.play(520, interp = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f), update = { f ->
                 intro.alpha = (1 - f * 1.6f).coerceAtLeast(0f); intro.scaleX = 1 + 0.12f * f; intro.scaleY = intro.scaleX
-                scroll.alpha = ((f - 0.15f) / 0.85f).coerceIn(0f, 1f); scroll.translationY = rise * (1 - f)
-            }, end = { content.removeView(intro); scroll.alpha = 1f; scroll.translationY = 0f })
+                stage.alpha = ((f - 0.15f) / 0.85f).coerceIn(0f, 1f); stage.translationY = rise * (1 - f)
+            }, end = { content.removeView(intro); stage.alpha = 1f; stage.translationY = 0f })
         }
         var gone = false
         intro.setOnClickListener { if (!gone) { gone = true; out() } }
@@ -466,8 +479,6 @@ class MainActivity : Activity(), PageHost {
     }
 
     companion object {
-        private const val ENTER = 1
-        private const val BACK = 2
         internal const val REQ_LOCATION = 3
         internal const val REQ_ROAD_GPS = 41
         internal const val REQ_PARKING = 14

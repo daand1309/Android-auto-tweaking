@@ -3,62 +3,89 @@ package com.daand.drivemusic.ui.pages
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Color
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.Switch
 import android.widget.TextView
 import com.daand.drivemusic.*
+import com.daand.drivemusic.ui.Choices
+import com.daand.drivemusic.ui.Morph
+import com.daand.drivemusic.ui.OnOff
+import com.daand.drivemusic.ui.PageStage
+import com.daand.drivemusic.ui.Roll
+import com.daand.drivemusic.ui.Spinner
+import com.daand.drivemusic.ui.Stack
 
-/** The building blocks every settings page shares: titles, headings, cards, rows, buttons, steppers. */
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
-open class PageKit(val host: PageHost) {
+/** What the builders below need to know of the screen they build for. */
+interface KitHost {
+    val activity: Activity
+    val prefs: Prefs
+    /** The column the current page is built into. */
+    val root: LinearLayout
+    /** The section card the next row goes into (shared, so a helper called from another page continues the same card). */
+    var group: Stack?
+    /** The explanations that are open, by the name of their row. */
+    val open: MutableSet<String>
+    /** The rows that open another page, by name: their icon and name fly to its head and come back to them. */
+    val rows: MutableMap<String, PageStage.Row>
+    /** The one of [rows] being tapped. */
+    var tapped: PageStage.Row?
+    /** Draw the current page again. */
+    fun refresh()
+}
+
+/** The building blocks every page of the menus shares: headings, cards of glass, rows, buttons, steppers. See docs/DESIGN.md. */
+@SuppressLint("SetTextI18n")
+open class PageKit(open val host: KitHost) {
     val ctx: Activity get() = host.activity
     val prefs: Prefs get() = host.prefs
-    val root: LinearLayout get() = host.root
+    /** Where the builders put what they make: the page, or for a moment a part of it ([into]). */
+    val root: LinearLayout get() = part ?: host.root
+    private var part: LinearLayout? = null
+    protected fun into(v: LinearLayout, build: () -> Unit) { part = v; group = null; build(); group = null; part = null }
 
     fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
 
-    fun title(s: String) = root.addView(LinearLayout(ctx).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(0, 0, 0, dp(6))
-        addView(TextView(ctx).apply { text = s; Ui.title(this, 30f) })
-    })
+    /** Large letters on a narrow screen: what stands at a row's end goes under its words. */
+    private val cramped get() = ctx.resources.configuration.run { fontScale > 1.2f && screenWidthDp < 480 }
 
     /** A section heading; the rows after it go into a new card. */
-    fun header(s: String) {
-        group = null
-        root.addView(TextView(ctx).apply {
-            // Quiet, in sentence case, like a car maker's app (no shouting capitals).
-            text = s.replaceFirstChar { it.uppercase() }; textSize = 15f; typeface = Ui.MEDIUM
-            setTextColor(Style.TEXT2)
-            setPadding(dp(4), dp(22), 0, dp(6))
-        })
-    }
+    fun header(s: String) = add(TextView(ctx).apply {
+        // Quiet, in sentence case, like a car maker's app (no shouting capitals).
+        text = s.replaceFirstChar { it.uppercase() }; textSize = 15f; typeface = Ui.MEDIUM
+        setTextColor(Style.SOFT); isAccessibilityHeading = true
+        setPadding(dp(6), dp(22), 0, dp(8)); Morph.key(this, "heading $s")
+    })
 
     /** The section card rows are going into: a new one starts after a heading or any other view. */
-    var group: LinearLayout?
+    var group: Stack?
         get() = host.group
         set(v) { host.group = v }
 
-    fun openGroup(): LinearLayout? = group?.takeIf { root.childCount > 0 && root.getChildAt(root.childCount - 1) === it }
+    fun openGroup(): Stack? = group?.takeIf { root.childCount > 0 && root.getChildAt(root.childCount - 1) === it }
 
-    /** Adds a row to the current section card (rows inside one card, thin lines between them). */
+    /** The rows a switch folds away under itself, while they are being made ([switch]). */
+    private var folding: MutableList<View>? = null
+
+    /** Adds a row to the current section card. */
     fun addRow(v: View) {
-        val g = openGroup() ?: LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Style.rounded(Style.SURFACE, dp(Style.R_CARD + 2).toFloat()); clipToOutline = true
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(6) }
-            root.addView(this); group = this
-        }
-        if (g.childCount > 0) g.addView(View(ctx).apply { setBackgroundColor(Style.BG) },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply { marginStart = dp(14) })
-        g.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        val g = openGroup() ?: card().also { group = it }
+        folding?.let { it += v; v.setTag(R.id.no_line, true) }
+        g.addView(v, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    /** A new card of glass under what is there already. */
+    private fun card() = Stack(ctx, lines = true).apply {
+        background = Style.glass(dp(Style.R_GLASS).toFloat()); clipToOutline = true; lineFrom = dp(16)
+        Morph.key(this, "card after " + (if (root.childCount > 0) Morph.keyOf(root.getChildAt(root.childCount - 1)) else ""))
+        root.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
     }
 
     /** A view that stands on its own (a warning, a big button): closes the current card. */
-    fun addCard(v: View) { group = null; root.addView(v) }
+    fun addCard(v: View) = add(v)
+    private fun add(v: View) { if (folding != null) addRow(v) else { group = null; root.addView(v) } }
 
     /** A view [h] px high up to the screen's edges, through the page's margins (the first on a page: up behind the clock too). */
     fun addBleed(v: View, h: Int) {
@@ -66,406 +93,304 @@ open class PageKit(val host: PageHost) {
         group = null; root.addView(v, LinearLayout.LayoutParams(-1, h)); fitBleeds(root)
     }
 
+    private fun words(s: CharSequence, sp: Float, color: Int = Style.QUIET) = TextView(ctx).apply {
+        text = s; textSize = sp; setTextColor(color); setLineSpacing(dp(2).toFloat(), 1f)
+    }
+
+    /** A small arrow: this opens something. */
+    fun chevron(): View = Ui.icon(ctx, LineIcon.Kind.CHEVRON, 16).apply { alpha = 0.6f; layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginStart = dp(8) } }
+
     /**
-     * Explanation text. Inside a card it becomes the card's footnote; long ones fold to their first
-     * sentence + "More ›" (tap to read it all, tap again to fold).
+     * One row of a card: its icon, its words, and what is at its end ([under] = below the words, where it needs the room).
+     * [name] is also how the row is known when the page is built again, so what moves in it goes on.
+     */
+    fun line(name: String, sub: CharSequence? = null, icon: LineIcon.Kind? = null, end: View? = null, under: Boolean = false,
+             lead: View? = icon?.let { Ui.icon(ctx, it, 26, Style.TEXT) }, color: Int = Style.TEXT, onClick: (() -> Unit)? = null) = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(if (folding != null) 58 else 16), dp(11), dp(16), dp(11)); minimumHeight = dp(if (folding != null) 56 else 64)
+        Morph.key(this, name)
+        if (lead != null) addView(lead, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(16) })
+        addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(words(name, 16f, color).apply { typeface = Ui.MEDIUM })
+            if (!sub.isNullOrBlank()) addView(words(sub, 14f).apply { setPadding(0, dp(1), 0, 0) })
+            if (under && end != null) addView(end, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        if (!under && end != null) addView(end)
+        if (onClick != null) {
+            background = Style.button(Color.TRANSPARENT, 0f); contentDescription = if (sub.isNullOrBlank()) name else "$name. $sub"
+            setOnClickListener { onClick() }; Feel.press(this, 0.98f)
+        }
+    }
+
+    /** Into the current card; the hairlines start after the icons, if the rows have them. */
+    fun add(row: LinearLayout, icon: Boolean) { addRow(row); if (icon) openGroup()?.lineFrom = dp(58) }
+
+    /**
+     * Explanation text: the small print of a card, or on its own; long ones fold to their first sentence + "More ›" (tap to
+     * read it all, tap again to fold). What explains a switch belongs to that switch ([switch]'s help).
      */
     fun text(s: String) {
         val inCard = openGroup() != null
-        // The Help page is there to be read: nothing folds there.
-        val short = if (host.page == Page.HELP) null else TextFold.short(s)
-        fun shown(folded: Boolean): CharSequence {
+        val short = if (folds) TextFold.short(s) else null
+        val key = "text " + s.take(24)
+        fun shown(all: Boolean): CharSequence {
             if (short == null) return s
-            val tail = if (folded) "  More ›" else "  Less ‹"
-            return android.text.SpannableStringBuilder(if (folded) short else s).append(tail).apply {
+            val tail = if (all) "  Less ‹" else "  More ›"
+            return android.text.SpannableStringBuilder(if (all) s else short).append(tail).apply {
                 setSpan(android.text.style.ForegroundColorSpan(Style.TEXT), length - tail.length, length, 0)
                 setSpan(android.text.style.TypefaceSpan(Ui.MEDIUM), length - tail.length, length, 0)
             }
         }
-        val tv = TextView(ctx).apply {
-            text = shown(true); setTextColor(Style.TEXT2); setLineSpacing(dp(3).toFloat(), 1f)
-            textSize = if (inCard) 13f else 14f
-            if (inCard) setPadding(dp(14), dp(10), dp(14), dp(12)) else setPadding(dp(4), dp(6), dp(4), dp(8))
+        val tv = words(shown(key in host.open), 14f).apply {
+            Morph.key(this, key)
+            if (inCard) setPadding(dp(16), dp(10), dp(16), dp(13)) else setPadding(dp(6), dp(8), dp(6), dp(8))
             if (short != null) {
-                var folded = true
-                minHeight = dp(44)
-                setOnClickListener { folded = !folded; text = shown(folded) }
+                minHeight = dp(48)
+                setOnClickListener {
+                    val all = host.open.add(key); if (!all) host.open.remove(key)
+                    val was = height
+                    text = shown(all)
+                    // The words are there at once; the room for them opens or closes around them.
+                    (parent as? Stack)?.room(this, was)
+                }
             }
         }
-        if (inCard) addRow(tv) else root.addView(tv)
+        if (inCard) addRow(tv) else add(tv)
     }
 
+    /** Long texts fold to their first sentence (not on a page that is there to be read). */
+    protected open val folds get() = true
+
     /**
-     * The page's main action (accent / danger) is a big button of its own; any other button is a
-     * "label ›" row in the current card.
+     * The page's main action ([accent]) is a big button of its own, with an arc going round while it is [busy]; any other
+     * button is a row in the current card, in soft red when it throws something away ([danger]).
      */
-    fun button(label: String, accent: Boolean = false, danger: Boolean = false, enabled: Boolean = true,
-                       onClick: () -> Unit) {
-        if (!accent && !danger) {
-            addRow(LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
-                background = Style.button(Color.TRANSPARENT, 0f)
-                setPadding(dp(16), dp(12), dp(14), dp(12)); minimumHeight = dp(52)
-                isEnabled = enabled; if (!enabled) alpha = 0.55f
-                isClickable = true; contentDescription = label
-                setOnClickListener { if (enabled) onClick() }
-                Feel.press(this, 0.98f)
-                addView(TextView(ctx).apply { text = label; textSize = 15f; setTextColor(Style.TEXT) },
-                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                addView(Ui.icon(ctx, LineIcon.Kind.CHEVRON, 16).apply { alpha = 0.6f }, LinearLayout.LayoutParams(dp(16), dp(16)))
-            })
+    fun button(label: String, accent: Boolean = false, danger: Boolean = false, enabled: Boolean = true, icon: LineIcon.Kind? = null,
+               sub: String? = null, busy: Boolean = false, onClick: () -> Unit) {
+        if (!accent) {
+            val red = if (danger) Ui.DANGER_TEXT else Style.TEXT
+            add(line(label, sub, icon, chevron(), lead = icon?.let { Ui.icon(ctx, it, 26, red) }, color = red) { if (enabled) onClick() }.apply { isEnabled = enabled; if (!enabled) alpha = 0.55f }, icon != null)
             return
         }
-        addCard(Button(ctx).apply {
-            text = label; textSize = 16f
-            isEnabled = enabled; if (!enabled) alpha = 0.55f
-            if (danger) Ui.danger(this) else Ui.main(this)
-            minHeight = dp(52)
-            setPadding(dp(18), dp(14), dp(18), dp(14))
+        val b = Button(ctx).apply {
+            text = label; textSize = 17f
+            isEnabled = enabled; if (!enabled && !busy) alpha = 0.55f
+            Ui.main(this); background = Style.button(Ui.MAIN_BG, dp(Style.R_BIG).toFloat())
+            minHeight = dp(60); setPadding(dp(18), dp(14), dp(18), dp(14))
             setOnClickListener { onClick() }
             Feel.press(this, 0.97f)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(10) }
+        }
+        add(android.widget.FrameLayout(ctx).apply {
+            Morph.key(this, "main button")
+            addView(b, -1, -2)
+            if (busy) addView(Spinner(ctx, Style.ON_BRIGHT), android.widget.FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = dp(20) })
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(8) }
         })
     }
 
-    fun row(vararg views: View) = root.addView(LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = android.view.Gravity.CENTER_VERTICAL
+    fun row(vararg views: View) = add(LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         setPadding(0, dp(4), 0, dp(4))
         views.forEach { addView(it) }
     })
 
-    /** A value you nudge up/down: card with the name on the left and compact round − value + on the right. */
-    fun stepper(label: String, value: String, minus: () -> Unit, plus: () -> Unit) {
+    /** A value you nudge up or down: its name, and at the end − value +. The number rolls. */
+    fun stepper(label: String, value: String, minus: () -> Unit, plus: () -> Unit, icon: LineIcon.Kind? = null) {
         fun round(kind: LineIcon.Kind, desc: String, act: () -> Unit) = Ui.icon(ctx, kind, 18, Style.TEXT).apply {
-            background = Style.button(Style.SURFACE2, dp(22).toFloat())
-            setPadding(dp(13), dp(13), dp(13), dp(13))
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            background = Style.button(0x1CFFFFFF, dp(24).toFloat())
+            setPadding(dp(15), dp(15), dp(15), dp(15)); layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             isClickable = true; contentDescription = "$desc $label"
             setOnClickListener { act(); host.refresh() }
             Feel.press(this, 0.9f)
         }
-        addRow(LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            background = null
-            setPadding(dp(16), dp(8), dp(10), dp(8))
-            minimumHeight = dp(60)
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).also {
-                it.topMargin = dp(8); layoutParams = it
-            }
-            addView(TextView(ctx).apply {
-                text = label; textSize = 15f; setTextColor(Style.TEXT)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
+        val end = LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), 0, 0, 0)
             addView(round(LineIcon.Kind.MINUS, "Less", minus))
-            addView(TextView(ctx).apply {
-                text = value; textSize = 16f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT)
-                gravity = android.view.Gravity.CENTER; maxLines = 1; fontFeatureSettings = Style.TABULAR
-                minWidth = dp(64); setPadding(dp(6), 0, dp(6), 0)
+            addView(Roll(ctx).apply {
+                text = value; textSize = 18f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT); gravity = Gravity.CENTER
+                minWidth = dp(56); setPadding(dp(6), dp(4), dp(6), dp(4))
             })
             addView(round(LineIcon.Kind.PLUS, "More", plus))
-        })
+        }
+        add(line(label, icon = icon, end = end, under = cramped).apply { setPadding(paddingLeft, dp(8), dp(12), dp(8)) }, icon != null)
     }
 
+    /** One step of the setup: a tick once it's done, otherwise what to do about it. */
     fun check(label: String, help: String, ok: Boolean, action: String, onClick: () -> Unit) {
-        addRow(LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.TOP
-            background = null
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            (LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)).also {
-                it.topMargin = dp(8); layoutParams = it
-            }
-            addView(Ui.icon(ctx, if (ok) LineIcon.Kind.CHECK else LineIcon.Kind.WARN, 26, Color.WHITE).apply {
-                setPadding(dp(6), dp(6), dp(6), dp(6))
-                background = Style.rounded(if (ok) Style.GREEN else Style.AMBER, dp(13).toFloat())
-                val sz = dp(26); layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginEnd = dp(12) }
-            })
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                addView(TextView(ctx).apply {
-                    text = label; textSize = 15f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT)
-                })
-                addView(TextView(ctx).apply {
-                    text = help; textSize = 13f; setTextColor(Style.TEXT2); setLineSpacing(dp(2).toFloat(), 1f)
-                    setPadding(0, dp(2), 0, 0)
-                })
-                // The fix button sits under the text, so the title gets the full width.
-                if (!ok) addView(Button(ctx).apply {
-                    text = action; textSize = 14f; Ui.secondary(this)
-                    setPadding(dp(18), dp(10), dp(18), dp(10)); minHeight = dp(44)
-                    Feel.press(this)
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
-                    setOnClickListener { onClick() }
-                })
-            })
-        })
+        val lead = Ui.icon(ctx, if (ok) LineIcon.Kind.CHECK else LineIcon.Kind.WARN, 26, if (ok) 0xFF0D2916.toInt() else Style.ON_BRIGHT).apply {
+            dp(5).let { setPadding(it, it, it, it) }
+            background = Style.rounded(if (ok) Style.GREEN else Style.AMBER, dp(13).toFloat())
+        }
+        // The fix button sits under the text, so the title gets the full width.
+        val fix = if (ok) null else Button(ctx).apply { text = action; textSize = 15f; small(this); setOnClickListener { onClick() } }
+        add(line(label, help, end = fix, under = true, lead = lead).apply { gravity = Gravity.TOP; setPadding(paddingLeft, dp(14), dp(16), dp(14)) }, true)
     }
 
-    fun switch(label: String, value: Boolean, onChange: (Boolean) -> Unit) = addRow(Switch(ctx).apply {
-        text = label; textSize = 15f; isChecked = value; setTextColor(Style.TEXT)
-        background = null
-        setPadding(dp(14), dp(14), dp(14), dp(14))
-        Ui.switch(this)
-        (LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)).also {
-            it.topMargin = dp(8); layoutParams = it
-        }
-        setOnCheckedChangeListener { sw, v ->
-            sw.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
-            onChange(v); DriveLog.log("Setting changed: $label = $v")
-        }
-    })
-
-    /** The page's header: the home icon grown up - back, icon, name and the same state line as on Home. */
-    fun pageHeader(back: Page = Page.HOME, icon: LineIcon.Kind? = null, state: String? = null) {
-        group = null
-        val f = HomeFeatures.forPage(host.page.name) ?: icon?.let { Feature("", FeatureGroup.CAR, host.page.title, it, emptyList()) }
-        root.addView(LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2), 0, dp(12))
-            // Back as a plain chevron, then the title - no icon box (the icon is on the home list already).
-            addView(android.widget.ImageView(ctx).apply {
-                setImageDrawable(LineIcon(LineIcon.Kind.CHEVRON, Style.TEXT)); rotation = 180f
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = Style.button(Color.TRANSPARENT, dp(24).toFloat())
-                contentDescription = "Back"; setOnClickListener { host.go(back, back = true) }
-            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(4) })
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(TextView(ctx).apply { text = host.page.title; Ui.title(this, 28f) })
-                if (f != null) addView(TextView(ctx).apply {
-                    text = state ?: host.featureState(f.id); textSize = 13f; setTextColor(Style.TEXT2)
-                })
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        })
+    /** A button inside a card or a sheet. */
+    fun small(b: Button) {
+        Ui.secondary(b); b.background = Style.button(0x24FFFFFF, dp(16).toFloat())
+        b.minHeight = dp(48); b.minimumHeight = dp(48); b.setPadding(dp(18), dp(10), dp(18), dp(10)); Feel.press(b)
     }
-
-    /** Menu row: title + short subtitle, opens something when tapped. */
-    fun navRow(title: String, subtitle: String, highlight: Boolean = false, warn: Boolean = false, onClick: () -> Unit) =
-        (if (highlight || warn) ::addCard else ::addRow)(LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            background = if (highlight || warn) Style.button(if (highlight) Style.HIGHLIGHT else Style.WARN_BG, dp(Style.R_CARD).toFloat())
-                else Style.button(Color.TRANSPARENT, 0f)
-            setPadding(dp(16), dp(14), dp(14), dp(14))
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).also {
-                it.topMargin = dp(8); layoutParams = it
-            }
-            isClickable = true
-            setOnClickListener { onClick() }
-            Feel.press(this, 0.98f)
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                addView(TextView(ctx).apply {
-                    text = title; textSize = 16f; typeface = Ui.MEDIUM; setTextColor(Style.TEXT)
-                })
-                addView(TextView(ctx).apply {
-                    text = subtitle; textSize = 13f; setTextColor(Style.TEXT2); setPadding(0, dp(2), 0, 0)
-                })
-            })
-            addView(Ui.icon(ctx, LineIcon.Kind.CHEVRON, 16).apply { alpha = 0.6f }, LinearLayout.LayoutParams(dp(16), dp(16)))
-        })
-
-    /** Half-width button for the home screen's quick actions. */
-    fun quickBtn(label: String, onClick: () -> Unit) = Button(ctx).apply {
-        text = label; textSize = 15f; Ui.secondary(this)
-        setPadding(dp(12), dp(14), dp(12), dp(14))
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-            setMargins(0, dp(6), dp(6), 0)
-        }
-        setOnClickListener { onClick() }
-        Feel.press(this)
-    }
-
-    // ---------------------------------------------------------------- greeting settings
 
     /**
-     * A setting as a card: "Name: value" shows the name small on top and the value big underneath,
-     * with the action as an accent word on the right. The whole card is the tap target.
+     * On or off. Its [help] and what [more] adds are folded under it: they open when you switch it on or tap its name. What
+     * depends on it and has to be seen comes after it as rows of its own.
      */
-    fun stepperLike(label: String, action: String, swatch: Style.Theme? = null, inUse: Boolean = false, onClick: () -> Unit) {
-        val cut = label.indexOf(": ")
-        val title = if (cut > 0) label.substring(0, cut) else label
-        val value = if (cut > 0) label.substring(cut + 2) else ""
-        addRow(LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            background = Style.button(Color.TRANSPARENT, 0f)
-            setPadding(dp(16), dp(12), dp(14), dp(12))
-            minimumHeight = dp(56)
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).also {
-                it.topMargin = dp(8); layoutParams = it
-            }
-            isClickable = true
-            contentDescription = "$label. $action"
-            setOnClickListener { onClick() }
-            Feel.press(this, 0.98f)
-            if (swatch != null) addView(themeSwatch(swatch))
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                addView(TextView(ctx).apply {
-                    text = title; textSize = if (value.isEmpty()) 15f else 13f
-                    setTextColor(if (value.isEmpty()) Style.TEXT else Style.TEXT2)
-                })
-                if (value.isNotEmpty()) addView(TextView(ctx).apply {
-                    text = value; textSize = 16f; setTextColor(Style.TEXT); typeface = Ui.MEDIUM
-                    setPadding(0, dp(2), 0, 0)
-                })
-            })
-            // "In use" is a state, not an action: a grey word with a check in the theme colour.
-            val actionView: View = if (inUse) LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(8), dp(4), dp(8))
-                addView(Ui.icon(ctx, LineIcon.Kind.CHECK, 16, Style.PRIMARY),
-                    LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(6) })
-                addView(TextView(ctx).apply { text = action; textSize = 14f; setTextColor(Style.TEXT2); typeface = Ui.MEDIUM })
-            } else TextView(ctx).apply {
-                text = action; textSize = 14f; Ui.link(this); setPadding(dp(12), dp(8), dp(4), dp(8))
-            }
-            addView(actionView)
-        })
+    fun switch(label: String, value: Boolean, icon: LineIcon.Kind? = null, help: String? = null, more: (() -> Unit)? = null, onChange: (Boolean) -> Unit) {
+        val sw = OnOff(ctx, value).apply { contentDescription = label; isClickable = true }
+        val row = line(label, icon = icon, end = sw).apply { setPadding(paddingLeft, dp(4), dp(12), dp(4)); isClickable = true; background = Style.button(Color.TRANSPARENT, 0f) }
+        val pic = row.getChildAt(0) as? ImageView
+        pic?.alpha = if (value) 1f else DIM
+        add(row, icon != null)
+        val card = openGroup()!!
+        val under = mutableListOf<View>()
+        folding = under
+        if (help != null) addRow(words(help, 14f).apply { setPadding(dp(if (icon != null) 58 else 16), 0, dp(20), dp(14)); Morph.key(this, "help $label") })
+        more?.invoke()
+        folding = null
+        val opened = label in host.open
+        under.forEach { card.part(it, if (opened) 1f else 0f) }
+        val arrow = chevron().apply { rotation = if (opened) 270f else 90f }   // there is more under this row
+        if (under.isNotEmpty()) row.addView(arrow, row.childCount - 1)
+        fun show(open: Boolean) {
+            if (open) host.open += label else host.open -= label
+            under.forEach { card.fold(it, open) }
+            Motion.turn(arrow, if (open) 270f else 90f)
+        }
+        fun flip() {
+            val v = !sw.on
+            sw.set(v); Feel.tick(sw)
+            pic?.let { Motion.fadeTo(it, if (v) 1f else DIM); if (v) Motion.drawIn(it, durationMs = 520) }
+            if (under.isNotEmpty()) show(v)
+            onChange(v); DriveLog.log("Setting changed: $label = $v")
+        }
+        sw.setOnClickListener { flip() }
+        row.setOnClickListener { if (under.isEmpty()) flip() else show(label !in host.open) }
+        if (under.isNotEmpty()) row.contentDescription = "$label, explanation"
+        else row.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO   // the switch itself says it all
     }
 
-    /** A small preview of a theme: its background with a button colour and the accent on it. */
-    fun themeSwatch(t: Style.Theme) = LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER
-        background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(t.bg); cornerRadius = dp(10).toFloat(); setStroke(dp(1), t.surface2)
+    /** Opens another page or question. */
+    fun navRow(title: String, subtitle: String, icon: LineIcon.Kind, key: String = title, color: Int = Style.TEXT, dot: Boolean = false, onClick: () -> Unit) {
+        val end = if (!dot) chevron() else LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(View(ctx).apply { background = Style.rounded(Style.AMBER, dp(4).toFloat()) }, LinearLayout.LayoutParams(dp(8), dp(8)))
+            addView(chevron())
         }
-        setPadding(dp(6), dp(6), dp(6), dp(6))
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        addView(View(ctx).apply { background = Style.rounded(t.surface2, dp(5).toFloat()) },
-            LinearLayout.LayoutParams(dp(18), dp(28)).apply { marginEnd = dp(4) })
-        addView(View(ctx).apply { background = Style.rounded(t.primary, dp(5).toFloat()) },
-            LinearLayout.LayoutParams(dp(18), dp(28)))
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            .apply { marginEnd = dp(14) }
+        val r = line(title, subtitle, icon, end, lead = Ui.icon(ctx, icon, 26, color), onClick = {})
+        // Its icon and its name fly to the head of the page it opens, and back into it.
+        val row = PageStage.Row(r, r.getChildAt(0), (r.getChildAt(1) as LinearLayout).getChildAt(0) as TextView, key)
+        host.rows[key] = row
+        r.setOnClickListener { host.tapped = row; onClick(); host.tapped = null }
+        add(r, true)
+    }
+
+    /** Half-width button. */
+    fun quickBtn(label: String, onClick: () -> Unit) = Button(ctx).apply {
+        text = label; textSize = 15f; small(this)
+        layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, dp(6), dp(6), 0) }
+        setOnClickListener { onClick() }
+    }
+
+    /** What something is set to: its name, the value at the end (or under it, when that is long), and what a tap does. */
+    fun setting(name: String, value: String, action: String = "Change", icon: LineIcon.Kind? = null, onClick: () -> Unit) {
+        val word = action.takeIf { it !in CHANGES }?.let { words(it, 14f, Style.TEXT).apply { typeface = Ui.MEDIUM; setPadding(dp(12), dp(8), 0, dp(8)) } }
+        add(valued(name, value, icon, word ?: chevron(), onClick).apply { contentDescription = (if (value.isEmpty()) name else "$name: $value") + ". $action" }, icon != null)
+    }
+
+    /** A name and what it is now. */
+    fun statRow(label: String, value: String, icon: LineIcon.Kind? = null) = add(valued(label, value, icon, null, null), icon != null)
+
+    private fun valued(name: String, value: String, icon: LineIcon.Kind?, end: View?, onClick: (() -> Unit)?): LinearLayout {
+        val long = value.length > 20 || name.length + value.length > 30 || '\n' in value || cramped
+        if (long || value.isEmpty()) return line(name, value, icon, end, onClick = onClick)
+        return line(name, null, icon, LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(Roll(ctx).apply { text = value; textSize = 16f; typeface = Ui.MEDIUM; setTextColor(Style.SOFT); setPadding(dp(12), dp(4), 0, dp(4)) })
+            end?.let { addView(it) }
+        }, onClick = onClick)
+    }
+
+    /** A choice between [tiles], [columns] next to each other, with the frame round the one that's [chosen]. */
+    fun choices(name: String, columns: Int, chosen: Int, tiles: List<View>) = add(Choices(ctx, if (cramped) 1 else columns, chosen).apply {
+        Morph.key(this, name); tiles.forEach { addView(it) }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
+    })
+
+    /** One of [choices]: glass, with its name and what it is like. */
+    fun tile(name: String, sub: String?, chosen: Boolean, icon: LineIcon.Kind? = null, onClick: () -> Unit) = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
+        background = Style.glass(dp(Style.R_GLASS).toFloat(), press = true); clipToOutline = true
+        setPadding(dp(14), dp(14), dp(12), dp(14)); minimumHeight = dp(92)
+        if (icon != null) addView(Ui.icon(ctx, icon, 26, Style.TEXT), LinearLayout.LayoutParams(dp(26), dp(26)).apply { bottomMargin = dp(8) })
+        addView(words(name, 16f, Style.TEXT).apply { typeface = Ui.MEDIUM })
+        if (sub != null) addView(words(sub, 14f).apply { setPadding(0, dp(2), 0, 0) })
+        contentDescription = name + (if (sub != null) ". $sub" else "") + if (chosen) ". In use" else ""
+        isSelected = chosen; setOnClickListener { onClick() }; Feel.press(this, 0.97f)
     }
 
     /**
      * An amber card for something that needs attention. With an [action] it carries the fix itself, so a
      * warning never sits there without a way out of it.
      */
-    fun warnCard(msg: String, action: String? = null, onClick: (() -> Unit)? = null) =
-        root.addView(LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Style.rounded(Style.WARN_BG, dp(Style.R_CARD).toFloat())
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).also {
-                it.topMargin = dp(8); layoutParams = it
-            }
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.TOP
-                addView(Ui.icon(ctx, LineIcon.Kind.WARN, 20, Style.AMBER),
-                    LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(10) })
-                addView(TextView(ctx).apply {
-                    text = msg; textSize = 14f; setTextColor(Style.TEXT); setLineSpacing(dp(2).toFloat(), 1f)
-                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            })
-            if (action != null && onClick != null) addView(Button(ctx).apply {
-                text = action; isAllCaps = false; textSize = 14f; setTextColor(Style.ON_BRIGHT)
-                background = Style.button(Style.AMBER, dp(12).toFloat()); stateListAnimator = null
-                setPadding(dp(18), dp(10), dp(18), dp(10)); minHeight = dp(44)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = dp(10) }
-                Feel.press(this); setOnClickListener { onClick() }
-            })
+    fun warnCard(msg: String, action: String? = null, onClick: (() -> Unit)? = null) = add(LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        background = Style.glass(dp(Style.R_GLASS).toFloat(), Style.WARN_BG)
+        setPadding(dp(16), dp(14), dp(16), dp(14)); Morph.key(this, "warning " + msg.take(24))
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+        addView(LinearLayout(ctx).apply {
+            addView(Ui.icon(ctx, LineIcon.Kind.WARN, 26, Style.AMBER), LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(16) })
+            addView(words(msg, 15f, Style.TEXT), LinearLayout.LayoutParams(0, -2, 1f))
         })
+        if (action != null && onClick != null) addView(Button(ctx).apply {
+            text = action; textSize = 15f; small(this); setTextColor(Style.ON_BRIGHT); background = Style.button(Style.AMBER, dp(16).toFloat())
+            setOnClickListener { onClick() }
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12); marginStart = dp(42) })
+    })
 
     /** A numbered instruction: the step number in a bubble, the instruction beside it. */
-    fun stepRow(n: Int, instruction: String) = addRow(LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = android.view.Gravity.TOP
-        background = null
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).also {
-            it.topMargin = dp(8); layoutParams = it
-        }
+    fun stepRow(n: Int, instruction: String) = add(LinearLayout(ctx).apply {
+        setPadding(dp(16), dp(14), dp(16), dp(14)); Morph.key(this, "step $n")
         addView(TextView(ctx).apply {
-            text = "$n"; textSize = 14f; typeface = Ui.MEDIUM; gravity = android.view.Gravity.CENTER
-            setTextColor(Style.TEXT); background = Style.rounded(Style.SURFACE2, dp(13).toFloat())
-            val sz = dp(26); layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginEnd = dp(12) }
-        })
-        addView(TextView(ctx).apply {
-            text = instruction; textSize = 14f; setTextColor(Style.TEXT); setLineSpacing(dp(2).toFloat(), 1f)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-    })
-
-    /** A label over a value, in a card. */
-    fun statRow(label: String, value: String) = addRow(LinearLayout(ctx).apply {
-        orientation = LinearLayout.VERTICAL
-        background = null
-        setPadding(dp(16), dp(12), dp(16), dp(12))
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
-        addView(TextView(ctx).apply { text = label; textSize = 13f; setTextColor(Style.TEXT2) })
-        addView(TextView(ctx).apply { text = value; textSize = 16f; setTextColor(Style.TEXT); setPadding(0, dp(2), 0, 0) })
-    })
+            text = "$n"; textSize = 14f; typeface = Ui.MEDIUM; gravity = Gravity.CENTER; includeFontPadding = false
+            setTextColor(Style.TEXT); background = Style.rounded(0x24FFFFFF, dp(13).toFloat())
+        }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(16) })
+        addView(words(instruction, 15f, Style.TEXT), LinearLayout.LayoutParams(0, -2, 1f))
+    }, true)
 
     /**
      * The live report as cards - one per group (Engine, Air & fuel, ...) with the label left and the value
      * right-aligned, instead of a wall of "Label: value" text. Lines that aren't "Label: value" stay text.
      */
     fun liveReport(report: String) {
-        var card: LinearLayout? = null
         for (raw in report.lines()) {
             val line = raw.trimEnd()
-            if (line.isBlank()) { card = null; continue }
-            val indented = line.startsWith(" ")
+            if (line.isBlank()) continue
             val colon = line.indexOf(": ")
-            if (!indented) {
-                card = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = Style.rounded(Style.SURFACE, dp(Style.R_CARD).toFloat())
-                    setPadding(dp(16), dp(10), dp(16), dp(10))
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
-                    addView(TextView(ctx).apply {
-                        text = line.trim(); textSize = 13f; setTextColor(Style.TEXT2); typeface = Ui.MEDIUM
-                        setPadding(0, 0, 0, dp(4))
-                    })
-                }
-                root.addView(card)
-                continue
+            when {
+                !line.startsWith(" ") -> header(line.trim())
+                colon < 0 -> addRow(words(line.trim(), 15f, Style.TEXT).apply { setPadding(dp(16), dp(12), dp(16), dp(12)) })
+                else -> statRow(line.substring(0, colon).trim(), line.substring(colon + 2).trim())
             }
-            val c = card ?: run { text(line.trim()); null } ?: continue
-            if (colon < 0) { c.addView(TextView(ctx).apply { text = line.trim(); textSize = 14f; setTextColor(Style.TEXT) }); continue }
-            val label = line.substring(0, colon).trim(); val value = line.substring(colon + 2).trim()
-            if (value.length > 22) {
-                // A long value (a fault code's meaning): label on top, value under it, not squeezed right.
-                c.addView(TextView(ctx).apply { text = label; textSize = 15f; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; setPadding(0, dp(6), 0, 0) })
-                c.addView(TextView(ctx).apply { text = value; textSize = 14f; setTextColor(Style.TEXT2); setPadding(0, dp(2), 0, dp(4)) })
-                continue
-            }
-            c.addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(5), 0, dp(5))
-                addView(TextView(ctx).apply {
-                    text = label; textSize = 15f; setTextColor(Style.TEXT2)
-                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                addView(TextView(ctx).apply {
-                    text = value; textSize = 15f; setTextColor(Style.TEXT)
-                    typeface = Ui.MEDIUM; gravity = android.view.Gravity.END
-                    fontFeatureSettings = "tnum"
-                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            })
         }
     }
 
-
     companion object {
         private const val BLEED = "bleed"
+        /** Words in the first [addBleed] view that have to stay clear of the clock. */
+        const val UNDER_CLOCK = "under the clock"
+        /** The icon of something that's off. */
+        private const val DIM = 0.45f
+        /** Actions an arrow says as well. */
+        private val CHANGES = setOf("Change", "Choose", "Set", "Wissel", "Paste", "")
 
         /** The page's margins changed (clock, camera hole, turned): the [addBleed] views reach through the new ones. */
         fun fitBleeds(root: LinearLayout) {
             for (i in 0 until root.childCount) root.getChildAt(i).takeIf { it.tag == BLEED }?.let { v ->
                 v.layoutParams = (v.layoutParams as LinearLayout.LayoutParams).apply { setMargins(-root.paddingLeft, if (i == 0) -root.paddingTop else topMargin, -root.paddingRight, bottomMargin) }
+                if (i == 0) v.findViewWithTag<View>(UNDER_CLOCK)?.let { it.setPadding(it.paddingLeft, root.paddingTop + (12 * v.resources.displayMetrics.density).toInt(), it.paddingRight, it.paddingBottom) }
             }
         }
     }

@@ -1,14 +1,14 @@
 package com.daand.drivemusic.ui.pages
 
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import com.daand.drivemusic.*
+import com.daand.drivemusic.ui.Sheet
 
 /** Android Auto set-up, FM to the car, Home / Work, call favourites; also the car photo and contact pickers' results. */
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
+@SuppressLint("SetTextI18n")
 class CarPage(host: PageHost) : SettingsPage(host) {
 
     override fun render() {
@@ -32,28 +32,28 @@ class CarPage(host: PageHost) : SettingsPage(host) {
             "on (or next to) that frequency means crackle. This finds a frequency nobody uses where you drive " +
             "(here, Home and Work) - set it on the screen and on the car radio.")
         val fm = prefs.fmFrequency
-        stepperLike("Your FM frequency: " + (if (fm > 0) "%.1f MHz".format(java.util.Locale.ROOT, fm) else "not set"), if (fm > 0) "Change" else "Set") {
+        setting("Your FM frequency", if (fm > 0) "%.1f MHz".format(java.util.Locale.ROOT, fm) else "not set", if (fm > 0) "Change" else "Set", LineIcon.Kind.RADIO) {
             host.askText("FM frequency", "87.5 - 108.0, e.g. 107.9", if (fm > 0) "%.1f".format(java.util.Locale.ROOT, fm) else "", numeric = true) { v ->
                 val f = FmTip.parseMhz(v)
                 if (f == null) host.toast("FM runs from 87.5 to 108.0 MHz - check the number on the screen") else { prefs.fmFrequency = f; host.refresh() }
             }
         }
-        button("Find the best FM frequency here", accent = true) { findFmFrequency() }
+        button("Find the best FM frequency here", icon = LineIcon.Kind.SEARCH) { findFmFrequency() }
 
         header("Navigate (Home / Work)")
         for ((label, enc) in listOf("Home" to prefs.placeHome, "Work" to prefs.placeWork)) {
             val place = Shortcuts.decodePlace(enc)
-            stepperLike("$label: ${place?.name ?: "not set"}", if (place == null) "Set" else "Change") { askPlace(label) }
+            setting(label, place?.name ?: "not set", if (place == null) "Set" else "Change", if (label == "Home") LineIcon.Kind.HOME else LineIcon.Kind.WORK) { askPlace(label) }
         }
 
         header("Call (up to ${Shortcuts.MAX_FAVOURITES} favourites)")
         val favs = Shortcuts.decodeFavourites(prefs.favourites)
         favs.forEachIndexed { i, f ->
-            stepperLike(f.name, "Remove") {
+            setting(f.name, "", "Remove", LineIcon.Kind.PHONE) {
                 prefs.favourites = Shortcuts.encodeFavourites(favs.filterIndexed { j, _ -> j != i }); host.refresh()
             }
         }
-        if (favs.size < Shortcuts.MAX_FAVOURITES) button("Pick a contact") {
+        if (favs.size < Shortcuts.MAX_FAVOURITES) button("Pick a contact", icon = LineIcon.Kind.PLUS) {
             try {
                 @Suppress("DEPRECATION")
                 ctx.startActivityForResult(Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI), MainActivity.REQ_CONTACT)
@@ -87,14 +87,12 @@ class CarPage(host: PageHost) : SettingsPage(host) {
                     prefs.fmFrequency = v.mhz
                     host.toast("Saved - now set %.1f on the screen and the car radio".format(java.util.Locale.ROOT, v.mhz)); host.refresh()
                 }
-                AlertDialog.Builder(ctx).setTitle("Best FM frequency").setMessage(msg)
-                    .setPositiveButton("Use %.1f".format(java.util.Locale.ROOT, picks.first().mhz)) { _, _ -> use(picks.first()) }
-                    .setNeutralButton("Pick another") { _, _ ->
-                        AlertDialog.Builder(ctx).setTitle("Use which?")
-                            .setItems(picks.map { "%.1f MHz  (%s)".format(java.util.Locale.ROOT, it.mhz, FmTip.word(it.score, prefs.greetingDutch)) }.toTypedArray()) { _, i -> use(picks[i]) }
-                            .show()
+                Sheet(ctx, "Best FM frequency").text(msg)
+                    .button("Use %.1f".format(java.util.Locale.ROOT, picks.first().mhz)) { use(picks.first()) }
+                    .button("Pick another") {
+                        Sheet(ctx, "Use which?").apply { picks.forEach { p -> item("%.1f MHz".format(java.util.Locale.ROOT, p.mhz), FmTip.word(p.score, prefs.greetingDutch), LineIcon.Kind.RADIO) { use(p) } } }.show()
                     }
-                    .setNegativeButton("Close", null).show()
+                    .button("Close").show()
             }
         }.start()
     }
@@ -119,26 +117,26 @@ class CarPage(host: PageHost) : SettingsPage(host) {
             DriveLog.log("Setting changed: $label set for the car screen")   // never where it is
             host.toast("$label saved"); host.refresh()
         }
-        AlertDialog.Builder(ctx).setTitle(label)
-            .setItems(arrayOf("Where I am now", "Type an address", "Clear")) { _, i ->
-                when (i) {
-                    0 -> { host.toast("Finding your location..."); Thread {
-                        val here = Here.position(ctx)
-                        ctx.runOnUiThread { if (here == null) host.toast("Couldn't get your location (allowed?)") else save(label, here.first, here.second) }
-                    }.start() }
-                    1 -> host.askText("$label address", "e.g. Kerkstraat 1, Noordwijk", "") { q ->
-                        if (q.isBlank()) return@askText
-                        Thread {
-                            val a = try {
-                                @Suppress("DEPRECATION")
-                                android.location.Geocoder(ctx).getFromLocationName(q, 1)?.firstOrNull()
-                            } catch (e: Exception) { null }
-                            ctx.runOnUiThread { if (a == null) host.toast("Address not found") else save(q, a.latitude, a.longitude) }
-                        }.start()
-                    }
-                    else -> { if (label == "Home") prefs.placeHome = "" else prefs.placeWork = ""; host.refresh() }
+        Sheet(ctx, label)
+            .item("Where I am now", icon = LineIcon.Kind.PIN) {
+                host.toast("Finding your location..."); Thread {
+                    val here = Here.position(ctx)
+                    ctx.runOnUiThread { if (here == null) host.toast("Couldn't get your location (allowed?)") else save(label, here.first, here.second) }
+                }.start()
+            }
+            .item("Type an address", icon = LineIcon.Kind.SEARCH) {
+                host.askText("$label address", "e.g. Kerkstraat 1, Noordwijk", "") { q ->
+                    if (q.isBlank()) return@askText
+                    Thread {
+                        val a = try {
+                            @Suppress("DEPRECATION")
+                            android.location.Geocoder(ctx).getFromLocationName(q, 1)?.firstOrNull()
+                        } catch (e: Exception) { null }
+                        ctx.runOnUiThread { if (a == null) host.toast("Address not found") else save(q, a.latitude, a.longitude) }
+                    }.start()
                 }
-            }.show()
+            }
+            .item("Clear", icon = LineIcon.Kind.TRASH) { if (label == "Home") prefs.placeHome = "" else prefs.placeWork = ""; host.refresh() }.show()
     }
 
     private fun openAndroidAutoSettings() {

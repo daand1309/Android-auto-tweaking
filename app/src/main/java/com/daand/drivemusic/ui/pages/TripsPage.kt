@@ -1,11 +1,11 @@
 package com.daand.drivemusic.ui.pages
 
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import com.daand.drivemusic.*
+import com.daand.drivemusic.ui.Sheet
 
 /** Trips: the history, costs, and the fuel price they use (looked up here, also when the app opens). */
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
+@SuppressLint("SetTextI18n")
 class TripsPage(host: PageHost) : SettingsPage(host) {
 
     override fun render() {
@@ -47,7 +47,7 @@ class TripsPage(host: PageHost) : SettingsPage(host) {
                 if (price > 0 && cost > 0) "€%.2f".format(java.util.Locale.ROOT, cost) else null,
                 if (t.trips == 1) "1 trip" else "${t.trips} trips",
             ).joinToString(" · ")
-            statRow(label, if (fuel.isEmpty()) distance else "$distance\n$fuel")
+            statRow(label, if (fuel.isEmpty()) distance else "$distance\n$fuel", LineIcon.Kind.CALENDAR)
         }
         // Last month in a sentence (also said once in the first greeting of the month).
         run {
@@ -56,7 +56,7 @@ class TripsPage(host: PageHost) : SettingsPage(host) {
                 ?.let { header("Last month"); text(it) }
         }
         header("Totals")
-        com.daand.drivemusic.obd.TripStats.recentScore(trips, now)?.let { statRow("Driving score, 30 days", "$it / 100") }
+        com.daand.drivemusic.obd.TripStats.recentScore(trips, now)?.let { statRow("Driving score, 30 days", "$it / 100", LineIcon.Kind.GAUGE) }
         line("This week", weekStart)
         line("This month", monthStart)
         line("All time", 0)
@@ -87,10 +87,10 @@ class TripsPage(host: PageHost) : SettingsPage(host) {
             statRow(fmt.format(java.util.Date(t.at)), com.daand.drivemusic.obd.TripNotice.text(t, price, prefs.greetingDutch, multiline = true) +
                 if (t.codes.isNotEmpty()) "\n${t.codes.joinToString()}" else "")
         }
-        button("Clear trip history", danger = true) {
-            AlertDialog.Builder(ctx).setTitle("Clear all trips?").setMessage("Distance, fuel and costs for every drive - this can't be undone.")
-                .setPositiveButton("Clear") { _, _ -> com.daand.drivemusic.obd.TripHistory.clear(ctx); host.refresh() }
-                .setNegativeButton("Cancel", null).show()
+        header("History")
+        button("Clear trip history", danger = true, icon = LineIcon.Kind.TRASH) {
+            Sheet(ctx, "Clear all trips?").text("Distance, fuel and costs for every drive - this can't be undone.")
+                .button("Clear", danger = true) { com.daand.drivemusic.obd.TripHistory.clear(ctx); host.refresh() }.button("Cancel").show()
         }
     }
 
@@ -100,7 +100,8 @@ class TripsPage(host: PageHost) : SettingsPage(host) {
      */
     fun fuelPriceSection() {
         val fuel = FuelPrices.Fuel.of(prefs.fuelType)
-        switch("Look up the fuel price for my area", prefs.fuelPriceAuto) { on ->
+        switch("Look up the fuel price for my area", prefs.fuelPriceAuto, LineIcon.Kind.SEARCH,
+            help = "Needs your location (approximate is enough) and internet. The position is rounded to about a kilometre before it is sent.") { on ->
             prefs.fuelPriceAuto = on
             DriveLog.log("Setting changed: automatic fuel price = $on")
             if (on) refreshFuelPrice("you turned automatic lookup on")
@@ -111,37 +112,34 @@ class TripsPage(host: PageHost) : SettingsPage(host) {
             val at = prefs.fuelPriceQuoteAt
             when {
                 quoted > 0 && System.currentTimeMillis() - at <= FuelPrices.USABLE_MS -> {
-                    stepperLike("${fuel.en}: €%.3f per litre".format(java.util.Locale.ROOT, quoted), "Refresh") {
+                    setting(fuel.en, "€%.3f per litre".format(java.util.Locale.ROOT, quoted), "Refresh", LineIcon.Kind.FUEL) {
                         refreshFuelPrice("you tapped refresh")
                     }
                     if (prefs.fuelPriceQuoteSource.isNotEmpty()) text(prefs.fuelPriceQuoteSource + " · " + ageText(at))
                 }
-                fuelPriceFetching -> button("Looking up the price around you...", enabled = false) { }
+                fuelPriceFetching -> button("Looking up the price around you...", enabled = false, icon = LineIcon.Kind.FUEL) { }
                 quoted > 0 -> {
-                    stepperLike("${fuel.en}: €%.3f (out of date)".format(java.util.Locale.ROOT, quoted), "Refresh") {
+                    setting(fuel.en, "€%.3f (out of date)".format(java.util.Locale.ROOT, quoted), "Refresh", LineIcon.Kind.FUEL) {
                         refreshFuelPrice("you tapped refresh")
                     }
                     text("Older than a week: costs use the price you typed in until this is refreshed.")
                 }
-                else -> {
-                    stepperLike("${fuel.en}: not looked up yet", "Look up") { refreshFuelPrice("you tapped look up") }
-                    text("Needs your location (approximate is enough) and internet. The position is rounded to about a kilometre before it is sent.")
-                }
+                else -> setting(fuel.en, "not looked up yet", "Look up", LineIcon.Kind.FUEL) { refreshFuelPrice("you tapped look up") }
             }
-            stepperLike("Fuel: ${fuel.en}", "Change") {
-                android.app.AlertDialog.Builder(ctx).setTitle("Which fuel does the car take?")
-                    .setItems(FuelPrices.Fuel.values().map { it.en }.toTypedArray()) { _, i ->
-                        prefs.fuelType = FuelPrices.Fuel.values()[i].code
-                        prefs.fuelTypeSetByUser = true
-                        refreshFuelPrice("you changed the fuel type"); host.refresh()
-                    }.show()
+            setting("Fuel", fuel.en, icon = LineIcon.Kind.FUEL) {
+                Sheet(ctx, "Which fuel does the car take?").apply {
+                    FuelPrices.Fuel.values().forEach { f ->
+                        item(f.en, chosen = f == fuel) {
+                            prefs.fuelType = f.code
+                            prefs.fuelTypeSetByUser = true
+                            refreshFuelPrice("you changed the fuel type"); host.refresh()
+                        }
+                    }
+                }.show()
             }
         }
-        stepperLike(
-            (if (prefs.fuelPriceAuto) "Price if the lookup fails: " else "Fuel price: ") +
-                (if (prefs.fuelPrice > 0) "€%.2f per litre".format(java.util.Locale.ROOT, prefs.fuelPrice) else "not set"),
-            "Change",
-        ) {
+        setting(if (prefs.fuelPriceAuto) "Price if the lookup fails" else "Fuel price",
+            if (prefs.fuelPrice > 0) "€%.2f per litre".format(java.util.Locale.ROOT, prefs.fuelPrice) else "not set", icon = LineIcon.Kind.FUEL) {
             host.askNumber("Fuel price per litre (€)", "e.g. 2.05 - leave empty to hide costs", prefs.fuelPrice) {
                 // Say so when the number is out of range instead of quietly storing something else (tank
                 // size already works that way) - a typo like "20" used to become €10 without a word.

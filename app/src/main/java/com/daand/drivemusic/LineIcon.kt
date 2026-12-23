@@ -12,13 +12,14 @@ import android.graphics.drawable.Drawable
  * Thin line icons, one stroke weight and one colour, in place of emoji (which come in every colour and
  * style the phone likes): the calm look of a car's own screen. Drawn on a 24 x 24 grid, scaled to the bounds.
  */
-class LineIcon(private val kind: Kind, color: Int, private val strokeDp: Float = 1.7f) : Drawable() {
+class LineIcon(val kind: Kind, color: Int, private val strokeDp: Float = 1.7f) : Drawable() {
     enum class Kind {
         PLAY, STOP, MIC, PIN, CHART, CLOCK, WARN, WRENCH, CAR,
         PAUSE, PREV, NEXT, MUSIC, RADIO, SPEAKER, NAV, FUEL, HOME, WORK, PHONE, GAUGE, BATTERY, THERMO,
         PALETTE, CHECK, CLOSE, DOWNLOAD, SAVE, LIST, HELP, SCREEN, PULSE, BOLT, CAP, COMPASS, GEAR,
         SHIELD, REFRESH, SHARE, TRASH, CALENDAR, PERSON, CLOUD, BELL, PLUS, MINUS, CHEVRON, INFO, LOCK, KEY,
         SEARCH, STAR, THUMB_UP, THUMB_DOWN, REPEAT, HAT, SPARK,
+        TREE, BUILDING, WATER, BIKE, ROAD, SIGN, LIGHTS, PARKING,
     }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -26,6 +27,9 @@ class LineIcon(private val kind: Kind, color: Int, private val strokeDp: Float =
     }
     private val path = Path()
     private val oval = RectF()
+    /** How much of it has been drawn, 0..1 ([Motion.drawIn]). */
+    var drawn = 1f
+        set(v) { if (field != v) { field = v; invalidateSelf() } }
 
     override fun draw(canvas: Canvas) {
         val b = bounds
@@ -106,6 +110,31 @@ class LineIcon(private val kind: Kind, color: Int, private val strokeDp: Float =
                 path.moveTo(6.8f, 9f); path.lineTo(11.2f, 9f)
                 path.moveTo(13.5f, 11f); path.lineTo(15.5f, 11f); path.lineTo(15.5f, 17f); path.cubicTo(15.5f, 18.6f, 18.5f, 18.6f, 18.5f, 17f)
                 path.lineTo(18.5f, 8.5f); path.lineTo(16f, 6f)
+            }
+            Kind.TREE -> { path.addCircle(12f, 9.5f, 6f, Path.Direction.CW); path.moveTo(12f, 21f); path.lineTo(12f, 9.5f); path.moveTo(12f, 13.5f); path.lineTo(14.8f, 11f) }
+            Kind.BUILDING -> {
+                path.moveTo(4f, 20.5f); path.lineTo(20f, 20.5f); path.moveTo(6f, 20.5f); path.lineTo(6f, 4f); path.lineTo(14f, 4f); path.lineTo(14f, 20.5f)
+                path.moveTo(14f, 10f); path.lineTo(18.5f, 10f); path.lineTo(18.5f, 20.5f)
+                for (y in 0..2) { path.moveTo(9f, 8f + y * 3.8f); path.lineTo(11f, 8f + y * 3.8f) }
+            }
+            Kind.WATER -> for (i in 0..2) { val y = 7f + i * 5f; path.moveTo(3.5f, y); path.quadTo(6.3f, y - 3f, 9.2f, y); path.quadTo(12f, y + 3f, 14.8f, y); path.quadTo(17.7f, y - 3f, 20.5f, y) }
+            Kind.BIKE -> {
+                path.addCircle(6f, 15.5f, 3.6f, Path.Direction.CW); path.addCircle(18f, 15.5f, 3.6f, Path.Direction.CW)
+                path.moveTo(6f, 15.5f); path.lineTo(9f, 9f); path.lineTo(15.5f, 9f); path.lineTo(11.5f, 15.5f); path.lineTo(6f, 15.5f)
+                path.moveTo(9f, 9f); path.lineTo(11.5f, 15.5f); path.moveTo(18f, 15.5f); path.lineTo(14.8f, 6f); path.lineTo(17.3f, 6f); path.moveTo(7.6f, 6.6f); path.lineTo(10.2f, 6.6f)
+            }
+            Kind.ROAD -> {
+                path.moveTo(9f, 4f); path.lineTo(4f, 20.5f); path.moveTo(15f, 4f); path.lineTo(20f, 20.5f)
+                path.moveTo(12f, 4.5f); path.lineTo(12f, 7f); path.moveTo(12f, 10.5f); path.lineTo(12f, 13.5f); path.moveTo(12f, 17f); path.lineTo(12f, 20.5f)
+            }
+            Kind.SIGN -> { path.addCircle(12f, 8.5f, 5.2f, Path.Direction.CW); path.moveTo(12f, 13.7f); path.lineTo(12f, 21f); path.moveTo(9.3f, 8.5f); path.lineTo(14.7f, 8.5f) }
+            Kind.LIGHTS -> {
+                oval.set(7.5f, 3f, 16.5f, 21f); path.addRoundRect(oval, 3f, 3f, Path.Direction.CW)
+                for (y in 0..2) path.addCircle(12f, 7.2f + y * 4.8f, 1.5f, Path.Direction.CW)
+            }
+            Kind.PARKING -> {
+                oval.set(4f, 4f, 20f, 20f); path.addRoundRect(oval, 3.5f, 3.5f, Path.Direction.CW)
+                path.moveTo(9.8f, 16.5f); path.lineTo(9.8f, 7.5f); path.lineTo(12.4f, 7.5f); path.cubicTo(16.2f, 7.5f, 16.2f, 13f, 12.4f, 13f); path.lineTo(9.8f, 13f)
             }
             Kind.HOME -> {
                 path.moveTo(3.5f, 11f); path.lineTo(12f, 4f); path.lineTo(20.5f, 11f)
@@ -268,7 +297,12 @@ class LineIcon(private val kind: Kind, color: Int, private val strokeDp: Float =
                 path.cubicTo(11.4f, 15.5f, 8.5f, 12.6f, 3f, 12f); path.cubicTo(8.5f, 11.4f, 11.4f, 8.5f, 12f, 3f); path.close()
             }
         }
-        canvas.drawPath(path, paint)
+        if (drawn >= 1f) canvas.drawPath(path, paint) else if (drawn > 0f) {
+            // Every line of it grows at the same time.
+            val pen = android.graphics.PathMeasure(path, false); val some = Path()
+            do { pen.getSegment(0f, pen.length * drawn, some, true) } while (pen.nextContour())
+            canvas.drawPath(some, paint)
+        }
         canvas.restore()
     }
 

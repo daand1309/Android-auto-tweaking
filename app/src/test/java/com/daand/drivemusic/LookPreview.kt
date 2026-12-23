@@ -126,6 +126,10 @@ class LookPreview {
         val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
         org.robolectric.shadows.ShadowChoreographer.setPaused(true)
         org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        System.getProperty("maps")?.let { File(it) }?.listFiles()?.filter { it.name.endsWith("-nl.bin") && "trees" !in it.name }?.forEach {
+            val to = File(ctx.filesDir, it.name).toPath()
+            if (!java.nio.file.Files.exists(to)) java.nio.file.Files.createSymbolicLink(to, it.toPath())
+        }
         val p = Prefs(ctx)
         p.animations = true; p.showTurntable = true; p.carName = "ASX"; p.obdEnabled = true; p.lastFuelPct = 41
         for (shot in System.getProperty("shots")!!.split(",")) {
@@ -147,14 +151,30 @@ class LookPreview {
             val root = c.get().window.decorView
             while (root.width == 0) ShadowLooper.idleMainLooper(33, TimeUnit.MILLISECONDS)
             val b = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-            fun run(frames: Int) = repeat(frames) { ShadowLooper.idleMainLooper(33, TimeUnit.MILLISECONDS); Thread.sleep(8); root.draw(Canvas(b)) }
-            run(30); c.get().openPageForTest(page); run(60)
+            /** The page and, over it, the sheet that's open. */
+            fun paint() {
+                root.draw(Canvas(b))
+                org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView?.draw(Canvas(b))
+            }
+            fun run(frames: Int) = repeat(frames) { ShadowLooper.idleMainLooper(33, TimeUnit.MILLISECONDS); if (page == "HOME") Thread.sleep(8); paint() }
+            fun tap(v: android.view.View, s: String): Boolean = if (v.isShown && (v is android.widget.TextView && v.text.contains(s) || v.contentDescription?.contains(s) == true)) {
+                var t: android.view.View? = v; while (t != null && !t.hasOnClickListeners()) t = t.parent as? android.view.View
+                t?.performClick() ?: false
+            } else (v as? android.view.ViewGroup)?.let { g -> (g.childCount - 1 downTo 0).any { tap(g.getChildAt(it), s) } } ?: false
+            // "PAGE/tap:Some_words/y600/f8": what to do there, and how many frames of 33 ms after it.
+            val steps = page.split("/")
+            run(30); c.get().openPageForTest(steps[0]); run(3)
+            var settle = true
+            for (step in steps.drop(1)) when {
+                step.startsWith("tap:") -> { check(tap(org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView ?: root, step.drop(4).replace('_', ' '))) { step } }
+                step.startsWith("y") -> { c.get().view.scroll.scrollTo(0, step.drop(1).toInt()); run(2) }
+                step == "back" -> @Suppress("DEPRECATION") c.get().onBackPressed()
+                step.startsWith("f") -> { run(step.drop(1).toInt()); settle = false }
+                step == "wait" -> run(60)
+            }
+            if (settle) run(60)
             if (page == "ISSUES" && name.contains("open")) {
-                fun tap(v: android.view.View, s: String): Boolean = if (v is android.widget.TextView && v.text.contains(s)) {
-                    var t: android.view.View? = v; while (t != null && !t.hasOnClickListeners()) t = t.parent as? android.view.View
-                    t?.performClick() ?: false
-                } else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).any { tap(g.getChildAt(it), s) } } ?: false
-                tap(root, "P0171:"); run(10)
+                tap(root, "P0171:"); run(20)
                 if (name.contains("web")) { tap(root, "Search the web"); repeat(20) { Thread.sleep(500); run(2) } }
             }
             File(out!!, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
