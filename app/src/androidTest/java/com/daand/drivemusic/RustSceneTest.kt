@@ -46,9 +46,10 @@ class RustSceneTest {
     @Test fun itRestsWaitsHidesAndHandsBack() {
         shell("mkdir -p /data/local/tmp/screens"); shell("input keyevent KEYCODE_WAKEUP"); shell("wm dismiss-keyguard"); shell("settings put secure immersive_mode_confirmations confirmed")
         val p = Prefs(ctx)
-        val before = Triple(p.rustScene, p.obdEnabled, p.realRoad)
+        val before = Triple(p.rustScene, p.obdEnabled, p.realRoad); val animations = p.animations
         try {
             p.rustScene = true; p.obdEnabled = true; p.realRoad = false; p.autoOpenDriveMode = false
+            p.animations = true   // without them the road stands still, and another test may have left them off
             ObdManager.setLiveForTest(null)
             ctx.startActivity(Intent(ctx, DriveModeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             assertTrue("Drive Mode opened", waitFor(10_000) { driveMode() != null })
@@ -76,7 +77,7 @@ class RustSceneTest {
             SystemClock.sleep(1_000)
         } finally {
             ObdManager.setLiveForTest(null)
-            p.rustScene = before.first; p.obdEnabled = before.second; p.realRoad = before.third
+            p.rustScene = before.first; p.obdEnabled = before.second; p.realRoad = before.third; p.animations = animations
         }
     }
 }
