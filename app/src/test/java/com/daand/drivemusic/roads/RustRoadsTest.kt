@@ -5,7 +5,9 @@ import com.daand.drivemusic.drive.DemoDrive
 import com.daand.drivemusic.drive.DemoRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
@@ -188,7 +190,7 @@ class RustRoadsTest {
     @Test fun theSameThroughLeiden() = netherlands().run { demo(DemoDrive.LEIDEN); agree("Leiden", 900) }
     @Test fun theSameAnywhereRoundLeiden() = netherlands().run { wander(11, 52.16, 4.49, 3000.0, 20, 60); agree("round Leiden", 800) }
 
-    /** As the app does it: fixes that agree don't stop the comparison, a failure does, and Kotlin's picture is the answer. */
+    /** As the app does it: fixes that agree don't stop the comparison, a failure does, and there is a picture at every fix. */
     @Test fun theAppsComparisonGoesOn() {
         val maps = fixture("roads").map { it?.path }
         fun drive(c: RoadsCompared, fixes: Int, memory: RouteMemory? = null) {
@@ -198,11 +200,32 @@ class RustRoadsTest {
                 assertNotNull(c.both(t, { t.onFix(fix, nowMs = now) }) { it.onFix(fix, nowMs = now) })
             }
         }
-        RoadsCompared { RustRoads.open(maps, marks = true, memory = null) }.use { drive(it, 9); assertTrue(it.line(), it.line()!!.startsWith("ENGINE: roads compared, 9 fixes, 0 differ; ")) }
-        RoadsCompared { RustRoads.open(maps, marks = true, memory = null)!!.also { it.close() } }.use { drive(it, 3); assertTrue("a broken engine", "not compared" in it.line()!!) }
-        RoadsCompared { null }.use { assertNull("not driven", it.line()); drive(it, 3); assertTrue("no engine", "not compared" in it.line()!!) }
+        RoadsCompared { RustRoads.open(maps, marks = true, memory = null) }.use { drive(it, 9); assertTrue(it.line(), it.line()!!.startsWith("ENGINE: roads by Rust, 9 fixes, 0 differ from Kotlin's; ")) }
+        RoadsCompared { RustRoads.open(maps, marks = true, memory = null)!!.also { it.close() } }.use { drive(it, 3); assertTrue("a broken engine", "by Kotlin" in it.line()!!) }
+        RoadsCompared { null }.use { assertNull("not driven", it.line()); drive(it, 3); assertTrue("no engine", "by Kotlin" in it.line()!!) }
         // Kotlin learns the way at a junction and Rust, without a memory, doesn't: seen, though the pictures are the same.
         RoadsCompared { RustRoads.open(maps, marks = true, memory = null) }.use { drive(it, 30, RouteMemory(null)); assertTrue(it.line(), "usual ways" in it.line()!!) }
+    }
+
+    /** Rust's picture is the one drawn, "not on a mapped road" too; from its first failure on Kotlin's, which kept up all along. */
+    @Test fun rustsPictureIsDrawnAndKotlinsTakesOver() {
+        val maps = fixture("roads").map { it?.path }
+        val t = RoadTracker(RoadPack.open(File(maps[0]!!))!!, marks = true)
+        var n = 0; var kotlins: RoadAhead.Result? = null
+        RoadsCompared { RustRoads.open(maps, marks = true, memory = null) }.use { c ->
+            fun fix(rusts: (RustRoads, MapMatcher.Fix, Long) -> RoadAhead.Result?): RoadAhead.Result? {
+                val fix = TestScene.fix(-320.0 + 10 * n, 0.0, 90.0); val now = 1000L * n++
+                return c.both(t, { t.onFix(fix, nowMs = now).also { kotlins = it } }) { rusts(it, fix, now) }
+            }
+            var rusts: RoadAhead.Result? = null
+            val works = { r: RustRoads, f: MapMatcher.Fix, now: Long -> r.onFix(f, nowMs = now).also { rusts = it } }
+            repeat(3) { assertSame(fix(works), rusts); assertNotNull(rusts); assertNotSame(kotlins, rusts) }
+            assertNull("Rust says: not on a mapped road", fix { _, _, _ -> null })
+            assertNotNull(kotlins)
+            assertSame(fix { _, _, _ -> error("broken") }, kotlins)
+            assertSame("not asked again", fix(works), kotlins)
+            assertTrue(c.line(), "4 fixes, 1 differ (on the map 1x) from Kotlin's, then Rust stopped and Kotlin took over" in c.line()!!)
+        }
     }
 
     /** A map that is cut off or damaged gives no road or less of it, never a crash. */

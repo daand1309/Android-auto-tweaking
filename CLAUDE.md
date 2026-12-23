@@ -216,8 +216,8 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   Order: all that goes over or under our road, whole (`Ring.level`), then the roads of our own level, lane lines and paint, then its pavements, islands and
   kerbs. First national map 23 Dec 2026: 323 MB, 8.9 million pieces, download from the BGT 3 h 40 + building 38 min; opens in 1 ms, only its index (370 KB) stays in memory. Known: where the two maps lie over 2 m apart the car can stand on an island (Leiden demo, 356 s), and lane lines are OSM's, so they can be half a lane off. Only the Rust scene has them. See them here: give `shot` such a map.
 - **Road engine in Rust** (stage 4, 22 Dec 2026): `rust/engine` = the port of `roads/` (`pack`, `matcher`, `net`, `ahead`, `marks`, `lanes`, `memory`,
-  `events`, `tracker`; `wire.rs` writes the picture as bytes, `roads/RustRoads.kt` reads them back in the same order). `RoadsCompared` runs it beside
-  Kotlin's on every fix; Kotlin's picture is still the one drawn. A change to a rule in `roads/` goes into both until Kotlin's is gone: `RustRoadsTest`
+  `events`, `tracker`; `wire.rs` writes the picture as bytes, `roads/RustRoads.kt` reads them back in the same order). `RoadsCompared` runs both
+  on every fix; **Rust's picture is the one drawn since 23 Dec 2026**, Kotlin's is the spare that takes over at the first failure. A change to a rule in `roads/` goes into both until Kotlin's is gone: `RustRoadsTest`
   compares them (Gradle's `buildRustForTests` builds the library for this computer, so unit tests need `cargo`; plain JUnit only, a native library
   loads into one class loader). With the published maps in the scratch folder `maps3` it also drives both demos and round Leiden.
   Ties are settled the same way in both (`nearness`, `ROUNDING`): equally near roads by id, never by the last bit.
@@ -295,6 +295,9 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
 - **First real drive with the comparisons (23 Dec 2026, 1.540, 7 min, 2.6 km)**: roads 431 fixes, car 2328 questions, brain 109 events, traffic 861 looks: 0 differ;
   stage 9 asks for more such drives (a longer one, with traffic). Fixes used 27 ms after they were measured. The old scene on that drive: up to 45% slow frames, GPU 14 ms. Gear advice: "Down to 2" from 4th at 38 km/h (3rd was
   above the floor but under the +200 it asked for) and "stay in gear" flickering at 1500 rpm - both fixed, in Kotlin and Rust.
+- **Two more real drives (23 Dec 2026, 1.547 + 1.553, 11 + 9 min)**: every ENGINE line 0 differ, 60 fps let go all the way, music control fine with the notification filter. Found:
+  a stop where the engine only stopped after 9 s was counted twice (`StopGo.count`), and the voltage is only read every 30 s, so "11.57 V (engine running)" was that of the
+  restart: `PollPace.fullDue` now reads everything again when the engine starts or stops. Not seen yet: a jam, a lane change, a value for the settled idle (Stop & Go ends most warm stops too soon).
 - **The car was drawn too far on (found 23 Dec 2026, up to 1.539)**: `MapRoad.Glide` lined a new picture up with the old one *as it is now* but took the new one
   as if made this instant, so a fix's age counted twice, and `keepAlong` (since 19 Dec) kept 80% of it at every fix: with fixes used 0.3 s late the drawn car was 11 m
   off (middle; 23 m worst 1%), now 2 m (5 m). `carry(..., newPose)`; `MapGlideTest.aFixThatIsHandledLate...`. Every simulation before had fixes that arrive at once:

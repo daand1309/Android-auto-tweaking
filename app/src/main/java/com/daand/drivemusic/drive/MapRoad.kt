@@ -480,7 +480,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
     private var scope: CoroutineScope? = null
     private var exec: java.util.concurrent.ExecutorService? = null
     @Volatile private var tracker: RoadTracker? = null
-    /** The road engine in Rust, on the same fixes. */
+    /** The road engine in Rust, on the same fixes: its picture is the one drawn, [tracker]'s the spare. */
     @Volatile private var compared: com.daand.drivemusic.roads.RoadsCompared? = null
     /** The owner's usual ways at junctions ("Learn my usual routes"), or null when that is off. */
     @Volatile private var memory: com.daand.drivemusic.roads.RouteMemory? = null

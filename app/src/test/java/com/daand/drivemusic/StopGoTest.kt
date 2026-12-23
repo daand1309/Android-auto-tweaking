@@ -49,6 +49,21 @@ class StopGoTest {
         assertEquals("STOPGO: this drive 1 auto stop, engine kept running at 0 stops", w.summary())
     }
 
+    /** 23 Dec 2026, 16:09 and 16:23: told at 9 s that the engine kept running, stopped by Stop & Go a few seconds later. One stop, not two. */
+    @Test fun aStopWhereTheEngineStopsLateCountsOnce() {
+        val w = StopGo.Watch()
+        w.feed(s(0, 900, 0)); w.feed(s(300, 2000, 50)); w.feed(s(400, 850, 0))
+        assertTrue(w.feed(s(409, 850, 0))!!.contains("kept running"))
+        assertEquals("STOPGO: engine auto-stopped (stop 1 this drive)", w.feed(s(415, 0, 0)))
+        w.feed(s(419, 1100, 0)); w.feed(s(440, 850, 0))
+        assertEquals("STOPGO: this drive 1 auto stop, engine kept running at 0 stops", w.summary())
+        // A stop before it, with its own reason, stays counted.
+        val v = StopGo.Watch()
+        v.feed(s(0, 900, 0)); v.feed(s(60, 2000, 40)); v.feed(s(100, 850, 0)); v.feed(s(109, 850, 0))
+        v.feed(s(300, 2000, 50)); v.feed(s(400, 850, 0)); v.feed(s(409, 850, 0)); v.feed(s(415, 0, 0))
+        assertEquals("STOPGO: this drive 1 auto stop, engine kept running at 1 stop (started under 3 min ago 1x)", v.summary())
+    }
+
     @Test fun aStallIsNotCountedAsStopAndGo() {
         val w = StopGo.Watch()
         w.feed(s(0, 900, 0, coolant = 30)); w.feed(s(20, 1500, 10, coolant = 30))

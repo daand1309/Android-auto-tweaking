@@ -256,6 +256,13 @@ object PollPace {
     fun stuckWhileDriving(silentRounds: Int, movingAtLastAnswer: Boolean, sinceLastResetMs: Long): Boolean =
         silentRounds >= 2 && movingAtLastAnswer && sinceLastResetMs > RESET_EVERY_MS
 
+    /**
+     * Time to read everything again? Also when the engine started or stopped since the last time: the voltage is only read
+     * then, and the one from before (11.6 V from a restart, 13.6 V from driving) says nothing about the engine as it is now.
+     */
+    fun fullDue(sinceFullMs: Long, runningAtFull: Boolean?, now: CarSnapshot?): Boolean = sinceFullMs >= ObdManager.FULL_EVERY_MS ||
+        (runningAtFull != null && now?.rpm != null && now.engineRunning != runningAtFull)
+
     fun interval(liveView: Boolean, countingDown: Boolean, silent: Int, slowed: Boolean): Long = when {
         silent >= 3 -> ObdManager.QUIET_POLL_MS      // ignition off: don't hammer a car that isn't listening
         slowed -> SLOW_MS                            // the adapter is falling behind: give it room

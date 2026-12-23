@@ -43,6 +43,8 @@ object StopGo {
         private var reachedSpeed = false
         private var stoppedSince = 0L
         private var toldThisStop = false
+        /** What this stop was counted as while the engine still ran (empty: not explained); null = not counted. */
+        private var counted: List<Block>? = null
         private var wasRunning = false
         private var autoStopAt = 0L
         private var autoStopped = false
@@ -71,15 +73,14 @@ object StopGo {
                     autoStopped = false
                     line = "STOPGO: engine restarted after ${(s.at - autoStopAt + 500) / 1000} s"
                 }
-                if ((speed ?: 0) >= MIN_SPEED_KMH) { reachedSpeed = true; stoppedSince = 0L; toldThisStop = false }
+                if ((speed ?: 0) >= MIN_SPEED_KMH) { reachedSpeed = true; stoppedSince = 0L; toldThisStop = false; counted = null }
                 else if (speed == 0) {
                     if (stoppedSince == 0L) stoppedSince = s.at
                     if (reachedSpeed) longestStopMs = maxOf(longestStopMs, s.at - stoppedSince)
                     if (!toldThisStop && reachedSpeed && s.at - stoppedSince >= STANDSTILL_MS) {
                         toldThisStop = true
-                        keptRunning++
                         val b = blockers(outsideC, s.coolantC, runS, reachedSpeed)
-                        if (b.isEmpty()) unexplained++ else b.forEach { (k, _) -> why[k] = (why[k] ?: 0) + 1 }
+                        counted = b.map { it.first }.also { count(it, 1) }
                         line = "STOPGO: stopped ${(s.at - stoppedSince) / 1000} s, engine kept running - " +
                             if (b.isEmpty()) THE_REST else "blocked by " + b.joinToString(", ") { it.second }
                     }
@@ -87,7 +88,8 @@ object StopGo {
             } else if (wasRunning && rpm == 0 && (speed ?: 0) == 0) {
                 // The engine stopped but the car still answers: the ignition is on. An auto stop - or a stall.
                 autoStopped = true; autoStopAt = s.at
-                toldThisStop = true   // this stop's outcome: it stopped
+                toldThisStop = true   // this stop's outcome: it stopped, if only after a while (neutral found late)
+                counted?.let { count(it, -1) }; counted = null
                 val clear = blockers(outsideC, s.coolantC, runS, reachedSpeed).isEmpty()
                 line = if (clear) { autoStops++; "STOPGO: engine auto-stopped (stop $autoStops this drive)" }
                     else { stalls++; "STOPGO: the engine stopped with the ignition on - a stall? (Stop & Go was blocked)" }
@@ -95,6 +97,12 @@ object StopGo {
             wasRunning = running
             if (running) sawRunning = true
             return line
+        }
+
+        /** One stop more ([by] 1) or less (-1) where the engine kept running, [reasons] being why. */
+        private fun count(reasons: List<Block>, by: Int) {
+            keptRunning += by
+            if (reasons.isEmpty()) unexplained += by else reasons.forEach { why[it] = (why[it] ?: 0) + by }
         }
 
         /**
@@ -105,7 +113,7 @@ object StopGo {
             if (!sawRunning) return null
             if (autoStops == 0 && keptRunning == 0 && stalls == 0) return "STOPGO: no stop of ${STANDSTILL_MS / 1000} s or longer " +
                 "this drive" + if (longestStopMs >= 1000) " (longest standstill ${longestStopMs / 1000} s)" else " (no standstill over 1 s)"
-            val parts = why.entries.sortedByDescending { it.value }.map { "${it.key.text} ${it.value}x" } +
+            val parts = why.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { "${it.key.text} ${it.value}x" } +
                 listOfNotNull(unexplained.takeIf { it > 0 }?.let { "not explained by the app's checks ${it}x" })
             return String.format(Locale.ROOT, "STOPGO: this drive %d auto stop%s, engine kept running at %d stop%s%s%s",
                 autoStops, if (autoStops == 1) "" else "s", keptRunning, if (keptRunning == 1) "" else "s",

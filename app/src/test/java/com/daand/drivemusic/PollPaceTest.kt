@@ -33,6 +33,19 @@ class PollPaceTest {
         assertFalse("one silent round could be a hiccup", PollPace.stuckWhileDriving(1, true, Long.MAX_VALUE))
     }
 
+    /** 23 Dec 2026, 16:24: "11.57 V (engine running)" - the voltage of the restart, half a minute old, beside the revs of now. */
+    @Test fun everythingIsReadAgainWhenTheEngineStartsOrStops() {
+        fun due(rpm: Int?, runningAtFull: Boolean?, sinceMs: Long = 4_000) = PollPace.fullDue(sinceMs, runningAtFull, CarSnapshot(at = 0, rpm = rpm))
+        assertTrue("every 30 s", due(850, true, sinceMs = ObdManager.FULL_EVERY_MS))
+        assertFalse("nothing new", due(850, true))
+        assertTrue("stopped", due(0, true))
+        assertTrue("started again", due(850, false))
+        assertFalse("still cranking", due(250, false))
+        assertFalse("no revs in this answer: not known", due(null, true))
+        assertFalse("no revs in the last full reading", due(850, null))
+        assertFalse("nothing read yet", PollPace.fullDue(4_000, null, null))
+    }
+
     /** 19 Dec 2026, 19:56: "do start the engine whenever you like", at a standstill with the engine running. */
     @Test fun waitingForTheStartNeedsAnEngineThatIsKnownToBeOff() {
         fun waiting(rpm: Int?, volts: Double? = 12.4, ranAlready: Boolean = false, sinceMs: Long = 60_000) =

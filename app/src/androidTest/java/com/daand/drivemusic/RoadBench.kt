@@ -255,7 +255,11 @@ class RoadBench {
                 assertTrue("Rust draws at ${st.name} ($fps fps)", (fps ?: 0f) > 0f)
             }
             instr.runOnMainSync { dm!!.finish() }
-            SystemClock.sleep(1_500)
+            // The road came from Rust all the way, the same as Kotlin's, on this Android with the maps of the whole country.
+            var roads = ""; tries = 0
+            while (roads.isEmpty() && tries++ < 50) { SystemClock.sleep(200)
+                roads = DriveLog.readAll().substringAfterLast("DEMO: a drive through").lines().firstOrNull { "ENGINE: roads" in it }.orEmpty() }
+            assertTrue(roads, Regex("roads by Rust, [1-9]\\d* fixes, 0 differ from Kotlin's;").containsMatchIn(roads))
         } finally { p.realRoad = before; p.rustScene = scene }
     }
 

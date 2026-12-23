@@ -38,7 +38,6 @@ import com.daand.drivemusic.obd.ObdConnection.sleep
 import com.daand.drivemusic.obd.ObdManager.CATALYST_CHECKS
 import com.daand.drivemusic.obd.ObdManager.CATALYST_EVERY_MS
 import com.daand.drivemusic.obd.ObdManager.CODES_EVERY_MS
-import com.daand.drivemusic.obd.ObdManager.FULL_EVERY_MS
 import com.daand.drivemusic.quietly
 
 /**
@@ -206,7 +205,7 @@ object ObdPoller {
         // Answer quality per 5 minutes: one line when many questions go unanswered, so a log shows *when*
         // the adapter struggles (17 Nov: 1366 of 3723 unanswered, cause unknown).
         var windowAt = System.currentTimeMillis(); var windowQ = 0; var windowMissed = 0
-        var lastFullAt = 0L
+        var lastFullAt = 0L; var runningAtFull: Boolean? = null
         val crank = CrankCheck(); val pollStartedAt = System.currentTimeMillis(); var crankPrompted = false
         var minuteAt = System.currentTimeMillis(); var minuteQ = 0; var minuteMissed = 0; var slowUntil = 0L
         var catalystChecks = 0
@@ -219,7 +218,7 @@ object ObdPoller {
         var extrasAsked = false
         while (alive(myGen)) {
             val roundStart = System.currentTimeMillis()
-            val full = n == 0 || roundStart - lastFullAt >= FULL_EVERY_MS || diagnosing || codesWanted
+            val full = n == 0 || diagnosing || codesWanted || PollPace.fullDue(roundStart - lastFullAt, runningAtFull, latest)
             if (full) lastFullAt = roundStart
             // Once a minute: is the adapter keeping up? If not, the slower pace for 5 minutes.
             if (roundStart - minuteAt >= 60_000L) {
@@ -232,6 +231,7 @@ object ObdPoller {
             }
             val codesDue = full && (codesWanted || System.currentTimeMillis() - lastCodes > CODES_EVERY_MS)
             val snap = session.read(latest, full, readCodes = codesDue).let { it.copy(ambientC = outsideNow(it)) }
+            if (full && snap.rpm != null) runningAtFull = snap.engineRunning
             // Stopped (and maybe started again) during the read: don't write this round into the next drive.
             if (!alive(myGen)) break
             if (codesDue) { lastCodes = System.currentTimeMillis(); codesWanted = false }
