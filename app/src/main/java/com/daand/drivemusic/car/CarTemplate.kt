@@ -41,8 +41,9 @@ object CarTemplate {
      * Android Auto's limit while driving.
      */
     fun build(s: State, cb: Callbacks, callNames: String, placeNames: String): Template {
+        // Titles never change: Android Auto takes a list with another title for a new screen, and allows five while driving.
         val list = ItemList.Builder()
-            .addItem(Row.Builder().setTitle(if (s.playing) "⏸  Pause" else "▶  Play").addText(s.nowPlaying).setOnClickListener { cb.onPlayPause() }.build())
+            .addItem(Row.Builder().setTitle("⏯  Play / pause").addText(if (s.playing) "Playing: ${s.nowPlaying}" else s.nowPlaying).setOnClickListener { cb.onPlayPause() }.build())
             .addItem(Row.Builder().setTitle("⏭  Next").setOnClickListener { cb.onNext() }.build())
             .addItem(Row.Builder().setTitle("⛽  Find fuel").addText("Nearest good price or cheapest - no motorway").setOnClickListener { cb.onFuel() }.setBrowsable(true).build())
             .addItem(Row.Builder().setTitle("🧭  Navigate").addText(placeNames).setOnClickListener { cb.onNavigate() }.setBrowsable(true).build())

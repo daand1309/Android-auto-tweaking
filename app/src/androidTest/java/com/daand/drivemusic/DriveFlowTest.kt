@@ -267,6 +267,15 @@ class DriveFlowTest {
         assertTrue("the radio is remembered for the next drive", prefs.radioWasOn)
     }
 
+    /** The car screen, Home and the notification all press the monitor's buttons: with the radio on those are the radio's. */
+    @Test
+    fun theMusicButtonsWorkTheRadioWhileItIsOn() {
+        connectCar()
+        onMain { RadioPlayer.pretendPlayingForTest(Radio.Station("Test FM", "https://example.org/test.mp3")) }
+        onMain { service().playPause() }
+        assertFalse("pause stops the radio", RadioPlayer.on)
+    }
+
     @Test
     fun leavingTheCarSilencesTheVoice() {
         prefs.greetingEnabled = false       // this test brings the voice itself; the service must stop it

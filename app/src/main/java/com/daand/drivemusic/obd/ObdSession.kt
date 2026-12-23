@@ -340,7 +340,10 @@ class ObdSession(
         // Battery guard: read the voltage now and then; stop below Explorer.STOP_VOLTS.
         val voltsStart = adapterVolts()
         var voltsMin = voltsStart
-        fun batteryOk(): Boolean {
+        /** (Afterwards the header is the engine computer's.) */
+        fun mayGoOn(): Boolean {
+            ask("ATSH7E0")
+            if (kmh(ask("010D", 600)) > PARKED_KMH) { stopped = "the car is moving"; return false }
             val v = adapterVolts() ?: return true
             voltsMin = minOf(voltsMin ?: v, v)
             if (Explorer.batteryTooLow(v)) { stopped = "battery at %.1f V - stopped to spare it".format(java.util.Locale.US, v); return false }
@@ -362,7 +365,7 @@ class ObdSession(
             val found = ArrayList<Triple<Int, Int, Boolean>>()
             for ((i, id) in Explorer.CANDIDATE_IDS.withIndex()) {
                 if (cancelled()) { stopped = "stopped"; break }
-                if (i % 16 == 0 && !batteryOk()) break
+                if (i % 16 == 0 && !mayGoOn()) break
                 if (i % 16 == 0) progress("Looking for computers… ${i * 100 / Explorer.CANDIDATE_IDS.size}%")
                 ask("ATSH%03X".format(id))
                 val replies = Explorer.parse(ask(Explorer.PROBE, 600))
@@ -397,7 +400,8 @@ class ObdSession(
                 val local = LinkedHashMap<Int, List<Int>>()
                 for (lid in 0x00..0xFF) {
                     if (cancelled()) { stopped = "stopped"; break }
-                    if (lid % 32 == 0 && !batteryOk()) break
+                    if (lid % 32 == 0 && !mayGoOn()) break
+                    if (lid % 32 == 0) ask("ATSH%03X".format(id))
                     if (lid % 32 == 0) progress("Computer ${n + 1} of ${found.size} (%03X): reading… ${lid * 100 / 256}%%".format(id))
                     val ans = Explorer.judge(Explorer.parse(ask("21%02X".format(lid), 600))[rid], 0x21)
                     if (ans is Explorer.Answer.Positive && ans.data.isNotEmpty() && ans.data[0] == lid) local[lid] = ans.data.drop(1)
@@ -424,6 +428,18 @@ class ObdSession(
     fun teachBegin(c: Teach.Computer = Teach.BODY) {
         for (cmd in listOf("ATH1", "ATSH%03X".format(c.request), "ATCF%03X".format(c.reply), "ATCM7FF", "ATST32"))
             runCatching { link.send(cmd, 1_500) }
+    }
+
+    /** The speed in an answer of the engine computer with headers on; no answer = standing still. */
+    private fun kmh(lines: List<String>) =
+        (Explorer.judge(Explorer.parse(lines)[0x7E8], 0x01) as? Explorer.Answer.Positive)?.data?.getOrNull(1) ?: 0
+
+    /** Is the car being driven? Asked between two readings of [c] ([teachBegin] is done again after it). */
+    fun drivingOff(c: Teach.Computer): Boolean {
+        for (cmd in listOf("ATSH7E0", "ATCF7E8")) runCatching { link.send(cmd, 1_500) }
+        val kmh = kmh(runCatching { Elm327.lines(link.send("010D", 600)) }.getOrDefault(emptyList()))
+        teachBegin(c)
+        return kmh > PARKED_KMH
     }
 
     /**
@@ -558,6 +574,8 @@ class ObdSession(
     }
 }
 
+/** Up to this speed the car counts as parked (the explorer and "Teach the car"). */
+private const val PARKED_KMH = 3
 private const val NOT_ANSWERING = "the car isn't answering (is the ignition on?)"
 /** About how long one reading of the doors and lamps (three blocks) takes. */
 private const val BODY_READ_MS = 450L

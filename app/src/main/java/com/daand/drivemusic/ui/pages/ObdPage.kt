@@ -24,8 +24,9 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
         switch("Read the car through an OBD adapter", prefs.obdEnabled) {
             prefs.obdEnabled = it
             DriveLog.log("Setting changed: OBD = $it")
-            if (it && !com.daand.drivemusic.obd.ObdManager.hasPermission(ctx)) requestBtForObd()
-            else if (it && prefs.obdDevice.isNotBlank()) DriveMonitorService.instance?.startObdIfDriving()
+            if (!it) com.daand.drivemusic.obd.ObdManager.stop()
+            else if (!com.daand.drivemusic.obd.ObdManager.hasPermission(ctx)) requestBtForObd()
+            else if (prefs.obdDevice.isNotBlank()) DriveMonitorService.instance?.startObdIfDriving()
             host.refresh()
         }
         if (!prefs.obdEnabled) {
@@ -137,6 +138,7 @@ class ObdPage(host: PageHost) : SettingsPage(host) {
         AlertDialog.Builder(ctx).setTitle("Which device is the OBD adapter?")
             .setItems(labels.toTypedArray()) { _, i ->
                 val d = sorted[i]
+                if (prefs.obdDevice != d.address) com.daand.drivemusic.obd.ObdManager.stop()   // or it keeps trying the old one
                 prefs.obdDevice = d.address
                 prefs.obdDeviceName = (try { d.name } catch (e: SecurityException) { null }) ?: d.address
                 DriveLog.log("Setting changed: OBD adapter = ${prefs.obdDeviceName}")

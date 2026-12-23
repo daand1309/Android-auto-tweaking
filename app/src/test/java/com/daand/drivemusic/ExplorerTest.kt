@@ -43,7 +43,7 @@ class ExplorerTest {
     }
 
     /** A small CAN car: engine 7E0 -> 7E8 (UDS), body computer 750 -> 758 (KWP, speaks 21/1A only). */
-    private class FakeCar(val volts: () -> String = { "12.4V" }) : ObdLink {
+    private class FakeCar(val kmh: () -> Int = { 0 }, val volts: () -> String = { "12.4V" }) : ObdLink {
         val sent = mutableListOf<String>()
         private var header = 0x7DF
         override fun send(cmd: String, timeoutMs: Long): String {
@@ -55,6 +55,7 @@ class ExplorerTest {
             if (cmd.startsWith("AT")) return "OK"
             if (cmd == "0100") return "4100BE3FA813"
             return when (header to cmd) {
+                0x7E0 to "010D" -> "7E803410D%02X".format(kmh())
                 0x7E0 to "22F187" -> "7E8100B62F187313836\r7E82130423132330000"
                 0x7E0 to "22F197" -> "7E80662F197454355"
                 0x7E0 to "22F18A" -> "7E8 14 62 F1 8A 4A 4D 42"   // unreadable length: ignored, not a crash
@@ -122,6 +123,33 @@ class ExplorerTest {
         assertTrue(r.voltsMin!! < 11.5)
         assertTrue("adapter set up again", car.sent.contains("ATZ"))
         assertTrue(Explorer.text(r, "x").contains("Battery: 12.0 V at the start"))
+    }
+
+    @Test fun drivingOffStopsTheScanAndTheTeaching() {
+        var asked = 0
+        val car = FakeCar(kmh = { if (++asked > 5) 4 else 3 })
+        val r = ObdSession(car).explore(progress = {}, cancelled = { false })
+        assertEquals("the car is moving", r.stoppedEarly)
+        assertTrue("adapter set up again", car.sent.lastIndexOf("ATZ") > car.sent.lastIndexOf("010D"))
+
+        val teach = FakeCar(kmh = { asked })
+        val s = ObdSession(teach)
+        s.teachBegin()
+        asked = 3; assertFalse(s.drivingOff(com.daand.drivemusic.obd.Teach.BODY))
+        assertEquals("back to the body computer", listOf(0xDE, 0xAD, 0xBE), s.teachSweep(listOf(0x01), { false })[0x01])
+        asked = 40; assertTrue(s.drivingOff(com.daand.drivemusic.obd.Teach.BODY))
+        assertFalse("no answer is standing still", ObdSession(object : ObdLink {
+            override fun send(cmd: String, timeoutMs: Long) = "NO DATA"
+            override fun close() {}
+        }).drivingOff(com.daand.drivemusic.obd.Teach.BODY))
+    }
+
+    /** Owner: the immobiliser (600) is left alone for good. */
+    @Test fun theImmobiliserIsNeverAsked() {
+        val car = FakeCar()
+        ObdSession(car).explore(progress = {}, cancelled = { false })
+        assertTrue("ATSH601" in car.sent && "ATSH5FF" in car.sent)
+        assertFalse("ATSH600" in car.sent)
     }
 
     @Test fun aLowBatteryDoesNotStartTheScan() {

@@ -13,9 +13,10 @@ object Explorer {
     /**
      * 11-bit diagnostic request ids to try (the functional broadcast 7DF is left out). From 400, not 700:
      * Mitsubishi's body computers sit lower - on the Outlander PHEV the ETACS is 620/504, keyless 600/500,
-     * steering angle 622/484, climate 688/511 (AEVA forum, see docs/ASX_CAR_RESEARCH.md).
+     * steering angle 622/484, climate 688/511 (AEVA forum, see docs/ASX_CAR_RESEARCH.md). Never 600: the immobiliser
+     * is left alone for good (owner).
      */
-    val CANDIDATE_IDS: List<Int> = (0x400..0x7F7).filter { it != 0x7DF }
+    val CANDIDATE_IDS: List<Int> = (0x400..0x7F7).filter { it != 0x7DF && it != 0x600 }
 
     /** Hear replies from 400-7FF (filter 400, mask 400: only that bit has to match). */
     const val LISTEN_FILTER = "ATCF400"

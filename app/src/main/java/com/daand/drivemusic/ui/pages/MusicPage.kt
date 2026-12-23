@@ -51,7 +51,8 @@ class MusicPage(host: PageHost) : SettingsPage(host) {
             "there brings it back. About 60 MB of data an hour.")
         stations.forEachIndexed { i, st ->
             stepperLike(st.name, "Remove") {
-                prefs.radioStations = Radio.encode(stations.filterIndexed { j, _ -> j != i }.ifEmpty { listOf(st) })
+                if (stations.size == 1) { host.toast("The last station stays - add another one first"); return@stepperLike }
+                prefs.radioStations = Radio.encode(stations.filterIndexed { j, _ -> j != i })
                 host.refresh()
             }
         }
@@ -111,6 +112,7 @@ class MusicPage(host: PageHost) : SettingsPage(host) {
         Thread {
             val found = Radio.search(q)
             ctx.runOnUiThread {
+                if (ctx.isDestroyed) return@runOnUiThread
                 if (found.isEmpty()) { host.toast("No station found for \"$q\" (or no signal)"); return@runOnUiThread }
                 AlertDialog.Builder(ctx).setTitle("Pick a station")
                     .setItems(found.map { it.name }.toTypedArray()) { _, i -> addCheckedStation(found[i]) }.show()

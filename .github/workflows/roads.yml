@@ -223,7 +223,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/roads" --jq '.assets[] | select(.name | endswith(".sha256") | not) | "\(.name) \(.size)"' > published.txt || : > published.txt
+          ok=
+          for try in 1 2 3; do
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/roads" --jq '.assets[] | select(.name | endswith(".sha256") | not) | "\(.name) \(.size)"' > published.txt && ok=1 && break
+            sleep 20
+          done
+          # No list, no comparison: then nothing is published.
+          [ -n "$ok" ] || { echo "::error::the published maps' sizes could not be read"; exit 1; }
           while read -r name size; do
             [ -s "dist/$name" ] || continue
             now=$(stat -c%s "dist/$name")

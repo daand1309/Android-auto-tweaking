@@ -56,6 +56,12 @@ class DriveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
         handler.postDelayed(refresh, 5000)
     }
 
+    /** After a tap: the music app needs a moment, drawn at once the row still said what was before it. */
+    private fun lookSoon() {
+        handler.removeCallbacks(refresh)
+        handler.postDelayed(refresh, 1_000)
+    }
+
     override fun onPause(owner: LifecycleOwner) {
         handler.removeCallbacks(refresh)
     }
@@ -63,12 +69,13 @@ class DriveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
     private fun state(): CarTemplate.State {
         val svc = DriveMonitorService.instance
         val song = svc?.currentSong()
+        val radio = if (RadioPlayer.on) RadioPlayer.station?.name else null
         val weatherFresh = System.currentTimeMillis() - prefs.lastWeatherAt < 3 * 60 * 60 * 1000L
         val showWeather = prefs.lastWeatherSummary.isNotBlank() && weatherFresh
         return CarTemplate.State(
-            nowPlaying = song?.let { "${it.title}${if (it.artist.isNotBlank()) " — ${it.artist}" else ""}" }
+            nowPlaying = radio ?: song?.let { "${it.title}${if (it.artist.isNotBlank()) " — ${it.artist}" else ""}" }
                 ?: "Nothing playing yet",
-            playing = svc?.isPlaying() == true,
+            playing = radio != null || svc?.isPlaying() == true,
             autoResume = ResumeToggle.isOnNow(carContext),
             infoTitle = if (showWeather) "Weather" else "Status",
             infoText = when {
@@ -97,8 +104,8 @@ class DriveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
         return CarTemplate.build(
             s,
             CarTemplate.Callbacks(
-                onPlayPause = { DriveMonitorService.instance?.playPause(); invalidate() },
-                onNext = { DriveMonitorService.instance?.skipNext(); invalidate() },
+                onPlayPause = { DriveMonitorService.instance?.playPause(); lookSoon() },
+                onNext = { DriveMonitorService.instance?.skipNext(); lookSoon() },
                 onFuel = { screenManager.push(FuelScreen(carContext)) },
                 onNavigate = { screenManager.push(PlacesScreen(carContext)) },
                 onCall = { screenManager.push(CallScreen(carContext)) },

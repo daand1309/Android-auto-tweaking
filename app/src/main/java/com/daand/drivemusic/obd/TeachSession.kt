@@ -60,15 +60,22 @@ object TeachSession {
                 }
                 teachBlocks = ids
                 var idleSince = System.currentTimeMillis()
+                var speedAskedAt = idleSince
                 var sweeps = 0
                 while (why == null && !teachEnd && running) {
+                    // Driving off gives the adapter back: the readings and the car's warnings matter more then.
+                    if (System.currentTimeMillis() - speedAskedAt > TEACH_SPEED_EVERY_MS) {
+                        if (s.drivingOff(computer)) { why = "the car is moving"; break }
+                        speedAskedAt = System.currentTimeMillis()
+                    }
                     val rec = teachRecorder
                     if (rec != null) {
                         // Continuous recording: sweep again and again, as fast as the adapter answers.
                         if (sweeps++ % 25 == 0 && Explorer.batteryTooLow(s.adapterVolts())) { why = "battery under ${Explorer.STOP_VOLTS} V - stopped to spare it"; break }
+                        // Forgotten on a screen that stays on: it must not keep the adapter for hours.
+                        if (System.currentTimeMillis() - idleSince > TEACH_IDLE_MS) { why = "stopped after 10 minutes"; break }
                         val sample = s.teachSweep(ids, { teachEnd || !running || teachRecorder == null }, computer)
                         lastEcuAnswerAt = System.currentTimeMillis()
-                        idleSince = lastEcuAnswerAt
                         runCatching { rec(sample) }
                         continue
                     }
@@ -111,4 +118,5 @@ object TeachSession {
     fun teachRecord(onSample: (Sample) -> Unit) { if (teaching) teachRecorder = onSample }
     fun teachRecordStop() { teachRecorder = null }
     internal const val TEACH_IDLE_MS = 10 * 60_000L
+    private const val TEACH_SPEED_EVERY_MS = 10_000L
 }

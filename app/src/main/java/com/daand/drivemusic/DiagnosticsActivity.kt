@@ -288,9 +288,12 @@ class DiagnosticsActivity : Activity() {
         if (read != null) button(if (taught.isEmpty()) "Stop" else "Finish and save", danger = taught.isEmpty()) { teachFinish() }
     }
 
-    /** Read once, then [then] with the reading (on the main thread, if still teaching). */
+    /** Read once, then [then] with the reading (on the main thread, if still teaching). No answer is not "nothing changed": it ends. */
     private fun teachReadThen(then: (com.daand.drivemusic.obd.Sample) -> Unit) =
-        ObdManager.teachRead { r -> handler.post { if (teachRunning) then(r) } }
+        ObdManager.teachRead { r -> handler.post {
+            if (r.isEmpty()) teachEnded("The ${teachComputer.name} stopped answering. Is the ignition on?")
+            else if (teachRunning) then(r)
+        } }
 
     private fun stepHeading(i: Int, part: String = "") =
         "Step ${i + 1} of ${teachPlan.size} · ${teachPlan[i].title}" + if (part.isEmpty()) "" else " · $part"

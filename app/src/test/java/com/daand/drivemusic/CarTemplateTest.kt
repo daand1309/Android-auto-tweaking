@@ -35,6 +35,13 @@ class CarTemplateTest {
         }
     }
 
+    /** Android Auto counts a list with a changed title as a new screen and allows five of those while driving. */
+    @Test fun rowTitlesStayTheSameWhateverPlays() {
+        fun titles(s: CarTemplate.State) = (CarTemplate.build(s, noop, "", "") as ListTemplate).singleList!!.items
+            .map { (it as androidx.car.app.model.Row).title.toString() }
+        assertEquals(titles(state(playing = true, resume = true)), titles(state(playing = false, resume = false)))
+    }
+
     @Test fun subScreensBuildWithinTheRules() {
         val many = (1..9).map { CarTemplate.Item("Row $it", "text $it") {} } + CarTemplate.Item("Info only", "no tap")
         val t = CarTemplate.list("Find fuel", many) as ListTemplate

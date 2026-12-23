@@ -109,7 +109,7 @@ class MoreScreen(c: CarContext, private val info: () -> Pair<String, String>) : 
             Item("⏮  Previous") { svc?.skipPrevious() },
             Item("👍  Like this song") { rate(true) },
             Item("👎  Dislike and skip") { rate(false) },
-            Item(if (resumeOn) "↻  Auto-resume: On" else "↻  Auto-resume: Off", "Tap to switch (this drive only)") {
+            Item("↻  Auto-resume", (if (resumeOn) "On" else "Off") + " - tap to switch (this drive only)") {
                 ResumeToggle.tapNow(carContext, "Car screen"); invalidate()
             },
             Item(infoTitle, infoText),

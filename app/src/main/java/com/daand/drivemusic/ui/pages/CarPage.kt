@@ -72,6 +72,7 @@ class CarPage(host: PageHost) : SettingsPage(host) {
             val where = listOfNotNull(here) + listOf(prefs.placeHome, prefs.placeWork).mapNotNull { Shortcuts.decodePlace(it) }.map { it.lat to it.lon }
             val txs = FmTip.transmitters(ctx)
             ctx.runOnUiThread {
+                if (ctx.isDestroyed) return@runOnUiThread
                 if (where.isEmpty()) { host.toast("Your position isn't known - allow location, or set Home on this page"); return@runOnUiThread }
                 if (txs.isEmpty()) { host.toast("The FM list is missing from this version"); return@runOnUiThread }
                 val mine = prefs.fmFrequency.takeIf { it > 0 }?.let { FmTip.verdict(it, where, txs) }

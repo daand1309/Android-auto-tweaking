@@ -18,6 +18,10 @@ object TraceRecorder {
     private const val MOTION_EVERY_MS = 250L
 
     private var out: java.io.Writer? = null
+    private var file: File? = null
+    private var from: Trace.Fix? = null
+    /** Got far enough from its start to leave something once the ends are cut. */
+    private var went = false
     private var bytes = 0
     private var t0 = 0L
     private var lastMotionAt = 0L
@@ -29,17 +33,27 @@ object TraceRecorder {
         end()
         if (!Prefs(ctx).recordTraces) return
         val d = dir(ctx).apply { mkdirs() }
-        d.listFiles()?.sortedBy { it.name }?.dropLast(KEEP - 1)?.forEach { it.delete() }
-        val w = runCatching { File(d, "trace-${System.currentTimeMillis()}.txt").bufferedWriter() }.getOrNull() ?: return
+        val f = File(d, "trace-${System.currentTimeMillis()}.txt")
+        val w = runCatching { f.bufferedWriter() }.getOrNull() ?: return
+        file = f; from = null; went = false
         w.write(Trace.HEADER + "\n"); w.flush()
         out = w; bytes = Trace.HEADER.length + 1; t0 = SystemClock.elapsedRealtime(); lastMotionAt = 0L
     }
 
-    @Synchronized fun end() { runCatching { out?.close() }; out = null }
+    /** A look at Drive Mode while parked is not a drive: gone again, so it can't push out a real one. */
+    @Synchronized fun end() {
+        runCatching { out?.close() }; out = null
+        val f = file ?: return
+        file = null
+        if (!went) f.delete()
+        f.parentFile?.listFiles()?.sortedBy { it.name }?.dropLast(KEEP)?.forEach { it.delete() }
+    }
 
     @Synchronized fun fix(lat: Double, lon: Double, accM: Float, speedMs: Float, bearing: Float?, heading: Double?, hint: Int, turning: Int) {
         val f = Trace.Fix(SystemClock.elapsedRealtime() - t0, lat, lon, accM, speedMs, bearing, heading, hint, turning)
         write(Trace(listOf(f), emptyList()).toText().substringAfter('\n'))
+        val a = from ?: f.also { from = it }
+        if (!went) went = FloatArray(1).also { android.location.Location.distanceBetween(a.lat, a.lon, lat, lon, it) }[0] > 2 * Trace.TRIM_M
     }
 
     /** What the picture is drawn with, asked for every frame: written [MOTION_EVERY_MS] apart. */
@@ -59,7 +73,7 @@ object TraceRecorder {
 
     fun files(ctx: Context): List<File> = dir(ctx).listFiles()?.filter { it.length() > 0 }?.sortedBy { it.name }.orEmpty()
 
-    fun clear(ctx: Context) { end(); dir(ctx).listFiles()?.forEach { it.delete() } }
+    @Synchronized fun clear(ctx: Context) { end(); dir(ctx).listFiles()?.forEach { it.delete() } }
 
     /**
      * The newest drive that has anything left after cutting its ends, written to the share folder: null if there is none.

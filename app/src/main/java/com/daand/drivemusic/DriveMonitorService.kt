@@ -772,6 +772,7 @@ class DriveMonitorService : NotificationListenerService() {
 
     fun skipNext() {
         Voice.stop("you pressed next")
+        if (RadioPlayer.on) { RadioPlayer.step(this, 1); return }
         dispatch(Event.UserPlay)
         musicController()?.transportControls?.skipToNext()
         DriveLog.log("Car screen: next track")
@@ -779,6 +780,7 @@ class DriveMonitorService : NotificationListenerService() {
 
     fun skipPrevious() {
         Voice.stop("you pressed previous")
+        if (RadioPlayer.on) { RadioPlayer.step(this, -1); return }
         dispatch(Event.UserPlay)
         musicController()?.transportControls?.skipToPrevious()
         DriveLog.log("Car screen: previous track")
@@ -811,7 +813,7 @@ class DriveMonitorService : NotificationListenerService() {
         if (!up && ok) {
             // YouTube Music usually skips a disliked song itself; only skip if it's still on.
             val before = currentSong()?.title
-            handler.postDelayed({ if (before != null && currentSong()?.title == before) skipNext() }, 1_500)
+            handler.postDelayed({ if (!RadioPlayer.on && before != null && currentSong()?.title == before) skipNext() }, 1_500)
         }
         return ok
     }
@@ -838,6 +840,7 @@ class DriveMonitorService : NotificationListenerService() {
 
     fun playPause() {
         Voice.stop("you pressed play")
+        if (RadioPlayer.on) { RadioPlayer.stop("you pressed pause"); return }
         val c = musicController()
         if (c == null) { startMusic("car screen play", requireCar = false); return }
         if (c.playbackState?.state == PlaybackState.STATE_PLAYING) {

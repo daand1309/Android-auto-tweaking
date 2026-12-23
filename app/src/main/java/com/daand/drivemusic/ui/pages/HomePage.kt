@@ -290,7 +290,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
     fun signature(): String {
         val svc = DriveMonitorService.instance
         val weatherFresh = System.currentTimeMillis() - prefs.lastWeatherAt < 3 * 60 * 60 * 1000L
-        return listOf(svc != null, prefs.lastCarState, svc?.currentSong(), svc?.currentArt()?.let { System.identityHashCode(it) },
+        return listOf(svc != null, prefs.lastCarState, svc?.currentSong(), if (RadioPlayer.on) RadioPlayer.station?.name else null, svc?.currentArt()?.let { System.identityHashCode(it) },
             prefs.lastWeatherSummary, weatherFresh,
             prefs.lastDrive, prefs.parkedSpot, host.updatesPage.availableUpdate?.versionName,
             // The adapter question and "the car is off": show up (and go away) without a manual refresh.
@@ -420,7 +420,8 @@ class HomePage(host: PageHost) : SettingsPage(host) {
 
         // While driving: the song (cover + title on one line, full width), its controls on a line of
         // their own underneath - side by side, the three buttons squeezed the title to a letter or two.
-        val song = svc?.currentSong()
+        val radio = if (RadioPlayer.on) RadioPlayer.station?.name else null
+        val song = if (radio != null) Greeting.Song(radio, "") else svc?.currentSong()
         if (driving && svc != null) column.addView(LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = Style.rounded(Style.GLASS, dp(28).toFloat())
@@ -431,7 +432,7 @@ class HomePage(host: PageHost) : SettingsPage(host) {
                 orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
                 isClickable = true; setOnClickListener { openMusicApp() }
                 // The cover, as the music app gives it (nothing is downloaded).
-                svc.currentArt()?.let { art ->
+                svc.currentArt()?.takeIf { radio == null }?.let { art ->
                     addView(android.widget.ImageView(ctx).apply {
                         setImageBitmap(art); scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
                         background = Style.rounded(Style.GLASS, dp(12).toFloat()); clipToOutline = true
