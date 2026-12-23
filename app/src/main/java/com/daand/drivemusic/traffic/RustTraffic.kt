@@ -53,11 +53,13 @@ class RustTraffic(private val engine: Boolean) {
 
     /** For the drive log, and counting starts again: counts, never places or names. */
     @Synchronized fun line(): String? {
-        if (lists + looks == 0) return null
+        val stopped = broken
+        broken = false   // also when it failed before anything was counted
+        if (lists + looks == 0) return if (stopped) "ENGINE: traffic not compared, Rust stopped" else null
         val s = "ENGINE: traffic compared, $lists lists and $looks looks, " + (if (differ.isEmpty()) "0 differ" else
             "${differ.values.sum()} differ (${differ.entries.joinToString { "${it.key} ${it.value}x" }})") +
-            (if (broken) ", then Rust stopped" else "")
-        lists = 0; looks = 0; differ.clear(); broken = false
+            (if (stopped) ", then Rust stopped" else "")
+        lists = 0; looks = 0; differ.clear()
         return s
     }
 
