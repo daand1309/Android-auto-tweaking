@@ -58,8 +58,7 @@ class Sheet(private val a: Activity, title: String) {
     init {
         dim.setBackgroundColor(0x99000000.toInt()); dim.setOnClickListener { close() }
         dim.contentDescription = "Close"
-        val paper = Style.glass(dp(30).toFloat(), Daylight.mix(0xFF14171B.toInt(), Daylight.mix(Outside.light()[Tint.SKY_TOP], Outside.INK, 0.55f), 0.38f))
-        panel.background = paper; panel.isClickable = true   // a tap on the sheet itself isn't one beside it
+        panel.background = paper(dp(30).toFloat()); panel.isClickable = true   // a tap on the sheet itself isn't one beside it
         panel.addView(View(a).apply { background = Style.rounded(0x4DFFFFFF, dp(3).toFloat()) }, LinearLayout.LayoutParams(dp(40), dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(10) })
         panel.addView(words(title, 22f, Style.TEXT).apply { typeface = Ui.MEDIUM; setPadding(dp(24), dp(14), dp(24), dp(8)); isAccessibilityHeading = true })
         panel.addView(scroll, LinearLayout.LayoutParams(-1, -2, 1f))
@@ -193,6 +192,11 @@ class Sheet(private val a: Activity, title: String) {
         Motion.slot(v, R.id.motion_page, Motion.play(if (back) 460 else 300, 0, Motion.OUT, { f ->
             v.scaleX = s0 + (s1 - s0) * f; v.scaleY = v.scaleX; v.translationY = y0 + (y1 - y0) * f
         }))
+    }
+
+    companion object {
+        /** What a sheet is made of: the sky's colour, deep enough to read on. */
+        fun paper(radius: Float) = Style.glass(radius, Daylight.mix(0xFF14171B.toInt(), Daylight.mix(Outside.light()[Tint.SKY_TOP], Outside.INK, 0.55f), 0.38f))
     }
 
     /** The whole screen: the dim, and at its bottom the sheet, as high as it needs but never up to the clock. */

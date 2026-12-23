@@ -104,12 +104,15 @@ cd /home/user/Android-auto-tweaking
 
 Kotlin, **all UI built in code — no XML layouts**. Package `com.daand.drivemusic`.
 
-- `MainActivity.kt` (~480 lines, Foundations phase 1) — the host of the phone app: navigation (`Page` enum in
-  `ui/pages/`), `render()` keeps one page object per page, `homeTick` refreshes every 5 s (gated by the home page's
-  `signature()` / `lastLiveSignature`, skipped while `touching`), activity results / permissions routed by request code
-  to the owning page, onPause/onDestroy forwarded to every page made, launch animation, the `*ForTest` hooks.
+- `MainActivity.kt` (~480 lines) — the host of the phone app: navigation (`Page` enum in `ui/pages/`), `render()` builds the page again
+  and `ui/Morph` moves it from how it was to how it is, `homeTick` refreshes every 5 s (gated by the home page's `signature()` /
+  `lastLiveSignature`, skipped while `touching`), activity results / permissions routed by request code to the owning page,
+  onPause/onDestroy forwarded to every page made, launch animation, the `*ForTest` hooks.
   Pages: `ui/pages/` — `PageHost` (what a page may use), `SettingsPage` (base, extends `PageKit` = the shared
   row/card/button builders), one file per page (`HomePage`, `VoicePage`, `ObdPage`, `DriveModePage`, ...).
+- `ui/` — **the menus' look and movement ("Glass", 23 Dec 2026, rules in `docs/DESIGN.md`)**: `PageStage` (going from page to page), `PageView` (sky, scroll,
+  head), `Stack` (a card that folds its rows), `Morph` (rows known by key), `Widgets` (`OnOff`, `Roll`, `Choices`, `Ring`, ...), `Sheet` (every pop-up; no
+  AlertDialog). `ui/pages/KitActivity` = the same for Diagnostics and the log. Test: `MenusMoveTest`.
 - `DriveModeActivity.kt` (~640) — the full-screen in-car UI host: lifecycle, pager, `TAB_*`, immersive, prompts,
   arrive/fly-home, demo badge, the `*ForTest` hooks, static `open` WeakReference; `mediaChanged()` refreshes the song.
   Tabs **Car(0) / Music(1) / Go(2) / Radio(3)** in `drive/tabs/` (`CarTab` with the 3D view + map feed, `MusicTab`,
@@ -137,7 +140,7 @@ Calm dark "car-maker app" look (Tesla-like). The kit already exists:
 
 - `Ui.kt`: `Ui.icon(ctx, LineIcon.Kind.X, sizeDp, color)`, `Ui.main(btn)` (near-white, dark text —
   the one main action), `Ui.secondary(btn)` (dark grey), `Ui.danger(btn)` (soft red text),
-  `Ui.link(tv)`, `Ui.switch(sw)`, `Ui.title(tv, sp)`, `Ui.MEDIUM`, `Ui.LIGHT`.
+  `Ui.link(tv)`, `Ui.title(tv, sp)`, `Ui.MEDIUM`, `Ui.LIGHT`. Menu rows: `PageKit`, never by hand.
 - `LineIcon.kt`: enum `Kind` of ~56 thin-line icons. **No emoji as icons** (except inside spoken text,
   greetings, news, logs, test strings, and flag emoji for a voice's country).
 - `Style.kt`: `BG`, `SURFACE`, `SURFACE2`, `TEXT`, `TEXT2` (grey), `PRIMARY` (theme colour — only for

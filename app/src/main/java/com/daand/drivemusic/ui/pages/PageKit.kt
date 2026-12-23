@@ -170,7 +170,7 @@ open class PageKit(open val host: KitHost) {
                sub: String? = null, busy: Boolean = false, onClick: () -> Unit) {
         if (!accent) {
             val red = if (danger) Ui.DANGER_TEXT else Style.TEXT
-            add(line(label, sub, icon, chevron(), lead = icon?.let { Ui.icon(ctx, it, 26, red) }, color = red) { if (enabled) onClick() }.apply { isEnabled = enabled; if (!enabled) alpha = 0.55f }, icon != null)
+            add(line(label, sub, icon, if (danger) null else chevron(), lead = icon?.let { Ui.icon(ctx, it, 26, red) }, color = red) { if (enabled) onClick() }.apply { isEnabled = enabled; if (!enabled) alpha = 0.55f }, icon != null)
             return
         }
         val b = Button(ctx).apply {
@@ -273,7 +273,7 @@ open class PageKit(open val host: KitHost) {
     }
 
     /** Opens another page or question. */
-    fun navRow(title: String, subtitle: String, icon: LineIcon.Kind, key: String = title, color: Int = Style.TEXT, dot: Boolean = false, onClick: () -> Unit) {
+    fun navRow(title: String, subtitle: String, icon: LineIcon.Kind, key: String = title, color: Int = Style.TEXT, dot: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
         val end = if (!dot) chevron() else LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(View(ctx).apply { background = Style.rounded(Style.AMBER, dp(4).toFloat()) }, LinearLayout.LayoutParams(dp(8), dp(8)))
@@ -284,6 +284,7 @@ open class PageKit(open val host: KitHost) {
         val row = PageStage.Row(r, r.getChildAt(0), (r.getChildAt(1) as LinearLayout).getChildAt(0) as TextView, key)
         host.rows[key] = row
         r.setOnClickListener { host.tapped = row; onClick(); host.tapped = null }
+        if (!enabled) { r.isEnabled = false; r.alpha = 0.5f }
         add(r, true)
     }
 

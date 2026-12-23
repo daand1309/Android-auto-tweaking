@@ -73,8 +73,13 @@ class LookPreview {
             }
             run(20)
             if (!name.startsWith("off")) DemoDrive.jumpTo((s.toFloat() * 1000).toLong() - 5_000)
-            a.pagerForTest().goTo(tab.toInt(), animate = false)
-            run(150)
+            a.pagerForTest().goTo(tab.take(1).toInt(), animate = false)
+            run(if (tab.length > 1) 40 else 150)
+            // "1more9": the panel, 9 frames after it was opened; "0go4": the Go tab, 4 frames after its tab was tapped.
+            Regex("(more|go|radio)(\\d+)").find(tab)?.let { m ->
+                if (m.groupValues[1] == "more") a.showMoreForTest() else a.tabForTest(if (m.groupValues[1] == "go") DriveModeActivity.TAB_GO else DriveModeActivity.TAB_RADIO).performClick()
+                run(m.groupValues[2].toInt())
+            }
             // "rain": the wipers have been going for a while.
             if (name.startsWith("rain")) { org.robolectric.util.ReflectionHelpers.getField<com.daand.drivemusic.drive.tabs.CarTab>(a, "carTab").car3d!!.wet = 1f; root.draw(Canvas(b)) }
             File(out!!, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -119,6 +124,38 @@ class LookPreview {
         p.freezeFrame = com.daand.drivemusic.obd.FreezeFrame("P0171", mapOf(0x0D to 52.0, 0x0C to 2150.0, 0x05 to 88.0, 0x06 to 5.5, 0x07 to 12.5, 0x03 to 2.0)).encode()
         p.catalystLog = (0..14).joinToString(";") { "${now - (14 - it) * 2 * 86_400_000L}:${0.6 + it * 0.02}" }
         if (!open) p.batteryLog = (0 until 20).map { now - (20 - it) * 86_400_000L to 12.6 - it * 0.07 }
+    }
+
+    /** Diagnostics and the log: shots "name hour port|land start|quick|full|teach|result|sheet|log". */
+    @Test fun checks() {
+        val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        val p = Prefs(ctx); p.animations = true; Motion.enabled = true; DriveLog.init(ctx)
+        repeat(120) { DriveLog.log(listOf("MUSIC: playing - a song", "START: success - YouTube Music is playing", "OBD: no answer", "PERF: Drive Mode 2525 frames in the last minute at 60 Hz")[it % 4]) }
+        fun check(v: com.daand.drivemusic.obd.Diagnostics.Verdict, t: String, d: String) = com.daand.drivemusic.obd.Diagnostics.Check(t, t, v, d)
+        val result = com.daand.drivemusic.obd.Diagnostics.Result(System.currentTimeMillis(), true, com.daand.drivemusic.obd.Diagnostics.Verdict.values().map { check(it, "Charging", "14.1 V with the engine running") })
+        p.diagResults = com.daand.drivemusic.obd.Diagnostics.encode(listOf(result))
+        for (shot in System.getProperty("shots")!!.split(",")) {
+            val (name, _, way, what) = shot.trim().split(" ")
+            RuntimeEnvironment.setQualifiers(size(name, way)); dress(name, p)
+            val c = (if (what == "log") Robolectric.buildActivity(LogActivity::class.java) else Robolectric.buildActivity(DiagnosticsActivity::class.java)).setup(); val a = c.get() as android.app.Activity
+            fun call(m: String, vararg x: Any?) = a.javaClass.declaredMethods.first { it.name == m && it.parameterCount == x.size }.apply { isAccessible = true }.invoke(a, *x)
+            fun run(n: Int) = repeat(n) { ShadowLooper.idleMainLooper(33, TimeUnit.MILLISECONDS) }
+            run(40); Thread.sleep(300)
+            when (what) {
+                "result" -> call("showResult", result)
+                "teach" -> call("teachScreen", "Step 2 of 14 · Driver's door", "Open the driver's door.", { }, arrayOf(("Skip this one" to { })))
+                "full" -> { org.robolectric.util.ReflectionHelpers.setField(a, "running", true); call("runStep", com.daand.drivemusic.obd.Diagnostics.FullTest(), 1, { }) }
+                "sheet" -> call("pickTeachSteps")
+            }
+            run(60)
+            val root = a.window.decorView
+            val b = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); root.draw(Canvas(b))
+            org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView?.draw(Canvas(b))
+            File(out!!, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            c.pause().stop().destroy()
+        }
     }
 
     /** The phone app's own pages: shots "name hour port|land PAGE", with a made-up month of drives. Run with `--tests '*LookPreview.pages'`. */

@@ -14,10 +14,12 @@ internal class RadioTab(private val a: DriveModeActivity) {
     private val kit get() = a.kit
 
     private lateinit var radioList: LinearLayout
+    lateinit var rise: Rise; private set
     private val radioChanged: () -> Unit = { refresh(); a.songChanged() }
 
     fun build(): View {
         radioList = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(kit.dp(14), a.topRoom, kit.dp(14), kit.dp(4)) }
+        rise = Rise(radioList)
         RadioPlayer.addListener(radioChanged)
         return radioList
     }
@@ -100,6 +102,7 @@ internal class RadioTab(private val a: DriveModeActivity) {
                 SheetItem(LineIcon.Kind.RADIO, s.name, if (RadioPlayer.on && s == st) (if (dutch) "speelt nu" else "on now") else "") { RadioPlayer.toggle(a, s) } })
         }, kit.hLp(1f))
         radioList.addView(chips, LinearLayout.LayoutParams(-1, kit.dp(if (kit.wide) 56 else 60)))
+        rise.goOn()
     }
 
     /** On the Radio tab: the stations near you follow you (looked up again when 10 minutes are up). */

@@ -209,7 +209,11 @@ class DriveModeActivity : Activity() {
                 // (A start icon sits at the view's edge: the sides are filled up so icon and word stand together in the middle.)
                 if (wide) { val side = ((resources.displayMetrics.widthPixels - dp(24)) / 4 - size - dp(8) - paint.measureText(label).toInt()) / 2 - dp(1); setPadding(side, 0, side, 0) }
                 else setPadding(0, dp(9), 0, dp(6))
-                setOnClickListener { pager.goTo(i) }
+                setOnClickListener {
+                    val new = i != pager.current
+                    pager.goTo(i)
+                    if (new) when (i) { TAB_GO -> go.rise.start(); TAB_RADIO -> radio.rise.start() }   // a swipe brings the page in by itself
+                }
                 Feel.press(this, 0.97f)
             }
             tabLabels += tv
@@ -272,6 +276,7 @@ class DriveModeActivity : Activity() {
     @androidx.annotation.VisibleForTesting internal fun failRustForTest() = carTab.rustFailed("a test")
     @androidx.annotation.VisibleForTesting internal fun rustDrawsForTest() = carTab.car3d?.rustScene == true
     @androidx.annotation.VisibleForTesting internal fun pagerForTest() = pager
+    @androidx.annotation.VisibleForTesting internal fun tabForTest(i: Int): View = tabLabels[i]
     @androidx.annotation.VisibleForTesting internal fun showMoreForTest() = music.showMore()
     @androidx.annotation.VisibleForTesting internal fun closeSheetForTest() = go.closeSheet()
 

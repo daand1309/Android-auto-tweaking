@@ -13,6 +13,7 @@ internal class GoTab(private val a: DriveModeActivity) {
     private val kit get() = a.kit
 
     private lateinit var goList: LinearLayout
+    lateinit var rise: Rise; private set
     /** Find fuel's answer: a Choice, a message, or null while looking / not looked yet. */
     private var fuelResult: Any? = null
     private var fuelAt = 0L
@@ -21,6 +22,7 @@ internal class GoTab(private val a: DriveModeActivity) {
     fun build(): View {
         // Four big tiles that fill the page: nothing to scroll.
         goList = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(kit.dp(14), a.topRoom, kit.dp(14), kit.dp(4)) }
+        rise = Rise(goList)
         return goList
     }
 
@@ -69,20 +71,36 @@ internal class GoTab(private val a: DriveModeActivity) {
             for (t in row) r.addView(t, kit.hLp(1f))
             goList.addView(r, LinearLayout.LayoutParams(-1, 0, 1f))
         }
+        rise.goOn()
     }
 
     // ---------------------------------------------------------------- the pop-up panel (⋯, Call, Near you, All stations)
 
     var sheetView: View? = null
 
-    fun closeSheet() { sheetView?.let { a.rootFrame.removeView(it) }; sheetView = null }
+    /** It slides away; what is under it works again at once. */
+    fun closeSheet() {
+        val v = sheetView as? Panel ?: return
+        sheetView = null
+        val y = v.box.translationY; val dim = v.dim.alpha
+        Motion.slot(v, R.id.motion_page, Motion.play(260, 0, Motion.OUT, { v.box.translationY = y + (v.box.height - y) * it; v.dim.alpha = dim * (1 - it) }) { a.rootFrame.removeView(v) })
+    }
 
-    /** Full-screen panel with big rows; a tap acts and closes it. One big Close at the bottom (thumb reach). */
+    /** The dark over Drive Mode and, from the bottom up, the panel itself ([box]). */
+    private inner class Panel : android.widget.FrameLayout(a) {
+        val dim = View(a).apply { setBackgroundColor(0x99000000.toInt()); setOnClickListener { closeSheet() } }
+        val box = LinearLayout(a)
+        /** On its way out it takes no taps. */
+        override fun dispatchTouchEvent(e: android.view.MotionEvent) = sheetView === this && super.dispatchTouchEvent(e)
+    }
+
+    /** A panel with big rows, sliding up from below; a tap acts and closes it. One big Close at the bottom (thumb reach). */
     fun showSheet(title: String, items: List<SheetItem>) {
         closeSheet()
         val dutch = Prefs(a).greetingDutch
-        val box = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL; background = com.daand.drivemusic.drive.SkyDrawable(); setPadding(kit.dp(14), kit.dp(18), kit.dp(14), kit.dp(12))
+        val panel = Panel(); val foot = kit.dp(32)   // its round foot stays under the screen's edge
+        val box = panel.box.apply {
+            orientation = LinearLayout.VERTICAL; background = com.daand.drivemusic.ui.Sheet.paper(kit.dp(30).toFloat()); setPadding(kit.dp(14), kit.dp(20), kit.dp(14), kit.dp(12) + foot)
             isClickable = true   // taps don't fall through to Drive Mode underneath
         }
         box.addView(TextView(a).apply { text = title; setTextColor(Style.TEXT); typeface = Ui.MEDIUM; textSize = 24f; setPadding(kit.dp(6), 0, kit.dp(6), kit.dp(12)) })
@@ -90,16 +108,25 @@ internal class GoTab(private val a: DriveModeActivity) {
         for (it in items) list.addView(kit.goRow(it.icon, it.title, it.sub, titleLines = 2, onClick = it.onClick?.let { act -> { closeSheet(); act() } }).apply {
                 minimumHeight = kit.dp(if (kit.wide) 64 else 80) },
             LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = kit.dp(10) })
-        box.addView(android.widget.ScrollView(a).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        box.addView(android.widget.ScrollView(a).apply { addView(list) }, LinearLayout.LayoutParams(-1, -2, 1f))
         box.addView(Button(a).apply {
             text = if (dutch) "Sluiten" else "Close"; isAllCaps = false; textSize = 20f; setTextColor(Style.TEXT); typeface = Ui.MEDIUM
-            setCompoundDrawablesRelative(LineIcon(LineIcon.Kind.CLOSE, Style.TEXT).apply { setBounds(0, 0, kit.dp(24), kit.dp(24)) }, null, null, null)
-            compoundDrawablePadding = kit.dp(12)
             background = Style.button(Style.GLASS, kit.dp(Style.R_BIG).toFloat()); stateListAnimator = null
             setOnClickListener { closeSheet() }; Feel.press(this)
         }, LinearLayout.LayoutParams(-1, kit.dp(if (kit.wide) 56 else 68)).apply { topMargin = kit.dp(8) })
-        sheetView = box
-        a.rootFrame.addView(box, android.widget.FrameLayout.LayoutParams(-1, -1))
+        panel.addView(panel.dim, -1, -1)
+        panel.addView(box, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM).apply { topMargin = kit.dp(if (kit.wide) 12 else 40); bottomMargin = -foot })
+        sheetView = panel
+        a.rootFrame.addView(panel, android.widget.FrameLayout.LayoutParams(-1, -1))
+        if (!Motion.enabled) return
+        panel.dim.alpha = 0f; box.visibility = View.INVISIBLE
+        box.post {
+            if (sheetView !== panel) return@post
+            box.visibility = View.VISIBLE
+            val from = box.height.toFloat(); box.translationY = from
+            Motion.slot(panel, R.id.motion_page, Motion.play(460, 0, Motion.OUT, { box.translationY = from * (1 - it); panel.dim.alpha = minOf(1f, it * 1.4f) }))
+            Motion.enter(list)
+        }
     }
 
     private fun lookForFuel() {

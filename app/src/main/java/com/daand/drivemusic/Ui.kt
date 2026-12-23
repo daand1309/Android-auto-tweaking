@@ -1,11 +1,9 @@
 package com.daand.drivemusic
 
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.view.View
 import android.widget.ImageView
-import android.widget.Switch
 import android.widget.TextView
 
 /**
@@ -16,7 +14,7 @@ import android.widget.TextView
  * - Colour: the theme colour ([Style.PRIMARY]) only for "on" and "selected" (switches, the chosen item,
  *   progress, the score ring). Buttons and links are neutral: the main action light ([main]), others dark
  *   grey ([secondary]); "Change" / "Use" style links white ([link]). Green / amber / red only for status.
- * - Shapes: cards [Style.SURFACE] with [Style.R_CARD] corners; no outlines.
+ * - Shapes: cards of glass ([Style.glass]) over the sky.
  */
 object Ui {
     /** Hanken Grotesk (res/font, one file with every weight; its digits are all the same width). The phone's own until [load]. */
@@ -34,8 +32,6 @@ object Ui {
     const val MAIN_BG = 0xFFE9E9EB.toInt()
     /** Text for a "delete / clear" kind of action: a soft red, on a dark button. */
     const val DANGER_TEXT = 0xFFFF6B61.toInt()
-    /** Thumb of a switch that is off. */
-    private const val THUMB_OFF = 0xFFB4B5B8.toInt()
 
     private fun dp(c: Context, v: Float) = (v * c.resources.displayMetrics.density)
 
@@ -66,14 +62,6 @@ object Ui {
 
     /** A small text action at the end of a row ("Change", "Use", "Set"): white, medium. */
     fun link(v: TextView) { v.setTextColor(Style.TEXT); v.typeface = MEDIUM }
-
-    /** A switch in the theme: white thumb on the theme colour when on, grey on dark grey when off. Follows its state by itself. */
-    fun switch(sw: Switch) {
-        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        sw.thumbTintList = ColorStateList(states, intArrayOf(0xFFFFFFFF.toInt(), THUMB_OFF))
-        sw.trackTintList = ColorStateList(states, intArrayOf(Style.PRIMARY, Style.SURFACE2))
-        sw.trackTintMode = android.graphics.PorterDuff.Mode.SRC
-    }
 
     /** A page or section title: medium weight, white. */
     fun title(v: TextView, sp: Float = 22f) { v.textSize = sp; v.typeface = MEDIUM; v.setTextColor(Style.TEXT) }

@@ -15,7 +15,7 @@ import com.daand.drivemusic.ui.Stack
  * Home: your car (photo card or the 3D car), the big Drive Mode button, what needs you, then every feature as a
  * list with a search box on top. The 5 s live redraw ([MainActivity]'s homeTick) asks it for [signature] and [updateHomeCar].
  */
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
+@SuppressLint("SetTextI18n")
 class HomePage(host: PageHost) : SettingsPage(host) {
 
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())

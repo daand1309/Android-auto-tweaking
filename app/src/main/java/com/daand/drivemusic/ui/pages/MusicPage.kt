@@ -7,7 +7,7 @@ import com.daand.drivemusic.*
 import com.daand.drivemusic.ui.Sheet
 
 /** The music app, auto start and resume, radio stations, sound. */
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
+@SuppressLint("SetTextI18n")
 class MusicPage(host: PageHost) : SettingsPage(host) {
 
     override fun render() {

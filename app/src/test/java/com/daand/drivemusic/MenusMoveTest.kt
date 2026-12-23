@@ -29,14 +29,17 @@ import java.util.concurrent.TimeUnit
 @Config(qualifiers = "w411dp-h891dp-port-420dpi")
 class MenusMoveTest {
     private lateinit var a: MainActivity
+    private lateinit var screen: org.robolectric.android.controller.ActivityController<MainActivity>
 
     @Before fun open() {
         ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-        a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        // Nothing over the network: an answer would land in the middle of the next test.
+        Prefs(androidx.test.core.app.ApplicationProvider.getApplicationContext()).apply { autoUpdateCheck = false; fuelPriceAuto = false }
+        screen = Robolectric.buildActivity(MainActivity::class.java).setup(); a = screen.get()
         Motion.enabled = true
         pass(2000)
     }
-    @After fun back() { Motion.enabled = true; ShadowChoreographer.setPaused(false) }
+    @After fun back() { screen.pause().stop().destroy(); Motion.enabled = true; ShadowChoreographer.setPaused(false) }
 
     private fun pass(ms: Int) = repeat(ms / 16 + 1) { ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS) }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -125,6 +128,8 @@ class MenusMoveTest {
         assertTrue(d.isShowing)
         c.pause().stop().destroy()
         assertFalse(d.isShowing)
+        c.get().refresh()   // a lookup that comes back too late
+        assertTrue("a closed screen isn't built again", c.get().isDestroyed)
     }
 
     /** Search opens a page at a heading: it has to be there under that name. */
@@ -140,6 +145,38 @@ class MenusMoveTest {
             val end = !a.view.scroll.canScrollVertically(1)
             assertTrue("$w: \"$section\" at $at", at in 1 until 700 || end && at < a.view.height)
         }
+    }
+
+    /** Back while the panel is still sliding away is a second back: it must not wait for the first, and nothing may be tapped twice. */
+    @Test fun drivesModesPanelIsGoneForTapsAtOnceAndSlidesAwayAfterwards() {
+        val d = Robolectric.buildActivity(DriveModeActivity::class.java).setup().get()
+        pass(600)
+        val before = d.rootFrame.childCount
+        d.showMoreForTest(); pass(700)
+        assertEquals(before + 1, d.rootFrame.childCount)
+        val panel = d.rootFrame.getChildAt(before)
+        assertNotNull(words("Close", panel))
+        @Suppress("DEPRECATION") d.onBackPressed(); pass(60)
+        assertEquals("still sliding", before + 1, d.rootFrame.childCount); assertFalse(d.isFinishing)
+        assertFalse(panel.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 500f, 2000f, 0)))
+        pass(400)
+        assertEquals(before, d.rootFrame.childCount)
+        d.finish()
+    }
+
+    @Test fun aTabThatIsFilledAgainWhileItsRowsComeInGoesOnWithIt() {
+        val d = Robolectric.buildActivity(DriveModeActivity::class.java).setup().get()
+        pass(600)
+        d.tabForTest(DriveModeActivity.TAB_RADIO).performClick(); pass(250)
+        fun rows() = d.pagerForTest().getChildAt(DriveModeActivity.TAB_RADIO) as ViewGroup
+        fun first() = (rows().getChildAt(0) as ViewGroup).getChildAt(0)
+        val alpha = first().alpha
+        assertTrue("on its way: $alpha", alpha > 0f && alpha < 1f)
+        RadioPlayer.stop("a test"); d.pagerForTest().onPageChanged(DriveModeActivity.TAB_RADIO)   // fills the tab again
+        assertEquals(alpha, first().alpha, 0.2f)
+        pass(1500)
+        assertTrue(all(rows()).all { it.alpha > 0.4f && it.translationY == 0f })
+        d.finish()
     }
 
     /** The name in the bar and the back arrow stay apart, and large letters still fit on one line. */

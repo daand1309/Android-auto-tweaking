@@ -23,7 +23,7 @@ import com.daand.drivemusic.ui.Stack
 import com.daand.drivemusic.ui.pages.*
 
 /** Setup checklist, settings and test button. Everything is built in code to keep the project small. */
-@SuppressLint("UseSwitchCompatOrMaterialCode", "SetTextI18n")
+@SuppressLint("SetTextI18n")
 class MainActivity : Activity(), PageHost {
 
     /** The shared page-building helpers (title, header, addRow, ...). */
@@ -263,7 +263,8 @@ class MainActivity : Activity(), PageHost {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() = handleBack()
 
-    override fun refresh() = render()
+    /** A lookup can come back after the screen has gone. */
+    override fun refresh() { if (!isDestroyed) render() }
 
     /** The page again as the settings are now, in one movement ([Morph]). */
     private fun render() {

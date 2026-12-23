@@ -153,19 +153,20 @@ class Choices(ctx: Context, private val columns: Int, private val chosen: Int) :
     }
 }
 
-/** How far along: a ring that fills. */
+/** How far along: a ring that fills ([to]: further). */
 @SuppressLint("ViewConstructor")
-class Ring(ctx: Context, private val share: Float) : View(ctx), Keeps {
+class Ring(ctx: Context, private var share: Float, private val color: Int = Style.GREEN) : View(ctx), Keeps {
     private var f = 0f
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     init { fill(0f, 380) }
+    fun to(s: Float) { if (s != share) { share = s; fill(f, 0) } }
     private fun fill(from: Float, delay: Long) = Motion.slot(this, R.id.motion_enter, Motion.play(900, delay, Motion.OUT, { f = from + (share - from) * it; invalidate() }))
     override fun take(old: View) = fill((old as Ring).f, 0)
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(d(92f).toInt(), d(92f).toInt())
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(resolveSize(d(92f).toInt(), w), resolveSize(d(92f).toInt(), h))
     override fun onDraw(c: Canvas) {
         val m = d(6f); p.strokeWidth = d(7f)
         p.color = 0x1FFFFFFF; c.drawArc(m, m, width - m, height - m, 0f, 360f, false, p)
-        p.color = Style.GREEN; if (f > 0f) c.drawArc(m, m, width - m, height - m, -90f, 360f * f, false, p)
+        p.color = color; if (f > 0f) c.drawArc(m, m, width - m, height - m, -90f, 360f * f, false, p)
     }
 }
 

@@ -20,6 +20,17 @@ internal fun TextView.fitText(minSp: Int, maxSp: Int, lines: Int) {
     setAutoSizeTextTypeUniformWithConfiguration(minSp, maxSp, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
 }
 
+/** The rows of a tab come in one after another when you tap it, their icons drawing themselves; a tab filled again halfway goes on with it. */
+internal class Rise(private val list: LinearLayout) {
+    init { list.clipChildren = false; list.clipToPadding = false }   // a tile starts below its row
+    private var at = -Motion.ENTER_MS
+    fun start() { at = android.os.SystemClock.uptimeMillis(); goOn() }
+    fun goOn() {
+        val gone = android.os.SystemClock.uptimeMillis() - at
+        if (gone < Motion.ENTER_MS) for (i in 0 until list.childCount) (list.getChildAt(i) as? android.view.ViewGroup)?.let { it.clipChildren = false; Motion.enter(it, gone - i * 70) }
+    }
+}
+
 /** The small layout helpers every Drive Mode tab shares (sizes, weighted rows, the big tiles). */
 internal class DriveKit(private val ctx: Activity) {
     fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
