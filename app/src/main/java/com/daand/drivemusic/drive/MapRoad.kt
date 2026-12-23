@@ -561,7 +561,9 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
             if (now - savedAt > SAVE_EVERY_MS) { savedAt = now; memory?.save() }
             if (gen != generation) return@launch   // stopped while matching
             val jam = if (r == null || !jams) null else com.daand.drivemusic.quietly("finding jams ahead") {
-                com.daand.drivemusic.traffic.TrafficJams.ahead(com.daand.drivemusic.traffic.TrafficFeed.current(), r)
+                val queues = com.daand.drivemusic.traffic.TrafficFeed.current()
+                com.daand.drivemusic.traffic.TrafficJams.ahead(queues, r)
+                    .also { com.daand.drivemusic.traffic.RustTraffic.beside.look(queues, r, it) }
             }
             // Garages near the car with live free spaces: asked for in the background, the nearest known one shown
             // (not at speed: passing a P+R on the motorway is no news).
@@ -570,7 +572,13 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
                     val near = gp.near(lat, lon, GARAGE_NEAR_M, com.daand.drivemusic.traffic.GarageFeed.MAX_GARAGES)
                     com.daand.drivemusic.traffic.GarageFeed.want(near.map { it.first })
                     if (nowSpeed != null && nowSpeed > GARAGE_MAX_KMH) null
-                    else com.daand.drivemusic.traffic.GarageNear.pick(near) { com.daand.drivemusic.traffic.GarageFeed.live(it) }
+                    else {
+                        // One look at the statuses and the clocks, for Kotlin's choice and Rust's.
+                        val got = near.associate { it.first.id to com.daand.drivemusic.traffic.GarageFeed.got(it.first.id) }
+                        val nowMs = SystemClock.elapsedRealtime(); val nowS = System.currentTimeMillis() / 1000
+                        com.daand.drivemusic.traffic.GarageNear.pick(near) { got[it]?.fresh(nowMs, nowS) }
+                            .also { com.daand.drivemusic.traffic.RustTraffic.beside.pick(near.map { g -> got[g.first.id] }, nowMs, nowS, it) }
+                    }
                 }
             }
             // The same picture kept over a fix at a junction (RoadTracker): it stays dated from its own fix, so it is
@@ -661,6 +669,7 @@ class MapRoadFeed(context: Context, private val motion: CarMotion) {
         // Under 10 s is Drive Mode reopening over the lock screen, not a GPS problem.
         else if (scope != null && SystemClock.elapsedRealtime() - startedAt > 10_000) com.daand.drivemusic.DriveLog.log("MAP: no GPS fix at all while Drive Mode showed")
         compared?.line()?.let { com.daand.drivemusic.DriveLog.log(it) }
+        com.daand.drivemusic.traffic.RustTraffic.beside.line()?.let { com.daand.drivemusic.DriveLog.log(it) }
         generation++
         tracker = null
         // What was learned this drive: written on the worker thread, after the fix it may be in the middle of. ATOMIC: it

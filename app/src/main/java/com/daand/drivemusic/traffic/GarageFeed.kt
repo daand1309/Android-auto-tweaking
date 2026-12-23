@@ -36,7 +36,11 @@ object GarageFeed {
     /** A garage's status as it published it. [updatedS] is its own time stamp (unix seconds). */
     class Live(val open: Boolean, val full: Boolean, val capacity: Int, val free: Int, val updatedS: Long)
 
-    private class Got(val live: Live, val atMs: Long)
+    /** A status as fetched at [atMs] (elapsed realtime). */
+    internal class Got(val live: Live, val atMs: Long) {
+        /** The status, unless it is too old by now. */
+        fun fresh(nowMs: Long, nowS: Long): Live? = live.takeUnless { nowMs - atMs > STALE_MS || nowS - it.updatedS > OLD_DATA_S }
+    }
 
     private val got = java.util.concurrent.ConcurrentHashMap<String, Got>()
     @Volatile private var wanted: List<String> = emptyList()
@@ -47,11 +51,11 @@ object GarageFeed {
     private var logged = false
 
     /** The garage's live status, or null when unknown, too old, or the feed is off. */
-    fun live(id: String, nowMs: Long = SystemClock.elapsedRealtime(), nowS: Long = System.currentTimeMillis() / 1000): Live? {
-        val g = got[id] ?: return null
-        if (nowMs - g.atMs > STALE_MS || nowS - g.live.updatedS > OLD_DATA_S) return null
-        return g.live
-    }
+    fun live(id: String, nowMs: Long = SystemClock.elapsedRealtime(), nowS: Long = System.currentTimeMillis() / 1000): Live? =
+        got[id]?.fresh(nowMs, nowS)
+
+    /** What was fetched last for [id], however old. */
+    internal fun got(id: String): Got? = got[id]
 
     /** The garages near the car now (nearest first); a new one is fetched at once. Cheap: call on every fix. */
     fun want(near: List<Garage>) {
@@ -106,7 +110,9 @@ object GarageFeed {
                 }
                 out.toByteArray()
             }
-            parse(String(bytes, Charsets.UTF_8))?.let { got[id] = Got(it, SystemClock.elapsedRealtime()) }
+            val live = parse(String(bytes, Charsets.UTF_8))
+            live?.let { got[id] = Got(it, SystemClock.elapsedRealtime()) }
+            RustTraffic.beside.answer(bytes, live)
         } finally {
             c.disconnect()
         }

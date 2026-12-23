@@ -60,7 +60,7 @@ object TrafficFeed {
         try {
             if (c.responseCode == HttpURLConnection.HTTP_NOT_MODIFIED) { fetchedAt = SystemClock.elapsedRealtime(); return }
             if (c.responseCode != 200) throw java.io.IOException("HTTP ${c.responseCode}")
-            val text = GZIPInputStream(c.inputStream).use { input ->
+            val file = GZIPInputStream(c.inputStream).use { input ->
                 val out = java.io.ByteArrayOutputStream(1 shl 22)
                 val buf = ByteArray(1 shl 16)
                 while (true) {
@@ -68,10 +68,12 @@ object TrafficFeed {
                     out.write(buf, 0, n)
                     if (out.size() > MAX_BYTES) throw java.io.IOException("too big")
                 }
-                out.toString("UTF-8")
+                out.toByteArray()
             }
-            val list = TrafficJams.parse(text)
+            val now = System.currentTimeMillis()
+            val list = TrafficJams.parse(String(file, Charsets.UTF_8), now)
             jams = list; fetchedAt = SystemClock.elapsedRealtime()
+            RustTraffic.beside.list(file, now, list)
             modifiedSince = c.getHeaderField("Last-Modified")
             if (!logged) { logged = true; DriveLog.log("TRAFFIC: ${list.size} queues in the Netherlands now") }
         } finally {

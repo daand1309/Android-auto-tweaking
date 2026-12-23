@@ -60,6 +60,12 @@ object RustEngine {
     @JvmStatic external fun gearsAdvise(gears: Long, question: ByteArray): ByteArray
     @JvmStatic external fun bodyDecode(blocks: ByteArray): ByteArray
 
+    // The live traffic jams and garage spaces (traffic/RustTraffic). The queues of the last file are kept for [trafficAhead].
+    @JvmStatic external fun trafficParse(file: ByteArray, nowMs: Long): IntArray
+    @JvmStatic external fun trafficAhead(numbers: DoubleArray, centre: FloatArray): DoubleArray
+    @JvmStatic external fun trafficGarage(answer: ByteArray): LongArray
+    @JvmStatic external fun trafficPick(near: LongArray, nowMs: Long, nowS: Long): Int
+
     // The drive's brain (brain/RustBrain, rust/engine/src/brain): [state] and [event] in, the commands and the new state out.
     @JvmStatic external fun brainOn(world: com.daand.drivemusic.brain.RustBrain, state: ByteArray, event: ByteArray): ByteArray
 }

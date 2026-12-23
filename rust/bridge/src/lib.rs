@@ -3,6 +3,7 @@
 
 mod brain;
 mod car;
+mod traffic;
 
 use std::num::NonZeroU32;
 
