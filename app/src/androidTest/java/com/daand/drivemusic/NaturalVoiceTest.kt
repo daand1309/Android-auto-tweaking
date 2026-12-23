@@ -39,15 +39,22 @@ class NaturalVoiceTest {
         assumeTrue("${store.who} couldn't be fetched: ${(store.status(ctx) as? MapPackStore.Status.Failed)?.why}", store.installed(ctx) != null)
         LocalVoice.worker.submit { }.get()
         DriveLog.clear()
+        // Made without the time limit first: an emulator without a graphics chip shares its processors with two others.
+        for (s in SpeechText.forVoice(text, dutch)) {
+            val t0 = SystemClock.elapsedRealtime()
+            val pcm = LocalVoice.worker.submit<ShortArray> { LocalVoice.sound(ctx, p, dutch, s) }.get(150, java.util.concurrent.TimeUnit.SECONDS)
+            val pace = s.count { it.isLetterOrDigit() } / SpokenAudio.seconds(pcm)
+            android.util.Log.i("NaturalVoiceTest", "${store.who}: %.1f s of speech in %d ms, %.0f letters a second".format(SpokenAudio.seconds(pcm), SystemClock.elapsedRealtime() - t0, pace))
+            assertTrue("$pace letters a second is not that sentence", pace in 5.0..18.0)
+            assertTrue("silence", pcm.maxOf { kotlin.math.abs(it.toInt()) } > 3_000)
+        }
         var ended = false
         InstrumentationRegistry.getInstrumentation().runOnMainSync { Greeter(ctx).speak(text, dutch) { ended = true } }
         val until = SystemClock.elapsedRealtime() + 70_000
         while (!ended && SystemClock.elapsedRealtime() < until) SystemClock.sleep(50)
         val log = DriveLog.readAll()
         android.util.Log.i("NaturalVoiceTest", log)
-        assumeTrue(log, "MB of memory free" !in log)       // an emulator too small for George
-        // An emulator without a graphics chip shares its processors with two others: too slow is not a fault, not speaking is.
-        assertTrue(log, "took too long" in log || ("voice ${store.who}" in log && "GREETING: spoken" in log))
+        assertTrue(log, "voice ${store.who}" in log && "GREETING: spoken" in log)
         assertTrue("not a crash", LocalVoice.ready(ctx, p, dutch))
     }
 }
