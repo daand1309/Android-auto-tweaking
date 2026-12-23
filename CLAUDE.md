@@ -305,6 +305,10 @@ Owner: all stages are a go, then a full audit; new look to be picked from pictur
   (`GeorgeStore`, `DaanStore`, fetched after the first greeting). `Greeter.speakNaturally` says it sentence by sentence: one is made while the one before plays, kept in
   `cacheDir/spoken`, and the greeting's lines are made ahead (`prepare`). Late (9 s), failed or twice crashed: the phone's own voice says the rest. Daan can't read digits:
   `DutchWords` writes every number out; `SpokenAudio` trims, levels and refuses a sound that can't be right, and slows a rushed line down (same pitch, not made twice: making is the slow part, loading 0.4 s).
+  **George's pauses (owner, 23 Dec 2026: "I noticed a lot of pauses")**: making costs the same for every piece, one word or 65 letters (~2 s here, x4 cores), so the next sentence was
+  not ready when a short one ended; the library also cuts by itself: after ". " + capital, always after ? and !, and any sentence over ~65 letters (with 0.85 s of nothing). Now `forVoice`
+  puts George's short sentences in one piece with a colon between them (a zero-width space also kept them together, but spoilt the word before it: "arrived" -> "Aravid"), `SpokenAudio.ready` cuts every silence to `PAUSE_MS` 0.35 s, and `speakNaturally`
+  starts only when `SpokenAudio.lasts` says the rest will be made in time (at most 9 s). "VOICE: fell silent Nx" in the log = it still ran dry.
   **A new or changed spoken line goes into `SpokenLinesTest`** (it lists them all with `-Pspeech=`), and is listened to before it ships.
   MediaPipe reports its use to Google with no switch for it: its Java reporter is left out in Gradle, and `res/xml/network_security.xml` trusts nobody at `play.googleapis.com`,
   for the native one. Keep both when the library goes up (`NaturalVoiceTest.theEngineCannotReportToGoogle`).

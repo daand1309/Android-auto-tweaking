@@ -752,11 +752,26 @@ object SpeechText {
         .replace(Regex("""\s+"""), " ")
         .trim(' ', '-', '–', ':', ',')
 
-    /** The sentences as the voices on the phone ([LocalVoice]) get them: brackets become a pause, Dutch numbers become words. */
-    fun forVoice(text: String, dutch: Boolean): List<String> = sentences(text).map { s ->
-        val plain = s.replace(Regex("""\s*\((.*?)\)"""), ", $1").replace(Regex("""\s+[-–—]\s+"""), ", ").replace(Regex(""",\s*,"""), ",")
-        if (dutch) DutchWords.inWords(plain) else plain
+    /**
+     * The pieces the voices on the phone ([LocalVoice]) make in one go: brackets become a pause, Dutch numbers become words. George
+     * takes as long over one word as over a whole piece, so his short sentences go together. The library cuts at every full stop, ? and !,
+     * not at a colon, and there his voice falls and rests almost as at a full stop (measured beside a dash and dots; every word stays right).
+     */
+    fun forVoice(text: String, dutch: Boolean): List<String> {
+        val plain = sentences(text).map { s -> s.replace(Regex("""\s*\((.*?)\)"""), ", $1").replace(Regex("""\s+[-–—]\s+"""), ", ").replace(Regex(""",\s*,"""), ",") }
+        if (dutch) return plain.map { DutchWords.inWords(it) }
+        val out = mutableListOf<String>()
+        for (s in plain) {
+            val prev = out.lastOrNull()
+            if (prev != null && prev.endsWith('.') && letters(prev) + letters(s) <= PIECE) out[out.size - 1] = "${prev.trimEnd('.')}: $s" else out += s
+        }
+        return out
     }
+
+    /** What the library makes in one go: 65 letters fit, 74 don't. */
+    const val PIECE = 65
+    /** How much there is to say; a figure counts for a word. */
+    fun letters(s: String) = s.count { it.isLetter() } + 4 * s.count { it.isDigit() }
 
     /** Splits text into sentences so the voice can pause naturally between them. */
     fun sentences(text: String): List<String> {
@@ -1158,9 +1173,17 @@ class Greeter(context: Context) {
             var said = 0
             var problem: String? = null
             var frames = 0
+            var fellSilent = 0
             try {
+                // Rather a moment later than falling silent halfway: wait until the rest will be made in time, or the wait gets too long.
+                val inHand = ArrayDeque<Any>()
+                while (inHand.size < parts.size && !stopped && !done) {
+                    inHand += made.poll(began + NATURAL_WAIT_MS - android.os.SystemClock.elapsedRealtime(), java.util.concurrent.TimeUnit.MILLISECONDS) ?: break
+                    if (inHand.last() !is ShortArray || SpokenAudio.lasts(inHand.sumOf { SpokenAudio.seconds(it as ShortArray).toDouble() }.toFloat(),
+                            parts.drop(inHand.size).map { LocalVoice.guess(context, prefs, dutch, it) })) break
+                }
                 while (said < parts.size && !stopped && !done) {
-                    val sound = made.poll(NATURAL_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    val sound = inHand.removeFirstOrNull() ?: if (said == 0) null else made.poll(NATURAL_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
                     if (stopped || done) break
                     if (sound !is ShortArray) { problem = (sound as? Throwable)?.let { it.message ?: it.javaClass.simpleName } ?: "took too long"; break }
                     val t = track ?: naturalTrack().also {
@@ -1168,7 +1191,8 @@ class Greeter(context: Context) {
                         it.play(); track = it; startedSpeaking = true
                         DriveLog.log("GREETING: voice ${LocalVoice.store(dutch).who} (on this phone, first sound after ${android.os.SystemClock.elapsedRealtime() - began} ms)")
                     }
-                    val all = if (said == 0) sound else ShortArray(SpokenAudio.HZ * SpokenAudio.PAUSE_MS / 1000) + sound
+                    if (said > 0 && t.playbackHeadPosition >= frames) fellSilent++
+                    val all = if (said == 0) sound else SpokenAudio.between() + sound
                     frames += t.write(all, 0, all.size).coerceAtLeast(0)
                     said++
                 }
@@ -1180,6 +1204,7 @@ class Greeter(context: Context) {
                 }
             } catch (e: Exception) { problem = e.javaClass.simpleName }
             track?.let { runCatching { it.release() } }; track = null
+            if (fellSilent > 0) DriveLog.log("VOICE: fell silent ${fellSilent}x, waiting for the next piece (${parts.size} in all)")
             handler.post {
                 if (done || stopped) return@post         // [stop] ends it
                 natural = false

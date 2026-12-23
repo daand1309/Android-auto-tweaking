@@ -8,8 +8,8 @@ import kotlin.math.sqrt
 /** One spoken sentence as the voice made it (24 kHz, -1..1) made ready to play: no silence round it, always equally loud. Pure. */
 object SpokenAudio {
     const val HZ = 24_000
-    /** Between two sentences: long enough to breathe, so nothing sounds rushed. */
-    const val PAUSE_MS = 450
+    /** Between two sentences, and the longest there may be in one: about what George leaves himself (a comma 0.25, a full stop 0.3 s). */
+    const val PAUSE_MS = 350
     private const val QUIET = 0.01f
     private const val KEEP = HZ / 20          // 50 ms on both sides, or the first and last sound are clipped
     private const val LOUDNESS = 0.1f         // -20 dB, about where the phone's own voices sit
@@ -26,7 +26,22 @@ object SpokenAudio {
         var sum = 0.0; var peak = 0f
         for (i in first..last) { val v = samples[i]; sum += v * v; if (abs(v) > peak) peak = abs(v) }
         val gain = min(LOUDNESS / sqrt(sum / (last - first + 1)).toFloat(), 0.95f / peak)
-        return ShortArray(to - from) { (samples[from + it] * gain * 32767).toInt().coerceIn(-32767, 32767).toShort() }
+        // Longer pauses are cut to size: the library leaves 0.85 s where it cuts a long sentence in two, Daan up to 0.8 s of his own.
+        val most = HZ * PAUSE_MS / 1000; val out = ShortArray(to - from); var n = 0; var quiet = 0
+        for (i in from until to) {
+            if (abs(samples[i]) > QUIET) quiet = 0 else if (++quiet > most) continue
+            out[n++] = (samples[i] * gain * 32767).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out.copyOf(n)
+    }
+
+    /** The silence between two pieces; each brings [KEEP] of its own on both sides. */
+    fun between() = ShortArray(HZ * PAUSE_MS / 1000 - 2 * KEEP)
+
+    /** Can it start with [inHand] seconds of speech made, and never fall silent? [left] = per piece still to come: seconds to make it, seconds it lasts. */
+    fun lasts(inHand: Float, left: List<Pair<Float, Float>>): Boolean {
+        var said = inHand; var made = 0f
+        return left.all { (making, lasting) -> made += making; (made <= said).also { said += lasting } }
     }
 
     /**

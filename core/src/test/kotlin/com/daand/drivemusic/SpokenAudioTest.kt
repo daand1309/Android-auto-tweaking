@@ -1,8 +1,10 @@
 package com.daand.drivemusic
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.sin
@@ -42,6 +44,25 @@ class SpokenAudioTest {
         assertEquals("the same pitch", swings(pcm), swings(slow), 4f)
         assertEquals("as loud", SpokenAudio.decibels(pcm), SpokenAudio.decibels(slow), 0.7)
         assertEquals("too short to stretch", 500, SpokenAudio.slower(ShortArray(500), 0.7f).size)
+    }
+
+    /** The library cuts a long sentence in two and leaves 0.85 s of nothing there (owner, 23 Dec 2026: "I noticed a lot of pauses"). */
+    @Test
+    fun noPauseInASentenceIsLongerThanBetweenTwo() {
+        val hz = SpokenAudio.HZ
+        fun with(pause: Double) = SpokenAudio.seconds(SpokenAudio.ready(clip(1.0, 0.1f, tail = pause) + clip(1.0, 0.1f, lead = 0.0), said)!!)
+        assertEquals("a hole", 2.1f + SpokenAudio.PAUSE_MS / 1000f, with(0.85), 0.02f)
+        assertEquals("a comma stays as it was said", 2.1f + 0.25f, with(0.25), 0.02f)
+        val between = SpokenAudio.between()
+        assertEquals("the same between two sentences", SpokenAudio.PAUSE_MS / 1000f, between.size / hz.toFloat() + 0.1f, 0.01f)
+    }
+
+    @Test
+    fun itStartsOnceItCanGoOnToTheEnd() {
+        assertTrue("all there", SpokenAudio.lasts(1f, emptyList()))
+        assertFalse("1.5 s in hand, the next takes 2", SpokenAudio.lasts(1.5f, listOf(2f to 5f)))
+        assertTrue("2.5 s in hand", SpokenAudio.lasts(2.5f, listOf(2f to 5f, 2f to 1f)))
+        assertFalse("the third would come too late", SpokenAudio.lasts(2.5f, listOf(2f to 1f, 2f to 5f)))
     }
 
     @Test

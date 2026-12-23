@@ -59,11 +59,27 @@ object LocalVoice {
         return File(File(ctx.cacheDir, "spoken").apply { mkdirs() }, "$name.pcm")
     }
 
+    private fun kept(ctx: Context, p: Prefs, st: VoiceStore, sentence: String) =
+        cacheFile(ctx, sentence, "2|${st.voice}|${st.sha.take(8)}|%.2f".format(java.util.Locale.ROOT, p.speechRate))
+
+    /** How long the last piece took to make for its [size]; a guess until this phone has made one. */
+    @Volatile private var took = 0f
+    private val perSize = floatArrayOf(3f, 0.1f)        // George, Daan
+
+    /** What making it costs: George takes as long over one word as over a full piece (a longer line is cut in two), Daan longer over more. */
+    private fun size(dutch: Boolean, sentence: String) = SpeechText.letters(sentence).coerceAtLeast(1).let { if (dutch) it else (it + SpeechText.PIECE - 1) / SpeechText.PIECE }
+
+    /** About how many seconds making [sentence] will take, and how many it will last ([SpokenAudio.lasts]). */
+    internal fun guess(ctx: Context, p: Prefs, dutch: Boolean, sentence: String): Pair<Float, Float> {
+        // A fifth more than last time: a warm or busy phone is slower.
+        val making = if (kept(ctx, p, store(dutch), sentence).exists()) 0f else 1.2f * perSize[if (dutch) 1 else 0] * size(dutch, sentence)
+        return making to SpeechText.letters(sentence) / (16f * p.speechRate)
+    }
+
     /** One [sentence] (from [SpeechText.forVoice]) as sound, kept from before or made now. On [worker] only; throws if it can't be made. */
     internal fun sound(ctx: Context, p: Prefs, dutch: Boolean, sentence: String): ShortArray {
         val st = store(dutch)
-        val key = "${st.voice}|${st.sha.take(8)}|%.2f".format(java.util.Locale.ROOT, p.speechRate)
-        val f = cacheFile(ctx, sentence, key)
+        val f = kept(ctx, p, st, sentence)
         if (f.exists()) runCatching {
             val b = ByteBuffer.wrap(f.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
             f.setLastModified(System.currentTimeMillis())
@@ -73,7 +89,7 @@ object LocalVoice {
         var pcm = make(ctx, st, sentence, p.speechRate)
         SpokenAudio.rushed(pcm, sentence, p.speechRate)?.let { pcm = SpokenAudio.slower(pcm, it) }
         // How fast this phone is, never what was said.
-        DriveLog.log("VOICE: ${st.voice} made %.1f s of speech in %.1f s".format(java.util.Locale.ROOT, SpokenAudio.seconds(pcm), (SystemClock.elapsedRealtime() - t0) / 1000.0))
+        DriveLog.log("VOICE: ${st.voice} made %.1f s of speech in %.1f s (%.1f without loading)".format(java.util.Locale.ROOT, SpokenAudio.seconds(pcm), (SystemClock.elapsedRealtime() - t0) / 1000.0, took))
         val b = ByteBuffer.allocate(pcm.size * 2).order(ByteOrder.LITTLE_ENDIAN); b.asShortBuffer().put(pcm)
         val part = File(f.path + ".part")
         runCatching { part.writeBytes(b.array()); part.renameTo(f); trim(f.parentFile!!) }
@@ -90,7 +106,11 @@ object LocalVoice {
                 enoughMemory(ctx, st)
                 engine = maker(st.file(ctx), st.voice, rate); engineKey = "${st.voice} $rate"
             }
-            engine!!.say(sentence)
+            val t0 = SystemClock.elapsedRealtime()
+            engine!!.say(sentence).also {
+                took = (SystemClock.elapsedRealtime() - t0) / 1000f
+                val dutch = st === DaanStore; perSize[if (dutch) 1 else 0] = took / size(dutch, sentence)
+            }
         } finally {
             mark.delete()       // still alive: whatever went wrong was not a crash
             letGo = worker.schedule({ close() }, KEEP_MS, TimeUnit.MILLISECONDS)

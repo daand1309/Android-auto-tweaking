@@ -54,13 +54,13 @@ class LocalVoiceTest {
         // A speed of its own per test: the engine is kept between two speeches.
         Prefs(ctx).speechRate = 0.81f
         val log = say("Fuel for 60 kilometres. The oil is ready, sir.", dutch = false)
-        assertEquals(listOf("bm_george at 0.81", "Fuel for 60 kilometres.", "The oil is ready, sir."), asked.toList())
+        assertEquals(listOf("bm_george at 0.81", "Fuel for 60 kilometres: The oil is ready, sir."), asked.toList())
         assertTrue(log, "voice George" in log && "spoken" in log)
         assertFalse("never what was said", "Fuel" in log || "oil" in log)
-        say("The oil is ready, sir.", dutch = false)
-        assertEquals("kept from the first time", 3, asked.size)
+        say("Fuel for 60 kilometres. The oil is ready, sir.", dutch = false)
+        assertEquals("kept from the first time", 2, asked.size)
         say("Nog 60 kilometer, voor € 2,40.", dutch = true)
-        assertEquals(listOf("daan at 0.81", "Nog zestig kilometer, voor twee euro veertig."), asked.drop(3))
+        assertEquals(listOf("daan at 0.81", "Nog zestig kilometer, voor twee euro veertig."), asked.drop(2))
     }
 
     @Test
@@ -76,9 +76,9 @@ class LocalVoiceTest {
     fun thePhoneVoiceTakesOverWhenItFails() {
         Prefs(ctx).speechRate = 0.82f
         seconds = { if ("second" in it) 30.0 else 1.5 }        // the voice lost the thread
-        val log = say("The first line. The second line. The third line.", dutch = false)
+        val log = say("The first line! The second line! The third line!", dutch = false)
         assertTrue(log, "George couldn't (what came out is not the sentence) - phone voice instead" in log)
-        assertEquals("nothing is made after that", listOf("The first line.", "The second line."), asked.drop(1))
+        assertEquals("nothing is made after that", listOf("The first line!", "The second line!"), asked.drop(1))
         assertTrue("a voice that failed is not one that crashed", LocalVoice.ready(ctx, Prefs(ctx), false))
     }
 
@@ -91,6 +91,31 @@ class LocalVoiceTest {
         mark.writeBytes(ByteArray(2)); assertFalse(LocalVoice.ready(ctx, p, false))
         LocalVoice.forgetCrashes(ctx); assertTrue(LocalVoice.ready(ctx, p, false))
         p.localVoice = false; assertFalse(LocalVoice.ready(ctx, p, false))
+    }
+
+    /** George takes as long over one word as over 65 letters, so short sentences go together; ? and ! the library always cuts. */
+    @Test
+    fun shortSentencesGoToGeorgeTogether() {
+        assertEquals(listOf("Good afternoon, sir: The car is warm: Shall we?", "Yes!", "Good."),
+            SpeechText.forVoice("Good afternoon, sir. The car is warm. Shall we? Yes! Good.", dutch = false))
+        val long = "The road is clear all the way back to your house tonight."
+        assertEquals("not more than fits", listOf(long, long), SpeechText.forVoice("$long $long", dutch = false))
+        assertEquals("a number is longer than it looks", 2, SpeechText.forVoice("The cheapest is 2.09, 12 kilometres on. Range 480 kilometres.", dutch = false).size)
+        assertEquals("Daan takes longer over longer lines", listOf("Goedemiddag.", "De auto is warm."), SpeechText.forVoice("Goedemiddag. De auto is warm.", dutch = true))
+    }
+
+    /** The second sentence takes far longer to make than the first one lasts. */
+    @Test
+    fun heDoesNotFallSilentHalfway() {
+        Prefs(ctx).speechRate = 0.84f
+        LocalVoice.maker = { _, _, _ -> object : LocalVoice.Engine {
+            override fun say(sentence: String): FloatArray { Thread.sleep(150); org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(1_200)); return FloatArray((sentence.length / 14.0 * SpokenAudio.HZ).toInt()) { 0.1f * sin(it * 0.05f) } }
+            override fun cancel() {}
+            override fun close() {}
+        } }
+        val log = say("Good afternoon! The car is warm and the music is ready. Shall we?", dutch = false)
+        val first = Regex("first sound after (\\d+) ms").find(log)!!.groupValues[1].toInt()
+        assertTrue("waits for the second: $first ms", first >= 2_300)
     }
 
     @Test
